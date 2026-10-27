@@ -13,7 +13,11 @@ import type { Config } from "tailwindcss";
  * The rules behind these values live in the tenvik-brand skill.
  */
 const config: Config = {
-  content: ["./src/**/*.{ts,tsx}"],
+  content: [
+    "./app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./lib/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
   theme: {
     extend: {
       colors: {
