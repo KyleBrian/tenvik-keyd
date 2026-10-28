@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SignedIn, SignedOut, SignIn, SignUp, UserProfile } from "@clerk/nextjs";
+import { Show, SignIn, SignUp, UserProfile } from "@clerk/nextjs";
 import { clerkAppearance } from "@/components/clerk-appearance";
 
 /**
@@ -84,10 +84,10 @@ export function AccountWidget({ enabled }: { enabled: boolean }) {
   return (
     <div className="flex justify-center">
       <div className="w-full max-w-2xl">
-        <SignedIn>
+        <Show when="signed-in">
           <UserProfile appearance={clerkAppearance} />
-        </SignedIn>
-        <SignedOut>
+        </Show>
+        <Show when="signed-out">
           <div className="panel p-7">
             <p className="text-[16px] leading-relaxed text-ink-muted">
               You are not signed in.
@@ -99,7 +99,7 @@ export function AccountWidget({ enabled }: { enabled: boolean }) {
               Sign in
             </Link>
           </div>
-        </SignedOut>
+        </Show>
       </div>
     </div>
   );

@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import {
-  SignedIn,
-  SignedOut,
+  Show,
   SignInButton,
   UserButton,
 } from "@clerk/nextjs";
@@ -42,7 +41,7 @@ export function SiteAuth({ enabled }: { enabled: boolean }) {
 
   return (
     <div className="flex items-center gap-2">
-      <SignedOut>
+      <Show when="signed-out">
         <SignInButton mode="modal">
           <button
             type="button"
@@ -57,8 +56,8 @@ export function SiteAuth({ enabled }: { enabled: boolean }) {
         >
           Get started
         </Link>
-      </SignedOut>
-      <SignedIn>
+      </Show>
+      <Show when="signed-in">
         <Link
           href="/account"
           className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
@@ -66,7 +65,7 @@ export function SiteAuth({ enabled }: { enabled: boolean }) {
           Account
         </Link>
         <UserButton />
-      </SignedIn>
+      </Show>
     </div>
   );
 }
