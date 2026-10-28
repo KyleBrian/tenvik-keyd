@@ -468,8 +468,11 @@ model StaffUser {
   tenantId String @db.Uuid @map("tenant_id")
 
   email        String
-  // scrypt hash, encoded as salt:hash. Never a raw or reversible password.
-  passwordHash String  @map("password_hash")
+  // Clerk owns credentials; this stable external ID links the Clerk identity
+  // to the tenant-scoped operator record and authorization role.
+  clerkUserId  String? @unique @map("clerk_user_id")
+  // Retained nullable for existing operators during migration.
+  passwordHash String? @map("password_hash")
   fullName     String  @map("full_name")
   // admin | manager | technician | accountant | viewer
   role         String  @default("viewer")

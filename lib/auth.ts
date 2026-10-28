@@ -16,6 +16,7 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies, headers } from "next/headers";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { getPrisma } from "./db";
 import type { StaffRole } from "./routes";
@@ -108,6 +109,25 @@ export const SESSION_COOKIE_NAME = SESSION_COOKIE;
 export async function getSession(): Promise<StaffSession | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
+  const clerk = await auth();
+
+  if (!token && clerk.userId) {
+    const staff = await getPrisma().staffUser.findUnique({
+      where: { clerkUserId: clerk.userId },
+      include: { tenant: true },
+    });
+    if (!staff || staff.status !== "active") return null;
+    return {
+      staffUserId: staff.id,
+      tenantId: staff.tenantId,
+      email: staff.email,
+      fullName: staff.fullName,
+      role: staff.role as StaffRole,
+      tenantName: staff.tenant.name,
+      sessionId: `clerk:${clerk.userId}`,
+    };
+  }
+
   if (!token) return null;
 
   const session = await getPrisma().session.findFirst({

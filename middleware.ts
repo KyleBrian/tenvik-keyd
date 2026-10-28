@@ -16,9 +16,18 @@ import { isProtected } from "@/lib/routes";
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  if (pathname === "/operator/onboarding") {
+    const hasClerkCookie = req.cookies.has("__session") || req.cookies.has("__client");
+    if (!hasClerkCookie) return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.next();
+  }
+
   if (!isProtected(pathname)) return NextResponse.next();
 
-  const hasCookie = req.cookies.has("isp_session");
+  const hasCookie =
+    req.cookies.has("isp_session") ||
+    req.cookies.has("__session") ||
+    req.cookies.has("__client");
   if (hasCookie) return NextResponse.next();
 
   // An API caller wants a status code it can branch on, not an HTML login

@@ -82,7 +82,7 @@ export async function POST(req: Request) {
 
   const staff = candidates[0]!;
 
-  if (!(await verifyPassword(password, staff.passwordHash))) {
+  if (!staff.passwordHash || !(await verifyPassword(password, staff.passwordHash))) {
     return fail("Invalid email or password.");
   }
 
