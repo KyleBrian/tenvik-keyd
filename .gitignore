@@ -14,3 +14,8 @@ __v0_jsx-dev-runtime.ts
 node_modules
 .next/
 .DS_Store
+
+# The TypeScript build info file. `tsc --noEmit` writes it because
+# "incremental" is on, and the deployment gate runs tsc — so it appears
+# every time the checks run, and it is not source.
+*.tsbuildinfo

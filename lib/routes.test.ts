@@ -19,7 +19,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ROUTES, API_ROUTES, ALL_ROUTES, matchRoute, navFor } from "../lib/routes";
 
-const APP_DIR = join(process.cwd(), "src", "app");
+const APP_DIR = join(process.cwd(), "app");
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -34,7 +34,7 @@ function walk(dir: string): string[] {
   return out;
 }
 
-/** Turn a file path under src/app into a route path. */
+/** Turn a file path under app into a route path. */
 function fileToRoute(file: string): string {
   let rel = relative(APP_DIR, file).replace(/\\/g, "/");
   rel = rel.replace(/\/page\.(tsx|ts|jsx|js)$/, "").replace(/\/route\.(ts|js)$/, "");
@@ -66,7 +66,7 @@ describe("route registry integrity", () => {
   it("every registered page has a file on disk", () => {
     const missing: string[] = [];
     for (const r of ROUTES) {
-      // The route path maps directly to a directory under src/app, including
+      // The route path maps directly to a directory under app, including
       // the literal [id] segment for dynamic routes.
       const dir = join(APP_DIR, r.path);
       const exists = statSync(dir, { throwIfNoEntry: false });

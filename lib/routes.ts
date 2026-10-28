@@ -239,6 +239,15 @@ export const ROUTES: RouteDef[] = [
     description: "Website account profile",
   },
   {
+    // Reached straight after sign-up, by an account that has no tenant and
+    // no staff session yet. It creates both, so it cannot require either.
+    path: "/operator/onboarding",
+    label: "Operator setup",
+    access: "public",
+    hidden: true,
+    description: "First-run setup for a new operator account",
+  },
+  {
     path: "/login",
     label: "Sign in",
     access: "public",

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SignUp } from "@clerk/nextjs";
 import { TenvikMark } from "@/components/site";
 
-export const metadata: Metadata = { title: "Create your operator account — Tenvik", description: "Create a Tenvik operator account." };
+export const metadata: Metadata = { title: "Create your operator account — Tenvik", description: "Create a Tenvik operator account and start running your ISP on it." };
 
 export default function SignUpPage() {
   const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);

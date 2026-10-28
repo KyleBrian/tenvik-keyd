@@ -49,7 +49,7 @@ else
 fi
 
 step "5. the public pages publish nothing they should not"
-if npx vitest run src/lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
+if npx vitest run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
   ok "no secret names, table names, API paths or build-time file reads"
 else
   bad "a public page publishes internals"; grep -E "FAIL|×" /tmp/gate-disclosure.log | head -10

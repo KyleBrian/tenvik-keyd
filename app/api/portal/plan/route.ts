@@ -9,6 +9,25 @@ const Body = z.object({
   strategy: z.enum(["immediate", "period_end"]),
 });
 
+/**
+ * What a plan change can come back with.
+ *
+ * The type is written out instead of inferred. Inferred, TypeScript
+ * normalises a union of object literals by handing every member the other
+ * members' properties as optional-undefined, so the success branches end up
+ * declaring `error?: undefined`. An `in` check cannot rule out a property
+ * that is declared optional, and `result.error` stays
+ * `"not-found" | "same-plan" | undefined` — which is not a string, and does
+ * not fit a query parameter.
+ *
+ * Declared, the union has no such optional members: `"error" in result`
+ * narrows to the failure branch and `result.error` is a plain string.
+ */
+type PlanChangeResult =
+  | { error: "not-found" | "same-plan" }
+  | { ok: true; strategy: "period_end"; planName: string }
+  | { ok: true; strategy: "immediate"; planName: string; netMinor: string };
+
 export async function POST(req: Request) {
   const session = await portalApiSession();
   if (!session) return NextResponse.redirect(new URL("/portal/login", req.url));
@@ -22,56 +41,59 @@ export async function POST(req: Request) {
     return NextResponse.redirect(new URL("/portal/plan?error=invalid", req.url));
   }
 
-  const result = await withTenant(session.tenantId, async (tx) => {
-    const subscription = await tx.subscription.findFirst({
-      where: { tenantId: session.tenantId, customerId: session.customerId },
-      include: { plan: true },
-      orderBy: { createdAt: "desc" },
-    });
-    const nextPlan = await tx.plan.findFirst({
-      where: { id: parsed.data.planId, tenantId: session.tenantId, isActive: true },
-    });
-    if (!subscription || !nextPlan) return { error: "not-found" as const };
-    if (subscription.planId === nextPlan.id) return { error: "same-plan" as const };
+  const result = await withTenant<PlanChangeResult>(
+    session.tenantId,
+    async (tx): Promise<PlanChangeResult> => {
+      const subscription = await tx.subscription.findFirst({
+        where: { tenantId: session.tenantId, customerId: session.customerId },
+        include: { plan: true },
+        orderBy: { createdAt: "desc" },
+      });
+      const nextPlan = await tx.plan.findFirst({
+        where: { id: parsed.data.planId, tenantId: session.tenantId, isActive: true },
+      });
+      if (!subscription || !nextPlan) return { error: "not-found" as const };
+      if (subscription.planId === nextPlan.id) return { error: "same-plan" as const };
 
-    if (parsed.data.strategy === "period_end") {
+      if (parsed.data.strategy === "period_end") {
+        await tx.subscription.update({
+          where: { id: subscription.id },
+          data: { pendingPlanId: nextPlan.id },
+        });
+        return { ok: true as const, strategy: "period_end" as const, planName: nextPlan.name };
+      }
+
+      const change = applyPlanChange({
+        currentPriceMinor: subscription.plan.priceMinor,
+        newPriceMinor: nextPlan.priceMinor,
+        periodStart: subscription.currentPeriodStart,
+        periodEnd: subscription.currentPeriodEnd,
+        changeDate: new Date(),
+        strategy: "immediate",
+      });
+
       await tx.subscription.update({
         where: { id: subscription.id },
-        data: { pendingPlanId: nextPlan.id },
+        data: { planId: nextPlan.id, pendingPlanId: null },
       });
-      return { ok: true as const, strategy: "period_end" as const, planName: nextPlan.name };
-    }
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          kind: "provision_subscription",
+          payload: { subscriptionId: subscription.id, source: "customer_portal" },
+          idempotencyKey: `portal-plan:${subscription.id}:${nextPlan.id}:${Date.now()}`,
+          tenantId: session.tenantId,
+        },
+      });
 
-    const change = applyPlanChange({
-      currentPriceMinor: subscription.plan.priceMinor,
-      newPriceMinor: nextPlan.priceMinor,
-      periodStart: subscription.currentPeriodStart,
-      periodEnd: subscription.currentPeriodEnd,
-      changeDate: new Date(),
-      strategy: "immediate",
-    });
-
-    await tx.subscription.update({
-      where: { id: subscription.id },
-      data: { planId: nextPlan.id, pendingPlanId: null },
-    });
-    await tx.jobQueue.create({
-      data: {
-        id: crypto.randomUUID(),
-        kind: "provision_subscription",
-        payload: { subscriptionId: subscription.id, source: "customer_portal" },
-        idempotencyKey: `portal-plan:${subscription.id}:${nextPlan.id}:${Date.now()}`,
-        tenantId: session.tenantId,
-      },
-    });
-
-    return {
-      ok: true as const,
-      strategy: "immediate" as const,
-      planName: nextPlan.name,
-      netMinor: change.proration?.netMinor.toString() ?? "0",
-    };
-  });
+      return {
+        ok: true as const,
+        strategy: "immediate" as const,
+        planName: nextPlan.name,
+        netMinor: change.proration?.netMinor.toString() ?? "0",
+      };
+    },
+  );
 
   const destination = new URL("/portal/plan", req.url);
   destination.searchParams.set("result", "1");

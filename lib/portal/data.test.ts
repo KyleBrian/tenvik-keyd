@@ -83,6 +83,7 @@ function fakeStore(): PortalStore & {
       trialEndsAt: null,
       autoRenew: true,
       plan: {
+        id: "plan-a",
         name: "Home 10 Mbps",
         slug: "home-10mbps",
         description: null,

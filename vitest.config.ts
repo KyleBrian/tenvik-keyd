@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["**/*.test.ts"],
   },
   resolve: {
-    // Mirror the "@/*" -> "./src/*" alias from tsconfig.json so tests resolve
+    // Mirror the "@/*" -> "./*" alias from tsconfig.json so tests resolve
     // the same module specifiers the application uses.
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@": fileURLToPath(new URL(".", import.meta.url)),
     },
   },
 });

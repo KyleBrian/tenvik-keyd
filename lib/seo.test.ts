@@ -15,7 +15,7 @@ import robots from "../app/robots";
 import { ROUTES } from "./routes";
 
 const PUBLIC_DIR = join(process.cwd(), "public");
-const APP_DIR = join(process.cwd(), "src", "app");
+const APP_DIR = join(process.cwd(), "app");
 
 describe("brand assets", () => {
   it("ships the favicon set", () => {

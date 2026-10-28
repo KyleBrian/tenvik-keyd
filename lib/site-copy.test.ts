@@ -18,7 +18,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const APP_DIR = join(process.cwd(), "src", "app");
+const APP_DIR = join(process.cwd(), "app");
 
 /** The pages that carry marketing copy. */
 const MARKETING_PAGES = [
@@ -159,7 +159,7 @@ describe("marketing copy", () => {
      * expressions inside braces. Both are removed first.
      */
     const kit = readFileSync(
-      join(process.cwd(), "src", "components", "site.tsx"),
+      join(process.cwd(), "components", "site.tsx"),
       "utf8",
     );
     const withoutExpressions = stripExpressions(kit);
@@ -174,7 +174,7 @@ describe("marketing copy", () => {
 describe("site structure", () => {
   it("every marketing page is registered as a public route", () => {
     const registry = readFileSync(
-      join(process.cwd(), "src", "lib", "routes.ts"),
+      join(process.cwd(), "lib", "routes.ts"),
       "utf8",
     );
     const offenders: string[] = [];

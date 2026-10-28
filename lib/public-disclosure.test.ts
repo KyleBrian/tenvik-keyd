@@ -43,19 +43,19 @@ const ROOT = process.cwd();
  * inherits every rule below.
  */
 const PUBLIC_PAGES = [
-  "src/app/page.tsx",
-  "src/app/about/page.tsx",
-  "src/app/platform/page.tsx",
-  "src/app/integrations/page.tsx",
-  "src/app/security/page.tsx",
-  "src/app/pricing/page.tsx",
-  "src/app/docs/page.tsx",
-  "src/app/contact/page.tsx",
-  "src/app/sign-up/page.tsx",
-  "src/app/sign-in/page.tsx",
-  "src/app/account/page.tsx",
-  "src/components/site.tsx",
-  "src/components/site-auth.tsx",
+  "app/page.tsx",
+  "app/about/page.tsx",
+  "app/platform/page.tsx",
+  "app/integrations/page.tsx",
+  "app/security/page.tsx",
+  "app/pricing/page.tsx",
+  "app/docs/page.tsx",
+  "app/contact/page.tsx",
+  "app/sign-up/page.tsx",
+  "app/sign-in/page.tsx",
+  "app/account/page.tsx",
+  "components/site.tsx",
+  "components/site-auth.tsx",
 ];
 
 /**
@@ -154,7 +154,7 @@ function environmentVariableNames(): string[] {
 
 /** The API paths the route registry declares. */
 function apiPaths(): string[] {
-  const source = read("src/lib/routes.ts");
+  const source = read("lib/routes.ts");
   return [...source.matchAll(/path:\s*"\/api\/[^"]*"/g)].map((m) =>
     m[0].replace(/path:\s*"/, "").replace(/"$/, ""),
   );
@@ -247,7 +247,7 @@ describe("the public surface does not publish the platform's internals", () => {
     // the source of the disclosure. This one guards the mechanism itself: if
     // somebody reintroduces a generator, the page stops being a page and
     // becomes a mirror of the repository.
-    const docs = read("src/app/docs/page.tsx");
+    const docs = read("app/docs/page.tsx");
     expect(docs).not.toMatch(/from "node:fs"/);
     expect(docs).not.toMatch(/API_ROUTES/);
   });
