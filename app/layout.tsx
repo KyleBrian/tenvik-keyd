@@ -91,7 +91,24 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-bone text-ink">
         {clerkConfigured ? (
-          <ClerkProvider>{children}</ClerkProvider>
+          <ClerkProvider
+            localization={{
+              signIn: {
+                start: {
+                  title: "Sign in to Tenvik",
+                  subtitle: "Welcome back. Sign in to continue.",
+                },
+              },
+              signUp: {
+                start: {
+                  title: "Create your Tenvik account",
+                  subtitle: "Start managing your ISP with Tenvik.",
+                },
+              },
+            }}
+          >
+            {children}
+          </ClerkProvider>
         ) : (
           children
         )}

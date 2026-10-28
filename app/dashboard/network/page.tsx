@@ -13,18 +13,33 @@ export default async function NetworkPage() {
     <>
       <PageHeader
         title="Network"
-        description="RADIUS clients, live sessions and connectivity tests"
+        description="Connect and manage the MikroTik routers that serve your subscribers."
       />
 
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <Card title="Connected routers" description="Registered NAS devices">
+          <p className="text-3xl font-semibold tracking-tight text-ink">{devices.length}</p>
+          <p className="mt-1 text-xs text-ink-muted">Ready for provisioning</p>
+        </Card>
+        <Card title="RouterOS access" description="Management connection">
+          <p className="text-sm font-medium text-viridian">Secure TCP connection</p>
+          <p className="mt-1 text-xs text-ink-muted">Credentials stay server-side</p>
+        </Card>
+        <Card title="Discovery" description="Find routers on your LAN">
+          <p className="text-sm font-medium text-ink">Local connector required</p>
+          <p className="mt-1 text-xs text-ink-muted">Hosted previews cannot scan private networks</p>
+        </Card>
+      </div>
+
       <Card
-        title="RADIUS clients"
+        title="MikroTik routers"
         description="Routers registered as NAS clients against the FreeRADIUS server"
         action={
           <Link
-            href="/dashboard/network"
-            className="text-xs text-zinc-400 hover:text-emerald-400"
+            href="/integrations"
+            className="text-xs font-medium text-viridian hover:text-viridian-dark"
           >
-            Test a connection
+            Connection guide
           </Link>
         }
       >

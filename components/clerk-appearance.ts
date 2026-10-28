@@ -7,6 +7,9 @@
  * same single viridian accent.
  */
 export const clerkAppearance = {
+  options: {
+    unsafe_disableDevelopmentModeWarnings: true,
+  },
   variables: {
     colorPrimary: "#1F6F5C",
     colorBackground: "#FFFFFF",
@@ -37,5 +40,8 @@ export const clerkAppearance = {
     profileSectionPrimaryButton:
       "bg-viridian text-white hover:bg-viridian-dark rounded-xl text-sm font-medium",
     badge: "bg-viridian-wash text-viridian",
+    footer: "hidden",
+    footerPages: "hidden",
+    developmentMode: "hidden",
   },
 };
