@@ -2,6 +2,7 @@ import { Card, Badge, Stat, PageHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
+import { withTenant } from "@/lib/db";
 
 /**
  * The customer's plan.
@@ -11,8 +12,13 @@ import { requirePortalSession } from "@/lib/portal/session";
  * resets cannot manage their own data, and a customer who does not know
  * what they pay cannot query their own bill.
  */
-export default async function PortalPlanPage() {
+export default async function PortalPlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; result?: string; plan?: string }>;
+}) {
   const session = await requirePortalSession();
+  const params = await searchParams;
 
   const overview = await loadPortalOverview({
     tenantId: session.tenantId,
@@ -20,6 +26,13 @@ export default async function PortalPlanPage() {
   });
 
   const subscription = overview?.subscriptions[0];
+  const availablePlans = await withTenant(session.tenantId, (tx) =>
+    tx.plan.findMany({
+      where: { tenantId: session.tenantId, isActive: true },
+      orderBy: { priceMinor: "asc" },
+      select: { id: true, name: true, description: true, priceMinor: true, downloadKbps: true, uploadKbps: true },
+    }),
+  );
 
   if (!subscription) {
     return (
@@ -36,6 +49,10 @@ export default async function PortalPlanPage() {
   }
 
   const { plan } = subscription;
+  const daysRemaining = Math.max(
+    0,
+    Math.ceil((subscription.currentPeriodEnd.getTime() - Date.now()) / 86400000),
+  );
 
   return (
     <>
@@ -60,6 +77,7 @@ export default async function PortalPlanPage() {
           value={`${plan.uploadKbps} Kbps`}
           hint="Peak"
         />
+        <Stat label="Days remaining" value={`${daysRemaining}`} hint="Until renewal" />
         <Stat
           label="Data allowance"
           value={
@@ -69,6 +87,18 @@ export default async function PortalPlanPage() {
           }
         />
       </div>
+
+      {params.error ? (
+        <p className="mb-4 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
+          {params.error === "same-plan"
+            ? "That is already your current plan."
+            : "We could not change your plan. Please try again or contact your provider."}
+        </p>
+      ) : params.result ? (
+        <p className="mb-4 rounded-xl border border-viridian/20 bg-viridian/10 px-4 py-3 text-sm text-ink">
+          Your plan change to {params.plan ?? "the selected plan"} has been recorded. The connection update will follow automatically.
+        </p>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Subscription">
@@ -113,6 +143,42 @@ export default async function PortalPlanPage() {
             reminder before anything is changed. You will always get a
             message before your access is affected.
           </p>
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card title="Change your plan" description="Choose when the new speed and price should take effect.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {availablePlans.map((option) => {
+              const isCurrent = option.id === subscription.plan.id;
+              return (
+                <div key={option.id} className="rounded-xl border border-hair bg-paper p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-medium text-ink">{option.name}</h2>
+                      <p className="mt-1 text-xs text-ink-muted">{option.downloadKbps} / {option.uploadKbps} Kbps</p>
+                    </div>
+                    <span className="font-mono text-sm text-ink">{formatMoney(option.priceMinor)}</span>
+                  </div>
+                  {option.description ? <p className="mt-3 text-sm text-ink-muted">{option.description}</p> : null}
+                  {!isCurrent ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <form action="/api/portal/plan" method="post">
+                        <input type="hidden" name="planId" value={option.id} />
+                        <input type="hidden" name="strategy" value="period_end" />
+                        <button type="submit" className="rounded-lg border border-hair px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-viridian hover:text-viridian">At renewal</button>
+                      </form>
+                      <form action="/api/portal/plan" method="post">
+                        <input type="hidden" name="planId" value={option.id} />
+                        <input type="hidden" name="strategy" value="immediate" />
+                        <button type="submit" className="rounded-lg bg-viridian px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-viridian-dark">Change now</button>
+                      </form>
+                    </div>
+                  ) : <p className="mt-4 text-xs font-medium text-viridian">Current plan</p>}
+                </div>
+              );
+            })}
+          </div>
         </Card>
       </div>
     </>
