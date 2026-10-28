@@ -38,6 +38,7 @@ export interface PortalInvoice {
 }
 
 export interface PortalPlan {
+  id: string;
   name: string;
   slug: string;
   description: string | null;
@@ -150,6 +151,7 @@ export const prismaPortalStore: PortalStore = {
           autoRenew: true,
           plan: {
             select: {
+              id: true,
               name: true,
               slug: true,
               description: true,
