@@ -305,6 +305,14 @@ export const ROUTES: RouteDef[] = [
 
   // Overview
   {
+    path: "/dashboard/setup",
+    label: "Setup guide",
+    group: "Overview",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "Configure Tenvik, connect MikroTik and add your first subscriber",
+  },
+  {
     path: "/dashboard",
     label: "Dashboard",
     group: "Overview",
@@ -383,7 +391,7 @@ export const ROUTES: RouteDef[] = [
   // Network
   {
     path: "/dashboard/network",
-    label: "Network",
+    label: "MikroTik & RADIUS",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
