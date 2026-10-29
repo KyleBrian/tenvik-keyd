@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["**/*.test.ts"],
+    exclude: ["isp-platform/**", "node_modules/**"],
   },
   resolve: {
     // Mirror the "@/*" -> "./*" alias from tsconfig.json so tests resolve
