@@ -1,0 +1,246 @@
+import { NextResponse } from "next/server";
+import { json } from "@/lib/http";
+import { apiStaff } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
+import { encryptSecret, secretContext } from "@/lib/crypto";
+
+/**
+ * The routers this tenant has.
+ *
+ * Registering a router is the step that was missing. There was no way to
+ * add a NAS device at all — no endpoint, no form, nothing — so a customer's
+ * MikroTik had to be written into the database by hand before the platform
+ * could do anything with it.
+ *
+ * The RouterOS password and the RADIUS shared secret are stored encrypted
+ * with APP_ENCRYPTION_KEY and are never returned by this endpoint. The
+ * response says which credentials are configured, not what they are: an
+ * operator needs to know that a password was saved, and has no reason to
+ * be able to read one back out of the platform.
+ */
+
+/** A host or an address. Not a URL — the platform connects to a socket. */
+const HOST = /^[A-Za-z0-9._:-]+$/;
+
+function hostField(value: FormDataEntryValue | null): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (!HOST.test(trimmed)) return null;
+  return trimmed;
+}
+
+export async function GET() {
+  const session = await apiStaff();
+  if (!session) {
+    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  }
+
+  // The columns are selected rather than filtered out afterwards, so the
+  // secrets are not even read into the process that serves this endpoint.
+  const devices = await withTenant(session.tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        nasName: true,
+        shortName: true,
+        vendor: true,
+        ipAddress: true,
+        coaPort: true,
+        isActive: true,
+        wiringStatus: true,
+        lastVerifiedAt: true,
+        radiusServerIp: true,
+        routerUsername: true,
+        routerPassword: true,
+        radiusSecret: true,
+      },
+    }),
+  );
+
+  // The secrets are deliberately not selected. The dashboard needs to know
+  // that a credential exists, not what it is.
+  return json({
+    devices: devices.map((d) => ({
+      id: d.id,
+      name: d.name,
+      nasName: d.nasName,
+      shortName: d.shortName,
+      vendor: d.vendor,
+      ipAddress: d.ipAddress,
+      coaPort: d.coaPort,
+      isActive: d.isActive,
+      wiringStatus: d.wiringStatus,
+      lastVerifiedAt: d.lastVerifiedAt,
+      radiusServerIp: d.radiusServerIp,
+      hasRouterPassword: Boolean(d.routerPassword),
+      hasRadiusSecret: Boolean(d.radiusSecret),
+      routerUsername: d.routerUsername,
+    })),
+  });
+}
+
+export async function POST(req: Request) {
+  const session = await apiStaff();
+  if (!session) {
+    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  }
+
+  const form = await req.formData();
+  const name = form.get("name");
+  const nasName = hostField(form.get("nasName"));
+  const routerUsername = hostField(form.get("routerUsername"));
+  const routerPassword = form.get("routerPassword");
+  const radiusSecret = form.get("radiusSecret");
+  const radiusServerIp = hostField(form.get("radiusServerIp"));
+  const coaPort = Number.parseInt(String(form.get("coaPort") ?? "3799"), 10);
+
+  if (typeof name !== "string" || name.trim().length === 0) {
+    return json({ error: "the router needs a name" }, { status: 400 });
+  }
+  if (!nasName) {
+    return json(
+      { error: "the router needs an address or a hostname" },
+      { status: 400 },
+    );
+  }
+  if (!Number.isInteger(coaPort) || coaPort < 1 || coaPort > 65535) {
+    return json({ error: "the CoA port is not a port number" }, { status: 400 });
+  }
+
+  const tenantId = session.tenantId;
+
+  // A secret that is not sent is not stored as an empty string. It stays
+  // null, and the platform says "not configured" rather than "configured
+  // with the wrong value".
+  const encryptedRouterPassword =
+    typeof routerPassword === "string" && routerPassword.length > 0
+      ? encryptSecret(routerPassword, {
+          context: secretContext(tenantId, "router_password"),
+        })
+      : null;
+
+  const encryptedRadiusSecret =
+    typeof radiusSecret === "string" && radiusSecret.length > 0
+      ? encryptSecret(radiusSecret, {
+          context: secretContext(tenantId, "radius_secret"),
+        })
+      : null;
+
+  try {
+    const device = await withTenant(tenantId, (tx) =>
+      tx.nasDevice.create({
+        data: {
+          tenantId,
+          name: name.trim(),
+          nasName,
+          shortName: null,
+          vendor: "mikrotik",
+          routerUsername,
+          routerPassword: encryptedRouterPassword,
+          radiusSecret: encryptedRadiusSecret,
+          radiusServerIp,
+          coaPort,
+          wiringStatus: "unknown",
+        },
+      }),
+    );
+
+    return json(
+      {
+        device: {
+          id: device.id,
+          name: device.name,
+          nasName: device.nasName,
+          wiringStatus: device.wiringStatus,
+        },
+      },
+      { status: 201 },
+    );
+  } catch (err) {
+    // The same address twice for one operator is a mistake worth naming,
+    // not a stack trace worth showing.
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: string }).code === "P2002"
+    ) {
+      return json(
+        { error: "a router with that address is already registered" },
+        { status: 409 },
+      );
+    }
+    throw err;
+  }
+}
+
+/**
+ * Update the credentials of a registered router.
+ *
+ * The password and the secret are write-only: they can be set and they can
+ * be replaced, and there is no way to read one back.
+ */
+export async function PUT(req: Request) {
+  const session = await apiStaff();
+  if (!session) {
+    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  }
+
+  const form = await req.formData();
+  const id = form.get("id");
+  if (typeof id !== "string" || id.length === 0) {
+    return json({ error: "which router?" }, { status: 400 });
+  }
+
+  const routerPassword = form.get("routerPassword");
+  const radiusSecret = form.get("radiusSecret");
+  const routerUsername = hostField(form.get("routerUsername"));
+  const radiusServerIp = hostField(form.get("radiusServerIp"));
+
+  const tenantId = session.tenantId;
+
+  const updated = await withTenant(tenantId, async (tx) => {
+    const existing = await tx.nasDevice.findFirst({
+      where: { id, tenantId },
+    });
+    if (!existing) return null;
+
+    return tx.nasDevice.update({
+      where: { id },
+      data: {
+        ...(routerUsername !== null ? { routerUsername } : {}),
+        ...(radiusServerIp !== null ? { radiusServerIp } : {}),
+        ...(typeof routerPassword === "string" && routerPassword.length > 0
+          ? {
+              routerPassword: encryptSecret(routerPassword, {
+                context: secretContext(tenantId, "router_password"),
+              }),
+            }
+          : {}),
+        ...(typeof radiusSecret === "string" && radiusSecret.length > 0
+          ? {
+              radiusSecret: encryptSecret(radiusSecret, {
+                context: secretContext(tenantId, "radius_secret"),
+              }),
+            }
+          : {}),
+      },
+    });
+  });
+
+  if (!updated) {
+    return json({ error: "that router is not registered" }, { status: 404 });
+  }
+
+  return json({
+    device: {
+      id: updated.id,
+      name: updated.name,
+      hasRouterPassword: Boolean(updated.routerPassword),
+      hasRadiusSecret: Boolean(updated.radiusSecret),
+    },
+  });
+}

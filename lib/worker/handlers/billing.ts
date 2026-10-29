@@ -36,6 +36,7 @@ import {
 } from "@/lib/radius/provisioner";
 import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
 import { verifyResponseAuthenticator } from "@/lib/network/radius-client";
+import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 
 // ---------------------------------------------------------------------------
@@ -283,14 +284,7 @@ export function findSessionsForUser(
   });
 }
 
-export interface NasTarget {
-  id: string;
-  name: string;
-  nasName: string;
-  secret: string;
-  coaPort: number;
-  vendor: string;
-}
+export type { NasTarget } from "@/lib/network/nas";
 
 export interface WithdrawAccessResult {
   /** Live sessions that were found for the subscriber. */
@@ -352,11 +346,17 @@ export async function withdrawAccess(params: {
     const pending: Array<{ sessionId: string; label: string }> = [];
     let routerReachable = false;
 
-    if (routerOs) {
+    // A router registered with its own credentials uses those. The
+    // environment is the fallback for the routers that were configured
+    // before the platform stored per-device credentials.
+    const routerUsername = device.routerUsername ?? routerOs?.username ?? null;
+    const routerPassword = device.routerPassword ?? routerOs?.password ?? null;
+
+    if (routerUsername && routerPassword) {
       const client = new RouterOsClient({
         host: device.nasName,
-        username: routerOs.username,
-        password: routerOs.password,
+        username: routerUsername,
+        password: routerPassword,
         timeoutMs: params.timeoutMs ?? 8000,
       });
 
@@ -416,14 +416,27 @@ export async function withdrawAccess(params: {
       }
     } else {
       result.failures.push(
-        `no RouterOS credentials are configured, so the live session on ${device.nasName} could not be removed directly`,
+        `no RouterOS credentials are configured for ${device.nasName}, so the live session could not be removed directly`,
       );
     }
 
     // When the router could not be reached there is no session id to send,
     // but a Disconnect-Request that names the subscriber is still worth
     // trying: some NASes will drop every session of that user.
+    //
+    // A CoA packet is authenticated with the shared secret, so without one
+    // there is nothing to send. Saying so is better than sending a packet
+    // the router will reject and reporting that as a refusal.
     if (!routerReachable) {
+      if (!device.secret) {
+        result.failures.push(
+          device.secretError
+            ? `the shared secret for ${device.nasName} could not be read, so the live session could not be disconnected: ${device.secretError}`
+            : `no shared secret is configured for ${device.nasName}, so the live session could not be disconnected`,
+        );
+        continue;
+      }
+
       const blind = buildDisconnectRequest({
         username,
         sessionId: "",
@@ -454,6 +467,15 @@ export async function withdrawAccess(params: {
     // Fall back to a Packet of Disconnect for anything the router would not
     // remove, and for sessions the router API could not report.
     for (const session of pending) {
+      if (!device.secret) {
+        result.failures.push(
+          device.secretError
+            ? `the shared secret for ${device.nasName} could not be read, so ${session.label} could not be disconnected: ${device.secretError}`
+            : `no shared secret is configured for ${device.nasName}, so ${session.label} could not be disconnected`,
+        );
+        continue;
+      }
+
       const packet = buildDisconnectRequest({
         username,
         sessionId: session.sessionId,
@@ -693,7 +715,10 @@ export async function handleSuspendSubscription(
         id: true,
         name: true,
         nasName: true,
-        secret: true,
+        radiusSecret: true,
+        routerUsername: true,
+        routerPassword: true,
+        ipAddress: true,
         coaPort: true,
         vendor: true,
       },
@@ -703,14 +728,7 @@ export async function handleSuspendSubscription(
       id: subscription.id,
       radiusUsername: subscription.radiusUsername,
       phone: subscription.customer.phone,
-      devices: devices.map((d) => ({
-        id: d.id,
-        name: d.name,
-        nasName: d.nasName,
-        secret: d.secret,
-        coaPort: d.coaPort,
-        vendor: d.vendor,
-      })),
+      devices: nasTargetsFrom(devices, ctx.tenantId),
     };
   });
 
@@ -1038,7 +1056,10 @@ async function expireTrial(
         id: true,
         name: true,
         nasName: true,
-        secret: true,
+        radiusSecret: true,
+        routerUsername: true,
+        routerPassword: true,
+        ipAddress: true,
         coaPort: true,
         vendor: true,
       },
@@ -1048,14 +1069,7 @@ async function expireTrial(
       id: subscription.id,
       radiusUsername: subscription.radiusUsername,
       phone: subscription.customer.phone,
-      devices: devices.map((d) => ({
-        id: d.id,
-        name: d.name,
-        nasName: d.nasName,
-        secret: d.secret,
-        coaPort: d.coaPort,
-        vendor: d.vendor,
-      })),
+      devices: nasTargetsFrom(devices, tenantId),
     };
   });
 

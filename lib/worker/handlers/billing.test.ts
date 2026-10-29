@@ -164,6 +164,9 @@ describe("withdrawAccess", () => {
     secret: "shared-secret",
     coaPort: 3799,
     vendor: "mikrotik",
+    routerUsername: null,
+    routerPassword: null,
+    ipAddress: null,
   };
 
   it("records the failure when there is no router to disconnect on", async () => {

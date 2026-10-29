@@ -11,6 +11,7 @@
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../lib/auth";
 import { advancePeriod } from "../lib/billing/proration";
+import { encryptSecret, secretContext } from "../lib/crypto";
 
 const prisma = new PrismaClient();
 
@@ -205,6 +206,23 @@ async function main() {
   console.log(`  customers+subscriptions: ${created}`);
 
   // --- RADIUS clients ----------------------------------------------------
+  //
+  // The shared secret is stored encrypted. If APP_ENCRYPTION_KEY is not set,
+  // the demo router is seeded without one and the operator sets it from the
+  // network page — a demo secret in the clear is worse than no demo secret.
+  const demoSecret = (() => {
+    try {
+      return encryptSecret("demo-shared-secret-change-me", {
+        context: secretContext(tenant.id, "radius_secret"),
+      });
+    } catch {
+      console.log(
+        "  nas_devices: APP_ENCRYPTION_KEY is not set, so the demo router has no shared secret",
+      );
+      return null;
+    }
+  })();
+
   await prisma.nasDevice.upsert({
     where: { tenantId_nasName: { tenantId: tenant.id, nasName: "10.44.0.2" } },
     update: {},
@@ -214,7 +232,7 @@ async function main() {
       nasName: "10.44.0.2",
       shortName: "edge-pppoe-01",
       vendor: "mikrotik",
-      secret: "demo-shared-secret-change-me",
+      radiusSecret: demoSecret,
       coaPort: 3799,
     },
   });

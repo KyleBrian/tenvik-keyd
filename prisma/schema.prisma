@@ -29,14 +29,25 @@ model Tenant {
   slug   String @unique
   status String @default("active")
 
-  // M-Pesa Daraja credentials. The consumer secret and passkey are
-  // encrypted at rest with APP_ENCRYPTION_KEY and are never returned by an
-  // endpoint.
+  // M-Pesa Daraja credentials. The consumer secret and passkey are never
+  // returned by an endpoint.
+  //
+  // They are NOT encrypted at rest yet: nothing writes them, so an operator
+  // sets them by hand, and there is no code path that could encrypt a value
+  // on the way in. That is a separate piece of work, and until it lands this
+  // comment says so rather than claiming a protection that is not there.
   mpesaEnvironment    String  @default("sandbox") @map("mpesa_environment")
   mpesaShortCode      String? @map("mpesa_short_code")
   mpesaConsumerKey    String? @map("mpesa_consumer_key")
   mpesaConsumerSecret String? @map("mpesa_consumer_secret")
   mpesaPasskey        String? @map("mpesa_passkey")
+
+  // The FreeRADIUS server this operator's routers authenticate against.
+  //
+  // It is pushed to every MikroTik the platform manages, so a router that
+  // points at the wrong RADIUS server fails every login with no obvious
+  // cause. Per-router overrides live on NasDevice.
+  radiusServerIp String? @map("radius_server_ip")
 
   // KRA eTIMS. Certification takes weeks, so the invoice schema carries the
   // columns from day one rather than being retrofitted later.
@@ -357,12 +368,32 @@ model NasDevice {
   shortName String? @map("short_name")
   // mikrotik | ubiquiti | cisco | ruckus
   vendor   String  @default("mikrotik")
-  // Shared secret for RADIUS. Never returned by an endpoint.
-  secret   String
+
+  // The RADIUS shared secret between this router and the FreeRADIUS
+  // server. Encrypted at rest with APP_ENCRYPTION_KEY and never returned by
+  // an endpoint. The same secret is what the platform uses when it checks
+  // the router with a real Access-Request.
+  radiusSecret String? @map("radius_secret")
+
+  // RouterOS credentials. The platform logs in over the RouterOS API to
+  // read the router's configuration and to wire it to the RADIUS server.
+  // The password is encrypted at rest and never returned by an endpoint.
+  routerUsername String? @map("router_username")
+  routerPassword String? @map("router_password")
+
+  // Where this router's RADIUS client should point. Empty means it inherits
+  // the tenant's FreeRADIUS server.
+  radiusServerIp String? @map("radius_server_ip")
+
   coaPort  Int     @default(3799) @map("coa_port")
   ipAddress String? @map("ip_address")
   isActive Boolean @default(true) @map("is_active")
   lastSeenAt DateTime? @map("last_seen_at")
+
+  // What the last wiring check found: unknown | wired | broken. "unknown"
+  // until the platform has actually talked to the router.
+  wiringStatus   String    @default("unknown") @map("wiring_status")
+  lastVerifiedAt DateTime? @map("last_verified_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

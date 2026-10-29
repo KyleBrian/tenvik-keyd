@@ -25,6 +25,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 
 import { withTenant, type TenantClient } from "@/lib/db";
+import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import {
@@ -283,8 +284,11 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
-  const devices = await withTenant(ctx.tenantId, (tx) =>
-    tx.nasDevice.findMany({ where: { isActive: true } }),
+  const devices = await withTenant(ctx.tenantId, async (tx) =>
+    nasTargetsFrom(
+      await tx.nasDevice.findMany({ where: { isActive: true } }),
+      ctx.tenantId,
+    ),
   );
 
   let throttled = 0;
@@ -527,17 +531,7 @@ function sameAttributes(
 }
 
 /** The NAS device that serves a given address. */
-function deviceFor(
-  devices: Array<{
-    id: string;
-    name: string;
-    nasName: string;
-    ipAddress: string | null;
-    secret: string;
-    coaPort: number;
-  }>,
-  address: string | null,
-) {
+function deviceFor(devices: NasTarget[], address: string | null) {
   if (!address) return undefined;
 
   const wanted = address.trim().toLowerCase();

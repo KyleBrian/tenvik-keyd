@@ -33,6 +33,40 @@ export interface RouterOsReply {
   [key: string]: string | undefined;
 }
 
+/** What the router should be pointed at, and with which secret. */
+export interface RadiusWiringOptions {
+  /** The FreeRADIUS server the router authenticates against. */
+  serverIp: string;
+  /** The shared secret between this router and that server. */
+  secret: string;
+  /** The port the platform sends CoA and Disconnect-Requests to. */
+  coaPort?: number;
+}
+
+/** What one step of the wiring did. */
+export interface RadiusWiringChange {
+  step: string;
+  action: "created" | "updated" | "unchanged" | "failed";
+  detail?: string;
+}
+
+/** What one check of the wiring found. */
+export interface RadiusWiringCheck {
+  step: string;
+  ok: boolean;
+  detail: string;
+}
+
+/**
+ * The most replies the client will read for one command.
+ *
+ * A command that returns more rows than this is a sign of something wrong,
+ * not a limit to work around. The client used to stop at fifty and return
+ * what it had, which meant a router with more than fifty DHCP leases
+ * silently produced a short list.
+ */
+const MAX_REPLY_SENTENCES = 10000;
+
 export class RouterOsError extends Error {
   constructor(
     message: string,
@@ -221,6 +255,233 @@ export class RouterOsClient {
   }
 
   /**
+   * Point the router at the RADIUS server.
+   *
+   * Four settings have to be true for the platform to work with a router,
+   * and until now the platform could only read them. It could verify a
+   * router that somebody had wired by hand, and never wire one itself.
+   *
+   * The writes are idempotent. Running them on a router that is already
+   * wired changes nothing, and the report says which steps were already
+   * right, so an operator can run "apply" as often as they like without
+   * wondering whether it doubled anything.
+   *
+   * The shared secret is always written, even when the entry already
+   * exists. RouterOS does not return a secret in print output, so there is
+   * no way to know whether the stored one is the one the platform thinks it
+   * is. Writing it again is the only way to be sure.
+   *
+   * One failing step does not stop the others. A router that refuses the
+   * hotspot profile still gets its PPPoE profile and its CoA listener.
+   */
+  async configureRadius(
+    options: RadiusWiringOptions,
+  ): Promise<RadiusWiringChange[]> {
+    const changes: RadiusWiringChange[] = [];
+    const coaPort = options.coaPort ?? 3799;
+
+    const step = async (
+      name: string,
+      run: () => Promise<RadiusWiringChange>,
+    ): Promise<void> => {
+      try {
+        changes.push(await run());
+      } catch (err) {
+        changes.push({
+          step: name,
+          action: "failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    await step("radius client", async () => {
+      const clients = await this.command(["/radius/print"]);
+      const existing = clients.find((c) => c["address"] === options.serverIp);
+
+      if (existing?.[".id"]) {
+        await this.command([
+          "/radius/set",
+          `=.id=${existing[".id"]}`,
+          `=secret=${options.secret}`,
+          "=use-radius=yes",
+        ]);
+        return {
+          step: "radius client",
+          action: "updated",
+          detail: options.serverIp,
+        };
+      }
+
+      await this.command([
+        "/radius/add",
+        `=address=${options.serverIp}`,
+        `=secret=${options.secret}`,
+        "=use-radius=yes",
+        "=radius-version=2",
+      ]);
+      return {
+        step: "radius client",
+        action: "created",
+        detail: options.serverIp,
+      };
+    });
+
+    await step("ppp use-radius", async () => {
+      const before = await this.command(["/ppp/aaa/get"]);
+      const already = before[0]?.["use-radius"] === "yes";
+      await this.command(["/ppp/aaa/set", "=use-radius=yes"]);
+      return {
+        step: "ppp use-radius",
+        action: already ? "unchanged" : "updated",
+        detail: already ? "already yes" : "set to yes",
+      };
+    });
+
+    await step("hotspot use-radius", async () => {
+      const profiles = await this.command(["/ip/hotspot/profile/print"]);
+      const def = profiles.find((p) => p["name"] === "default");
+
+      if (def?.[".id"]) {
+        const already = def["use-radius"] === "yes";
+        await this.command([
+          "/ip/hotspot/profile/set",
+          `=.id=${def[".id"]}`,
+          "=use-radius=yes",
+        ]);
+        return {
+          step: "hotspot use-radius",
+          action: already ? "unchanged" : "updated",
+          detail: already ? "already yes" : "set to yes",
+        };
+      }
+
+      await this.command([
+        "/ip/hotspot/profile/add",
+        "=name=default",
+        "=use-radius=yes",
+      ]);
+      return {
+        step: "hotspot use-radius",
+        action: "created",
+        detail: "default profile",
+      };
+    });
+
+    await step("coa incoming", async () => {
+      const before = await this.command(["/radius/incoming/get"]);
+      const row = before[0];
+      const already =
+        row?.["accept"] === "yes" && String(row?.["port"] ?? "") === String(coaPort);
+      await this.command([
+        "/radius/incoming/set",
+        "=accept=yes",
+        `=port=${coaPort}`,
+      ]);
+      return {
+        step: "coa incoming",
+        action: already ? "unchanged" : "updated",
+        detail: already
+          ? `already accepting on ${coaPort}`
+          : `accept=yes port=${coaPort}`,
+      };
+    });
+
+    return changes;
+  }
+
+  /**
+   * Check the RADIUS wiring and report it line by line.
+   *
+   * The report is a list rather than a single boolean because an operator
+   * who is told "the router is not wired" cannot act on it. Told that PPPoE
+   * is set but the hotspot profile is not, they can.
+   */
+  async verifyRadiusWiring(options: {
+    serverIp: string;
+    coaPort?: number;
+  }): Promise<RadiusWiringCheck[]> {
+    const coaPort = options.coaPort ?? 3799;
+    const checks: RadiusWiringCheck[] = [];
+
+    const check = async (
+      step: string,
+      run: () => Promise<{ ok: boolean; detail: string }>,
+    ): Promise<void> => {
+      try {
+        const result = await run();
+        checks.push({ step, ok: result.ok, detail: result.detail });
+      } catch (err) {
+        checks.push({
+          step,
+          ok: false,
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    await check("radius client points at the RADIUS server", async () => {
+      const clients = await this.command(["/radius/print"]);
+      const client = clients.find((c) => c["address"] === options.serverIp);
+      if (!client) {
+        return {
+          ok: false,
+          detail: `no /radius entry for ${options.serverIp}`,
+        };
+      }
+      const useRadius = client["use-radius"] === "yes";
+      return {
+        ok: useRadius,
+        detail: useRadius
+          ? options.serverIp
+          : `${options.serverIp} exists but use-radius is not yes`,
+      };
+    });
+
+    await check("ppp authenticates against RADIUS", async () => {
+      const res = await this.command(["/ppp/aaa/get"]);
+      const ok = res[0]?.["use-radius"] === "yes";
+      return {
+        ok,
+        detail: ok
+          ? "yes"
+          : "no — the router authenticates subscribers locally, so the platform's users are ignored",
+      };
+    });
+
+    await check("hotspot authenticates against RADIUS", async () => {
+      const res = await this.command(["/ip/hotspot/profile/print"]);
+      const def = res.find((p) => p["name"] === "default");
+      const ok = def?.["use-radius"] === "yes";
+      return {
+        ok,
+        detail: def
+          ? ok
+            ? "yes"
+            : "no — the default hotspot profile does not use RADIUS"
+          : "no — there is no default hotspot profile",
+      };
+    });
+
+    await check("the router accepts CoA from the platform", async () => {
+      const res = await this.command(["/radius/incoming/get"]);
+      const row = res[0];
+      const accept = row?.["accept"] === "yes";
+      const port = String(row?.["port"] ?? "");
+      return {
+        ok: accept && port === String(coaPort),
+        detail: accept
+          ? port === String(coaPort)
+            ? `accept=yes port=${port}`
+            : `accept=yes but port is ${port}, expected ${coaPort}`
+          : "no — accept is not yes, so live sessions cannot be disconnected",
+      };
+    });
+
+    return checks;
+  }
+
+  /**
    * Run a command and collect every reply sentence.
    * !re means "continue reading"; !done ends the reply.
    */
@@ -228,7 +489,7 @@ export class RouterOsClient {
     const results: RouterOsReply[] = [];
     let current: RouterOsReply = {};
 
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < MAX_REPLY_SENTENCES; i++) {
       const reply = await this.send(words);
       const tag = reply[0];
       if (tag === undefined) break;
@@ -260,7 +521,14 @@ export class RouterOsClient {
       }
     }
 
-    return results;
+    // The loop only ends early on !done. Reaching the end of it means the
+    // router kept sending and never finished, and returning a partial
+    // answer would be a silent lie: the caller would believe it had the
+    // whole list. A busy edge router returns more than fifty DHCP leases
+    // and more than fifty firewall rules without noticing.
+    throw new RouterOsError(
+      `RouterOS sent more than ${MAX_REPLY_SENTENCES} replies for "${words[0]}" and never ended the reply`,
+    );
   }
 
   close(): void {
@@ -287,7 +555,10 @@ export class RouterOsClient {
   /** Is the RADIUS client configured to use the server? */
   async radiusClientConfigured(radiusIp: string): Promise<boolean> {
     try {
-      const res = await this.command(["/radius/get"]);
+      // /radius/print, not /radius/get: a router can have more than one
+      // RADIUS client, and /radius/get answers with the first one whether
+      // or not it is the one being asked about.
+      const res = await this.command(["/radius/print"]);
       return res.some(
         (r) =>
           r["address"] === radiusIp &&
