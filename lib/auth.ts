@@ -13,6 +13,7 @@
  *    SHA-256 hash, so a database leak does not hand over live sessions.
  */
 
+import { clerkEnabled } from "@/lib/clerk-config";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies, headers } from "next/headers";
@@ -106,17 +107,19 @@ export function sessionCookieOptions(expiresAt: Date) {
 export const SESSION_COOKIE_NAME = SESSION_COOKIE;
 
 /**
- * Is Clerk configured for this deployment?
+ * Is Clerk switched on for this deployment?
  *
  * Clerk is the account layer for the WEBSITE — the person signing up to
  * look at Tenvik, not the operator using the console. It is optional, and
  * when it is absent the platform falls back to its own sign-in.
+ *
+ * The decision is the shared one in lib/clerk-config.ts, so the middleware,
+ * the root layout, the header and this file cannot disagree. If they did,
+ * the header would render Clerk's buttons with no provider above it and the
+ * whole site would come down.
  */
 function clerkIsConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
-      process.env.CLERK_SECRET_KEY,
-  );
+  return clerkEnabled();
 }
 
 /**
@@ -127,11 +130,11 @@ function clerkIsConfigured(): boolean {
  * Clerk's `auth()` THROWS when `clerkMiddleware()` is not installed in the
  * middleware — and it throws whether or not Clerk is configured at all.
  *
- * This platform's middleware deliberately does not install it. The operator
- * console has its own scrypt sessions and the customer portal has its own
- * SMS PIN, and neither should depend on Clerk being configured or
- * reachable. The root layout already knows this: it mounts `ClerkProvider`
- * only when the keys are present.
+ * The operator console has its own scrypt sessions and the customer portal
+ * has its own SMS PIN, and neither should depend on Clerk being configured
+ * or reachable. The middleware installs `clerkMiddleware()` only when Clerk
+ * is switched on, and the root layout mounts `ClerkProvider` on the same
+ * switch — so when Clerk is off, nothing here asks it anything.
  *
  * So the call is guarded twice:
  *

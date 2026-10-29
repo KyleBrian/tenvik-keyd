@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AccountShell } from "@/components/account-shell";
 import { SignInWidget } from "@/components/clerk-widgets";
 import { SiteShell } from "@/components/site";
+import { clerkEnabled } from "@/lib/clerk-config";
 
 export const metadata: Metadata = {
   title: "Sign in — Tenvik",
@@ -17,14 +18,13 @@ export const metadata: Metadata = {
  * operator console sign-in, which lives at /login, and it is not the
  * subscriber portal, which lives at /portal/login.
  *
- * Clerk is only mounted when its keys are present, and that decision is made
- * here on the server because it depends on a secret key that must never
- * reach the browser.
+ * Clerk is mounted only when it is switched on, and that decision is the
+ * same one the root layout makes — see lib/clerk-config.ts. If the two
+ * disagreed, this page would render Clerk's sign-in with no provider above
+ * it, and the page would come down instead of asking for a password.
  */
 export default function SignInPage() {
-  const enabled = Boolean(
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
-  );
+  const enabled = clerkEnabled();
 
   return (
     <SiteShell>

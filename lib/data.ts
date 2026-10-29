@@ -74,12 +74,26 @@ export async function getSubscriberCounts(session: StaffSession) {
 
 export async function getNetworkStatus(session: StaffSession) {
   return withTenant(session.tenantId, async (tx) => {
-    const [devices, liveSessions, openTickets] = await Promise.all([
+    const [devices, liveSessions, openTickets, routers] = await Promise.all([
       tx.nasDevice.count({ where: { isActive: true } }),
       tx.usageRollup.count(),
       tx.ticket.count({ where: { status: { in: ["open", "in_progress"] } } }),
+      // The routers themselves, so the dashboard can show what was saved
+      // rather than only how many there are. An operator who wired a router
+      // wants to see it there, wired, with the time it was last checked.
+      tx.nasDevice.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          nasName: true,
+          ipAddress: true,
+          wiringStatus: true,
+          lastVerifiedAt: true,
+        },
+        orderBy: { nasName: "asc" },
+      }),
     ]);
-    return { devices, liveSessions, openTickets };
+    return { devices, liveSessions, openTickets, routers };
   });
 }
 

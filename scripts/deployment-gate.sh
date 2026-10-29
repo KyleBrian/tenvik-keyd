@@ -148,6 +148,32 @@ else
   bad "the dashboard answered $code for a signed-in operator"; head -c 300 /tmp/gate-dash.txt; echo
 fi
 
+# A new operator has no router yet. The signup has to land on the step that
+# connects one, because an empty dashboard tells a new operator nothing
+# about what to do next.
+loc=$(curl -s -o /dev/null -D - -c /tmp/gate-flow.cookies \
+  -X POST "http://localhost:$GOOD/api/auth/register" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "organisation=Flow Check ISP" --data-urlencode "yourName=Flow Admin" \
+  --data-urlencode "email=flow@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --max-time 45 | grep -i "^location:" | tr -d '\r' | awk '{print $2}')
+case "$loc" in
+  */dashboard/network*) ok "a new operator lands on the router step" ;;
+  *) bad "a new operator landed on '$loc' instead of the router step" ;;
+esac
+
+# The customer portal has to load for a subscriber. It shares the root
+# layout with everything else, so anything that breaks the layout breaks
+# the portal — and a portal that returns 500 is a portal nobody can pay
+# their bill through.
+code=$(curl -s -o /tmp/gate-portal.txt -w "%{http_code}" \
+  --max-time 45 "http://localhost:$GOOD/portal/login")
+if [ "$code" = "200" ]; then
+  ok "the customer portal loads"
+else
+  bad "the customer portal answered $code"; head -c 300 /tmp/gate-portal.txt; echo
+fi
+
 code=$(curl -s -o /tmp/gate-badreg.txt -w "%{http_code}" -X POST "http://localhost:$BAD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \

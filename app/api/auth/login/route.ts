@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { landingFor } from "@/lib/landing";
 import { z } from "zod";
 import {
   verifyPassword,
@@ -99,7 +100,12 @@ export async function POST(req: Request) {
       data: { lastLoginAt: new Date() },
     });
 
-    const target = parsed.data.next?.startsWith("/") ? parsed.data.next : "/dashboard";
+    // An explicit destination always wins — the operator asked for a
+    // particular page. Otherwise: the router step first if there is no
+    // router yet, and the dashboard once there is.
+    const target = parsed.data.next?.startsWith("/")
+      ? parsed.data.next
+      : await landingFor(staff.tenantId);
     const res = NextResponse.redirect(new URL(target, req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;

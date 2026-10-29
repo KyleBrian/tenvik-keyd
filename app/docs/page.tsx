@@ -47,9 +47,9 @@ export const metadata: Metadata = {
 /** The integrations an operator has to bring or arrange. */
 const INTEGRATIONS = [
   {
-    name: "M-Pesa Daraja",
+    name: "M-Pesa",
     needs: "A Safaricom paybill and a merchant account.",
-    detail: "For collecting. Tenvik pushes the STK request and takes the callback.",
+    detail: "For collecting. Tenvik sends the payment request and takes the confirmation back.",
   },
   {
     name: "FreeRADIUS",
@@ -76,10 +76,10 @@ const INTEGRATIONS = [
       "For fiscal invoices. The buyer-facing QR format is not yet confirmed against a KRA source, so it ships withheld from fiscal invoices rather than shipped wrong.",
   },
   {
-    name: "PostgreSQL",
-    needs: "A PostgreSQL database, version 15 or newer.",
+    name: "A database",
+    needs: "PostgreSQL, version 15 or newer.",
     detail:
-      "Tenvik is the only application that writes to it. There is no cache to warm and no second datastore to reconcile.",
+      "Tenvik is the only thing that writes to it. There is no cache to warm and no second copy of your data to reconcile.",
   },
 ];
 
@@ -118,8 +118,8 @@ export default function DocsPage() {
             <ul className="mt-3 space-y-2.5 text-[15px] leading-relaxed text-ink-muted">
               <li>PostgreSQL 15 or newer</li>
               <li>Node.js 20 or newer, if you are running it yourself</li>
-              <li>A FreeRADIUS server, if subscribers authenticate through it</li>
-              <li>A Daraja merchant account, if you collect through M-Pesa</li>
+              <li>An access server, if subscribers authenticate through one</li>
+              <li>A Safaricom merchant account and paybill, if you collect through M-Pesa</li>
               <li>An SMS provider, if the customer portal is for real subscribers</li>
             </ul>
           </div>
@@ -234,7 +234,7 @@ export default function DocsPage() {
                 <span className="font-medium text-ink">
                   Add the paybill.
                 </span>{" "}
-                Daraja credentials, and the account reference the callback
+                M-Pesa credentials, and the account reference the confirmation
                 will match on. Get that mapping right and collections
                 reconcile without anybody touching a spreadsheet.
               </li>

@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "Platform — Tenvik",
   description:
-    "Billing, M-Pesa collection, FreeRADIUS provisioning, usage limits, subscriber messaging and KRA fiscal invoices — and what goes wrong in each of them.",
+    "Billing, M-Pesa collection, subscriber access, usage limits, subscriber messaging and KRA fiscal invoices — and what goes wrong in each of them.",
 };
 
 const PILLARS = [
@@ -57,16 +57,16 @@ terminate the session
   {
     n: "03",
     name: "Provisioning",
-    claim: "FreeRADIUS over UDP, and the attributes that matter.",
+    claim: "Access that switches on and off with the bill.",
     body: [
-      "Your subscribers are authenticated against the FreeRADIUS server you already run, and every session is metered: bytes in and out, time online, and which router served them.",
+      "Your subscribers are authenticated against the access server you already run, and every session is metered: bytes in and out, time online, and which router served them.",
       "A plan carries the settings that plan implies. Change the plan, and the next session gets the new ones.",
-      "Authentication and accounting are separate services on the RADIUS server and have to be pointed at separately. Getting that wrong is the usual reason usage stops arriving, and the bill quietly stops adding up.",
+      "Signing in and recording usage are two separate jobs, and they have to be pointed at separately. Getting that wrong is the usual reason usage stops arriving, and the bill quietly stops adding up.",
     ],
     panel: {
       label: "the two services, kept apart",
-      body: `AUTH   udp/1812   →  who is this
-ACCT   udp/1813   →  what did they use`,
+      body: `sign in   →  who is this
+usage     →  what did they use`,
       note: "Accounting is how usage becomes a bill. If it is not arriving, no invoice is going to be right.",
     },
   },
@@ -83,7 +83,7 @@ ACCT   udp/1813   →  what did they use`,
       body: `a limit, over a window
   on breach  →  the live session is throttled
   on clear   →  the session is restored`,
-      note: "The limit is enforced at the RADIUS layer, on the live session, not only on the next login.",
+      note: "The limit is enforced on the live session, not only on the next login.",
     },
   },
   {
@@ -133,7 +133,7 @@ export default function PlatformPage() {
               index={[
           { label: "The ledger", detail: "Money that balances, or does not exist" },
           { label: "Invoicing and collection", detail: "The bill, the notice and the money" },
-          { label: "Provisioning", detail: "FreeRADIUS over UDP" },
+          { label: "Provisioning", detail: "Access that follows the bill" },
           { label: "Usage and fair use", detail: "Rollups, and a limit that is enforced" },
           { label: "Notifications", detail: "One queue, many channels" },
           { label: "Fiscal invoice and portal", detail: "eTIMS, and what the subscriber sees" },
@@ -198,25 +198,24 @@ export default function PlatformPage() {
             cannot buy it for you and we will not pretend it is included.
           </FeatureCard>
           <FeatureCard eyebrow="Not included" title="Payment processing licences.">
-            Tenvik integrates with M-Pesa Daraja. It does not lend money,
+            Tenvik collects through M-Pesa. It does not lend money,
             hold funds, or issue the merchant account. That is your
             relationship with Safaricom, and it stays yours.
           </FeatureCard>
           <FeatureCard eyebrow="Not included" title="The network itself.">
             Routers, radios, fibre and the management of them are outside the
-            scope. Tenvik talks to your FreeRADIUS server and to your
-            subscriber sessions; it does not become your NMS.
+            scope. Tenvik talks to your access server and to your subscriber
+            sessions; it does not become your network manager.
           </FeatureCard>
         </div>
 
         <div className="mt-10">
           <Callout title="A note on how this gets deployed">
-            One PostgreSQL database, one application process, one scheduled
-            worker that ticks the job queue, and a FreeRADIUS server that is
-            probably already running. There is no message broker to operate
-            and no cache to warm. If that sounds small, it is deliberate: the
-            number of things that can be down at 3am should be as close to one
-            as you can make it.
+            One database and one application. The access server you already
+            run stays exactly where it is, and nothing else has to be
+            operated to keep billing working. If that sounds small, it is
+            deliberate: the number of things that can be down at 3am should
+            be as close to one as you can make it.
           </Callout>
         </div>
       </Section>

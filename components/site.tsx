@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SiteAuth } from "./site-auth";
+import { clerkEnabled as clerkIsEnabled } from "@/lib/clerk-config";
 
 /**
  * The marketing site kit.
@@ -24,9 +25,10 @@ const NAV = [
 ];
 
 export function SiteHeader() {
-  const clerkEnabled = Boolean(
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
-  );
+  // The SAME decision the root layout makes. If the header decided on its
+  // own, it would render Clerk's buttons on a page with no Clerk provider
+  // above it, and the whole site would come down on a header click.
+  const clerkEnabled = clerkIsEnabled();
 
   return (
     <header className="sticky top-0 z-50 border-b border-hair bg-bone/85 backdrop-blur-md">

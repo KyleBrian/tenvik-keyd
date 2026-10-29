@@ -31,10 +31,10 @@ const PLANS = [
     cadence: "per month",
     hosting: "Managed, or on your own server",
     includes: [
-      "Double-entry ledger and recurring invoicing",
-      "M-Pesa Daraja collection via STK push",
-      "FreeRADIUS provisioning and deprovisioning",
-      "Usage rollups and fair-use enforcement",
+      "A ledger that always balances, and bills that run themselves",
+      "M-Pesa collection, by push request or paybill",
+      "Subscriber connections, provisioned and removed",
+      "Usage tracking, and limits the network enforces",
       "SMS notifications, billed at provider cost",
       "Customer portal",
     ],
@@ -49,7 +49,7 @@ const PLANS = [
     includes: [
       "Everything in Starter",
       "WhatsApp notifications",
-      "eTIMS OSCU client with fiscal invoice submission",
+      "KRA eTIMS invoices, submitted for you",
       "Priority support, one business day",
       "Quarterly review of your billing configuration",
     ],
@@ -75,7 +75,7 @@ const INCLUDED = [
   "The platform, including every release",
   "The ledger, invoicing, collection, provisioning, usage and notifications",
   "The customer portal",
-  "Documentation, the operator runbook and the release verification suite",
+  "Documentation and an operator runbook",
   "Migration help from your current billing export",
 ];
 
@@ -214,15 +214,15 @@ export default function PricingPage() {
           <FactTable
             headers={["Capability", "Starter", "Growth", "Scale"]}
             rows={[
-              ["Double-entry ledger", "Included", "Included", "Included"],
+              ["A ledger that always balances", "Included", "Included", "Included"],
               ["Recurring invoicing and proration", "Included", "Included", "Included"],
-              ["M-Pesa Daraja collection", "Included", "Included", "Included"],
-              ["FreeRADIUS provisioning", "Included", "Included", "Included"],
-              ["Usage rollups and fair-use enforcement", "Included", "Included", "Included"],
+              ["M-Pesa collection", "Included", "Included", "Included"],
+              ["Subscriber provisioning", "Included", "Included", "Included"],
+              ["Usage tracking and fair-use limits", "Included", "Included", "Included"],
               ["SMS notifications", "At provider cost", "At provider cost", "At provider cost"],
               ["Customer portal", "Included", "Included", "Included"],
               ["WhatsApp notifications", "—", "Included", "Included"],
-              ["eTIMS OSCU client", "—", "Included", "Included"],
+              ["KRA eTIMS invoices", "—", "Included", "Included"],
               ["KRA eTIMS certification", "Not included", "Not included", "Not included"],
               ["Hosting", "Your server or managed", "Your server or managed", "Your server or managed"],
               ["Support", "Business days", "Priority, one business day", "Named engineer, same day"],

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input } from "@/components/ui";
@@ -200,6 +202,22 @@ export function NetworkConsole({
               </li>
             ))}
           </ul>
+
+          {/* The router is wired and saved. The next step is the work. */}
+          {report.ok && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-3">
+              <p className="text-xs text-zinc-500">
+                Saved. The platform keeps this wiring whether or not anyone is
+                signed in.
+              </p>
+              <Link
+                href="/dashboard"
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+              >
+                Continue to the dashboard
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

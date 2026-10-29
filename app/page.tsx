@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = {
   title: "Tenvik — billing software for internet service providers",
   description:
-    "Invoices, M-Pesa collection, RADIUS provisioning and a customer portal in one system, with a ledger that balances. Start a free trial or sign in.",
+    "Invoices, M-Pesa collection, subscriber provisioning and a customer portal in one system, with a ledger that balances. Start a free trial or sign in.",
 };
 
 const SURFACES = [
@@ -41,11 +41,26 @@ const SURFACES = [
 
 const CAPABILITIES = [
   ["Invoicing", "Recurring bills, prorated to the day, posted automatically."],
-  ["M-Pesa collection", "STK push and C2B, reconciled against your paybill."],
-  ["Provisioning", "FreeRADIUS and MikroTik, up and down, on the live session."],
-  ["Usage and fair use", "Hourly rollups, and limits the network actually enforces."],
+  ["M-Pesa collection", "Push requests and paybill payments, reconciled for you."],
+  ["Subscriber access", "Turn connections on and off, on the live session."],
+  ["Usage and fair use", "Hourly usage, and limits the network actually enforces."],
   ["Notifications", "SMS and WhatsApp for bills, arrears and suspensions."],
-  ["eTIMS", "Fiscal invoice packing and a customer portal."],
+  ["KRA invoices", "Fiscal invoice packing and a customer portal."],
+];
+
+const PROMISES = [
+  [
+    "It balances.",
+    "Every shilling lands in a journal entry, and the debits always equal the credits. Mistakes are reversed, never edited.",
+  ],
+  [
+    "It collects.",
+    "A subscriber is told before their access ends, and it actually ends. No notice, no cut-off, no dispute.",
+  ],
+  [
+    "It separates.",
+    "One operator never sees another operator's subscribers. Not by policy — by the database.",
+  ],
 ];
 
 const PLANS = [
@@ -73,14 +88,14 @@ export default function HomePage() {
             operatingSystem: "Web",
             url: "https://tenvik.co.ke",
             description:
-              "Billing software for internet service providers: recurring invoicing, M-Pesa Daraja collection, RADIUS provisioning, usage and fair-use enforcement, and a customer portal, on an append-only double-entry ledger.",
+              "Billing software for internet service providers: recurring invoicing, M-Pesa collection, subscriber provisioning, usage and fair-use enforcement, and a customer portal, on a ledger that always balances.",
             featureList: [
               "Recurring invoicing with proration",
-              "M-Pesa Daraja STK push and C2B collection",
-              "FreeRADIUS and MikroTik provisioning",
-              "Usage rollups and fair-use enforcement",
+              "M-Pesa collection by push request and paybill",
+              "Subscriber provisioning and disconnection",
+              "Usage tracking and fair-use enforcement",
               "SMS and WhatsApp notifications",
-              "KRA eTIMS fiscal invoice client",
+              "KRA eTIMS fiscal invoicing",
               "Customer self-service portal",
             ],
             offers: {
@@ -118,8 +133,8 @@ export default function HomePage() {
           </p>
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <SiteButton href="/sign-up">Create an account</SiteButton>
-            <SiteButton href="/sign-in" variant="secondary">
-              Sign in
+            <SiteButton href="/login" variant="secondary">
+              Operator sign-in
             </SiteButton>
           </div>
           <p className="mt-5 text-[13px] text-ink-faint">
@@ -184,16 +199,23 @@ export default function HomePage() {
         </div>
       </Section>
 
-      {/* Proof — short. */}
+      {/* What you are actually buying. Three promises, in the order they
+          matter — not a count of our own test suite, which is a fact about
+          us and not about the reader. */}
       <Section className="py-16 md:py-20">
         <div className="mx-auto max-w-site px-6">
-          <Eyebrow>Proof, not adjectives</Eyebrow>
-          <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-9 md:grid-cols-5">
-            <ProofStat value="28" label="Data models" />
-            <ProofStat value="392" label="Automated tests" />
-            <ProofStat value="24" label="RLS policies" />
-            <ProofStat value="27" label="Live gate checks" />
-            <ProofStat value="1" label="Stateful component" />
+          <Eyebrow>What you are buying</Eyebrow>
+          <div className="mt-10 grid gap-8 md:grid-cols-3">
+            {PROMISES.map(([title, detail]) => (
+              <div key={title}>
+                <h3 className="display text-[22px] leading-tight text-ink">
+                  {title}
+                </h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
+                  {detail}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </Section>

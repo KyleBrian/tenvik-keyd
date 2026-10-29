@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { landingFor } from "@/lib/landing";
 import { z } from "zod";
 import {
   createSession,
@@ -98,7 +99,13 @@ export async function POST(req: Request) {
     ...ctx,
   });
 
-  const target = new URL("/dashboard?welcome=1", req.url);
+  // The first thing a new operator needs is the router connected, not an
+  // empty dashboard. Once a router is registered, the dashboard is where
+  // they land.
+  const target = new URL(
+    (await landingFor(result.tenantId)) + "?welcome=1",
+    req.url,
+  );
   const res = NextResponse.redirect(target);
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
   return res;

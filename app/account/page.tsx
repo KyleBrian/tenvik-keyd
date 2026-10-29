@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AccountWidget } from "@/components/clerk-widgets";
+import { clerkEnabled } from "@/lib/clerk-config";
 import { SiteShell } from "@/components/site";
 
 export const metadata: Metadata = {
@@ -14,9 +15,7 @@ export const metadata: Metadata = {
  * the console; a subscriber looking at their own bill uses the portal.
  */
 export default function AccountPage() {
-  const enabled = Boolean(
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
-  );
+  const enabled = clerkEnabled();
 
   return (
     <SiteShell>

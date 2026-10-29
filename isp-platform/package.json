@@ -1,0 +1,65 @@
+{
+  "name": "isp-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-tenant ISP management platform: subscribers, plans, double-entry billing, M-Pesa Daraja payments, and FreeRADIUS/MikroTik provisioning.",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "postinstall": "prisma generate",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "node scripts/apply-migrations.mjs",
+    "db:verify": "node scripts/verify-rls.mjs",
+    "db:encrypt-secrets": "tsx scripts/encrypt-legacy-secrets.ts",
+    "test:e2e-radius": "tsx scripts/e2e-radius.ts",
+    "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
+    "gate": "bash scripts/deployment-gate.sh",
+    "db:setup": "npm run db:encrypt-secrets && npm run db:push && npm run db:migrate && npm run db:seed && npm run db:verify",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild"
+    ]
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@clerk/nextjs": "^7.9.20",
+    "@prisma/client": "^6.2.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.7.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.4",
+    "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "prisma": "^6.2.1",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.9"
+  }
+}

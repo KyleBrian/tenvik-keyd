@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { clerkEnabled } from "@/lib/clerk-config";
 import { Show, SignIn, SignUp, UserProfile } from "@clerk/nextjs";
 import { clerkAppearance } from "@/components/clerk-appearance";
 

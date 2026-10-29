@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkEnabled } from "@/lib/clerk-config";
 import "./globals.css";
 
 /**
@@ -28,9 +29,15 @@ import "./globals.css";
  * still works, and says so plainly on the sign-in pages — instead of
  * crashing every page in the application with a missing-key error.
  */
-const clerkConfigured = Boolean(
-  process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
-);
+// Clerk is the WEBSITE's account layer, and it is optional. It is mounted
+// only when it is switched on deliberately — see lib/clerk-config.ts for why
+// the keys being present is not enough.
+//
+// The operator console signs operators in with the platform's own scrypt
+// sessions and the customer portal signs subscribers in with its own SMS
+// PIN. Neither of them has ever needed Clerk, and neither of them should
+// be able to break because a key ended up in the environment.
+const clerkConfigured = clerkEnabled();
 
 export const metadata: Metadata = {
   metadataBase: new URL(

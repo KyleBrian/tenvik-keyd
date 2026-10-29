@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "Integrations — Tenvik",
   description:
-    "How Tenvik connects to M-Pesa Daraja, FreeRADIUS, MikroTik RouterOS, Africa's Talking, the WhatsApp Business API, KRA eTIMS OSCU and your own PostgreSQL — including what has to be true, and what breaks when it is not.",
+    "How Tenvik connects to M-Pesa, FreeRADIUS, MikroTik RouterOS, Africa's Talking, the WhatsApp Business API, KRA eTIMS and your own database — including what has to be true, and what breaks when it is not.",
 };
 
 interface Integration {
@@ -26,9 +26,11 @@ interface Integration {
 
 const INTEGRATIONS: Integration[] = [
   {
-    name: "M-Pesa Daraja",
-    speaks: "Safaricom's payment API. STK push to a handset, and the C2B callback when the money lands.",
-    protocol: "HTTPS, JSON, bearer credentials. Callback inbound over HTTPS.",
+    name: "M-Pesa",
+    speaks:
+      "Safaricom's payment service. You ask for a payment on the handset, and it tells us when the money lands.",
+    protocol:
+      "HTTPS, JSON, with a credential. The confirmation comes back to us over HTTPS.",
     mustBeTrue: [
       "A paybill registered to your merchant account, with its shortcode known to Tenvik.",
       "A publicly reachable callback URL that Safaricom can reach, terminated with TLS.",
@@ -40,23 +42,24 @@ const INTEGRATIONS: Integration[] = [
   {
     name: "FreeRADIUS",
     speaks: "Your authentication and accounting server. The one that already knows how to talk to your routers.",
-    protocol: "UDP. Authentication on 1812, accounting on 1813. The two are separate services and stay separate.",
+    protocol:
+      "Two separate services on your server: one that signs subscribers in, and one that records what they used. They stay separate, and they have to be pointed at separately.",
     mustBeTrue: [
-      "The shared secret identical on both sides, and the sql module pointed at the platform.",
+      "The shared secret identical on both sides, and the server reading subscriber details from Tenvik instead of from a second copy of them.",
       "A NAS entry for every router or concentrator that will authenticate subscribers.",
-      "Accounting configured to write records. An authentication-only FreeRADIUS produces a platform that bills correctly and nobody can explain why.",
+      "Recording switched on. Signing subscribers in without recording what they used produces a platform that bills correctly and nobody can explain why.",
     ],
     failsWhen:
-      "The accounting port is unreachable. Authentication keeps working, so nothing looks broken, and usage silently never arrives. Any bill raised without it is a bill raised on an estimate, and it will be wrong in the direction that costs the operator money.",
+      "The recording service is unreachable. Signing in keeps working, so nothing looks broken, and usage silently never arrives. Any bill raised without it is a bill raised on an estimate, and it will be wrong in the direction that costs the operator money.",
   },
   {
     name: "MikroTik RouterOS",
-    speaks: "Your routers, through RouterOS's own RADIUS client.",
-    protocol: "RADIUS over UDP, initiated by the router.",
+    speaks: "Your routers, through the RADIUS client they already have.",
+    protocol: "RADIUS, with the router making the call.",
     mustBeTrue: [
       "A RADIUS client configured on the router with the same shared secret.",
       "The router registered as a NAS, and its address matching what the router reports.",
-      "Firewall rules permitting UDP to the FreeRADIUS server.",
+      "Firewall rules letting your routers reach the access server.",
     ],
     failsWhen:
       "The NAS address recorded does not match what the router reports, and accounting is attributed to the wrong device. Subscriber sessions still authenticate. The usage figures look plausible and are wrong, which is the worst kind of wrong.",
@@ -86,8 +89,8 @@ const INTEGRATIONS: Integration[] = [
       "A template has not been approved, or a subscriber has not opted in. The message is recorded as skipped, with the reason. It is never reported as delivered.",
   },
   {
-    name: "KRA eTIMS (OSCU)",
-    speaks: "The Kenya Revenue Authority's online sales control unit.",
+    name: "KRA eTIMS",
+    speaks: "The Kenya Revenue Authority's invoice system.",
     protocol: "HTTPS, JSON, signed with the taxpayer PIN, to the endpoint your registration is given.",
     mustBeTrue: [
       "An active taxpayer registration and its PIN.",
@@ -100,10 +103,11 @@ const INTEGRATIONS: Integration[] = [
   {
     name: "PostgreSQL",
     speaks: "Your database, directly. For reporting, reconciliation and anything else that wants SQL rather than HTTP.",
-    protocol: "TCP with TLS. Row-level security applies to every role, including the one you connect with.",
+    protocol:
+      "TCP with TLS. Every query is scoped to one operator, including the ones your reporting tool sends.",
     mustBeTrue: [
       "A role created for reporting, granted read access. Do not hand out the owner role.",
-      "The tenant set on the connection, or the role's tenant bound in its session settings.",
+      "Your reporting role bound to your operator, so it can only ever see your own rows.",
       "TLS configured and verified.",
     ],
     failsWhen:
@@ -116,7 +120,7 @@ const INTEGRATIONS: Integration[] = [
     mustBeTrue: [
       "A staff account with the role that carries the capability you need.",
       "TLS in front of the application.",
-      "For anything long-running, a scheduler to tick the job queue — the worker is a small HTTP client, not a daemon you have to babysit.",
+      "For anything long-running, a scheduler to run the background work — it is a small HTTP client, not a daemon you have to babysit.",
     ],
     failsWhen:
       "A session is revoked. Because sessions are verified against the database on every request rather than carrying their own long-lived token, revocation is immediate rather than eventual.",
@@ -128,15 +132,15 @@ export default function IntegrationsPage() {
     <SiteShell>
       <PageHero
         eyebrow="Integrations"
-        title="Connect your architecture."
+        title="Connect what you already run."
         lead="Operators read this page looking for the reason it will not work for them. So here it is: for each integration, what it talks to, what has to be true, and what happens when it is misconfigured. If something you need is missing, say so — that list is the roadmap."
               index={[
-          { label: "M-Pesa Daraja", detail: "STK push and the C2B callback" },
+          { label: "M-Pesa", detail: "Payment requests, and the confirmation when money lands" },
           { label: "FreeRADIUS", detail: "Authentication and accounting, kept apart" },
           { label: "MikroTik RouterOS", detail: "The router's own RADIUS client" },
           { label: "Africa's Talking", detail: "SMS, and the delivery record" },
           { label: "WhatsApp Business API", detail: "Templates, and the ones you must get approved" },
-          { label: "KRA eTIMS (OSCU)", detail: "Fiscal invoice submission" },
+          { label: "KRA eTIMS", detail: "Fiscal invoice submission" },
           { label: "PostgreSQL", detail: "Direct access, still tenant-scoped" },
           { label: "Your own systems", detail: "The HTTP API and the worker" },
         ]}

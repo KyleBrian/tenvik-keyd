@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { Show, SignIn, SignUp, UserProfile } from "@clerk/nextjs";
+import { clerkAppearance } from "@/components/clerk-appearance";
+
+/**
+ * The Clerk widgets.
+ *
+ * These are client components because Clerk's components are client
+ * components. Whether Clerk is actually configured is decided on the
+ * server — it depends on a secret key that must never reach the browser —
+ * and passed in as a prop.
+ *
+ * When it is not configured, the pages say exactly what is missing and point
+ * at the sign-ins that do work. They do not render a broken widget and call
+ * it a day.
+ */
+
+function PrimaryLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="rounded-xl bg-viridian px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function SecondaryLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="rounded-xl border border-hair bg-paper px-5 py-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint"
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function SignInWidget({ enabled }: { enabled: boolean }) {
+  if (!enabled) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <PrimaryLink href="/login">Operator sign-in</PrimaryLink>
+        <SecondaryLink href="/contact">Talk to us</SecondaryLink>
+      </div>
+    );
+  }
+  return (
+    <div className="flex justify-center">
+      <SignIn appearance={clerkAppearance} />
+    </div>
+  );
+}
+
+export function SignUpWidget({ enabled }: { enabled: boolean }) {
+  if (!enabled) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <PrimaryLink href="/contact">Talk to us</PrimaryLink>
+        <SecondaryLink href="/docs">Read the docs</SecondaryLink>
+      </div>
+    );
+  }
+  return (
+    <div className="flex justify-center">
+      <SignUp appearance={clerkAppearance} />
+    </div>
+  );
+}
+
+export function AccountWidget({ enabled }: { enabled: boolean }) {
+  if (!enabled) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <PrimaryLink href="/login">Operator sign-in</PrimaryLink>
+        <SecondaryLink href="/portal/login">Subscriber portal</SecondaryLink>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex justify-center">
+      <div className="w-full max-w-2xl">
+        <Show when="signed-in">
+          <UserProfile appearance={clerkAppearance} />
+        </Show>
+        <Show when="signed-out">
+          <div className="panel p-7">
+            <p className="text-[16px] leading-relaxed text-ink-muted">
+              You are not signed in.
+            </p>
+            <Link
+              href="/sign-in"
+              className="mt-5 inline-flex rounded-xl bg-viridian px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
+            >
+              Sign in
+            </Link>
+          </div>
+        </Show>
+      </div>
+    </div>
+  );
+}

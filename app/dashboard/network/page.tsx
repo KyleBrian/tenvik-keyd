@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
   const devices = await listNasDevices(session);
+  const firstRun = devices.length === 0;
 
   const tenant = await withTenant(session.tenantId, (tx) =>
     tx.tenant.findUnique({
@@ -21,8 +22,12 @@ export default async function NetworkPage() {
   return (
     <>
       <PageHeader
-        title="Network"
-        description="Connect and manage the MikroTik routers that serve your subscribers."
+        title={firstRun ? "Connect your router" : "Network"}
+        description={
+          firstRun
+            ? "Tenvik bills your subscribers, but their access is controlled by your MikroTik. So the router comes first — the dashboard opens once it is wired."
+            : "Connect and manage the MikroTik routers that serve your subscribers."
+        }
         action={
           <Link
             href="/dashboard/settings"
@@ -33,6 +38,33 @@ export default async function NetworkPage() {
         }
       />
 
+      {firstRun && (
+        <Card
+          title="Three steps, and you are billing"
+          description="Nothing here is a one-off setup. It is saved against your organisation, and it keeps working whether or not anyone is signed in."
+        >
+          <ol className="space-y-3 text-sm text-zinc-400">
+            <li>
+              <span className="text-zinc-200">1. Register the router.</span> Its
+              address and the credentials it uses are stored encrypted. Signing
+              out later does not disconnect it — the platform still reaches it
+              for every apply and every check.
+            </li>
+            <li>
+              <span className="text-zinc-200">2. Apply.</span> Tenvik points
+              the router&apos;s RADIUS client at your server and opens the
+              listener it uses to throttle and disconnect a live session.
+            </li>
+            <li>
+              <span className="text-zinc-200">3. Verify, then work.</span> The
+              check reads the router without changing it, so you know the
+              wiring took. Then your dashboard opens with the router on it.
+            </li>
+          </ol>
+        </Card>
+      )}
+
+      <div className={firstRun ? "mb-4" : ""}>
       <Card
         title="MikroTik routers"
         description="Register a router, point it at the RADIUS server, and verify the wiring"
@@ -47,6 +79,7 @@ export default async function NetworkPage() {
           tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
         />
       </Card>
+      </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card title="What Apply does">

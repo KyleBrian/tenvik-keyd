@@ -178,7 +178,7 @@ export default function AboutPage() {
             </p>
             <p className="text-[17px] leading-relaxed text-ink-muted">
               If you have a specific technical question — a RADIUS
-              configuration, a Daraja callback that is not landing, a number
+              configuration, a payment confirmation that is not landing, a number
               that does not add up — put it in the message field. A concrete
               question gets a concrete answer, and usually the same day.
             </p>

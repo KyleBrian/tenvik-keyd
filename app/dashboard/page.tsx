@@ -187,6 +187,36 @@ export default async function DashboardPage({
             <Row label="Usage records" value={network.liveSessions} />
             <Row label="Open tickets" value={network.openTickets} />
           </dl>
+
+          {network.routers.length > 0 && (
+            <ul className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
+              {network.routers.map((r) => (
+                <li key={r.id} className="text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-300">{r.nasName}</span>
+                    <span
+                      className={
+                        r.wiringStatus === "wired"
+                          ? "text-emerald-400"
+                          : "text-amber-400"
+                      }
+                    >
+                      {r.wiringStatus === "wired" ? "wired" : "not wired"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-zinc-600">
+                    {r.ipAddress ?? "—"}
+                    {r.lastVerifiedAt
+                      ? ` · checked ${r.lastVerifiedAt
+                          .toISOString()
+                          .slice(0, 16)
+                          .replace("T", " ")}`
+                      : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card

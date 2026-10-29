@@ -1,0 +1,12 @@
+# Cron alternative to the systemd unit.
+#
+#   crontab -e
+#
+# Run one tick every minute. The script sleeps between ticks, so run it
+# under systemd instead if you would rather not have a long-lived process
+# managed by cron.
+#
+# The session cookie is written to a temp file that only the worker user
+# can read, and the file is removed when the script exits.
+
+* * * * * /bin/bash /opt/isp-platform/scripts/worker.sh >> /var/log/isp-worker.log 2>&1

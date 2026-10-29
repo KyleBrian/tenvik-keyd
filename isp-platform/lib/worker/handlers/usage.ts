@@ -1,0 +1,841 @@
+/**
+ * Usage and fair-use job handlers.
+ *
+ * Two jobs:
+ *
+ *   - `ingest_usage` reads the FreeRADIUS accounting table and rolls it up
+ *     into `usage_rollups`. It is idempotent: running it twice for the
+ *     same window leaves exactly the same numbers behind.
+ *   - `fup_enforce` finds the subscriptions that are over their fair-use
+ *     cap and pushes a throttle to the live session with CoA.
+ *
+ * The FreeRADIUS database is NOT the application database. An ISP runs its
+ * own FreeRADIUS, and it is configured through RADIUS_DB_URL. When that is
+ * missing, the ingest does not quietly write nothing and report success —
+ * it marks the job failed and says why, because a silent zero is the
+ * failure mode that hides for a month: the usage screen stays empty and
+ * nobody notices until the revenue is wrong.
+ *
+ * The CoA transport lives here rather than in the shared radius client
+ * because the attribute set is vendor-specific and the shared builder only
+ * speaks the MikroTik dialect. See DELIVERABLE.md.
+ */
+
+import { createHash, randomBytes } from "node:crypto";
+import { createSocket } from "node:dgram";
+
+import { withTenant, type TenantClient } from "@/lib/db";
+import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
+import { registerJobHandler } from "@/lib/worker/registry";
+import type { JobContext, JobResult } from "@/lib/worker/types";
+import {
+  persistRollups,
+  planRollups,
+  radiusDatabaseUrl,
+  RadiusAccountingSource,
+  totalBytes,
+  type SubscriptionWindow,
+  type UsagePeriod,
+} from "@/lib/usage/rollup";
+import {
+  capBytesForPlan,
+  coaThrottleFromDecision,
+  evaluateFup,
+  throttleKbpsFor,
+  usedBytesForPeriod,
+  vendorOf,
+  type CoaThrottle,
+} from "@/lib/usage/fup";
+
+export const INGEST_USAGE_JOB = "ingest_usage";
+export const FUP_ENFORCE_JOB = "fup_enforce";
+
+/** How long a CoA waits for an answer before it is given up on. */
+const COA_TIMEOUT_MS = 3000;
+
+/**
+ * How far back the ingest looks for sessions.
+ *
+ * Two billing periods by default: the current one, and the one before it —
+ * a session that started in the previous period and closed during this one
+ * is only counted when the previous period is recomputed.
+ */
+const DEFAULT_LOOKBACK_DAYS = 62;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// ingest_usage
+// ---------------------------------------------------------------------------
+
+/**
+ * Read the accounting table and roll it up.
+ *
+ * The window is derived from the tenant's own billing periods, so a
+ * subscriber is measured against the period they are billed for. Sessions
+ * are attributed to the period in which they started, and the previous
+ * period is recomputed as well so that a session which closes late is not
+ * lost.
+ */
+export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
+  const url = radiusDatabaseUrl();
+
+  if (!url) {
+    return degrade(
+      ctx,
+      "ingest_usage: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
+        "FreeRADIUS accounting database. No usage rollups were written.",
+    );
+  }
+
+  const now = new Date();
+  const lookbackDays = envInt("USAGE_LOOKBACK_DAYS", DEFAULT_LOOKBACK_DAYS);
+  const windowFrom = new Date(now.getTime() - lookbackDays * DAY_MS);
+
+  let windows: SubscriptionWindow[];
+  try {
+    windows = await loadSubscriptionWindows(ctx.tenantId, windowFrom, now);
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: could not read the subscriptions of tenant ${ctx.tenantId}: ${message(error)}`,
+    );
+  }
+
+  if (windows.length === 0) {
+    // Nothing to roll up. This is not a failure — a tenant with no
+    // subscriptions in the window has no usage — but it is reported rather
+    // than passed over in silence.
+    return {
+      ok: true,
+      detail:
+        "ingest_usage: no subscriptions have a billing period in the lookback " +
+        "window, so there was nothing to roll up.",
+    };
+  }
+
+  const source = RadiusAccountingSource.forUrl(url);
+
+  let rows;
+  try {
+    const from = windows.reduce(
+      (earliest, w) =>
+        w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
+      windows[0]!.periods[0]!.periodStart,
+    );
+    rows = await source.readRows({ from, to: now });
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: the FreeRADIUS accounting table could not be read: ${message(error)}`,
+    );
+  }
+
+  const plan = planRollups(rows, windows);
+  const writes = plan.writes;
+
+  try {
+    await withTenant(ctx.tenantId, async (tx) => {
+      await persistRollups(tx, ctx.tenantId, writes);
+
+      // The fair-use check runs against the usage that was just written, so
+      // the cap is enforced in the same breath as the ingest. The key is
+      // bucketed by the hour, which keeps the queue from filling up while
+      // still re-checking often enough to catch a subscriber who crosses
+      // the cap mid-period.
+      await enqueueFupEnforcement(tx, ctx.tenantId, now);
+    });
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: the usage rollups could not be written: ${message(error)}`,
+    );
+  }
+
+  const bytes = writes.reduce((sum, w) => sum + totalBytes(w), 0n);
+
+  return {
+    ok: true,
+    detail:
+      `ingest_usage: ${rows.length} accounting rows read, ${writes.length} rollups written ` +
+      `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
+      `${plan.zeroUsageRows} rows ignored (no usage).`,
+  };
+}
+
+/**
+ * The billing periods each subscription's usage is rolled up into.
+ *
+ * The current period, and the period before it. The previous period is
+ * derived from the length of the current one — the cycle anchor is preserved
+ * on the subscription, so the length does not drift when a plan changes.
+ */
+async function loadSubscriptionWindows(
+  tenantId: string,
+  windowFrom: Date,
+  now: Date,
+): Promise<SubscriptionWindow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const subscriptions = await tx.subscription.findMany({
+      select: {
+        id: true,
+        radiusUsername: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+      },
+    });
+
+    const windows: SubscriptionWindow[] = [];
+
+    for (const subscription of subscriptions) {
+      const currentStart = subscription.currentPeriodStart;
+      const currentEnd = subscription.currentPeriodEnd;
+
+      // A subscription whose period ended before the lookback window is
+      // not recomputed — there is nothing left to collect for it.
+      if (currentEnd < windowFrom) continue;
+
+      const periods: UsagePeriod[] = [
+        { periodStart: currentStart, periodEnd: currentEnd },
+      ];
+
+      const span = currentEnd.getTime() - currentStart.getTime();
+      if (span > 0) {
+        const previous: UsagePeriod = {
+          periodStart: new Date(currentStart.getTime() - span),
+          periodEnd: currentStart,
+        };
+        if (previous.periodEnd > windowFrom && previous.periodStart < now) {
+          periods.unshift(previous);
+        }
+      }
+
+      windows.push({
+        subscriptionId: subscription.id,
+        username: subscription.radiusUsername,
+        periods,
+      });
+    }
+
+    return windows;
+  });
+}
+
+/**
+ * Queue the fair-use check for this tenant.
+ *
+ * The insert is a no-op when a job for the same hour is already queued, so
+ * an ingest that runs every fifteen minutes does not fill the queue.
+ */
+async function enqueueFupEnforcement(
+  tx: TenantClient,
+  tenantId: string,
+  now: Date,
+): Promise<void> {
+  const hourBucket = Math.floor(now.getTime() / (60 * 60 * 1000));
+
+  await tx.jobQueue.createMany({
+    data: [
+      {
+        tenantId,
+        kind: FUP_ENFORCE_JOB,
+        payload: { triggeredBy: INGEST_USAGE_JOB },
+        idempotencyKey: `fup:${tenantId}:${hourBucket}`,
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// fup_enforce
+// ---------------------------------------------------------------------------
+
+/**
+ * Enforce the fair-use cap.
+ *
+ * Every subscription that is over its cap is throttled — the session is
+ * slowed down, not cut — and the new rate is pushed to the live session
+ * with a CoA request. A subscriber with no live session has nothing to
+ * throttle; that is reported rather than passed over.
+ */
+export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
+  const url = radiusDatabaseUrl();
+
+  if (!url) {
+    return degrade(
+      ctx,
+      "fup_enforce: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
+        "FreeRADIUS accounting database. No fair-use throttle was applied.",
+    );
+  }
+
+  const now = new Date();
+  const source = RadiusAccountingSource.forUrl(url);
+  const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
+
+  let state;
+  try {
+    state = await loadFupState(ctx.tenantId);
+  } catch (error) {
+    return degrade(
+      ctx,
+      `fup_enforce: could not read the subscriptions of tenant ${ctx.tenantId}: ${message(error)}`,
+    );
+  }
+
+  const devices = await withTenant(ctx.tenantId, async (tx) =>
+    nasTargetsFrom(
+      await tx.nasDevice.findMany({ where: { isActive: true } }),
+      ctx.tenantId,
+    ),
+  );
+
+  let throttled = 0;
+  let alreadyThrottled = 0;
+  let noLiveSession = 0;
+  let failed = 0;
+  const problems: string[] = [];
+
+  for (const subscription of state) {
+    const cap = capBytesForPlan(subscription.plan);
+    if (cap <= 0n) continue; // Unlimited.
+
+    const used = usedBytesForPeriod(
+      subscription.rollups,
+      subscription.currentPeriodStart,
+      subscription.currentPeriodEnd,
+    );
+
+    const decision = evaluateFup({
+      usedBytes: used,
+      capBytes: cap,
+      throttleKbps: throttleKbpsFor(subscription.plan, throttleOverride),
+      vendor: vendorOf(subscription.plan),
+    });
+
+    if (!decision.exceeded) continue;
+
+    let live;
+    try {
+      live = await source.findLiveSession(subscription.radiusUsername);
+    } catch (error) {
+      problems.push(
+        `${subscription.radiusUsername}: the live session could not be read (${message(error)})`,
+      );
+      failed += 1;
+      continue;
+    }
+
+    if (!live || !live.sessionId) {
+      // No session to slow down. The cap is still over, so the next
+      // authorisation has to pick it up.
+      noLiveSession += 1;
+      continue;
+    }
+
+    const throttle = coaThrottleFromDecision({
+      username: subscription.radiusUsername,
+      sessionId: live.sessionId,
+      decision,
+    });
+    if (!throttle) continue;
+
+    const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
+    if (applied && sameAttributes(applied, decision.attributes)) {
+      // The session is already running at the throttled rate. Re-sending
+      // the same CoA every hour would be noise, not enforcement.
+      alreadyThrottled += 1;
+      continue;
+    }
+
+    const device = deviceFor(devices, live.nasIpAddress);
+    if (!device) {
+      problems.push(
+        `${subscription.radiusUsername}: no NAS device is configured for ` +
+          `${live.nasIpAddress ?? "an unknown address"}, so the throttle could not be sent`,
+      );
+      failed += 1;
+      continue;
+    }
+
+    const host = device.ipAddress ?? live.nasIpAddress;
+    if (!host) {
+      problems.push(
+        `${subscription.radiusUsername}: the NAS device has no address, so the throttle could not be sent`,
+      );
+      failed += 1;
+      continue;
+    }
+
+    const result = await sendCoa(
+      {
+        host,
+        port: device.coaPort || 3799,
+        secret: device.secret,
+      },
+      throttle,
+    );
+
+    if (!result.ok) {
+      problems.push(
+        `${subscription.radiusUsername}: the throttle was not accepted (${result.error ?? "unknown error"})`,
+      );
+      failed += 1;
+      continue;
+    }
+
+    await recordThrottle(ctx.tenantId, subscription.id, decision.attributes, now);
+    throttled += 1;
+  }
+
+  const summary =
+    `fup_enforce: ${throttled} throttled, ${alreadyThrottled} already at the throttled rate, ` +
+    `${noLiveSession} over the cap with no live session, ${failed} failed.`;
+
+  if (problems.length > 0) {
+    const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
+    console.error(`[usage] ${detail}`);
+    await markJobFailed(ctx, detail);
+    return { ok: false, detail };
+  }
+
+  return { ok: true, detail: summary };
+}
+
+/** The subscriptions to check, with their plan and their current usage. */
+interface FupSubscription {
+  id: string;
+  radiusUsername: string;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+  plan: {
+    dataCapBytes: bigint;
+    downloadKbps: number;
+    uploadKbps: number;
+    radiusVendor: string;
+  };
+  rollups: Array<{ inputOctets: bigint; outputOctets: bigint; periodStart: Date }>;
+}
+
+async function loadFupState(tenantId: string): Promise<FupSubscription[]> {
+  return withTenant(tenantId, async (tx) => {
+    const subscriptions = await tx.subscription.findMany({
+      where: { status: { in: ["active", "grace"] } },
+      include: { plan: true },
+    });
+
+    if (subscriptions.length === 0) return [];
+
+    const earliest = subscriptions.reduce(
+      (min, s) =>
+        s.currentPeriodStart < min ? s.currentPeriodStart : min,
+      subscriptions[0]!.currentPeriodStart,
+    );
+    const latest = subscriptions.reduce(
+      (max, s) => (s.currentPeriodEnd > max ? s.currentPeriodEnd : max),
+      subscriptions[0]!.currentPeriodEnd,
+    );
+
+    const rollups = await tx.usageRollup.findMany({
+      where: {
+        periodStart: { gte: earliest, lt: latest },
+      },
+      select: {
+        subscriptionId: true,
+        inputOctets: true,
+        outputOctets: true,
+        periodStart: true,
+      },
+    });
+
+    const bySubscription = new Map<string, FupSubscription["rollups"]>();
+    for (const rollup of rollups) {
+      const bucket = bySubscription.get(rollup.subscriptionId) ?? [];
+      bucket.push({
+        inputOctets: rollup.inputOctets,
+        outputOctets: rollup.outputOctets,
+        periodStart: rollup.periodStart,
+      });
+      bySubscription.set(rollup.subscriptionId, bucket);
+    }
+
+    return subscriptions.map((subscription) => ({
+      id: subscription.id,
+      radiusUsername: subscription.radiusUsername,
+      currentPeriodStart: subscription.currentPeriodStart,
+      currentPeriodEnd: subscription.currentPeriodEnd,
+      plan: {
+        dataCapBytes: subscription.plan.dataCapBytes,
+        downloadKbps: subscription.plan.downloadKbps,
+        uploadKbps: subscription.plan.uploadKbps,
+        radiusVendor: subscription.plan.radiusVendor,
+      },
+      rollups: bySubscription.get(subscription.id) ?? [],
+    }));
+  });
+}
+
+/** The attributes last sent to a subscriber's NAS. */
+async function readAppliedAttributes(
+  tenantId: string,
+  subscriptionId: string,
+): Promise<Array<{ attribute: string; value: string }> | null> {
+  return withTenant(tenantId, async (tx) => {
+    const provision = await tx.radiusProvision.findUnique({
+      where: { subscriptionId },
+      select: { attributes: true, appliedAt: true },
+    });
+
+    if (!provision || !provision.appliedAt) return null;
+    if (!Array.isArray(provision.attributes)) return null;
+
+    return provision.attributes as Array<{ attribute: string; value: string }>;
+  });
+}
+
+/** Record the rate that was pushed to the NAS. */
+async function recordThrottle(
+  tenantId: string,
+  subscriptionId: string,
+  attributes: Array<{ attribute: string; value: string }>,
+  appliedAt: Date,
+): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.radiusProvision.upsert({
+      where: { subscriptionId },
+      create: {
+        tenantId,
+        subscriptionId,
+        attributes: attributes,
+        appliedAt,
+      },
+      update: {
+        attributes: attributes,
+        appliedAt,
+      },
+    });
+  });
+}
+
+/** Do two attribute lists say the same thing? */
+function sameAttributes(
+  a: Array<{ attribute: string; value: string }>,
+  b: Array<{ attribute: string; value: string }>,
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, index) =>
+      item.attribute === b[index]?.attribute && item.value === b[index]?.value,
+  );
+}
+
+/** The NAS device that serves a given address. */
+function deviceFor(devices: NasTarget[], address: string | null) {
+  if (!address) return undefined;
+
+  const wanted = address.trim().toLowerCase();
+
+  return (
+    devices.find((d) => (d.ipAddress ?? "").trim().toLowerCase() === wanted) ??
+    devices.find((d) => d.nasName.trim().toLowerCase() === wanted)
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CoA transport
+// ---------------------------------------------------------------------------
+
+/**
+ * RADIUS attribute types.
+ *
+ * The vendor attributes share the type number with the standard attributes
+ * — that is how the vendor id in the dictionary disambiguates them.
+ */
+const ATTR_TYPE: Record<string, number> = {
+  "User-Name": 1,
+  "NAS-IP-Address": 4,
+  "Session-Timeout": 27,
+  "Acct-Session-Id": 32,
+  "Mikrotik-Rate-Limit": 8, // vendor 14988
+  "WISPr-Bandwidth-Max-Down": 8, // vendor 14122
+  "WISPr-Bandwidth-Max-Up": 7, // vendor 14122
+  "Cisco-AVPair-Attribute-Desc": 1, // vendor 9
+};
+
+const CODE_COA_REQUEST = 11;
+const CODE_COA_ACK = 12;
+const CODE_COA_NAK = 13;
+
+export interface CoaResult {
+  ok: boolean;
+  /** The RADIUS code that came back: 12 (ACK) or 13 (NAK). */
+  code?: number;
+  error?: string;
+}
+
+/**
+ * Build a CoA-Request.
+ *
+ * The attribute list is generic, because the fair-use policy produces the
+ * attribute set for whichever dialect the router speaks and the shared
+ * radius client only encodes the MikroTik one.
+ */
+export function buildCoaRequest(params: {
+  username: string;
+  sessionId: string;
+  nasIp: string;
+  secret: string;
+  attributes: Array<{ attribute: string; value: string }>;
+  identifier?: number;
+}): { packet: Buffer; requestAuthenticator: Buffer } {
+  const identifier = params.identifier ?? Math.floor(Math.random() * 256);
+  const authenticator = randomBytes(16);
+
+  const encoded = params.attributes.map((attribute) =>
+    encodeAttribute(attribute.attribute, attribute.value),
+  );
+
+  const body = Buffer.concat(encoded);
+  const length = 20 + body.length;
+
+  const header = Buffer.alloc(4);
+  header.writeUInt8(CODE_COA_REQUEST, 0);
+  header.writeUInt8(identifier, 1);
+  header.writeUInt16BE(length, 2);
+
+  return {
+    packet: Buffer.concat([header, authenticator, body]),
+    requestAuthenticator: authenticator,
+  };
+}
+
+function encodeAttribute(name: string, value: string): Buffer {
+  const type = ATTR_TYPE[name];
+  if (type === undefined) {
+    // A silent no-op here would produce a CoA packet that looks fine and
+    // does nothing, which is the hardest kind of bug to find.
+    throw new Error(`Unknown RADIUS attribute for CoA: ${name}`);
+  }
+
+  let payload: Buffer;
+
+  if (name === "NAS-IP-Address") {
+    payload = Buffer.from(value.split(".").map((part) => Number(part) & 0xff));
+    if (payload.length !== 4) {
+      throw new Error(`Invalid NAS-IP-Address for CoA: ${value}`);
+    }
+  } else if (name === "Session-Timeout") {
+    payload = Buffer.alloc(4);
+    payload.writeInt32BE(Number.parseInt(value, 10) || 0);
+  } else {
+    payload = Buffer.from(value, "utf8");
+  }
+
+  return Buffer.concat([Buffer.from([type, payload.length + 2]), payload]);
+}
+
+/**
+ * Push a throttle to a live session.
+ *
+ * The packet is a CoA-Request (RFC 5176). The response is checked: a
+ * CoA-NAK means the NAS refused, and a response whose authenticator does
+ * not validate means the shared secret differs between the two ends — a
+ * different problem with the same symptom, so they are reported apart.
+ */
+export async function sendCoa(
+  target: { host: string; port: number; secret: string },
+  throttle: CoaThrottle,
+): Promise<CoaResult> {
+  const attributes = [
+    { attribute: "User-Name", value: throttle.username },
+    { attribute: "Acct-Session-Id", value: throttle.sessionId },
+    { attribute: "NAS-IP-Address", value: target.host },
+    ...throttle.attributes.filter(
+      (a) => a.attribute !== "Acct-Session-Id",
+    ),
+  ];
+
+  let built;
+  try {
+    built = buildCoaRequest({
+      username: throttle.username,
+      sessionId: throttle.sessionId,
+      nasIp: target.host,
+      secret: target.secret,
+      attributes,
+    });
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+
+  return new Promise<CoaResult>((resolve) => {
+    const socket = createSocket("udp4");
+    let settled = false;
+
+    const finish = (result: CoaResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        socket.close();
+      } catch {
+        // Already closed. Nothing to do.
+      }
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      finish({
+        ok: false,
+        error: `No CoA response from ${target.host}:${target.port} within ${COA_TIMEOUT_MS}ms.`,
+      });
+    }, COA_TIMEOUT_MS);
+
+    socket.on("error", (error: Error) => {
+      finish({
+        ok: false,
+        error: `Cannot reach the NAS at ${target.host}:${target.port} — ${error.message}`,
+      });
+    });
+
+    socket.on("message", (response: Buffer) => {
+      if (response.length < 20) {
+        finish({ ok: false, error: "The CoA response is shorter than a RADIUS packet." });
+        return;
+      }
+
+      const code = response[0]!;
+
+      if (!verifyResponseAuthenticator(
+        response,
+        built.requestAuthenticator,
+        target.secret,
+      )) {
+        finish({
+          ok: false,
+          code,
+          error:
+            "The CoA response authenticator did not validate. The shared secret differs between the platform and the router.",
+        });
+        return;
+      }
+
+      if (code === CODE_COA_ACK) {
+        finish({ ok: true, code });
+        return;
+      }
+
+      if (code === CODE_COA_NAK) {
+        finish({
+          ok: false,
+          code,
+          error: "The NAS refused the CoA request (CoA-NAK).",
+        });
+        return;
+      }
+
+      finish({
+        ok: false,
+        code,
+        error: `Unexpected RADIUS response code ${code} to a CoA request.`,
+      });
+    });
+
+    socket.send(built.packet, target.port, target.host, (error) => {
+      if (error) {
+        finish({
+          ok: false,
+          error: `Cannot send the CoA to ${target.host}:${target.port} — ${error.message}`,
+        });
+      }
+    });
+  });
+}
+
+/**
+ * Verify the authenticator of a RADIUS response.
+ *
+ * The response authenticator is MD5 over the code, id and length, the
+ * request authenticator, the response attributes and the shared secret
+ * (RFC 2865 section 3, and the same construction for a CoA-ACK).
+ */
+function verifyResponseAuthenticator(
+  response: Buffer,
+  requestAuthenticator: Buffer,
+  secret: string,
+): boolean {
+  const expected = createHash("md5")
+    .update(response.subarray(0, 4))
+    .update(requestAuthenticator)
+    .update(response.subarray(20))
+    .update(secret)
+    .digest();
+
+  return expected.equals(response.subarray(4, 20));
+}
+
+// ---------------------------------------------------------------------------
+// Failure handling
+// ---------------------------------------------------------------------------
+
+/**
+ * Report a failure that the operator has to see.
+ *
+ * The job is marked failed with the reason, the reason is logged, and the
+ * handler reports `ok: false` so the dispatcher can put its own retry
+ * policy on top. A job that cannot run is not a job that succeeded.
+ */
+async function degrade(ctx: JobContext, reason: string): Promise<JobResult> {
+  console.error(`[usage] ${reason}`);
+  await markJobFailed(ctx, reason);
+  return { ok: false, detail: reason };
+}
+
+/**
+ * Mark the job as failed, with the reason.
+ *
+ * Best effort: the dispatcher owns the queue, but a job that could not run
+ * should not be left looking successful in the queue either.
+ */
+async function markJobFailed(ctx: JobContext, reason: string): Promise<void> {
+  try {
+    await withTenant(ctx.tenantId, (tx) =>
+      tx.jobQueue.update({
+        where: { id: ctx.jobId },
+        data: {
+          status: "failed",
+          lastError: reason.slice(0, 2000),
+          lockedUntil: null,
+        },
+      }),
+    );
+  } catch (error) {
+    console.error(
+      `[usage] job ${ctx.jobId} could not be marked as failed: ${message(error)}`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** An integer from the environment, or the fallback when it is not usable. */
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Registration
+// ---------------------------------------------------------------------------
+
+registerJobHandler(INGEST_USAGE_JOB, ingestUsage);
+registerJobHandler(FUP_ENFORCE_JOB, fupEnforce);
