@@ -243,6 +243,14 @@ export default async function DashboardPage({
         <Card
           title="Getting started"
           description="Order of operations for a new operator"
+          action={
+            <Link
+              href="/dashboard/setup"
+              className="text-xs text-emerald-400 hover:text-emerald-300"
+            >
+              Open setup guide
+            </Link>
+          }
         >
           <ol className="space-y-1.5 text-sm text-zinc-400">
             <li>1. Configure M-Pesa in Settings</li>
