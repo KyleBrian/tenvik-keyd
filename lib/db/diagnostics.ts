@@ -72,15 +72,15 @@ const MESSAGES: Record<DatabaseFailureKind, string> = {
 
 const HINTS: Record<DatabaseFailureKind, string> = {
   not_configured:
-    "Set DATABASE_URL in the deployment environment. It must be the literal URL — a reference such as $DATABASE_URL is not expanded and will fail.",
+    "Set POSTGRES_PRISMA_URL in the deployment environment. It must be the literal URL — a reference such as $POSTGRES_PRISMA_URL is not expanded and will fail.",
   malformed_url:
-    "Check DATABASE_URL begins with postgresql:// and that the password's special characters are percent-encoded.",
+    "Check POSTGRES_PRISMA_URL begins with postgresql:// and that the password's special characters are percent-encoded.",
   unreachable:
     "Confirm the host and port are correct and that the provider allows connections from outside its network.",
   credentials_rejected:
-    "The password in DATABASE_URL is wrong, was rotated without the deployment being updated, or contains characters that were not percent-encoded. A # or a @ in a password truncates the URL.",
+    "The password in POSTGRES_PRISMA_URL is wrong, was rotated without the deployment being updated, or contains characters that were not percent-encoded. A # or a @ in a password truncates the URL.",
   database_missing:
-    "Create the database, or point DATABASE_URL at the one that exists. Check the name after the slash in the connection string.",
+    "Create the database, or point POSTGRES_PRISMA_URL at the one that exists. Check the name after the slash in the connection string.",
   tls_failed:
     "Check the sslmode and sslrootcert parameters, and that the CA certificate is present in the deployment.",
   connection_refused:
@@ -134,7 +134,7 @@ export function classifyDatabaseFailure(error: unknown): DatabaseFailure {
       kind: "not_configured",
       code,
       message: `${which} is not set in this deployment's environment.`,
-      hint: `Set ${which} in the deployment environment. The connection string must be the literal URL — a reference such as $DATABASE_URL is not expanded and will fail.`,
+      hint: `Set ${which} in the deployment environment. The connection string must be the literal URL — a reference such as $POSTGRES_PRISMA_URL is not expanded and will fail.`,
     };
   }
 
@@ -148,7 +148,7 @@ export function classifyDatabaseFailure(error: unknown): DatabaseFailure {
         code,
         message:
           "The database connection string is set but empty in this deployment's environment.",
-        hint: "Set DATABASE_URL in the deployment environment to the literal connection string.",
+        hint: "Set POSTGRES_PRISMA_URL in the deployment environment to the literal connection string.",
       };
     }
     return build("malformed_url");
