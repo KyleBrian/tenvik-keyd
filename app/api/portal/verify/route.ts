@@ -35,18 +35,46 @@ export async function POST(req: Request) {
     tenantSlug: form.get("tenantSlug") ?? undefined,
   });
 
-  const fail = (message: string) =>
-    json({ ok: false, error: message }, { status: 400 });
+  /**
+   * A customer gets a PAGE, not a JSON blob.
+   *
+   * This endpoint is posted to by an HTML form. When it answers with JSON,
+   * a subscriber whose PIN was wrong sees a wall of raw JSON in their
+   * browser — which is what "the portal is broken" looks like from the
+   * outside. So a failure redirects back to the PIN screen with the
+   * reason, and only a genuine API caller (which sets Accept:
+   * application/json) gets the JSON.
+   */
+  const failForCustomer = (message: string, account: string) => {
+    const wantsJson =
+      req.headers.get("accept")?.includes("application/json") ?? false;
+    if (wantsJson) {
+      return json({ ok: false, error: message }, { status: 400 });
+    }
+
+    const url = new URL("/portal/verify", req.url);
+    url.searchParams.set("account", account);
+    url.searchParams.set("error", message);
+    return NextResponse.redirect(url);
+  };
 
   if (!parsed.success) {
-    return fail("Enter your account number and the PIN we sent you.");
+    // The account number was not parsed, so there is nothing to put back
+    // in the form. The screen shows the message and an empty field.
+    return failForCustomer(
+      "Enter your account number and the PIN we sent you.",
+      "",
+    );
   }
 
   const { accountNumber, pin, tenantSlug } = parsed.data;
 
   const tenant = await resolvePortalTenant(tenantSlug);
   if (!tenant) {
-    return fail("That PIN did not work. Request a new one and try again.");
+    return failForCustomer(
+      "That PIN did not work. Request a new one and try again.",
+      accountNumber,
+    );
   }
 
   const candidates = await prismaPortalStore.findByAccountNumber(
@@ -55,11 +83,15 @@ export async function POST(req: Request) {
   );
 
   if (candidates.length === 0) {
-    return fail("That PIN did not work. Request a new one and try again.");
+    return failForCustomer(
+      "That PIN did not work. Request a new one and try again.",
+      accountNumber,
+    );
   }
   if (candidates.length > 1) {
-    return fail(
+    return failForCustomer(
       "That account number is used by more than one customer. Contact your provider.",
+      accountNumber,
     );
   }
 
@@ -72,7 +104,10 @@ export async function POST(req: Request) {
   });
 
   if (!result.ok) {
-    return fail("That PIN did not work. Request a new one and try again.");
+    return failForCustomer(
+      "That PIN did not work. Request a new one and try again.",
+      accountNumber,
+    );
   }
 
   const { token, expiresAt } = await createPortalSession({

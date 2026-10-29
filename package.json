@@ -19,8 +19,11 @@
     "db:push": "prisma db push",
     "db:migrate": "node scripts/apply-migrations.mjs",
     "db:verify": "node scripts/verify-rls.mjs",
+    "db:encrypt-secrets": "tsx scripts/encrypt-legacy-secrets.ts",
+    "test:e2e-radius": "tsx scripts/e2e-radius.ts",
+    "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "gate": "bash scripts/deployment-gate.sh",
-    "db:setup": "npm run db:push && npm run db:migrate && npm run db:seed && npm run db:verify",
+    "db:setup": "npm run db:encrypt-secrets && npm run db:push && npm run db:migrate && npm run db:seed && npm run db:verify",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio"
   },

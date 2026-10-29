@@ -1,4 +1,4 @@
-import { Card, Badge, Stat, PageHeader } from "@/components/ui";
+import { Card, Badge, Stat, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
@@ -39,7 +39,7 @@ export default async function PortalPlanPage({
       <>
         <PageHeader title="Your plan" />
         <Card>
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-ink0">
             There is no subscription on your account. Contact your provider to
             get connected.
           </p>
@@ -104,27 +104,27 @@ export default async function PortalPlanPage({
         <Card title="Subscription">
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">Status</span>
+              <span className="text-ink0">Status</span>
               <Badge value={subscription.status} />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">Current period</span>
-              <span className="text-zinc-300">
+              <span className="text-ink0">Current period</span>
+              <span className="text-ink">
                 {subscription.currentPeriodStart.toISOString().slice(0, 10)}
                 {" → "}
                 {subscription.currentPeriodEnd.toISOString().slice(0, 10)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">Renews automatically</span>
-              <span className="text-zinc-300">
+              <span className="text-ink0">Renews automatically</span>
+              <span className="text-ink">
                 {subscription.autoRenew ? "Yes" : "No"}
               </span>
             </div>
             {subscription.isTrial && subscription.trialEndsAt ? (
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Trial ends</span>
-                <span className="text-zinc-300">
+                <span className="text-ink0">Trial ends</span>
+                <span className="text-ink">
                   {subscription.trialEndsAt.toISOString().slice(0, 10)}
                 </span>
               </div>
@@ -133,12 +133,12 @@ export default async function PortalPlanPage({
         </Card>
 
         <Card title="What happens when you go over">
-          <p className="text-sm leading-relaxed text-zinc-400">
+          <p className="text-sm leading-relaxed text-ink-muted">
             When you use your whole allowance in a billing period, your
             connection is throttled rather than cut off. Your speed returns to
             normal at the start of the next period.
           </p>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted">
             If a bill is unpaid when its due date passes, we send you a
             reminder before anything is changed. You will always get a
             message before your access is affected.

@@ -187,8 +187,23 @@ describe("issuing and verifying a PIN", () => {
 
     const stored = store.rows[0]!.codeHash;
     expect(stored).toMatch(/^0\.[0-9a-f]{64}$/);
+    expect(stored).not.toBe(issued.code);
     expect(stored).not.toContain(issued.code);
-    expect(stored).not.toContain(issued.code.slice(0, 3));
+
+    // The PIN's PREFIX is deliberately not checked here.
+    //
+    // "The hash does not contain the first three digits of the PIN" sounds
+    // like a reasonable way to prove the PIN was not stored. It is not: a
+    // three-digit run turns up by chance in a 64-character hex string
+    // roughly 1.5% of the time, so the assertion fails on about one run in
+    // sixty for reasons that have nothing to do with the code. It proved
+    // nothing and it made the suite flaky.
+    //
+    // The shape assertion above is what actually establishes that the
+    // stored value is a hash: 66 characters of hex, which no six-digit PIN
+    // can be. The full-PIN check above is kept because a six-digit run
+    // colliding with hex is vanishingly unlikely and the property is worth
+    // stating.
   });
 
   it("accepts the right PIN", async () => {

@@ -67,6 +67,19 @@ export interface RadiusWiringCheck {
  */
 const MAX_REPLY_SENTENCES = 10000;
 
+/**
+ * Is a RouterOS boolean flag on?
+ *
+ * RouterOS answers "yes" and "no", but some versions and some scripts write
+ * "true" instead. Both are accepted, and they are accepted the same way
+ * everywhere in this file: the older readers below already took "true", and
+ * a writer that reported "unchanged" while a reader reported "not wired"
+ * would be a contradiction the operator could never resolve.
+ */
+function isEnabled(value: string | undefined): boolean {
+  return value === "yes" || value === "true";
+}
+
 export class RouterOsError extends Error {
   constructor(
     message: string,
@@ -329,7 +342,7 @@ export class RouterOsClient {
 
     await step("ppp use-radius", async () => {
       const before = await this.command(["/ppp/aaa/get"]);
-      const already = before[0]?.["use-radius"] === "yes";
+      const already = isEnabled(before[0]?.["use-radius"]);
       await this.command(["/ppp/aaa/set", "=use-radius=yes"]);
       return {
         step: "ppp use-radius",
@@ -343,7 +356,7 @@ export class RouterOsClient {
       const def = profiles.find((p) => p["name"] === "default");
 
       if (def?.[".id"]) {
-        const already = def["use-radius"] === "yes";
+        const already = isEnabled(def["use-radius"]);
         await this.command([
           "/ip/hotspot/profile/set",
           `=.id=${def[".id"]}`,
@@ -429,7 +442,7 @@ export class RouterOsClient {
           detail: `no /radius entry for ${options.serverIp}`,
         };
       }
-      const useRadius = client["use-radius"] === "yes";
+      const useRadius = isEnabled(client["use-radius"]);
       return {
         ok: useRadius,
         detail: useRadius
@@ -440,7 +453,7 @@ export class RouterOsClient {
 
     await check("ppp authenticates against RADIUS", async () => {
       const res = await this.command(["/ppp/aaa/get"]);
-      const ok = res[0]?.["use-radius"] === "yes";
+      const ok = isEnabled(res[0]?.["use-radius"]);
       return {
         ok,
         detail: ok
@@ -452,7 +465,7 @@ export class RouterOsClient {
     await check("hotspot authenticates against RADIUS", async () => {
       const res = await this.command(["/ip/hotspot/profile/print"]);
       const def = res.find((p) => p["name"] === "default");
-      const ok = def?.["use-radius"] === "yes";
+      const ok = isEnabled(def?.["use-radius"]);
       return {
         ok,
         detail: def
@@ -562,7 +575,7 @@ export class RouterOsClient {
       return res.some(
         (r) =>
           r["address"] === radiusIp &&
-          (r["use-radius"] === "yes" || r["use-radius"] === "true"),
+          isEnabled(r["use-radius"]),
       );
     } catch {
       return false;
@@ -577,7 +590,7 @@ export class RouterOsClient {
   async pppRadiusEnabled(): Promise<boolean> {
     try {
       const res = await this.command(["/ppp/aaa/get"]);
-      return res[0]?.["use-radius"] === "yes" || res[0]?.["use-radius"] === "true";
+      return isEnabled(res[0]?.["use-radius"]);
     } catch {
       return false;
     }
@@ -590,7 +603,7 @@ export class RouterOsClient {
       return res.some(
         (r) =>
           r["name"] === "default" &&
-          (r["use-radius"] === "yes" || r["use-radius"] === "true"),
+          isEnabled(r["use-radius"]),
       );
     } catch {
       return false;

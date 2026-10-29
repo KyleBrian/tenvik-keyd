@@ -1,0 +1,28 @@
+-- ---------------------------------------------------------------------------
+-- Drop the legacy plaintext RADIUS secret.  (STEP 2 of 2)
+--
+-- `nas_devices.secret` held the RADIUS shared secret in the clear. It was
+-- replaced by `nas_devices.radius_secret`, which is encrypted with
+-- APP_ENCRYPTION_KEY and bound to the tenant and the column.
+--
+-- The plaintext column goes in the same release that introduced the
+-- encrypted one, but not in the same file. The value had to be moved by
+--
+--     npm run db:encrypt-secrets
+--
+-- first, because SQL cannot encrypt anything: it has no key, and a key must
+-- never live in a migration file. Splitting the work means an existing
+-- deployment keeps its shared secrets instead of losing them and finding out
+-- later, from a subscriber who cannot authenticate.
+--
+-- IF YOU ARE UPGRADING AN EXISTING DEPLOYMENT AND HAVE NOT RUN THE BACKFILL
+--
+--     npm run db:encrypt-secrets
+--
+-- now. This file drops the plaintext, and after it runs the value is gone.
+--
+-- The IF EXISTS makes this safe on a fresh database, where the column was
+-- never created in the first place.
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE nas_devices DROP COLUMN IF EXISTS secret;

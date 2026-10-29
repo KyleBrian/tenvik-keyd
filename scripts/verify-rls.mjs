@@ -27,10 +27,14 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { loadEnv } from "./load-env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const schemaPath = join(root, "prisma", "schema.prisma");
+
+// Next.js loads .env; this script does not run inside Next.js.
+loadEnv({ root });
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL is not set.");
@@ -67,6 +71,37 @@ function tenantScopedModels(source) {
 /** Tables that carry no tenant but still need a policy of their own. */
 const EXTRA_POLICY_TABLES = ["journal_lines"];
 
+/**
+ * The tables the database does NOT filter, and why.
+ *
+ * PostgreSQL does not apply a table's policies to the role that owns it,
+ * so migration 0010 turns on FORCE ROW LEVEL SECURITY to make them apply
+ * to the application role as well.
+ *
+ * These six cannot be forced, because the platform has to read them
+ * BEFORE it knows which tenant the caller belongs to, or because a
+ * system-level job crosses tenants on purpose:
+ *
+ *   staff_users           sign-in looks the operator up by email
+ *   sessions              looked up by token, before the tenant is known
+ *   password_reset_tokens looked up by the token in the email
+ *   payment_intents       the M-Pesa callback carries a merchant reference
+ *   payment_events        the same callback
+ *   job_queue             the job runner claims work for every operator
+ *
+ * They keep RLS enabled with their policies in place, and the application
+ * layer filters them. That residual risk is written down rather than
+ * hidden.
+ */
+const NOT_FORCED_TABLES = new Set([
+  "staff_users",
+  "sessions",
+  "password_reset_tokens",
+  "payment_intents",
+  "payment_events",
+  "job_queue",
+]);
+
 async function main() {
   const source = readFileSync(schemaPath, "utf8");
   const scoped = tenantScopedModels(source);
@@ -83,6 +118,7 @@ async function main() {
       SELECT
         c.relname AS table_name,
         c.relrowsecurity AS rls_enabled,
+        c.relforcerowsecurity AS rls_forced,
         (
           SELECT count(*)::int
           FROM pg_policies p
@@ -117,6 +153,20 @@ async function main() {
         continue;
       }
 
+      // Enabled is not enough. PostgreSQL does not apply a table's
+      // policies to the role that owns the table, and the application role
+      // owns every one of these tables — it creates them, it migrates
+      // them, it seeds them. So without FORCE, every policy on every table
+      // was skipped for the only role that ever connected, and the
+      // isolation the gate reported was not running at all.
+      if (!row.rls_forced && !NOT_FORCED_TABLES.has(table)) {
+        problems.push(
+          `${table}: row-level security is enabled but NOT forced. The application role owns this table, and an owner is not subject to its policies — so the isolation is not actually in force.`,
+        );
+        console.log(`  NOT FORCED ${table}`);
+        continue;
+      }
+
       if (Number(row.policy_count) === 0) {
         problems.push(
           `${table}: row-level security is enabled but there is no policy on it, so every row is invisible.`,
@@ -143,6 +193,15 @@ async function main() {
   }
 
   console.log("Tenant isolation is complete. Every scoped table is protected.");
+  console.log(
+    `\n${NOT_FORCED_TABLES.size} table(s) are filtered by the application rather than by the database:`,
+  );
+  for (const table of NOT_FORCED_TABLES) {
+    console.log(`  - ${table}`);
+  }
+  console.log(
+    "  These are read before the tenant is known, or crossed on purpose by a system job.",
+  );
 }
 
 main().catch((error) => {

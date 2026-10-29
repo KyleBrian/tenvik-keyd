@@ -118,9 +118,51 @@ export async function getSubscriber(session: StaffSession, id: string) {
 }
 
 export async function listNasDevices(session: StaffSession) {
-  return withTenant(session.tenantId, (tx) =>
-    tx.nasDevice.findMany({ orderBy: { name: "asc" } }),
+  // The columns are selected rather than filtered out afterwards, and the
+  // two secret columns are reduced to booleans inside this function. The
+  // encrypted value never leaves it, so it cannot reach the page through a
+  // spread, a serialised prop, a debug dump, or a future edit to the table.
+  //
+  // An operator needs to know that a credential exists. They have no reason
+  // to be able to read one back out of the platform.
+  const devices = await withTenant(session.tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        nasName: true,
+        shortName: true,
+        vendor: true,
+        ipAddress: true,
+        coaPort: true,
+        isActive: true,
+        wiringStatus: true,
+        lastVerifiedAt: true,
+        radiusServerIp: true,
+        routerUsername: true,
+        radiusSecret: true,
+        routerPassword: true,
+      },
+    }),
   );
+
+  return devices.map((d) => ({
+    id: d.id,
+    name: d.name,
+    nasName: d.nasName,
+    shortName: d.shortName,
+    vendor: d.vendor,
+    ipAddress: d.ipAddress,
+    coaPort: d.coaPort,
+    isActive: d.isActive,
+    wiringStatus: d.wiringStatus,
+    lastVerifiedAt: d.lastVerifiedAt,
+    radiusServerIp: d.radiusServerIp,
+    routerUsername: d.routerUsername,
+    hasRouterPassword: Boolean(d.routerPassword),
+    hasRadiusSecret: Boolean(d.radiusSecret),
+  }));
 }
 
 export async function listEquipment(session: StaffSession) {

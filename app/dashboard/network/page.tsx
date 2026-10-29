@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { listNasDevices } from "@/lib/data";
-import { Card, Table, Badge, PageHeader, EmptyState, Button } from "@/components/ui";
+import { withTenant } from "@/lib/db";
+import { Card, PageHeader, EmptyState } from "@/components/ui";
+import { NetworkConsole } from "@/components/network-console";
 
 export const dynamic = "force-dynamic";
 
@@ -9,106 +11,96 @@ export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
   const devices = await listNasDevices(session);
 
+  const tenant = await withTenant(session.tenantId, (tx) =>
+    tx.tenant.findUnique({
+      where: { id: session.tenantId },
+      select: { radiusServerIp: true },
+    }),
+  );
+
   return (
     <>
       <PageHeader
         title="Network"
         description="Connect and manage the MikroTik routers that serve your subscribers."
+        action={
+          <Link
+            href="/dashboard/settings"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+          >
+            RADIUS server settings
+          </Link>
+        }
       />
-
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <Card title="Connected routers" description="Registered NAS devices">
-          <p className="text-3xl font-semibold tracking-tight text-ink">{devices.length}</p>
-          <p className="mt-1 text-xs text-ink-muted">Ready for provisioning</p>
-        </Card>
-        <Card title="RouterOS access" description="Management connection">
-          <p className="text-sm font-medium text-viridian">Secure TCP connection</p>
-          <p className="mt-1 text-xs text-ink-muted">Credentials stay server-side</p>
-        </Card>
-        <Card title="Discovery" description="Find routers on your LAN">
-          <p className="text-sm font-medium text-ink">Local connector required</p>
-          <p className="mt-1 text-xs text-ink-muted">Hosted previews cannot scan private networks</p>
-        </Card>
-      </div>
 
       <Card
         title="MikroTik routers"
-        description="Routers registered as NAS clients against the FreeRADIUS server"
-        action={
-          <Link
-            href="/integrations"
-            className="text-xs font-medium text-viridian hover:text-viridian-dark"
-          >
-            Connection guide
-          </Link>
-        }
+        description="Register a router, point it at the RADIUS server, and verify the wiring"
       >
-        {devices.length === 0 ? (
-          <EmptyState message="No routers registered. Add a RADIUS client to start provisioning subscribers." />
-        ) : (
-          <Table
-            headers={["Name", "NAS name", "Vendor", "CoA port", "Status", "Test"]}
-          >
-            {devices.map((d) => (
-              <tr key={d.id}>
-                <td className="px-3 py-2 text-zinc-200">{d.name}</td>
-                <td className="px-3 py-2 font-mono text-zinc-400">{d.nasName}</td>
-                <td className="px-3 py-2 text-zinc-400 capitalize">{d.vendor}</td>
-                <td className="px-3 py-2 font-mono text-zinc-400">{d.coaPort}</td>
-                <td className="px-3 py-2">
-                  <Badge value={d.isActive ? "active" : "cancelled"}>
-                    {d.isActive ? "active" : "disabled"}
-                  </Badge>
-                </td>
-                <td className="px-3 py-2">
-                  <form method="post" action="/api/network/test">
-                    <input type="hidden" name="nasDeviceId" value={d.id} />
-                    <Button type="submit" variant="secondary">
-                      Test
-                    </Button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
+        <NetworkConsole
+          devices={devices.map((d) => ({
+            ...d,
+            lastVerifiedAt: d.lastVerifiedAt
+              ? d.lastVerifiedAt.toISOString()
+              : null,
+          }))}
+          tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
+        />
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card title="RADIUS checklist">
+        <Card title="What Apply does">
           <ul className="space-y-2 text-sm text-zinc-400">
             <li>
-              1. On the router: <code className="text-zinc-300">/ppp aaa set use-radius=yes</code>
+              1. Points the router&apos;s RADIUS client at the RADIUS server,
+              with the shared secret.
             </li>
             <li>
-              2. On the router:{" "}
-              <code className="text-zinc-300">/ip hotspot profile set default use-radius=yes</code>
+              2. Sets <code className="text-zinc-300">/ppp aaa use-radius=yes</code>{" "}
+              so PPPoE subscribers are checked against the platform.
             </li>
             <li>
-              3. On the router:{" "}
-              <code className="text-zinc-300">/radius incoming set accept=yes port=3799</code>{" "}
-              for CoA and Disconnect
+              3. Sets <code className="text-zinc-300">/ip hotspot profile use-radius=yes</code>{" "}
+              for hotspot logins.
             </li>
-            <li>4. The shared secret here must match the router's RADIUS client secret.</li>
-            <li>5. Test with the Network test button above.</li>
+            <li>
+              4. Opens the CoA listener on{" "}
+              <code className="text-zinc-300">/radius incoming accept=yes</code> so
+              the platform can throttle and disconnect a session.
+            </li>
           </ul>
+          <p className="mt-3 text-xs text-zinc-600">
+            Apply is idempotent. Running it on a router that is already wired
+            changes nothing and says so. Verify checks without changing
+            anything.
+          </p>
         </Card>
 
-        <Card title="What a failing test means">
+        <Card title="What a failing check means">
           <ul className="space-y-2 text-sm text-zinc-400">
             <li>
-              <span className="text-zinc-300">Timeout</span> — the router is not
-              sending Access-Requests. Check the RADIUS server IP and secret.
+              <span className="text-zinc-300">not set — radius client</span> — the
+              router does not know where the RADIUS server is.
             </li>
             <li>
-              <span className="text-zinc-300">Reject</span> — the router reached
-              the server but the credentials or subscription state failed.
+              <span className="text-zinc-300">not set — ppp</span> — the router
+              authenticates subscribers locally, so every subscriber in the
+              platform is silently ignored.
             </li>
             <li>
-              <span className="text-zinc-300">Error</span> — the server
-              answered but the shared secret did not validate.
+              <span className="text-zinc-300">not set — hotspot</span> — hotspot
+              logins are not checked against the platform.
+            </li>
+            <li>
+              <span className="text-zinc-300">not set — coa</span> — the platform
+              cannot throttle or disconnect a live session.
             </li>
           </ul>
+          {devices.length === 0 && (
+            <div className="mt-3">
+              <EmptyState message="Register your first router above." />
+            </div>
+          )}
         </Card>
       </div>
     </>

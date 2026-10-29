@@ -105,13 +105,67 @@ export function sessionCookieOptions(expiresAt: Date) {
 
 export const SESSION_COOKIE_NAME = SESSION_COOKIE;
 
+/**
+ * Is Clerk configured for this deployment?
+ *
+ * Clerk is the account layer for the WEBSITE — the person signing up to
+ * look at Tenvik, not the operator using the console. It is optional, and
+ * when it is absent the platform falls back to its own sign-in.
+ */
+function clerkIsConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
+      process.env.CLERK_SECRET_KEY,
+  );
+}
+
+/**
+ * The Clerk session, or null.
+ *
+ * WHY THIS IS WRAPPED
+ *
+ * Clerk's `auth()` THROWS when `clerkMiddleware()` is not installed in the
+ * middleware — and it throws whether or not Clerk is configured at all.
+ *
+ * This platform's middleware deliberately does not install it. The operator
+ * console has its own scrypt sessions and the customer portal has its own
+ * SMS PIN, and neither should depend on Clerk being configured or
+ * reachable. The root layout already knows this: it mounts `ClerkProvider`
+ * only when the keys are present.
+ *
+ * So the call is guarded twice:
+ *
+ *   * When Clerk is not configured, it is not called at all. There is
+ *     nothing to ask it.
+ *   * When Clerk IS configured, a failure is caught. A Clerk outage must
+ *     not take the operator console down with it — the platform's own
+ *     sessions still work, and the operator can carry on.
+ *
+ * WITHOUT THIS GUARD, EVERY OPERATOR PAGE RETURNS A 500.
+ *
+ * `getSession()` is called by `requireStaff()`, which every protected page
+ * calls. One unguarded `auth()` in the middle of it took down the whole
+ * console — the dashboard, the subscribers, the invoices, all of it — for
+ * an operator who had just signed up and was told the product was broken.
+ */
+async function clerkSession(): Promise<{ userId: string | null } | null> {
+  if (!clerkIsConfigured()) return null;
+  try {
+    return await auth();
+  } catch {
+    // Clerk is unreachable or misconfigured. The platform's own sessions
+    // are unaffected, so the operator carries on with those.
+    return null;
+  }
+}
+
 /** Resolve the current staff session, or null. Never throws. */
 export async function getSession(): Promise<StaffSession | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  const clerk = await auth();
+  const clerk = await clerkSession();
 
-  if (!token && clerk.userId) {
+  if (!token && clerk?.userId) {
     const staff = await getPrisma().staffUser.findUnique({
       where: { clerkUserId: clerk.userId },
       include: { tenant: true },
@@ -229,3 +283,49 @@ export async function requestContext(): Promise<{
 export async function apiStaff(): Promise<StaffSession | null> {
   return getSession();
 }
+
+/**
+ * Reject a request whose staff member may not do this.
+ *
+ * Hiding a page from the sidebar is not access control. The registry
+ * decides which roles may see which page, and this is the same decision
+ * applied to the endpoint behind it.
+ *
+ * It matters most where the endpoint writes to something real: a router
+ * credential, a payment credential, a plan. A viewer who can reach
+ * /api/network/devices can register a router and set its credentials, and
+ * a viewer who can reach /api/network/apply can write to a customer's
+ * MikroTik. Both are one curl away from the page they cannot see.
+ *
+ * The two failures are told apart, because the caller can do something
+ * different about each: 401 means sign in, 403 means do not bother.
+ */
+export async function apiPermission(
+  permission: PermissionName,
+): Promise<
+  | { ok: true; session: StaffSession }
+  | { ok: false; status: 401 | 403; error: string }
+> {
+  const session = await getSession();
+  if (!session) {
+    return {
+      ok: false,
+      status: 401,
+      error: "unauthorised",
+    };
+  }
+
+  const { can } = await import("./routes");
+  if (!can(session.role, permission)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "forbidden",
+    };
+  }
+
+  return { ok: true, session };
+}
+
+/** The permission names the registry declares. */
+export type PermissionName = keyof (typeof import("./routes").PERMISSIONS)["admin"];

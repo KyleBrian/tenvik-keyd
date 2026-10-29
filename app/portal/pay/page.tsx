@@ -1,4 +1,4 @@
-import { Card, Table, Badge, PageHeader } from "@/components/ui";
+import { Card, Table, Badge, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
@@ -36,21 +36,21 @@ export default async function PortalPayPage({
       />
 
       {params.sent ? (
-        <p className="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300">
+        <p className="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-700">
           Check your phone for the M-Pesa prompt
           {params.invoice ? ` for invoice ${params.invoice}` : ""}.
         </p>
       ) : null}
 
       {params.error ? (
-        <p className="mb-4 rounded-lg border border-rose-900/60 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
+        <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
           {params.error}
         </p>
       ) : null}
 
       {!overview?.customer.phone ? (
         <Card title="No phone number on file">
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-ink0">
             We need a phone number on your account to send the M-Pesa prompt.
             Contact your provider to add one.
           </p>
@@ -63,13 +63,13 @@ export default async function PortalPayPage({
           >
             {outstanding.map((invoice) => (
               <tr key={invoice.id}>
-                <td className="px-3 py-2 font-mono text-zinc-100">
+                <td className="px-3 py-2 font-mono text-ink">
                   {invoice.number}
                 </td>
-                <td className="px-3 py-2 text-zinc-400">
+                <td className="px-3 py-2 text-ink-muted">
                   {invoice.dueAt.toISOString().slice(0, 10)}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-100">
+                <td className="px-3 py-2 font-mono text-ink">
                   {formatMoney(invoice.totalMinor)}
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -77,7 +77,7 @@ export default async function PortalPayPage({
                     <input type="hidden" name="invoiceId" value={invoice.id} />
                     <button
                       type="submit"
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
+                      className="rounded-lg bg-viridian px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-viridian-dark"
                     >
                       Pay {formatMoney(invoice.totalMinor)}
                     </button>
@@ -95,10 +95,10 @@ export default async function PortalPayPage({
             <Table headers={["Date", "Amount", "Status"]} empty="No payments yet.">
               {overview.payments.slice(0, 10).map((p) => (
                 <tr key={p.id}>
-                  <td className="px-3 py-2 text-zinc-400">
+                  <td className="px-3 py-2 text-ink-muted">
                     {p.createdAt.toISOString().slice(0, 10)}
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-100">
+                  <td className="px-3 py-2 font-mono text-ink">
                     {formatMoney(p.amountMinor)}
                   </td>
                   <td className="px-3 py-2">

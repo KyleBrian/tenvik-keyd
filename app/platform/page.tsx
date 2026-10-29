@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "Platform — Tenvik",
   description:
-    "Six subsystems: an append-only double-entry ledger, recurring invoicing with M-Pesa Daraja collection, FreeRADIUS provisioning, usage rollups with fair-use enforcement, SMS and WhatsApp notification, and a KRA eTIMS client.",
+    "Billing, M-Pesa collection, FreeRADIUS provisioning, usage limits, subscriber messaging and KRA fiscal invoices — and what goes wrong in each of them.",
 };
 
 const PILLARS = [
@@ -22,9 +22,9 @@ const PILLARS = [
     name: "The ledger",
     claim: "Money that balances, or does not exist.",
     body: [
-      "Every amount that moves through Tenvik becomes a journal entry: a header with a posting date and a status, and lines carrying an account, a debit or a credit, and the money itself as an integer count of minor units.",
-      "Nothing is ever edited. A mistake is corrected by posting a reversal that references the original entry, so the history of what you billed and why survives every after-the-fact correction an accountant makes in month three.",
-      "The balance check is not a function you call. It is a deferred constraint trigger on the journal lines table, so PostgreSQL itself refuses to commit an entry whose debits do not equal its credits.",
+      "Every shilling that moves becomes a journal entry: what was billed, what was paid, and what is still owed.",
+      "Nothing is ever edited. A mistake is corrected by posting a reversal that points back at the original, so the history of what you billed and why survives every correction an accountant makes in month three.",
+      "The database refuses to commit an entry whose debits do not equal its credits. That is not a rule the code follows and might forget — it is the database declining the write.",
     ],
     panel: {
       label: "the constraint, in the database",
@@ -40,9 +40,9 @@ const PILLARS = [
     name: "Invoicing and collection",
     claim: "The bill, the notice, and the money, in one workflow.",
     body: [
-      "Invoices are generated from active subscriptions on a schedule, prorated to the day, and posted to the ledger as a single balanced entry. Re-running a billing period will not bill it twice: the period is keyed, and the second run finds it already posted.",
-      "Payment is collected through the M-Pesa Daraja STK push and the C2B callback. When the money arrives, the invoice is settled and the collection is reconciled against the paybill.",
-      "What makes this different from a billing system with a payment integration bolted on is the arrears side. A subscriber who is not told their access is ending will dispute the bill, so Tenvik tells them, and it actually disconnects the session — because removing the RADIUS attributes only stops the next login.",
+      "Bills are raised on a schedule, prorated to the day, and posted to the ledger. Running a billing period twice does not bill it twice — the second run finds it already posted.",
+      "Money is collected through M-Pesa: a push to the customer's phone, or a transfer to your paybill. When it lands, the bill is settled and the collection is reconciled against the paybill.",
+      "What makes this different from a billing system with a payment integration bolted on is the arrears side. A subscriber who is not told their access is ending will dispute the bill, so Tenvik tells them, and it actually disconnects the session.",
     ],
     panel: {
       label: "why the session is terminated, not just the attributes",
@@ -59,9 +59,9 @@ terminate the session
     name: "Provisioning",
     claim: "FreeRADIUS over UDP, and the attributes that matter.",
     body: [
-      "Tenvik authenticates subscribers against FreeRADIUS and receives accounting for every session: bytes in and out, session time, and the NAS that served it.",
-      "Provisioning is declarative. A plan carries the RADIUS attributes that plan implies — the session timeout, the Framed-IP pool, the idle timeout — and changing the plan changes what the next session receives.",
-      "The RADIUS client talks UDP to FreeRADIUS's authentication port and the accounting port separately, because they are separate services on the server and conflating them is the classic reason a deployment silently stops recording usage.",
+      "Your subscribers are authenticated against the FreeRADIUS server you already run, and every session is metered: bytes in and out, time online, and which router served them.",
+      "A plan carries the settings that plan implies. Change the plan, and the next session gets the new ones.",
+      "Authentication and accounting are separate services on the RADIUS server and have to be pointed at separately. Getting that wrong is the usual reason usage stops arriving, and the bill quietly stops adding up.",
     ],
     panel: {
       label: "the two services, kept apart",
@@ -75,8 +75,8 @@ ACCT   udp/1813   →  what did they use`,
     name: "Usage and fair use",
     claim: "Usage that rolls up, and a limit that is actually enforced.",
     body: [
-      "Accounting records are rolled up per subscriber into hourly and daily buckets. The rollup is idempotent: running it twice for the same window produces the same totals, because the buckets are keyed by subscriber and window rather than appended to.",
-      "Fair-use policy is expressed as a limit over a window. When a subscriber exceeds it, the enforcement is a provisioning change — the session gets the attributes that throttle it — so the policy stops being a number on a report and becomes something the network does.",
+      "Usage is rolled up per subscriber into hourly and daily totals. Running the rollup twice for the same window gives the same numbers, so a retry never double-counts.",
+      "A fair-use limit is enforced on the live session, not on the next login. When a subscriber goes over, the network throttles them there and then, and restores them when the window clears.",
     ],
     panel: {
       label: "a fair-use rule",
@@ -92,8 +92,8 @@ ACCT   udp/1813   →  what did they use`,
     claim: "One queue, one template set, many channels.",
     body: [
       "Invoice issued, payment received, arrears notice, throttled, suspended, reconnected — all of it goes through one queue with one retry policy, so a failed SMS provider cannot silently swallow a suspension notice.",
-      "Channels are providers behind an interface: Africa's Talking for SMS, the WhatsApp Business API for WhatsApp, and a console provider for the operator's own staff. Templates are versioned, so the text a subscriber receives in March is still recoverable in December.",
-      "Nothing is sent that the operator has not approved. The queue is inspectable, and a failed delivery is a record, not a silence.",
+      "SMS, WhatsApp and a console for your own staff, behind one queue and one retry policy — so a failed SMS provider cannot silently swallow a suspension notice. Templates are versioned, so the text a subscriber received in March is still recoverable in December.",
+      "Nothing is sent that you have not approved, and a failed delivery is a record, not a silence.",
     ],
     panel: {
       label: "the delivery record",
@@ -108,9 +108,9 @@ ACCT   udp/1813   →  what did they use`,
     name: "Fiscal invoice and customer portal",
     claim: "A receipt the tax authority accepts, and a bill the subscriber can see.",
     body: [
-      "The eTIMS client packs fiscal invoice requests in OSCU format and generates the ZBAR QR payload the buyer scans. The request packing is validated against the published OSCU specification and tested.",
-      "The buyer-facing QR format is a separate thing, and it is not confirmed against a KRA source. It ships labelled unconfirmed, it is gated behind an explicit environment flag, and it is withheld from fiscal invoices until somebody confirms it against a KRA source. We would rather show you the gap than ship a confident guess into a tax document.",
-      "The customer portal lets a subscriber see their balance, their invoices and their usage without ringing the office. It identifies them by account number and phone, and then requires a one-time PIN sent by SMS before a single row of their data is returned.",
+      "Fiscal invoice requests are packed to the published KRA specification and tested against it.",
+      "The buyer-facing QR format is a separate thing, and it is not confirmed against a KRA source. It ships labelled unconfirmed, it is withheld from fiscal invoices until somebody confirms it against a KRA source, and we would rather show you the gap than ship a confident guess into a tax document.",
+      "The customer portal lets a subscriber see their balance, their invoices and their usage without ringing the office. An account number on its own gets them nothing — they also need a one-time PIN sent by SMS.",
     ],
     panel: {
       label: "the portal's gate",
@@ -129,7 +129,7 @@ export default function PlatformPage() {
       <PageHero
         eyebrow="The platform"
         title="Six subsystems, and how each one fails when it is wrong."
-        lead="Most product pages describe what a thing does. This one describes the mechanism, because that is what an operator has to operate. Each pillar below also states the failure mode — the thing that breaks at 2am, and what the system does about it."
+        lead="Six things an ISP has to get right, and what happens when each one goes wrong. For each one: what it does for you, and the failure you would actually see at 2am."
               index={[
           { label: "The ledger", detail: "Money that balances, or does not exist" },
           { label: "Invoicing and collection", detail: "The bill, the notice and the money" },

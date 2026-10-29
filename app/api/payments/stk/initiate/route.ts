@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
+import { readCredential } from "@/lib/credentials";
 
 const Body = z.object({
   subscriptionId: z.string().uuid(),
@@ -81,11 +82,20 @@ export async function POST(req: Request) {
     );
   }
 
+  // The secret and the passkey are decrypted on the way out. They are
+  // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
+  // column, so a value copied into another operator's row cannot be read.
   const creds: DarajaCredentials = {
     consumerKey: tenant.mpesaConsumerKey,
-    consumerSecret: tenant.mpesaConsumerSecret!,
+    consumerSecret: readCredential(
+      tenant.id,
+      "mpesa_consumer_secret",
+      tenant.mpesaConsumerSecret,
+    )!,
     shortCode: tenant.mpesaShortCode,
-    passkey: tenant.mpesaPasskey ?? undefined,
+    passkey:
+      readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
+      undefined,
     env: (tenant.mpesaEnvironment as "sandbox" | "production") ?? "sandbox",
   };
 

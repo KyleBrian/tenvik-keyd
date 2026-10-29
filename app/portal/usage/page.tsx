@@ -1,4 +1,4 @@
-import { Card, Stat, Table, PageHeader } from "@/components/ui";
+import { Card, Stat, Table, PageHeader } from "@/components/portal-ui";
 import { formatBytes } from "@/lib/portal/data";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
@@ -55,21 +55,21 @@ export default async function PortalUsagePage() {
         <Table headers={["Period", "Download", "Upload", "Total", "Time online"]} empty="No usage recorded yet.">
           {usage.map((u) => (
             <tr key={`${u.subscriptionId}-${u.periodStart.toISOString()}`}>
-              <td className="px-3 py-2 text-zinc-300">
+              <td className="px-3 py-2 text-ink">
                 {u.periodStart.toISOString().slice(0, 10)}
                 {" → "}
                 {u.periodEnd.toISOString().slice(0, 10)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-400">
+              <td className="px-3 py-2 font-mono text-ink-muted">
                 {formatBytes(u.inputOctets)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-400">
+              <td className="px-3 py-2 font-mono text-ink-muted">
                 {formatBytes(u.outputOctets)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-100">
+              <td className="px-3 py-2 font-mono text-ink">
                 {formatBytes(u.inputOctets + u.outputOctets)}
               </td>
-              <td className="px-3 py-2 text-zinc-400">
+              <td className="px-3 py-2 text-ink-muted">
                 {Math.round(u.sessionSeconds / 60)} min
               </td>
             </tr>

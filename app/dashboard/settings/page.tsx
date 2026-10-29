@@ -1,7 +1,9 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { STAFF_ROLES } from "@/lib/routes";
+import { isLegacyPlaintext } from "@/lib/credentials";
 import { Card, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
+import { MpesaSettings, RadiusServerSettings } from "@/components/settings-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,21 @@ export default async function SettingsPage() {
   const mpesaConfigured = Boolean(
     tenant?.mpesaConsumerKey && tenant?.mpesaShortCode,
   );
+
+  // Whether a credential is still stored in the clear.
+  //
+  // The page used to claim, in a green tick's worth of prose, that the
+  // credentials "are encrypted at rest with APP_ENCRYPTION_KEY". They were
+  // not: nothing wrote them, so an operator had to type them into the
+  // database by hand, in the clear. The public security page said so
+  // honestly, and the operator console contradicted it. The console was
+  // the one that was wrong.
+  //
+  // Now there is a writer, the writer encrypts, and this flag tells the
+  // operator the truth about a credential that was set before the writer
+  // existed and has not been re-saved since.
+  const secretInTheClear = isLegacyPlaintext(tenant?.mpesaConsumerSecret);
+  const passkeyInTheClear = isLegacyPlaintext(tenant?.mpesaPasskey);
 
   return (
     <>
@@ -71,6 +88,21 @@ export default async function SettingsPage() {
         </Card>
 
         <Card
+          title="FreeRADIUS"
+          description="The server your routers authenticate against"
+        >
+          <RadiusServerSettings
+            radiusServerIp={tenant?.radiusServerIp ?? null}
+          />
+          <p className="mt-3 text-xs text-zinc-600">
+            This address is pushed to every MikroTik the platform wires up. A
+            router pointing at the wrong server fails every login with no
+            obvious cause. Each router can override it — the shared secret
+            belongs to the router, not to the operator.
+          </p>
+        </Card>
+
+        <Card
           title="Platform readiness"
           description="What is configured and what is still missing"
         >
@@ -85,6 +117,23 @@ export default async function SettingsPage() {
             eTIMS certification is a KRA process with weeks of lead time. Start
             it early — the invoice schema changes are far cheaper now.
           </p>
+        </Card>
+      </div>
+
+      <div className="mb-4">
+        <Card
+          title="M-Pesa credentials"
+          description="Set or replace the Daraja credentials"
+        >
+          <MpesaSettings
+            environment={tenant?.mpesaEnvironment ?? "sandbox"}
+            shortCode={tenant?.mpesaShortCode ?? null}
+            consumerKey={tenant?.mpesaConsumerKey ?? null}
+            hasConsumerSecret={Boolean(tenant?.mpesaConsumerSecret)}
+            hasPasskey={Boolean(tenant?.mpesaPasskey)}
+            consumerSecretInTheClear={secretInTheClear}
+            passkeyInTheClear={passkeyInTheClear}
+          />
         </Card>
       </div>
 

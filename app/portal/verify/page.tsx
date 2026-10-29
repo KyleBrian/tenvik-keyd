@@ -26,22 +26,22 @@ export default async function PortalVerifyPage({
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+          <h1 className="text-xl font-semibold tracking-tight text-ink">
             Enter your PIN
           </h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-ink0">
             We sent it to the phone number on your account
           </p>
         </div>
 
         {params.error ? (
-          <p className="mb-4 rounded-lg border border-rose-900/60 bg-rose-950/40 px-3 py-2 text-xs text-rose-300">
+          <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
             {params.error}
           </p>
         ) : null}
 
         {params.dev ? (
-          <p className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-300">
+          <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
             Development mode — your PIN is{" "}
             <span className="font-mono font-semibold">{params.dev}</span>
           </p>
@@ -50,10 +50,10 @@ export default async function PortalVerifyPage({
         <form
           action="/api/portal/verify"
           method="post"
-          className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6"
+          className="space-y-4 rounded-xl border border-hair bg-paper p-6"
         >
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-zinc-400">
+            <span className="mb-1 block text-xs font-medium text-ink-muted">
               Account number
             </span>
             <input
@@ -61,12 +61,12 @@ export default async function PortalVerifyPage({
               required
               defaultValue={account}
               placeholder="ACC-0001"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-600/60"
+              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-zinc-400">
+            <span className="mb-1 block text-xs font-medium text-ink-muted">
               PIN
             </span>
             <input
@@ -76,20 +76,20 @@ export default async function PortalVerifyPage({
               autoComplete="one-time-code"
               maxLength={8}
               placeholder="123456"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-lg tracking-[0.3em] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-600/60"
+              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 font-mono text-lg tracking-[0.3em] text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
           <button
             type="submit"
-            className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
+            className="w-full rounded-lg bg-viridian px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
           >
             Sign in
           </button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-zinc-600">
-          <Link href="/portal/login" className="text-zinc-400 hover:text-emerald-400">
+        <p className="mt-4 text-center text-xs text-ink-faint">
+          <Link href="/portal/login" className="text-ink-muted hover:text-viridian">
             Use a different account
           </Link>
         </p>

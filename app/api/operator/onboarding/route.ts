@@ -8,10 +8,28 @@ import { slugifyOrganisation } from "@/lib/auth/register";
 const Body = z.object({ organisation: z.string().trim().min(2).max(120), phone: z.string().trim().max(40).optional() });
 
 export async function POST(req: Request) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
-  const user = await currentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  // Clerk's auth() THROWS when clerkMiddleware() is not installed in the
+  // middleware, and it throws whether or not Clerk is configured. This
+  // platform's middleware deliberately does not install it — the operator
+  // console has its own sign-in — so the call is guarded, and a Clerk
+  // failure is answered with a 401 rather than a 500.
+  //
+  // Without Clerk this route cannot work at all: it creates the tenant
+  // from the Clerk user's email. That is the point of it.
+  let userId: string | null = null;
+  let user: Awaited<ReturnType<typeof currentUser>> = null;
+  try {
+    ({ userId } = await auth());
+    user = await currentUser();
+  } catch {
+    return NextResponse.json(
+      { error: "Account sign-in is not available on this deployment." },
+      { status: 401 },
+    );
+  }
+  if (!userId || !user) {
+    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  }
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Enter your organisation name." }, { status: 400 });
 

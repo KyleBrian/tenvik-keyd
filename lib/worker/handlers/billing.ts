@@ -38,6 +38,12 @@ import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
 import { verifyResponseAuthenticator } from "@/lib/network/radius-client";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
+import { readCredential } from "@/lib/credentials";
+import {
+  resolveRadiusTarget,
+  suspendSubscriptionInRadius,
+  syncSubscriptionToRadius,
+} from "@/lib/radius/sync";
 
 // ---------------------------------------------------------------------------
 // Payload helpers
@@ -703,7 +709,14 @@ export async function handleSuspendSubscription(
       });
     }
 
-    // Clear the projection, so the next login is refused too.
+    // Clear the projection, so the platform's own record of what this
+    // subscriber is entitled to is empty.
+    //
+    // This is NOT what stops them logging in. What stops them logging in is
+    // the removal of their row from FreeRADIUS, below — the RADIUS server
+    // answers from its own database, and the platform's projection is not
+    // in that path. Clearing this is housekeeping; removing the radcheck
+    // row is the control.
     await tx.radiusProvision.updateMany({
       where: { subscriptionId: subscription.id, tenantId: ctx.tenantId },
       data: { attributes: [] as unknown as Prisma.InputJsonValue, appliedAt: null },
@@ -732,6 +745,25 @@ export async function handleSuspendSubscription(
     };
   });
 
+  // Remove the subscriber from FreeRADIUS BEFORE anything else.
+  //
+  // The disconnect below kicks the live session. This removes the ability
+  // to start a new one: the password row goes, so the RADIUS server has
+  // nothing to check them against and rejects the request.
+  //
+  // The order is deliberate. Doing the disconnect first would leave a
+  // window in which a suspended subscriber could still log in again.
+  //
+  // It has to happen here. The platform marking a subscription "suspended"
+  // does not make FreeRADIUS refuse it — the RADIUS server answers from
+  // its own database, and until the row is gone the old password still
+  // works. A subscriber suspended for non-payment who can still dial in is
+  // a subscriber who is still costing money.
+  const radiusSuspend = await suspendSubscriptionInRadius(
+    ctx.tenantId,
+    subject.id,
+  );
+
   const outcome = await withdrawAccess({
     nasDevices: subject.devices,
     radiusUsername: subject.radiusUsername,
@@ -756,11 +788,27 @@ export async function handleSuspendSubscription(
     };
   }
 
+  // If the subscriber could not be removed from FreeRADIUS, they can still
+  // log in. The live session may have been disconnected, but the next
+  // attempt would succeed. That is not a suspension, and saying so would be
+  // a lie the operator acts on.
+  if (!radiusSuspend.ok) {
+    return {
+      ok: false,
+      detail:
+        `Subscription ${subject.id} was marked suspended and ` +
+        `${outcome.disconnected} live session(s) were disconnected, but the ` +
+        `subscriber could NOT be removed from FreeRADIUS: ${radiusSuspend.reason}. ` +
+        `They may still be able to log in.`,
+    };
+  }
+
   return {
     ok: true,
     detail:
       `Subscription ${subject.id} suspended; ${outcome.disconnected} live session(s) disconnected` +
-      (outcome.attempts.length > 0 ? ` (${outcome.attempts.join("; ")})` : ""),
+      (outcome.attempts.length > 0 ? ` (${outcome.attempts.join("; ")})` : "") +
+      "; the subscriber was removed from FreeRADIUS.",
   };
 }
 
@@ -816,14 +864,52 @@ export async function handleProvisionSubscription(
       },
     });
 
-    return { attributes, group, planName: subscription.plan.name };
+    return {
+      attributes,
+      group,
+      planName: subscription.plan.name,
+      hasPassword: Boolean(subscription.radiusPassword),
+    };
   });
+
+  // The projection above is the platform's own record of what this
+  // subscriber should get. It is not the same thing as the subscriber
+  // being able to log in: for that, FreeRADIUS needs a row for them, and
+  // writing it is what this step now does.
+  //
+  // FreeRADIUS not being configured is not a failure — a deployment can
+  // run the platform without it, and the attributes are still projected.
+  // A FreeRADIUS that IS configured but cannot take this subscriber IS a
+  // failure, because the subscriber would be rejected by the router for
+  // reasons the operator cannot see from the platform.
+  const target = await resolveRadiusTarget(ctx.tenantId);
+  if (!target.url) {
+    return {
+      ok: true,
+      detail:
+        `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
+        `${subscriptionId} (${projection.planName}, group ${projection.group}). ` +
+        "No FreeRADIUS database is configured, so no subscriber row was written.",
+    };
+  }
+
+  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId);
+  if (!sync.ok) {
+    return {
+      ok: false,
+      detail:
+        `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
+        `${subscriptionId} (${projection.planName}, group ${projection.group}), ` +
+        `but the subscriber was NOT written into FreeRADIUS: ${sync.reason}`,
+    };
+  }
 
   return {
     ok: true,
     detail:
       `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
-      `${subscriptionId} (${projection.planName}, group ${projection.group})`,
+      `${subscriptionId} (${projection.planName}, group ${projection.group}) ` +
+      `and wrote ${sync.username} into FreeRADIUS.`,
   };
 }
 
@@ -931,11 +1017,20 @@ export async function handleInitiateTrialConversion(
       }),
     ));
 
+  // The secret and the passkey are decrypted on the way out. They are
+  // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
+  // column, so a value copied into another operator's row cannot be read.
   const creds: DarajaCredentials = {
     consumerKey: tenant.mpesaConsumerKey,
-    consumerSecret: tenant.mpesaConsumerSecret,
+    consumerSecret: readCredential(
+      tenant.id,
+      "mpesa_consumer_secret",
+      tenant.mpesaConsumerSecret,
+    )!,
     shortCode: tenant.mpesaShortCode,
-    passkey: tenant.mpesaPasskey ?? undefined,
+    passkey:
+      readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
+      undefined,
     env:
       tenant.mpesaEnvironment === "production" ? "production" : "sandbox",
   };

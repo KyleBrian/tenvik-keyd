@@ -49,6 +49,19 @@ model Tenant {
   // cause. Per-router overrides live on NasDevice.
   radiusServerIp String? @map("radius_server_ip")
 
+  // The FreeRADIUS DATABASE this operator's subscribers are written into.
+  //
+  // The address above says where the routers send Access-Requests. This
+  // says where the platform writes the subscriber rows that answer them.
+  // They are usually the same box, but they are not the same thing, and a
+  // shared FreeRADIUS serving several operators needs the username to be
+  // namespaced per operator — see lib/radius/username.ts.
+  //
+  // Encrypted, because a database URL carries a password. Empty means this
+  // operator uses the deployment-wide RADIUS_DB_URL, which is shared with
+  // every other operator that has not set their own.
+  radiusDatabaseUrl String? @map("radius_database_url")
+
   // KRA eTIMS. Certification takes weeks, so the invoice schema carries the
   // columns from day one rather than being retrofitted later.
   etimsMode String @default("not_certified") @map("etims_mode")
@@ -188,6 +201,20 @@ model Subscription {
 
   // The RADIUS username. Derived from the account number, never the phone.
   radiusUsername String @map("radius_username")
+
+  // The PPPoE password this subscriber dials with.
+  //
+  // It is encrypted at rest with APP_ENCRYPTION_KEY and bound to the tenant
+  // and the subscription, so a value copied into another operator's row
+  // cannot be decrypted there. The platform writes it into FreeRADIUS's
+  // radcheck table, which is where the RADIUS server reads it from — that
+  // is the only place it exists in the clear, and it is the FreeRADIUS
+  // database's own protection, not the platform's.
+  //
+  // Empty means the subscriber has no password yet, so they cannot
+  // authenticate. That is a state an operator can see and fix; it is not a
+  // state to paper over with a default.
+  radiusPassword String? @map("radius_password")
 
   isTrial           Boolean   @default(false) @map("is_trial")
   trialEndsAt       DateTime? @map("trial_ends_at")

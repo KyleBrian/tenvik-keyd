@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { registerOperator, slugifyOrganisation } from "./register";
-import { getPrisma } from "@/lib/db";
+import { getPrisma, withTenant } from "@/lib/db";
 
 const prisma = getPrisma();
 
@@ -86,24 +86,36 @@ describe("registerOperator", () => {
     created.push(result.slug);
 
     // The chart of accounts has to exist, or the first invoice fails.
-    const accounts = await prisma.ledgerAccount.findMany({
-      where: { tenantId: result.tenantId },
-    });
+    //
+    // These reads go through withTenant(), like every other read of
+    // tenant-scoped data in the platform. The ledger accounts and the plans
+    // have FORCED row-level security, so a read with no tenant context
+    // returns nothing at all — which is the point of the force, and the
+    // reason this test had to change when it landed.
+    const { accounts, plans, staff } = await withTenant(
+      result.tenantId,
+      async (tx) => ({
+        accounts: await tx.ledgerAccount.findMany(),
+        plans: await tx.plan.findMany(),
+        // staff_users is one of the six tables the database does not
+        // filter, because a sign-in has to find the operator by email
+        // before it knows which operator they belong to. The application
+        // layer filters it instead, so this read filters it too.
+        staff: await tx.staffUser.findMany({
+          where: { tenantId: result.tenantId },
+        }),
+      }),
+    );
+
     expect(accounts.length).toBeGreaterThanOrEqual(7);
     expect(accounts.map((a) => a.code)).toContain("1200"); // Receivable
     expect(accounts.map((a) => a.code)).toContain("4000"); // Revenue
 
     // And there has to be something to sell.
-    const plans = await prisma.plan.findMany({
-      where: { tenantId: result.tenantId },
-    });
     expect(plans.length).toBeGreaterThanOrEqual(5);
     expect(plans.map((p) => p.slug)).toContain("free-trial");
 
     // The administrator has to exist and be an administrator.
-    const staff = await prisma.staffUser.findMany({
-      where: { tenantId: result.tenantId },
-    });
     expect(staff).toHaveLength(1);
     expect(staff[0]?.role).toBe("admin");
     expect(staff[0]?.passwordHash).toMatch(/^scrypt\$/);

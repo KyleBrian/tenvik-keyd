@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
-import { apiStaff } from "@/lib/auth";
+import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 
 /**
@@ -16,10 +16,11 @@ import { withTenant } from "@/lib/db";
  * on the router's row, encrypted.
  */
 export async function GET() {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("viewNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const tenant = await withTenant(session.tenantId, (tx) =>
     tx.tenant.findUnique({
@@ -35,10 +36,11 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("manageNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const form = await req.formData();
   const raw = form.get("radiusServerIp");

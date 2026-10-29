@@ -26,11 +26,18 @@ import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { loadEnv } from "./load-env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const migrationsDir = join(root, "prisma", "migrations");
 const schemaPath = join(root, "prisma", "schema.prisma");
+
+// Next.js loads .env; a plain Node script does not. Without this the script
+// reports "DATABASE_URL is not set" on a machine where .env is present and
+// correct, which reads like a misconfiguration and sends the operator
+// looking in the wrong place entirely.
+loadEnv({ root });
 
 if (!process.env.DATABASE_URL) {
   console.error(
@@ -52,10 +59,14 @@ console.log(`Applying ${files.length} migration(s) in order:\n`);
 
 for (const file of files) {
   process.stdout.write(`  ${file} ... `);
+
+  // The local binary, not `npx`. `npx` reaches for the network when a
+  // package is missing, and a gate that quietly downloads a different
+  // version of the tool it is supposed to be testing is not a gate.
+  const prisma = join(root, "node_modules", ".bin", "prisma");
   const result = spawnSync(
-    "npx",
+    prisma,
     [
-      "prisma",
       "db",
       "execute",
       "--file",

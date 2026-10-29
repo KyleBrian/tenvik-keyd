@@ -4,6 +4,11 @@ import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { advancePeriod } from "@/lib/billing/proration";
+import { encryptCredential } from "@/lib/credentials";
+import {
+  generateRadiusPassword,
+  isAcceptableRadiusPassword,
+} from "@/lib/radius/password";
 import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 
 const Body = z.object({
@@ -15,6 +20,8 @@ const Body = z.object({
   location: z.string().optional(),
   startTrial: z.boolean().optional(),
   trialAutoConvert: z.boolean().optional(),
+  // The PPPoE password. Optional — one is generated when it is left blank.
+  radiusPassword: z.string().optional(),
 });
 
 /** List the subscribers on this operator's account. */
@@ -57,6 +64,7 @@ export async function POST(req: Request) {
     location: form.get("location") || undefined,
     startTrial: form.get("startTrial") === "1",
     trialAutoConvert: form.get("trialAutoConvert") === "1",
+    radiusPassword: (form.get("radiusPassword") as string) || undefined,
   });
 
   if (!parsed.success) {
@@ -69,6 +77,34 @@ export async function POST(req: Request) {
 
   const input = parsed.data;
   const now = new Date();
+
+  // The PPPoE password.
+  //
+  // The operator may type one, or leave it blank and take the generated
+  // one. Either way it is stored encrypted, and it is returned ONCE, here,
+  // in the response to the creation — because the operator has to hand it
+  // to the subscriber, and there is no other way to get it back.
+  //
+  // A password that was typed and is too weak is refused rather than
+  // quietly replaced. Replacing it would give the operator a different
+  // password from the one they typed, and they would hand the subscriber
+  // the wrong one.
+  let password: string;
+  if (input.radiusPassword) {
+    if (!isAcceptableRadiusPassword(input.radiusPassword)) {
+      return NextResponse.json(
+        {
+          error:
+            "That PPPoE password is too short, or is a single character " +
+            "repeated. Use at least 8 characters.",
+        },
+        { status: 400 },
+      );
+    }
+    password = input.radiusPassword;
+  } else {
+    password = generateRadiusPassword();
+  }
 
   const result = await withTenant(session.tenantId, async (tx) => {
     const plan = await tx.plan.findFirst({
@@ -113,6 +149,11 @@ export async function POST(req: Request) {
           .toLowerCase()
           .replace(/[^a-z0-9]/g, "")
           .slice(0, 32),
+        radiusPassword: encryptCredential(
+          session.tenantId,
+          "radius_password",
+          password,
+        ),
         isTrial,
         trialEndsAt: isTrial ? trialEndDate(now, TRIAL_DAYS) : null,
         trialAutoConvert: isTrial ? Boolean(input.trialAutoConvert) : false,
@@ -141,7 +182,14 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json(
-    { id: result.subscription!.id },
+    {
+      id: result.subscription!.id,
+      radiusUsername: result.subscription!.radiusUsername,
+      // The password is returned once, here, and never again. There is no
+      // endpoint that will hand it back: it is encrypted at rest, and the
+      // operator has to write it down or send it to the subscriber now.
+      radiusPassword: password,
+    },
     { status: 201 },
   );
 }

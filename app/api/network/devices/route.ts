@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
-import { apiStaff } from "@/lib/auth";
+import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { encryptSecret, secretContext } from "@/lib/crypto";
 
@@ -31,10 +31,11 @@ function hostField(value: FormDataEntryValue | null): string | null {
 }
 
 export async function GET() {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("viewNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   // The columns are selected rather than filtered out afterwards, so the
   // secrets are not even read into the process that serves this endpoint.
@@ -83,10 +84,11 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("manageNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const form = await req.formData();
   const name = form.get("name");
@@ -184,10 +186,11 @@ export async function POST(req: Request) {
  * be replaced, and there is no way to read one back.
  */
 export async function PUT(req: Request) {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("manageNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const form = await req.formData();
   const id = form.get("id");

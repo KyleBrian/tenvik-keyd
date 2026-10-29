@@ -30,8 +30,8 @@ export default async function PortalLayout({
   const session = await getPortalSession();
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/40">
+    <div className="min-h-screen bg-bone text-ink">
+      <header className="border-b border-hair bg-paper">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link href="/portal" className="text-sm font-semibold tracking-tight">
             Customer portal
@@ -39,13 +39,13 @@ export default async function PortalLayout({
 
           {session ? (
             <div className="flex items-center gap-4">
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink0">
                 {session.fullName} &middot; {session.accountNumber}
               </span>
               <form action="/api/portal/logout" method="post">
                 <button
                   type="submit"
-                  className="rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+                  className="rounded-lg border border-hair px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-hair hover:text-ink"
                 >
                   Sign out
                 </button>
@@ -61,7 +61,7 @@ export default async function PortalLayout({
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="inline-block rounded-lg px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800/60 hover:text-zinc-100"
+                    className="inline-block rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bone hover:text-ink"
                   >
                     {item.label}
                   </Link>
@@ -75,7 +75,7 @@ export default async function PortalLayout({
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
 
       <footer className="mx-auto max-w-5xl px-4 pb-10 pt-4">
-        <p className="text-[11px] text-zinc-600">
+        <p className="text-[11px] text-ink-faint">
           This portal shows your own account only. Need help? Contact your
           provider.
         </p>

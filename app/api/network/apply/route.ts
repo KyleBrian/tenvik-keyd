@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
-import { apiStaff } from "@/lib/auth";
+import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -18,16 +18,22 @@ import { RouterOsClient } from "@/lib/network/routeros";
  * as they like.
  */
 export async function POST(req: Request) {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  const auth = await apiPermission("manageNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const form = await req.formData();
   const nasDeviceId = form.get("nasDeviceId");
   if (typeof nasDeviceId !== "string" || nasDeviceId.length === 0) {
     return json({ error: "which router?" }, { status: 400 });
   }
+
+  // "apply" writes the four settings and then reads them back. "verify"
+  // only reads them back. An operator who wants to know whether a router is
+  // wired should not have to change it to find out.
+  const mode = form.get("mode") === "verify" ? "verify" : "apply";
 
   const tenantId = session.tenantId;
 
@@ -118,11 +124,13 @@ export async function POST(req: Request) {
 
   try {
     await client.login();
-    changes = await client.configureRadius({
-      serverIp,
-      secret: target.secret,
-      coaPort: row.coaPort,
-    });
+    if (mode === "apply") {
+      changes = await client.configureRadius({
+        serverIp,
+        secret: target.secret,
+        coaPort: row.coaPort,
+      });
+    }
     checks = await client.verifyRadiusWiring({
       serverIp,
       coaPort: row.coaPort,
@@ -149,6 +157,7 @@ export async function POST(req: Request) {
 
   return json({
     device: { id: row.id, name: row.name, host },
+    mode,
     serverIp,
     ok: wired,
     changes,

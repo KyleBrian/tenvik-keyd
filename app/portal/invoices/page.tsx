@@ -1,4 +1,4 @@
-import { Card, Table, Badge, PageHeader } from "@/components/ui";
+import { Card, Table, Badge, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
@@ -33,22 +33,22 @@ export default async function PortalInvoicesPage() {
         >
           {invoices.map((invoice) => (
             <tr key={invoice.id}>
-              <td className="px-3 py-2 font-mono text-zinc-100">
+              <td className="px-3 py-2 font-mono text-ink">
                 {invoice.number}
               </td>
-              <td className="px-3 py-2 text-zinc-400">
+              <td className="px-3 py-2 text-ink-muted">
                 {invoice.issuedAt.toISOString().slice(0, 10)}
               </td>
-              <td className="px-3 py-2 text-zinc-400">
+              <td className="px-3 py-2 text-ink-muted">
                 {invoice.dueAt.toISOString().slice(0, 10)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-300">
+              <td className="px-3 py-2 font-mono text-ink">
                 {formatMoney(invoice.subtotalMinor)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-300">
+              <td className="px-3 py-2 font-mono text-ink">
                 {formatMoney(invoice.vatMinor)}
               </td>
-              <td className="px-3 py-2 font-mono text-zinc-100">
+              <td className="px-3 py-2 font-mono text-ink">
                 {formatMoney(invoice.totalMinor)}
               </td>
               <td className="px-3 py-2">

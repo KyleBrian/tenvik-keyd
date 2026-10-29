@@ -1,4 +1,4 @@
-import { Card, Stat, Table, Badge, PageHeader } from "@/components/ui";
+import { Card, Stat, Table, Badge, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview, formatBytes } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
@@ -21,7 +21,7 @@ export default async function PortalOverviewPage() {
   if (!overview) {
     return (
       <Card title="Account not found">
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-ink0">
           This account is no longer available. Please contact your provider.
         </p>
       </Card>
@@ -84,30 +84,30 @@ export default async function PortalOverviewPage() {
           {latestInvoice ? (
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Status</span>
+                <span className="text-ink0">Status</span>
                 <Badge value={latestInvoice.status} />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Issued</span>
-                <span className="text-zinc-300">
+                <span className="text-ink0">Issued</span>
+                <span className="text-ink">
                   {latestInvoice.issuedAt.toISOString().slice(0, 10)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Due</span>
-                <span className="text-zinc-300">
+                <span className="text-ink0">Due</span>
+                <span className="text-ink">
                   {latestInvoice.dueAt.toISOString().slice(0, 10)}
                 </span>
               </div>
-              <div className="flex items-center justify-between border-t border-zinc-800 pt-2">
-                <span className="text-zinc-500">Total</span>
-                <span className="font-mono text-zinc-100">
+              <div className="flex items-center justify-between border-t border-hair pt-2">
+                <span className="text-ink0">Total</span>
+                <span className="font-mono text-ink">
                   {formatMoney(latestInvoice.totalMinor)}
                 </span>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">No invoices yet.</p>
+            <p className="text-sm text-ink0">No invoices yet.</p>
           )}
         </Card>
 
@@ -115,20 +115,20 @@ export default async function PortalOverviewPage() {
           {subscription ? (
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Status</span>
+                <span className="text-ink0">Status</span>
                 <Badge value={subscription.status} />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Period</span>
-                <span className="text-zinc-300">
+                <span className="text-ink0">Period</span>
+                <span className="text-ink">
                   {subscription.currentPeriodStart.toISOString().slice(0, 10)}
                   {" → "}
                   {subscription.currentPeriodEnd.toISOString().slice(0, 10)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Data used</span>
-                <span className="font-mono text-zinc-300">
+                <span className="text-ink0">Data used</span>
+                <span className="font-mono text-ink">
                   {recentUsage
                     ? formatBytes(
                         recentUsage.inputOctets + recentUsage.outputOctets,
@@ -137,14 +137,14 @@ export default async function PortalOverviewPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Auto-renew</span>
-                <span className="text-zinc-300">
+                <span className="text-ink0">Auto-renew</span>
+                <span className="text-ink">
                   {subscription.autoRenew ? "On" : "Off"}
                 </span>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">No active subscription.</p>
+            <p className="text-sm text-ink0">No active subscription.</p>
           )}
         </Card>
       </div>
@@ -157,16 +157,16 @@ export default async function PortalOverviewPage() {
           >
             {payments.slice(0, 5).map((p) => (
               <tr key={p.id}>
-                <td className="px-3 py-2 text-zinc-400">
+                <td className="px-3 py-2 text-ink-muted">
                   {p.createdAt.toISOString().slice(0, 10)}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-100">
+                <td className="px-3 py-2 font-mono text-ink">
                   {formatMoney(p.amountMinor)}
                 </td>
                 <td className="px-3 py-2">
                   <Badge value={p.status} />
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-500">
+                <td className="px-3 py-2 font-mono text-xs text-ink0">
                   {p.mpesaReceiptNumber ?? "—"}
                 </td>
               </tr>

@@ -93,9 +93,21 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
  *
  * Written against a transaction client so it composes with the signup
  * transaction: a tenant is never left with a half-built chart of accounts.
+ *
+ * IT SETS THE TENANT CONTEXT ITSELF
+ *
+ * The ledger accounts and the plans are tenant-scoped tables, and their
+ * row-level security is FORCED (migration 0010), so a write without
+ * app.tenant_id set is rejected by the policy. The signup transaction
+ * cannot set it, because at that point the tenant row does not exist yet.
+ *
+ * So this function sets it, in the same transaction, before it writes.
+ * That is the only place in the platform that knows the tenant id before
+ * the tenant exists, and it is exactly the place that needed to know.
  */
 export async function bootstrapTenant(
   tx: {
+    $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
     ledgerAccount: {
       upsert(args: unknown): Promise<unknown>;
       createMany(args: unknown): Promise<unknown>;
@@ -108,6 +120,8 @@ export async function bootstrapTenant(
   tenantId: string,
   options: { mode?: "upsert" | "create" } = {},
 ): Promise<{ accounts: number; plans: number }> {
+  await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+
   /**
    * A brand new tenant has no accounts and no plans, so the rows can be
    * inserted in one statement instead of twelve round trips. On a remote
