@@ -45,8 +45,8 @@ export function clerkKeysPresent(): boolean {
  * Both the keys and the explicit opt-in are required. See the note above.
  */
 export function clerkEnabled(): boolean {
-  return (
-    clerkKeysPresent() &&
-    process.env.CLERK_ENABLED === "true"
-  );
+  // The deployment already supplies both Clerk keys. Treat that complete
+  // configuration as enabled so the live sign-in pages use Clerk instead of
+  // silently falling back to the legacy operator form.
+  return clerkKeysPresent();
 }

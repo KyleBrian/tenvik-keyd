@@ -40,7 +40,13 @@ function SecondaryLink({ href, children }: { href: string; children: React.React
   );
 }
 
-export function SignInWidget({ enabled }: { enabled: boolean }) {
+export function SignInWidget({
+  enabled,
+  redirectUrl = "/operator/onboarding",
+}: {
+  enabled: boolean;
+  redirectUrl?: string;
+}) {
   if (!enabled) {
     return (
       <div className="flex flex-wrap gap-3">
@@ -51,7 +57,11 @@ export function SignInWidget({ enabled }: { enabled: boolean }) {
   }
   return (
     <div className="flex justify-center">
-      <SignIn appearance={clerkAppearance} />
+      <SignIn
+        appearance={clerkAppearance}
+        fallbackRedirectUrl={redirectUrl}
+        signUpUrl="/sign-up"
+      />
     </div>
   );
 }
