@@ -49,7 +49,7 @@ export const dynamic = "force-dynamic";
  * list lives in .env.example, which is a repository file and is not served.
  */
 const REQUIRED_ENV = [
-  "DATABASE_URL",
+  "POSTGRES_PRISMA_URL",
   "APP_ENCRYPTION_KEY",
   "APP_URL",
   "NEXT_PUBLIC_SITE_URL",
@@ -121,8 +121,8 @@ export async function GET(request: Request) {
       reachable: probe.ok,
       // The shape, never the value. The password is dropped inside
       // describeConnection, before this object is built.
-      connection: describeConnection(process.env.DATABASE_URL),
-      directUrlConfigured: envPresence("DIRECT_URL"),
+      connection: describeConnection(process.env.POSTGRES_PRISMA_URL),
+      directUrlConfigured: envPresence("POSTGRES_URL_NON_POOLING"),
       failure: probe.failure,
       rawError: null as string | null,
       schema: await checkSchema(),
