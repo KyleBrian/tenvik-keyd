@@ -28,7 +28,7 @@ export function AppShell({
               T
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold tracking-tight text-white">
+              <span className="block truncate text-[13px] font-semibold tracking-tight text-white">
                 {tenantName}
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500">ISP operations console</span>
@@ -36,7 +36,7 @@ export function AppShell({
           </Link>
         </div>
 
-        <div className="border-b border-white/10 px-4 py-4">
+        <div className="border-b border-white/10 px-3 py-3">
           <Link href="/dashboard/attention" className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3 py-2.5 transition hover:border-amber-300/40 hover:bg-amber-400/10">
             <span>
               <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300/80">Operator focus</span>
@@ -46,7 +46,7 @@ export function AppShell({
           </Link>
         </div>
 
-        <nav aria-label="Primary navigation" className="console-scroll flex-1 overflow-y-auto px-4 py-5">
+        <nav aria-label="Primary navigation" className="console-scroll flex-1 overflow-y-auto px-3 py-4">
           <div className="flex flex-col gap-6">
             {groups.map((group) => (
               <section key={group.group}>
@@ -86,7 +86,7 @@ export function AppShell({
       </aside>
 
       <div className="min-h-screen lg:pl-60">
-        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-white/10 bg-[#101516]/90 px-5 backdrop-blur-xl sm:px-8">
+        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between border-b border-white/10 bg-[#101516]/90 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex items-center gap-3">
             <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(69,172,135,0.7)]" aria-hidden />
             <span className="text-xs font-medium text-zinc-400">Operations online</span>
