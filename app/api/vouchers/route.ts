@@ -61,11 +61,14 @@ export async function POST(req: Request) {
 
   let priceMinor = plan.priceMinor;
   if (input.priceMinor !== undefined) {
-    const parsedPrice = BigInt(input.priceMinor);
-    if (parsedPrice < 0n) {
-      return json({ error: "the price cannot be negative" }, { status: 400 });
+    if (!/^\\d+$/.test(input.priceMinor)) {
+      return json({ error: "the price must be a whole number of cents" }, { status: 400 });
     }
-    priceMinor = parsedPrice;
+    try {
+      priceMinor = BigInt(input.priceMinor);
+    } catch {
+      return json({ error: "the price is too large" }, { status: 400 });
+    }
   }
 
   const expiresAt = voucherExpiry(new Date(), input.validityDays as VoucherValidityDays);
@@ -97,6 +100,7 @@ export async function POST(req: Request) {
         currency: "KES",
         status: "unused",
         expiresAt,
+        accessType: input.accessType,
       })),
     }),
   );

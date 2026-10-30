@@ -21,7 +21,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[#101516] text-zinc-100">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-white/10 bg-[#151b1c] lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/10 bg-[#151b1c] lg:flex">
         <div className="border-b border-white/10 px-6 py-5">
           <Link href="/dashboard" className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-400 text-sm font-bold text-[#10201b] shadow-[0_0_24px_rgba(69,172,135,0.22)]">
@@ -85,7 +85,7 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="min-h-screen lg:pl-72">
+      <div className="min-h-screen lg:pl-60">
         <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-white/10 bg-[#101516]/90 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex items-center gap-3">
             <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(69,172,135,0.7)]" aria-hidden />
