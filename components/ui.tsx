@@ -32,7 +32,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console ${className}`}
+      className={`relative overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25 ${className}`}
     >
       {tone !== "plain" && (
         <span
@@ -90,7 +90,7 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 shadow-console">
+    <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/25 px-4 py-3">
       <div className="text-[11px] uppercase tracking-wide text-zinc-500">
         {label}
       </div>
@@ -171,7 +171,7 @@ export function Kpi({
   }[tone];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 px-5 py-4 shadow-console">
+    <div className="relative overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25 px-5 py-4">
       <span
         aria-hidden
         className={`absolute inset-x-0 top-0 h-px ${
