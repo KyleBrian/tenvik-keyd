@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Keep the Tailwind content scan active for the app and component trees. */
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+/* The public site is light. The operator console sets its own dark
+   background on its own layout, so a dashboard left open at 2am is not a
+   lamp pointed at the wall — and the marketing site still feels like a
+   brochure rather than a terminal. */
+body {
+  @apply bg-bone text-ink antialiased;
+}
+
+/* Tabular figures for money and counters. Proportional digits make a
+   column of amounts impossible to scan down the column. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  @apply bg-viridian/20;
+}
+
+/* Scrollbars that do not scream. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c9c3b6 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #c9c3b6;
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* The console is dark, and it keeps its own scrollbars. */
+.console-scroll *::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
+}
+
+/* --- Site primitives ------------------------------------------------------
+   A small set of classes used by the marketing pages, so the site is not
+   twenty pages each inventing their own hairline. */
+
+@layer components {
+  /* The section eyebrow. 11px mono, uppercase, tracked. It is the connective
+     tissue of the site: every section opens with one. */
+  .eyebrow {
+    @apply font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint;
+  }
+
+  .hairline {
+    @apply border-hair;
+  }
+
+  /* A panel with a hairline and nothing else. Structure comes from the
+     border, not from a shadow. */
+  .panel {
+    @apply rounded-card border border-hair bg-paper;
+  }
+
+  /* The console keeps the old treatment for its dark panels. */
+  .panel-dark {
+    @apply rounded-xl border border-zinc-800 bg-zinc-900/40;
+  }
+}
+
+/* The display serif is for headlines. It is never used in UI chrome, and
+   never below 28px, where it stops reading as an editorial voice and starts
+   reading as a font. */
+.display {
+  @apply font-display font-normal tracking-[-0.005em];
+  /* Balanced line breaks. A four-line headline with one orphan word on the
+     last line looks like a mistake; this is the cheapest fix there is. */
+  text-wrap: balance;
+}

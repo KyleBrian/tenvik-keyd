@@ -1,0 +1,263 @@
+/**
+ * Safaricom M-Pesa Daraja client.
+ *
+ * Daraja has three moving parts and each has its own failure mode:
+ *
+ *   OAuth      the token expires after an hour. It is fetched per request
+ *              rather than cached, because a cached-but-expired token is the
+ *              hardest kind of failure to diagnose.
+ *
+ *   STK push  the amount is in WHOLE SHILLINGS, not cents. The platform
+ *              stores minor units, so the conversion happens here, in one
+ *              place, where it can be seen and tested.
+ *
+ *   C2B       the validation callback is called synchronously and Safaricom
+ *              waits about eight seconds. It must answer fast and must not
+ *              do heavy work.
+ */
+
+export type DarajaEnvironment = "sandbox" | "production";
+
+export interface DarajaCredentials {
+  consumerKey: string;
+  consumerSecret: string;
+  shortCode: string;
+  /** The passkey issued with the short code. Required for STK push. */
+  passkey?: string;
+  env: DarajaEnvironment;
+}
+
+export interface StkPushRequest {
+  phone: string;
+  amountMinor: bigint;
+  accountReference: string;
+  transactionDesc: string;
+  callbackUrl: string;
+}
+
+export interface StkPushResult {
+  checkoutRequestId: string;
+  merchantRequestId: string;
+}
+
+export interface StkCallbackBody {
+  stkCallback: {
+    CheckoutRequestID: string;
+    ResultCode: number;
+    ResultDesc: string;
+    CallbackMetadata?: {
+      Item?: Array<{ Name: string; Value: string | number }>;
+    };
+  };
+}
+
+const BASE_URLS: Record<DarajaEnvironment, string> = {
+  sandbox: "https://sandbox.safaricom.co.ke",
+  production: "https://api.safaricom.co.ke",
+};
+
+function baseUrl(env: DarajaEnvironment): string {
+  return BASE_URLS[env] ?? BASE_URLS.sandbox;
+}
+
+/** Daraja wants YYYYMMDDHHMMSS in local time. */
+function timestamp(now: Date = new Date()): string {
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return (
+    `${now.getFullYear()}` +
+    `${pad(now.getMonth() + 1)}` +
+    `${pad(now.getDate())}` +
+    `${pad(now.getHours())}` +
+    `${pad(now.getMinutes())}` +
+    `${pad(now.getSeconds())}`
+  );
+}
+
+/**
+ * Normalise a Kenyan phone number to 254XXXXXXXXX.
+ *
+ * Accepts +2547…, 2547…, 07… and 7…. Anything else is passed through
+ * untouched so the provider's own error message is what the operator sees.
+ */
+export function normalizePhone(phone: string): string {
+  const digits = phone.replace(/[^\d]/g, "");
+
+  if (digits.startsWith("254") && digits.length === 12) return digits;
+  if (digits.startsWith("0") && digits.length === 10) {
+    return `254${digits.slice(1)}`;
+  }
+  if (digits.length === 9) return `254${digits}`;
+  return digits;
+}
+
+/**
+ * Convert minor units to whole shillings for the Daraja API.
+ *
+ * Rounds to the nearest shilling rather than truncating, so a 99.5 cent
+ * invoice is not silently invoiced as 99 cents.
+ */
+export function toShillings(amountMinor: bigint): number {
+  const negative = amountMinor < 0n;
+  const abs = negative ? -amountMinor : amountMinor;
+  const shillings = (abs + 50n) / 100n;
+  return Number(negative ? -shillings : shillings);
+}
+
+/** Fetch an OAuth token. Never cached: an expired token is worse than a
+ *  round trip. */
+export async function getOAuthToken(
+  creds: DarajaCredentials,
+): Promise<string> {
+  const basic = Buffer.from(
+    `${creds.consumerKey}:${creds.consumerSecret}`,
+  ).toString("base64");
+
+  const url = `${baseUrl(creds.env)}/oauth/v1/generate?grant_type=client_credentials`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: `Basic ${basic}` },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      `Daraja OAuth failed with ${res.status}: ${await res.text()}`,
+    );
+  }
+
+  const body = (await res.json()) as { access_token?: string };
+  if (!body.access_token) {
+    throw new Error("Daraja OAuth response contained no access token");
+  }
+  return body.access_token;
+}
+
+/** The encrypted passkey Daraja expects in the request body. */
+export function buildPassword(creds: DarajaCredentials, now: Date = new Date()): string {
+  const passkey = creds.passkey ?? "";
+  return Buffer.from(
+    `${creds.shortCode}${passkey}${timestamp(now)}`,
+  ).toString("base64");
+}
+
+/**
+ * Send an STK push.
+ *
+ * The checkout request id is returned so it can be persisted against the
+ * payment intent. A callback that arrives before that write lands would
+ * otherwise be unmatchable, and the payment would be lost.
+ */
+export async function stkPush(
+  creds: DarajaCredentials,
+  request: StkPushRequest,
+): Promise<StkPushResult> {
+  if (!creds.passkey) {
+    throw new Error("M-Pesa passkey is not configured for this operator");
+  }
+
+  const token = await getOAuthToken(creds);
+  const now = new Date();
+
+  const body = {
+    BusinessShortCode: creds.shortCode,
+    Password: buildPassword(creds, now),
+    Timestamp: timestamp(now),
+    TransactionType: "CustomerPayBill",
+    Amount: toShillings(request.amountMinor),
+    PartyA: normalizePhone(request.phone),
+    PartyB: creds.shortCode,
+    PhoneNumber: normalizePhone(request.phone),
+    CallBackURL: request.callbackUrl,
+    AccountReference: request.accountReference,
+    TransactionDesc: request.transactionDesc,
+  };
+
+  const res = await fetch(`${baseUrl(creds.env)}/mpesa/stkpush/v1/processrequest`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Daraja STK push failed with ${res.status}: ${text}`);
+  }
+
+  const parsed = JSON.parse(text) as {
+    CheckoutRequestID?: string;
+    MerchantRequestID?: string;
+    ResponseCode?: number;
+    ResponseDescription?: string;
+  };
+
+  if (parsed.ResponseCode !== 0 || !parsed.CheckoutRequestID) {
+    throw new Error(
+      `Daraja rejected the STK push: ${parsed.ResponseDescription ?? text}`,
+    );
+  }
+
+  return {
+    checkoutRequestId: parsed.CheckoutRequestID,
+    merchantRequestId: parsed.MerchantRequestID ?? "",
+  };
+}
+
+/**
+ * The C2B validation response.
+ *
+ * Daraja reads ResultCode 0 as "accept the customer into the bill payment
+ * queue" and anything else as a rejection. The description is shown to the
+ * customer on their handset, so it is written for them, not for the logs.
+ */
+export function validationResponse(accepted: boolean): {
+  ResultCode: number;
+  ResultDesc: string;
+} {
+  return accepted
+    ? {
+        ResultCode: 0,
+        ResultDesc: "Accept service request successfully",
+      }
+    : {
+        ResultCode: 1,
+        ResultDesc: "Reject service request due to invalid account number",
+      };
+}
+
+/**
+ * Query the status of an STK push.
+ *
+ * Used by the operator UI to reconcile a payment whose callback never
+ * arrived — the callback can be lost, and the money can still be there.
+ */
+export async function queryStk(
+  creds: DarajaCredentials,
+  checkoutRequestId: string,
+): Promise<unknown> {
+  const token = await getOAuthToken(creds);
+  const now = new Date();
+
+  const res = await fetch(`${baseUrl(creds.env)}/mpesa/stkpush/v1/query`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      BusinessShortCode: creds.shortCode,
+      Password: buildPassword(creds, now),
+      Timestamp: timestamp(now),
+      CheckoutRequestID: checkoutRequestId,
+    }),
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Daraja STK query failed with ${res.status}: ${text}`);
+  }
+  return JSON.parse(text);
+}

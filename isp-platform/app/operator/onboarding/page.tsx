@@ -1,0 +1,20 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export default function OperatorOnboardingPage() {
+  const router = useRouter();
+  const [organisation, setOrganisation] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setSaving(true); setError("");
+    const response = await fetch("/api/operator/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organisation, phone }) });
+    const result = await response.json();
+    if (!response.ok) { setError(result.error ?? "Could not finish setup."); setSaving(false); return; }
+    router.replace(result.redirect ?? "/dashboard");
+  }
+  return <main className="grid min-h-screen place-items-center bg-bone px-6 py-16"><div className="w-full max-w-md rounded-2xl border border-hair bg-paper p-8 shadow-sm"><p className="eyebrow">One last step</p><h1 className="display mt-3 text-[32px] text-ink">Set up your ISP</h1><p className="mt-2 text-[15px] text-ink-muted">We will create your tenant, administrator role, ledger and starter plans.</p>{error && <p className="mt-5 rounded-xl bg-copper-wash px-4 py-3 text-sm text-ink">{error}</p>}<form onSubmit={submit} className="mt-8 space-y-5"><label className="block"><span className="eyebrow block">Organisation</span><input required value={organisation} onChange={(event) => setOrganisation(event.target.value)} className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none focus:border-viridian" placeholder="Example Broadband Ltd" /></label><label className="block"><span className="eyebrow block">Phone</span><input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none focus:border-viridian" placeholder="Optional" /></label><button disabled={saving} className="w-full rounded-xl bg-viridian px-4 py-3 text-sm font-medium text-white hover:bg-viridian-dark disabled:opacity-60">{saving ? "Setting up…" : "Enter the operator console"}</button></form></div></main>;
+}
