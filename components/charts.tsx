@@ -119,7 +119,7 @@ export function LineChart({
           y1={zeroY}
           x2={width - padX}
           y2={zeroY}
-          stroke="#27272a"
+          stroke="#2A323C"
           strokeWidth={1}
         />
         {series.map((s) => (
@@ -200,7 +200,7 @@ export function DonutChart({
           <circle
             r={radius}
             fill="none"
-            stroke="#18181b"
+            stroke="#181F27"
             strokeWidth={14}
           />
           {data.map((d) => {

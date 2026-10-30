@@ -2,16 +2,41 @@
  * MikroTik RouterOS API client.
  *
  * Implements the RouterOS API protocol directly over TCP (default port 8728)
- * with no external dependency. The protocol is a simple length-prefixed
- * sentence format:
+ * with no external dependency. The protocol is a length-prefixed word
+ * stream:
  *
- *   sentence ::= word (word)*
+ *   sentence ::= word (word)* empty-word
  *   word     ::= len text          -- len is a single byte, or
- *              | 0x80 len16 text    -- a two-byte little-endian length
+ *              | 0x80 len16 text    -- a two-byte big-endian length
+ *              | 0xC0 len24 text    -- a three-byte big-endian length
+ *   empty-word ::= len             -- len is zero, and it ends the sentence
  *
- * Authentication is the legacy challenge-response: the server sends a random
- * challenge, and the client replies with MD5(challenge + password + challenge)
- * using the empty password for the first attempt.
+ * The length prefix is variable width, and the width matters. A word of 200
+ * bytes is two bytes long on the wire, not three:
+ *
+ *   len < 0x80          one byte:  len
+ *   len < 0x4000        two bytes: 0x80 | (len >> 8), len & 0xff
+ *   len < 0x200000      three bytes: 0xC0 | (len >> 16), ...
+ *   len < 0x10000000    four bytes: 0xE0 | (len >> 24), ...
+ *
+ * Getting that wrong is not cosmetic. The router reads the prefix, takes
+ * that many bytes as the word, and then reads the next byte as the next
+ * prefix. One extra byte and the rest of the sentence is garbage.
+ *
+ * Authentication has two forms. RouterOS v6.43 and later — which is
+ * everything in the field today — takes the password in plain text in the
+ * first message. Older routers answer a login with a challenge instead
+ * ( =ret= ), and expect MD5(0x00 + password + the raw challenge bytes) in
+ * return. Modern routers still answer an empty-password login with a
+ * challenge, and then REJECT the legacy response, so a client that only
+ * knows the legacy method cannot log in to a current router at all. This one
+ * tries the plain method first and falls back to the challenge.
+ *
+ * The password crosses the wire in plain text inside the length-prefixed
+ * framing. On a router on the operator's own network that is what every
+ * RouterOS library does. Where that is not acceptable, the api-ssl service
+ * on port 8729 is the answer, and it is a separate transport rather than a
+ * separate login.
  *
  * This matters for the platform because direct RouterOS access is what makes
  * hotspot vouchers, PPPoE secrets, and queue profiles possible even when
@@ -80,6 +105,119 @@ function isEnabled(value: string | undefined): boolean {
   return value === "yes" || value === "true";
 }
 
+/**
+ * The words that open a reply sentence.
+ *
+ * A tag at the start of a sentence opens it. A tag anywhere else means the
+ * previous sentence's terminator was missing, which some routers do when
+ * they are busy, and the sentence ended before this word.
+ */
+const TAG_WORDS = new Set(["!re", "!done", "!trap", "!fatal"]);
+
+function isTagWord(word: string): boolean {
+  return TAG_WORDS.has(word);
+}
+
+/**
+ * Encode one word, with the length prefix the protocol asks for.
+ *
+ * The prefix width depends on the length. Everything below 0x80 is a single
+ * byte; a 200-byte word is two bytes, and a 100KB word is three.
+ */
+export function encodeWord(text: string): Buffer {
+  const body = Buffer.from(text, "utf8");
+  let len = body.length;
+
+  if (len < 0x80) {
+    return Buffer.concat([Buffer.from([len]), body]);
+  }
+  if (len < 0x4000) {
+    len |= 0x8000;
+    return Buffer.concat([
+      Buffer.from([(len >> 8) & 0xff, len & 0xff]),
+      body,
+    ]);
+  }
+  if (len < 0x200000) {
+    len |= 0xc00000;
+    return Buffer.concat([
+      Buffer.from([(len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff]),
+      body,
+    ]);
+  }
+  if (len < 0x10000000) {
+    len |= 0xe0000000;
+    return Buffer.concat([
+      Buffer.from([
+        (len >> 24) & 0xff,
+        (len >> 16) & 0xff,
+        (len >> 8) & 0xff,
+        len & 0xff,
+      ]),
+      body,
+    ]);
+  }
+  return Buffer.concat([
+    Buffer.from([0xf0, (len >> 24) & 0xff, (len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff]),
+    body,
+  ]);
+}
+
+/**
+ * Encode a whole sentence.
+ *
+ * The sentence is terminated by a zero-length word. Without it the router
+ * may take the words it has so far, but a client that does not send it is
+ * relying on the router being lenient.
+ */
+export function encodeSentence(words: string[]): Buffer {
+  return Buffer.concat([
+    ...words.map(encodeWord),
+    // The terminator: a word of length zero.
+    Buffer.from([0x00]),
+  ]);
+}
+
+/**
+ * Read a length prefix.
+ *
+ * Returns the length of the word and how many bytes the prefix occupied. A
+ * length of zero is the sentence terminator, not a word.
+ */
+export function decodeLength(buf: Buffer, offset: number): { len: number; size: number } {
+  const first = buf[offset]!;
+
+  if ((first & 0x80) === 0x00) {
+    return { len: first, size: 1 };
+  }
+  if ((first & 0xc0) === 0x80) {
+    const second = buf[offset + 1]!;
+    return { len: ((first & 0x3f) << 8) + second, size: 2 };
+  }
+  if ((first & 0xe0) === 0xc0) {
+    const second = buf[offset + 1]!;
+    const third = buf[offset + 2]!;
+    return { len: ((first & 0x1f) << 16) + (second << 8) + third, size: 3 };
+  }
+  if ((first & 0xf0) === 0xe0) {
+    const second = buf[offset + 1]!;
+    const third = buf[offset + 2]!;
+    const fourth = buf[offset + 3]!;
+    return {
+      len: ((first & 0x0f) << 24) + (second << 16) + (third << 8) + fourth,
+      size: 4,
+    };
+  }
+  const second = buf[offset + 1]!;
+  const third = buf[offset + 2]!;
+  const fourth = buf[offset + 3]!;
+  const fifth = buf[offset + 4]!;
+  return {
+    len: (second << 24) + (third << 16) + (fourth << 8) + fifth,
+    size: 5,
+  };
+}
+
 export class RouterOsError extends Error {
   constructor(
     message: string,
@@ -88,31 +226,6 @@ export class RouterOsError extends Error {
     super(message);
     this.name = "RouterOsError";
   }
-}
-
-/** Encode a word with the shortest legal length prefix. */
-function encodeWord(text: string): Buffer {
-  const body = Buffer.from(text, "utf8");
-  if (body.length < 0x80) {
-    return Buffer.concat([Buffer.from([body.length]), body]);
-  }
-  const len = body.length;
-  return Buffer.concat([
-    Buffer.from([0x80, len & 0xff, (len >> 8) & 0xff]),
-    body,
-  ]);
-}
-
-function encodeSentence(words: string[]): Buffer {
-  return Buffer.concat(words.map(encodeWord));
-}
-
-function decodeLength(buf: Buffer, offset: number): { len: number; size: number } {
-  const first = buf[offset]!;
-  if (first < 0x80) return { len: first, size: 1 };
-  const second = buf[offset + 1]!;
-  const third = buf[offset + 2]!;
-  return { len: (third << 8) | second, size: 3 };
 }
 
 export class RouterOsClient {
@@ -159,8 +272,19 @@ export class RouterOsClient {
     });
   }
 
-  /** Read one complete sentence from the socket. */
+  /**
+   * Read one complete sentence from the socket.
+   *
+   * The buffer is checked before the socket is waited on. A router that
+   * answers a listing sends every row in one go, so by the time the second
+   * sentence is wanted there is no more data coming — it is already in the
+   * buffer. Waiting for a socket event that will never arrive is how a
+   * three-row reply turns into a timeout.
+   */
   private readSentence(): Promise<string[]> {
+    const buffered = this.tryParse();
+    if (buffered) return Promise.resolve(buffered);
+
     return new Promise((resolve, reject) => {
       const onData = (chunk: Buffer) => {
         this.buffer = Buffer.concat([this.buffer, chunk]);
@@ -198,7 +322,18 @@ export class RouterOsClient {
     });
   }
 
-  /** Try to extract one sentence from the buffer. Null if incomplete. */
+  /**
+   * Take one sentence out of the buffer.
+   *
+   * A sentence ends at the zero-length word the router sends after it. That
+   * terminator is the only thing that separates one reply row from the
+   * next, and a router answering a listing sends every row in the same
+   * breath: one TCP segment, several sentences.
+   *
+   * Reading the whole buffer as one sentence — which is what this used to
+   * do — merges every row into a single object. The list the operator sees
+   * is then wrong in a way nothing on the screen can explain.
+   */
   private tryParse(): string[] | null {
     const words: string[] = [];
     let offset = 0;
@@ -206,65 +341,119 @@ export class RouterOsClient {
     while (offset < this.buffer.length) {
       const { len, size } = decodeLength(this.buffer, offset);
       if (this.buffer.length < offset + size + len) return null; // incomplete
-      words.push(
-        this.buffer.subarray(offset + size, offset + size + len).toString("utf8"),
-      );
+      const word = this.buffer
+        .subarray(offset + size, offset + size + len)
+        .toString("utf8");
       offset += size + len;
+
+      if (len === 0) {
+        // The sentence terminator. Consume it and hand over the sentence.
+        this.buffer = this.buffer.subarray(offset);
+        if (words.length === 0) continue; // a stray terminator: ignore it
+        return words;
+      }
+
+      if (words.length > 0 && isTagWord(word)) {
+        // The previous sentence was not terminated and this tag opens the
+        // next one. Put it back for the next read.
+        this.buffer = this.buffer.subarray(offset - size - len);
+        return words;
+      }
+
+      words.push(word);
     }
 
-    this.buffer = this.buffer.subarray(offset);
-    return words;
+    // No terminator yet. Wait for the rest of the sentence.
+    return null;
   }
 
-  private async send(words: string[]): Promise<string[]> {
+  private write(words: string[]): void {
     if (!this.socket) throw new RouterOsError("RouterOS not connected");
     this.socket.write(encodeSentence(words));
-    return this.readSentence();
   }
 
-  /** Log in using the MD5 challenge-response handshake. */
+  /**
+   * Log in.
+   *
+   * RouterOS v6.43 and later take the password in plain text. Older routers
+   * answer a login with a challenge and want the legacy MD5 response
+   * instead, so that case is handled rather than assumed away.
+   *
+   * The order matters. A client that sends an empty password first and
+   * expects a challenge works against a router from 2005 and against no
+   * router at all after that, because a current router answers the empty
+   * password with a challenge and then rejects the legacy response.
+   */
   async login(): Promise<void> {
     await this.connect();
 
-    // First request: empty password. The server answers with a challenge.
-    const challengeReply = await this.send([
+    // First request: the password in plain text. This is what a current
+    // router expects.
+    const reply = await this.readReply([
       "/login",
       "=name=" + this.opts.username,
-      "=password=",
+      "=password=" + this.opts.password,
     ]);
 
-    const challenge = challengeReply.find((w) => w.startsWith("=challenge="));
-    if (!challenge) {
+    const failure = reply.find((w) => w.startsWith("=failure="));
+    if (failure) {
       throw new RouterOsError(
-        "RouterOS login failed: no challenge returned",
-        challengeReply.join(" "),
+        "RouterOS login failed: invalid credentials",
+        failure.slice("=failure=".length),
       );
     }
 
-    const challengeValue = challenge.slice("=challenge=".length);
+    // A router that answers with =ret= wants the legacy exchange.
+    const challengeWord = reply.find((w) => w.startsWith("=ret="));
+    if (challengeWord) {
+      await this.legacyLogin(challengeWord.slice("=ret=".length));
+      return;
+    }
+  }
+
+  /**
+   * Complete the legacy challenge-response exchange.
+   *
+   * The response is "00" followed by the MD5 of the zero byte, the
+   * password, and the challenge taken as raw bytes — not as the hex string
+   * the router printed it as.
+   */
+  private async legacyLogin(challengeHex: string): Promise<void> {
+    const challenge = Buffer.from(challengeHex, "hex");
+
     const hash = createHash("md5")
-      .update(
-        Buffer.concat([
-          Buffer.from(challengeValue, "hex"),
-          Buffer.from(this.opts.password, "utf8"),
-          Buffer.from(challengeValue, "hex"),
-        ]),
-      )
+      .update(Buffer.concat([
+        Buffer.from([0x00]),
+        Buffer.from(this.opts.password, "utf8"),
+        challenge,
+      ]))
       .digest("hex");
 
-    const reply = await this.send([
+    const reply = await this.readReply([
       "/login",
       "=name=" + this.opts.username,
       "=response=00" + hash,
     ]);
 
-    const failed = reply.find((w) => w.startsWith("=failure="));
-    if (failed) {
+    const failure = reply.find((w) => w.startsWith("=failure="));
+    if (failure) {
       throw new RouterOsError(
         "RouterOS login failed: invalid credentials",
-        failed.slice("=failure=".length),
+        failure.slice("=failure=".length),
       );
     }
+  }
+
+  /**
+   * Write one command and read the sentence it answers with.
+   *
+   * The command is written exactly once. A command that answers with many
+   * rows must not be re-sent per row: on a write that creates a second
+   * hotspot user with the same name, and on a read it is just noise.
+   */
+  private async readReply(words: string[]): Promise<string[]> {
+    this.write(words);
+    return this.readSentence();
   }
 
   /**
@@ -496,14 +685,21 @@ export class RouterOsClient {
 
   /**
    * Run a command and collect every reply sentence.
-   * !re means "continue reading"; !done ends the reply.
+   * !re means "another row"; !done ends the reply.
+   *
+   * The command is written once. Every sentence the router sends back is
+   * read until the router says the reply is over.
    */
   async command(words: string[]): Promise<RouterOsReply[]> {
+    if (!this.socket) throw new RouterOsError("RouterOS not connected");
+
     const results: RouterOsReply[] = [];
     let current: RouterOsReply = {};
 
+    this.write(words);
+
     for (let i = 0; i < MAX_REPLY_SENTENCES; i++) {
-      const reply = await this.send(words);
+      const reply = await this.readSentence();
       const tag = reply[0];
       if (tag === undefined) break;
 
@@ -539,9 +735,13 @@ export class RouterOsClient {
     // answer would be a silent lie: the caller would believe it had the
     // whole list. A busy edge router returns more than fifty DHCP leases
     // and more than fifty firewall rules without noticing.
-    throw new RouterOsError(
-      `RouterOS sent more than ${MAX_REPLY_SENTENCES} replies for "${words[0]}" and never ended the reply`,
-    );
+    if (results.length >= MAX_REPLY_SENTENCES) {
+      throw new RouterOsError(
+        `RouterOS sent more than ${MAX_REPLY_SENTENCES} replies for "${words[0]}" and never ended the reply`,
+      );
+    }
+
+    return results;
   }
 
   close(): void {
@@ -645,6 +845,21 @@ export class RouterOsClient {
     return res[0] ?? {};
   }
 
+  /**
+   * Remove a PPPoE secret.
+   *
+   * RouterOS removes by internal id, not by name, so the row is looked up
+   * first. Removing by name was never supported and silently did nothing.
+   */
+  async removePppSecret(name: string): Promise<void> {
+    const rows = await this.command(["/ppp/secret/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no PPPoE secret named ${name}`);
+    }
+    await this.command(["/ppp/secret/remove", "=.id=" + row[".id"]]);
+  }
+
   /** Create a hotspot user. */
   async addHotspotUser(params: {
     name: string;
@@ -668,9 +883,28 @@ export class RouterOsClient {
     return res[0] ?? {};
   }
 
-  /** Remove a hotspot user. */
+  /**
+   * Remove a hotspot user.
+   *
+   * RouterOS removes by internal id, not by name.
+   */
   async removeHotspotUser(name: string): Promise<void> {
-    await this.command(["/ip/hotspot/user/remove", "=.id=" + name]);
+    const rows = await this.command(["/ip/hotspot/user/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no hotspot user named ${name}`);
+    }
+    await this.command(["/ip/hotspot/user/remove", "=.id=" + row[".id"]]);
+  }
+
+  /** List the hotspot users on the router. */
+  async listHotspotUsers(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/hotspot/user/print"]);
+  }
+
+  /** List the PPPoE secrets on the router. */
+  async listPppSecrets(): Promise<RouterOsReply[]> {
+    return this.command(["/ppp/secret/print"]);
   }
 
   /** List active hotspot sessions. */

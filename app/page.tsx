@@ -64,9 +64,9 @@ const PROMISES = [
 ];
 
 const PLANS = [
-  { name: "Starter", price: "KES 12,500", note: "Up to 500 subscribers" },
-  { name: "Growth", price: "KES 35,000", note: "Up to 5,000 subscribers" },
-  { name: "Scale", price: "KES 85,000", note: "Up to 25,000 subscribers" },
+  { name: "Starter", price: "KES 600", note: "Up to 250 subscribers" },
+  { name: "Growth", price: "KES 1,200", note: "Up to 1,500 subscribers" },
+  { name: "Scale", price: "KES 2,500", note: "Up to 5,000 subscribers" },
 ];
 
 export default function HomePage() {
@@ -100,9 +100,9 @@ export default function HomePage() {
             ],
             offers: {
               "@type": "Offer",
-              price: "12500",
+              price: "600",
               priceCurrency: "KES",
-              description: "Starter plan, up to 500 subscribers, per month",
+              description: "Starter plan, up to 250 subscribers, per month",
             },
             publisher: {
               "@type": "Organization",

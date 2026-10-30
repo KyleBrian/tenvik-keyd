@@ -106,19 +106,23 @@ usage     →  what did they use`,
   {
     n: "06",
     name: "Fiscal invoice and customer portal",
-    claim: "A receipt the tax authority accepts, and a bill the subscriber can see.",
+    claim: "Your own registered KRA device, a receipt the tax authority accepts, and a bill the subscriber can see.",
     body: [
+      "An eTIMS device belongs to a taxpayer, not to a software vendor. The seller TIN, the device serial, the IMEI and the communication key are registered against the taxpayer's own KRA account. Two ISPs on one platform therefore hold two devices, not one shared one, and each of them is registered in their own name. Tenvik stores one per tenant, and a tenant that has not been certified cannot submit a fiscal invoice at all.",
+      "OSCU and VSCU are not interchangeable. Under OSCU the KRA server has to be reachable for every invoice: if it is down, the invoice cannot be submitted and the month does not close. VSCU allows a window, up to twenty-four hours, where invoices are buffered and transmitted when the link comes back. Which one you need is decided by how long you are willing to be unable to bill, and not by which software you happened to buy.",
       "Fiscal invoice requests are packed to the published KRA specification and tested against it.",
       "The buyer-facing QR format is a separate thing, and it is not confirmed against a KRA source. It ships labelled unconfirmed, it is withheld from fiscal invoices until somebody confirms it against a KRA source, and we would rather show you the gap than ship a confident guess into a tax document.",
       "The customer portal lets a subscriber see their balance, their invoices and their usage without ringing the office. An account number on its own gets them nothing — they also need a one-time PIN sent by SMS.",
     ],
     panel: {
-      label: "the portal's gate",
-      body: `account number + phone  → identifies you
-SMS PIN                  → authorises you
-wrong PIN                → refused, counted
-                          → rate limited`,
-      note: "An account number is not a secret. It is half of the identification, not all of it.",
+      label: "one device per tenant",
+      body: `tenant A  →  seller TIN      PIE-000-000.0V
+              device serial   <your own>
+              IMEI            <your own>
+              comm key        <your own>
+
+tenant B  →  its own four, in its own name`,
+      note: "eTIMS registers the device against the taxpayer. Two operators on one platform hold two devices, and neither can file for the other.",
     },
   },
 ];
@@ -136,7 +140,7 @@ export default function PlatformPage() {
           { label: "Provisioning", detail: "Access that follows the bill" },
           { label: "Usage and fair use", detail: "Rollups, and a limit that is enforced" },
           { label: "Notifications", detail: "One queue, many channels" },
-          { label: "Fiscal invoice and portal", detail: "eTIMS, and what the subscriber sees" },
+          { label: "Fiscal invoice and portal", detail: "Your KRA device, and what the subscriber sees" },
           { label: "Boundaries", detail: "What Tenvik does not do" },
         ]}
       >

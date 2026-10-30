@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server";
+import { json } from "@/lib/http";
+import { z } from "zod";
+import { apiPermission } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
+import {
+  makeUniqueCodes,
+  resolveVoucherPlan,
+  voucherExpiry,
+  MAX_VOUCHER_BATCH,
+  type VoucherValidityDays,
+} from "@/lib/billing/vouchers";
+
+/**
+ * Make a batch of hotspot vouchers.
+ *
+ * The operator sells these off the counter, so the batch is the unit: one
+ * plan, one price, one expiry, and a number of codes. The codes are
+ * returned once, in the response, because they are the thing being sold
+ * and the platform does not keep them in the clear.
+ *
+ * The price on the voucher is the plan's price unless the operator says
+ * otherwise. A voucher for a discounted period is normal — an hour of
+ * wifi is not worth a month of wifi — so the price is settable, and the
+ * plan's price is only the default.
+ */
+
+const Body = z.object({
+  planId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
+  priceMinor: z.string().optional(),
+  validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+  accessType: z.enum(["hotspot", "pppoe"]).default("hotspot"),
+});
+
+export async function POST(req: Request) {
+  const auth = await apiPermission("manageSubscribers");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const tenantId = auth.session.tenantId;
+
+  const body = await req.json().catch(() => ({}));
+  const parsed = Body.safeParse(body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
+  }
+  const input = parsed.data;
+
+  const plan = await resolveVoucherPlan(tenantId, input.planId);
+  if (!plan) {
+    return json({ error: "that plan is not one of yours" }, { status: 404 });
+  }
+  if (!plan.isActive) {
+    return json(
+      { error: "that plan is switched off, so it cannot be sold" },
+      { status: 400 },
+    );
+  }
+
+  let priceMinor = plan.priceMinor;
+  if (input.priceMinor !== undefined) {
+    const parsedPrice = BigInt(input.priceMinor);
+    if (parsedPrice < 0n) {
+      return json({ error: "the price cannot be negative" }, { status: 400 });
+    }
+    priceMinor = parsedPrice;
+  }
+
+  const expiresAt = voucherExpiry(new Date(), input.validityDays as VoucherValidityDays);
+
+  const existing = await withTenant(tenantId, (tx) =>
+    tx.voucher.findMany({
+      where: { tenantId },
+      select: { code: true },
+    }),
+  );
+  const taken = new Set(existing.map((v) => v.code.replace(/[^A-Z0-9]/gi, "").toUpperCase()));
+
+  const codes = await makeUniqueCodes(taken, input.quantity);
+  if (codes.length < input.quantity) {
+    return json(
+      { error: "could not make that many unique codes" },
+      { status: 500 },
+    );
+  }
+
+  await withTenant(tenantId, (tx) =>
+    tx.voucher.createMany({
+      data: codes.map((code) => ({
+        tenantId,
+        code,
+        planId: plan.id,
+        radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
+        priceMinor,
+        currency: "KES",
+        status: "unused",
+        expiresAt,
+      })),
+    }),
+  );
+
+  return json({
+    ok: true,
+    plan: { id: plan.id, name: plan.name },
+    priceMinor: priceMinor.toString(),
+    expiresAt: expiresAt.toISOString(),
+    // The codes are the product. They are handed back once, here.
+    codes,
+  });
+}

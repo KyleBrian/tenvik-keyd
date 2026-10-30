@@ -27,7 +27,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
-import { loadEnv } from "./load-env.mjs";
+import { loadEnv, databaseUrl } from "./load-env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -36,8 +36,10 @@ const schemaPath = join(root, "prisma", "schema.prisma");
 // Next.js loads .env; this script does not run inside Next.js.
 loadEnv({ root });
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is not set.");
+if (!databaseUrl()) {
+  console.error(
+    "No database connection string is set — POSTGRES_PRISMA_URL, or DATABASE_URL.",
+  );
   process.exit(1);
 }
 

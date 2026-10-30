@@ -7,6 +7,45 @@ import { NetworkConsole } from "@/components/network-console";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * The network page.
+ *
+ * The order of the steps here is the order of the published integration
+ * procedure, because the two are the same procedure. The website explains
+ * it to somebody who is not signed in; this page walks somebody who is.
+ *
+ * Scanning comes first because it is free and it changes nothing. An
+ * operator who has typed the wrong address finds out before the router is
+ * saved, rather than after.
+ */
+const STEPS = [
+  {
+    n: "1",
+    title: "Scan the router",
+    body: "Tenvik opens the RouterOS API, logs in, and tells you what the router is and how it is currently wired. It changes nothing, so it is safe to run as often as you like.",
+  },
+  {
+    n: "2",
+    title: "Register it",
+    body: "The address, the RouterOS credentials and the shared secret are stored encrypted against your organisation. Signing out later does not disconnect the router — the platform still reaches it for every apply and every check.",
+  },
+  {
+    n: "3",
+    title: "Apply",
+    body: "Tenvik writes four settings into the router: the RADIUS client, PPPoE authentication, hotspot authentication, and the CoA listener it uses to throttle and disconnect a live session.",
+  },
+  {
+    n: "4",
+    title: "Verify",
+    body: "The same four settings are read back without changing anything. The report is line by line, so you are told which one is wrong rather than that something is.",
+  },
+  {
+    n: "5",
+    title: "Test",
+    body: "A real RADIUS access request is sent to your server with a subscriber's credentials. That is the only answer that settles whether authentication works end to end.",
+  },
+];
+
 export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
   const devices = await listNasDevices(session);
@@ -40,45 +79,37 @@ export default async function NetworkPage() {
 
       {firstRun && (
         <Card
-          title="Three steps, and you are billing"
+          title="Five steps, and you are billing"
           description="Nothing here is a one-off setup. It is saved against your organisation, and it keeps working whether or not anyone is signed in."
         >
           <ol className="space-y-3 text-sm text-zinc-400">
-            <li>
-              <span className="text-zinc-200">1. Register the router.</span> Its
-              address and the credentials it uses are stored encrypted. Signing
-              out later does not disconnect it — the platform still reaches it
-              for every apply and every check.
-            </li>
-            <li>
-              <span className="text-zinc-200">2. Apply.</span> Tenvik points
-              the router&apos;s RADIUS client at your server and opens the
-              listener it uses to throttle and disconnect a live session.
-            </li>
-            <li>
-              <span className="text-zinc-200">3. Verify, then work.</span> The
-              check reads the router without changing it, so you know the
-              wiring took. Then your dashboard opens with the router on it.
-            </li>
+            {STEPS.map((step) => (
+              <li key={step.n}>
+                <span className="text-zinc-200">
+                  {step.n}. {step.title}.
+                </span>{" "}
+                {step.body}
+              </li>
+            ))}
           </ol>
         </Card>
       )}
 
       <div className={firstRun ? "mb-4" : ""}>
-      <Card
-        title="MikroTik routers"
-        description="Register a router, point it at the RADIUS server, and verify the wiring"
-      >
-        <NetworkConsole
-          devices={devices.map((d) => ({
-            ...d,
-            lastVerifiedAt: d.lastVerifiedAt
-              ? d.lastVerifiedAt.toISOString()
-              : null,
-          }))}
-          tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
-        />
-      </Card>
+        <Card
+          title="MikroTik routers"
+          description="Register a router, point it at the RADIUS server, and verify the wiring"
+        >
+          <NetworkConsole
+            devices={devices.map((d) => ({
+              ...d,
+              lastVerifiedAt: d.lastVerifiedAt
+                ? d.lastVerifiedAt.toISOString()
+                : null,
+            }))}
+            tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
+          />
+        </Card>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

@@ -26,7 +26,7 @@ import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { loadEnv } from "./load-env.mjs";
+import { loadEnv, databaseUrl } from "./load-env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -39,9 +39,9 @@ const schemaPath = join(root, "prisma", "schema.prisma");
 // looking in the wrong place entirely.
 loadEnv({ root });
 
-if (!process.env.DATABASE_URL) {
+if (!databaseUrl()) {
   console.error(
-    "DATABASE_URL is not set. The migrations need a connection string.",
+    "No database connection string is set. The migrations need one — POSTGRES_PRISMA_URL, or DATABASE_URL.",
   );
   process.exit(1);
 }

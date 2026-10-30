@@ -5,7 +5,7 @@
  * deployment would actually produce — not a hand-written approximation.
  */
 import { PrismaClient } from "@prisma/client";
-import { classifyDatabaseFailure } from "../src/lib/db/diagnostics.ts";
+import { classifyDatabaseFailure } from "../lib/db/diagnostics.ts";
 
 const CASES = [
   {

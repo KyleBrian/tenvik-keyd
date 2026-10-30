@@ -23,6 +23,15 @@ import { Button, Input } from "@/components/ui";
  * Secrets are write-only. The form sends them once; the server stores them
  * encrypted and never returns them, so there is nothing here that could
  * read one back.
+ *
+ * The order of the steps on this screen is the order of the published
+ * integration procedure, and the website says the same thing:
+ *
+ *   scan  ->  register  ->  apply  ->  verify  ->  test
+ *
+ * Scanning comes first because it is free and it changes nothing. An
+ * operator who has typed the wrong address finds out before the router is
+ * saved, not after.
  */
 
 export interface NetworkDevice {
@@ -55,10 +64,69 @@ interface Change {
   detail: string;
 }
 
+/** What the connection test found. */
+interface TestResult {
+  routeros: {
+    ok: boolean;
+    model?: string;
+    version?: string;
+    uptime?: string;
+    radiusConfigured?: boolean;
+    pppRadiusEnabled?: boolean;
+    hotspotRadiusEnabled?: boolean;
+    coaIncomingEnabled?: boolean;
+    error?: string;
+    durationMs: number;
+  };
+  radius: {
+    ok: boolean;
+    outcome: string;
+    replyMessage?: string;
+    error?: string;
+    durationMs: number;
+  } | null;
+}
+
+/** What a scan of a router found. */
+interface ScanResult {
+  ok: boolean;
+  host: string;
+  identity: {
+    model: string | null;
+    version: string | null;
+    uptime: string | null;
+    freeMemory: string | null;
+    cpuLoad: string | null;
+  } | null;
+  wiring: {
+    radiusClient: boolean | null;
+    pppRadius: boolean;
+    hotspotRadius: boolean;
+    coaIncoming: boolean;
+  } | null;
+  sessions: Array<{
+    accessType: "pppoe" | "hotspot";
+    username: string | null;
+    ipAddress: string | null;
+    uptimeSeconds: number;
+  }>;
+  error: string | null;
+  durationMs: number;
+}
+
 type Report =
   | { kind: "idle" }
-  | { kind: "running"; deviceId: string; mode: "apply" | "verify" }
-  | { kind: "done"; deviceId: string; mode: "apply" | "verify"; ok: boolean; checks: Check[]; changes: Change[]; error: string | null }
+  | { kind: "running"; deviceId: string; mode: "apply" | "verify" | "test" }
+  | {
+      kind: "done";
+      deviceId: string;
+      mode: "apply" | "verify" | "test";
+      ok: boolean;
+      checks: Check[];
+      changes: Change[];
+      error: string | null;
+      test: TestResult | null;
+    }
   | { kind: "failed"; deviceId: string; message: string };
 
 export function NetworkConsole({
@@ -72,23 +140,25 @@ export function NetworkConsole({
   const [showForm, setShowForm] = useState(devices.length === 0);
   const [report, setReport] = useState<Report>({ kind: "idle" });
 
-  async function wire(deviceId: string, mode: "apply" | "verify") {
+  async function wire(deviceId: string, mode: "apply" | "verify" | "test") {
     setReport({ kind: "running", deviceId, mode });
 
     const body = new FormData();
     body.set("nasDeviceId", deviceId);
-    body.set("mode", mode);
+    body.set("mode", mode === "test" ? "verify" : mode);
 
     try {
-      const response = await fetch("/api/network/apply", {
-        method: "POST",
-        body,
-      });
+      const response = await fetch(
+        mode === "test" ? "/api/network/test" : "/api/network/apply",
+        { method: "POST", body },
+      );
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         ok?: boolean;
         checks?: Check[];
         changes?: Change[];
+        routeros?: TestResult["routeros"];
+        radius?: TestResult["radius"];
       };
 
       if (!response.ok) {
@@ -108,6 +178,17 @@ export function NetworkConsole({
         checks: payload.checks ?? [],
         changes: payload.changes ?? [],
         error: null,
+        test:
+          mode === "test"
+            ? {
+                routeros: payload.routeros ?? {
+                  ok: false,
+                  error: "no result",
+                  durationMs: 0,
+                },
+                radius: payload.radius ?? null,
+              }
+            : null,
       });
 
       // The verdict is stored on the router row, so the table is re-read to
@@ -157,7 +238,11 @@ export function NetworkConsole({
         <div className="mb-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-zinc-100">
-              {report.mode === "apply" ? "Wiring applied" : "Wiring checked"}
+              {report.mode === "apply"
+                ? "Wiring applied"
+                : report.mode === "verify"
+                  ? "Wiring checked"
+                  : "Connection tested"}
               {report.ok ? " — the router is wired" : " — not fully wired"}
             </p>
             <button
@@ -168,6 +253,44 @@ export function NetworkConsole({
               dismiss
             </button>
           </div>
+
+          {report.test && (
+            <div className="mt-3 space-y-1 text-xs">
+              <p className="text-zinc-400">
+                <span
+                  className={report.test.routeros.ok ? "text-emerald-400" : "text-rose-400"}
+                >
+                  {report.test.routeros.ok ? "ok" : "failed"}
+                </span>{" "}
+                <span className="text-zinc-400">RouterOS API</span>
+                <span className="text-zinc-600">
+                  {report.test.routeros.ok
+                    ? ` — ${report.test.routeros.model ?? "router"} on ${report.test.routeros.version ?? "unknown version"}, up ${report.test.routeros.uptime ?? "?"}`
+                    : ` — ${report.test.routeros.error ?? "could not log in"}`}
+                </span>
+              </p>
+              {report.test.radius ? (
+                <p className="text-zinc-400">
+                  <span
+                    className={report.test.radius.ok ? "text-emerald-400" : "text-rose-400"}
+                  >
+                    {report.test.radius.ok ? "ok" : report.test.radius.outcome}
+                  </span>{" "}
+                  <span className="text-zinc-400">RADIUS access request</span>
+                  <span className="text-zinc-600">
+                    {report.test.radius.ok
+                      ? ` — ${report.test.radius.replyMessage ?? "accepted"}`
+                      : ` — ${report.test.radius.error ?? report.test.radius.outcome}`}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-zinc-600">
+                  No RADIUS access request was made — give a test subscriber&apos;s
+                  username and password to check the path end to end.
+                </p>
+              )}
+            </div>
+          )}
 
           {report.changes.length > 0 && (
             <ul className="mt-3 space-y-1 text-xs">
@@ -204,7 +327,7 @@ export function NetworkConsole({
           </ul>
 
           {/* The router is wired and saved. The next step is the work. */}
-          {report.ok && (
+          {report.ok && report.mode !== "test" && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-3">
               <p className="text-xs text-zinc-500">
                 Saved. The platform keeps this wiring whether or not anyone is
@@ -280,7 +403,7 @@ export function NetworkConsole({
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       variant="primary"
                       disabled={report.kind === "running"}
@@ -297,6 +420,13 @@ export function NetworkConsole({
                     >
                       Verify
                     </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={report.kind === "running"}
+                      onClick={() => wire(d.id, "test")}
+                    >
+                      Test
+                    </Button>
                   </div>
                 </td>
               </tr>
@@ -311,6 +441,10 @@ export function NetworkConsole({
           </tbody>
         </table>
       </div>
+
+      <LiveSessions />
+
+      <RadiusAccessTest devices={devices} />
     </>
   );
 }
@@ -335,6 +469,11 @@ function WiringStatus({ status }: { status: string }) {
  * The RADIUS shared secret is entered once and never shown again. The
  * platform stores it encrypted and the API never returns it, so there is
  * nothing to write down and nothing to read back.
+ *
+ * The form scans before it registers. The scan uses the same address and the
+ * same RouterOS credentials the registration will use, so an operator who
+ * typed the wrong address finds out immediately — and the scan changes
+ * nothing on the router, so it is safe to run as often as they like.
  */
 function RegisterRouterForm({
   tenantRadiusServerIp,
@@ -348,13 +487,95 @@ function RegisterRouterForm({
     | { kind: "saving" }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+  const [scan, setScan] = useState<
+    | { kind: "idle" }
+    | { kind: "scanning" }
+    | { kind: "done"; result: ScanResult }
+  >({ kind: "idle" });
+
+  /** Read the address and the RouterOS credentials out of the form. */
+  function credentials(form: HTMLFormElement) {
+    const data = new FormData(form);
+    return {
+      host: String(data.get("nasName") ?? "").trim(),
+      username: String(data.get("routerUsername") ?? "").trim(),
+      password: String(data.get("routerPassword") ?? ""),
+      radiusIp: String(data.get("radiusServerIp") ?? "").trim(),
+    };
+  }
+
+  /** Scan the router. Changes nothing; reports what it finds. */
+  async function runScan(form: HTMLFormElement): Promise<ScanResult | null> {
+    const { host, username, password, radiusIp } = credentials(form);
+
+    if (!host || !username || !password) {
+      setState({
+        kind: "error",
+        message:
+          "The address, the RouterOS username and the RouterOS password are all needed before the router can be scanned.",
+      });
+      return null;
+    }
+
+    setScan({ kind: "scanning" });
+
+    try {
+      const response = await fetch("/api/network/probe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ host, username, password, radiusIp }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as
+        | ScanResult
+        | { error?: string };
+
+      if (!response.ok || !("ok" in payload)) {
+        setScan({ kind: "idle" });
+        setState({
+          kind: "error",
+          message:
+            (payload as { error?: string }).error ??
+            "The router could not be scanned.",
+        });
+        return null;
+      }
+
+      setScan({ kind: "done", result: payload });
+      return payload;
+    } catch {
+      setScan({ kind: "idle" });
+      setState({
+        kind: "error",
+        message:
+          "The platform could not be reached. Check the server and try again.",
+      });
+      return null;
+    }
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
 
     setState({ kind: "saving" });
+
+    // Never register a router that has not been reached. The scan is the
+    // cheapest possible way to find out that the address is wrong.
+    if (scan.kind !== "done") {
+      const result = await runScan(form);
+      if (!result) return;
+      if (!result.ok) {
+        setState({
+          kind: "error",
+          message:
+            result.error ??
+            "The router could not be reached, so it has not been registered.",
+        });
+        return;
+      }
+    }
+
+    const data = new FormData(form);
 
     try {
       const response = await fetch("/api/network/devices", {
@@ -378,7 +599,8 @@ function RegisterRouterForm({
     } catch {
       setState({
         kind: "error",
-        message: "The platform could not be reached. Check the server and try again.",
+        message:
+          "The platform could not be reached. Check the server and try again.",
       });
     }
   }
@@ -403,7 +625,7 @@ function RegisterRouterForm({
           label="RouterOS username"
           name="routerUsername"
           placeholder="admin"
-          hint="Leave blank to use ROUTEROS_USER."
+          hint="Leave blank to use the deployment's default."
         />
         <Input
           label="RouterOS password"
@@ -432,21 +654,459 @@ function RegisterRouterForm({
         />
       </div>
 
+      {scan.kind === "done" && <ScanReport result={scan.result} />}
+
       {state.kind === "error" && (
         <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           {state.message}
         </p>
       )}
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={scan.kind === "scanning"}
+          onClick={(event) => {
+            const form = event.currentTarget.form;
+            if (form) void runScan(form);
+          }}
+        >
+          {scan.kind === "scanning" ? "Scanning…" : "Scan the router"}
+        </Button>
         <Button type="submit" disabled={state.kind === "saving"}>
           {state.kind === "saving" ? "Registering…" : "Register router"}
         </Button>
         <p className="text-[11px] text-zinc-600">
-          Registering does not touch the router. Use Apply to push the RADIUS
-          settings to it.
+          Scanning reads the router and changes nothing. Registering saves it
+          against your organisation; use Apply to push the RADIUS settings to
+          it.
         </p>
       </div>
     </form>
   );
+}
+
+/** What a scan found, laid out as a short report. */
+function ScanReport({ result }: { result: ScanResult }) {
+  if (!result.ok) {
+    return (
+      <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs">
+        <p className="text-rose-300">
+          The router was not reached, so it has not been registered.
+        </p>
+        <p className="mt-1 text-zinc-400">{result.error}</p>
+      </div>
+    );
+  }
+
+  const wiring = result.wiring;
+  const live = result.sessions.length;
+
+  return (
+    <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+      <p className="text-emerald-400">
+        {result.identity?.model ?? "Router"} on{" "}
+        {result.identity?.version ?? "an unknown version"} — reached in{" "}
+        {result.durationMs} ms.
+      </p>
+
+      <ul className="mt-2 space-y-1 text-zinc-400">
+        <li>
+          <span className={wiring?.radiusClient ? "text-emerald-400" : "text-zinc-600"}>
+            {wiring?.radiusClient === null
+              ? "not checked"
+              : wiring?.radiusClient
+                ? "ok"
+                : "not set"}
+          </span>{" "}
+          <span className="text-zinc-400">RADIUS client points at the server</span>
+        </li>
+        <li>
+          <span className={wiring?.pppRadius ? "text-emerald-400" : "text-rose-400"}>
+            {wiring?.pppRadius ? "ok" : "not set"}
+          </span>{" "}
+          <span className="text-zinc-400">PPPoE authenticates against RADIUS</span>
+        </li>
+        <li>
+          <span className={wiring?.hotspotRadius ? "text-emerald-400" : "text-rose-400"}>
+            {wiring?.hotspotRadius ? "ok" : "not set"}
+          </span>{" "}
+          <span className="text-zinc-400">Hotspot authenticates against RADIUS</span>
+        </li>
+        <li>
+          <span className={wiring?.coaIncoming ? "text-emerald-400" : "text-rose-400"}>
+            {wiring?.coaIncoming ? "ok" : "not set"}
+          </span>{" "}
+          <span className="text-zinc-400">The router accepts CoA from the platform</span>
+        </li>
+        <li>
+          <span className="text-zinc-500">{live}</span>{" "}
+          <span className="text-zinc-400">
+            live {live === 1 ? "session" : "sessions"} on the router right now
+          </span>
+        </li>
+      </ul>
+
+      <p className="mt-2 text-zinc-600">
+        Nothing was changed. Use Apply to write the four settings.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The live session view.
+ *
+ * It reads the routers themselves, not the database, so it answers "who is on
+ * the network right now?" rather than "what did the last billing cycle
+ * record?".
+ */
+function LiveSessions() {
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "error"; message: string }
+    | {
+        kind: "done";
+        routers: Array<{
+          id: string;
+          name: string;
+          ok: boolean;
+          error: string | null;
+          identity: { model: string | null; version: string | null } | null;
+          sessions: Array<{
+            accessType: "pppoe" | "hotspot";
+            username: string | null;
+            ipAddress: string | null;
+            uptimeSeconds: number;
+            bytesIn: string;
+            bytesOut: string;
+          }>;
+        }>;
+      }
+  >({ kind: "idle" });
+
+  async function scan() {
+    setState({ kind: "loading" });
+    try {
+      const response = await fetch("/api/network/sessions");
+      const payload = (await response.json().catch(() => ({}))) as {
+        routers?: Array<{
+          id: string;
+          name: string;
+          ok: boolean;
+          error: string | null;
+          identity: { model: string | null; version: string | null } | null;
+          sessions: Array<{
+            accessType: "pppoe" | "hotspot";
+            username: string | null;
+            ipAddress: string | null;
+            uptimeSeconds: number;
+            bytesIn: string;
+            bytesOut: string;
+          }>;
+        }>;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.routers) {
+        setState({
+          kind: "error",
+          message: payload.error ?? "The routers could not be scanned.",
+        });
+        return;
+      }
+
+      setState({ kind: "done", routers: payload.routers });
+    } catch {
+      setState({
+        kind: "error",
+        message:
+          "The platform could not be reached. Check the server and try again.",
+      });
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-100">Live sessions</h3>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            Read off the routers themselves — who is connected right now, on
+            PPPoE and on hotspot.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          disabled={state.kind === "loading"}
+          onClick={() => void scan()}
+        >
+          {state.kind === "loading" ? "Scanning…" : "Scan live sessions"}
+        </Button>
+      </div>
+
+      {state.kind === "error" && (
+        <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          {state.message}
+        </p>
+      )}
+
+      {state.kind === "done" && (
+        <div className="mt-3 space-y-3">
+          {state.routers.length === 0 && (
+            <p className="text-xs text-zinc-500">
+              No routers are registered, so there is nothing to scan.
+            </p>
+          )}
+          {state.routers.map((router) => (
+            <div key={router.id}>
+              <p className="text-xs text-zinc-300">
+                {router.name}
+                {router.identity?.model && (
+                  <span className="text-zinc-600"> — {router.identity.model}</span>
+                )}
+              </p>
+              {!router.ok ? (
+                <p className="mt-1 text-xs text-rose-400">
+                  {router.error ?? "The router could not be reached."}
+                </p>
+              ) : router.sessions.length === 0 ? (
+                <p className="mt-1 text-xs text-zinc-500">
+                  No live sessions on this router.
+                </p>
+              ) : (
+                <table className="mt-1 w-full text-left text-xs">
+                  <thead className="text-zinc-600">
+                    <tr>
+                      <th className="py-1 font-medium">Type</th>
+                      <th className="py-1 font-medium">User</th>
+                      <th className="py-1 font-medium">Address</th>
+                      <th className="py-1 font-medium">Up</th>
+                      <th className="py-1 font-medium">In / out</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-zinc-400">
+                    {router.sessions.map((session, i) => (
+                      <tr key={i}>
+                        <td className="py-0.5">{session.accessType}</td>
+                        <td className="py-0.5">{session.username ?? "—"}</td>
+                        <td className="py-0.5 font-mono">
+                          {session.ipAddress ?? "—"}
+                        </td>
+                        <td className="py-0.5 font-mono">
+                          {formatUptime(session.uptimeSeconds)}
+                        </td>
+                        <td className="py-0.5 font-mono">
+                          {formatBytes(session.bytesIn)} /{" "}
+                          {formatBytes(session.bytesOut)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The RADIUS access test.
+ *
+ * The RouterOS test proves the platform can reach the router. This proves the
+ * other half of the chain: that the RADIUS server will actually accept a
+ * subscriber. A real Access-Request is sent to the server with a username
+ * and a password, and the reply comes back — accepted, rejected, or timed
+ * out — which is the only answer that settles whether authentication works
+ * end to end.
+ *
+ * The credentials are used for one request and dropped. They are never
+ * stored, and they are not the subscriber's real password unless the
+ * operator types it deliberately.
+ */
+function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "running" }
+    | { kind: "error"; message: string }
+    | { kind: "done"; result: TestResult }
+  >({ kind: "idle" });
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+
+    const nasDeviceId = String(data.get("nasDeviceId") ?? "");
+    const username = String(data.get("testUsername") ?? "").trim();
+    const password = String(data.get("testPassword") ?? "");
+
+    if (!nasDeviceId || !username || !password) {
+      setState({
+        kind: "error",
+        message:
+          "A router, a username and a password are all needed for the access request.",
+      });
+      return;
+    }
+
+    setState({ kind: "running" });
+
+    try {
+      const response = await fetch("/api/network/test", {
+        method: "POST",
+        body: data,
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        routeros?: TestResult["routeros"];
+        radius?: TestResult["radius"];
+      };
+
+      if (!response.ok) {
+        setState({
+          kind: "error",
+          message: payload.error ?? "The test did not succeed.",
+        });
+        return;
+      }
+
+      setState({
+        kind: "done",
+        result: {
+          routeros: payload.routeros ?? {
+            ok: false,
+            error: "no result",
+            durationMs: 0,
+          },
+          radius: payload.radius ?? null,
+        },
+      });
+    } catch {
+      setState({
+        kind: "error",
+        message:
+          "The platform could not be reached. Check the server and try again.",
+      });
+    }
+  }
+
+  if (devices.length === 0) return null;
+
+  return (
+    <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <h3 className="text-sm font-semibold text-zinc-100">
+        Test a subscriber&apos;s access
+      </h3>
+      <p className="mt-0.5 text-xs text-zinc-500">
+        Sends a real RADIUS access request to your server, the same one the
+        router would send. Use it to confirm that the secret matches and that
+        a subscriber can authenticate.
+      </p>
+
+      <form onSubmit={onSubmit} className="mt-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-zinc-400">
+              Router
+            </span>
+            <select
+              name="nasDeviceId"
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-600/60"
+            >
+              {devices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Input label="Username" name="testUsername" placeholder="acc0001" />
+          <Input
+            label="Password"
+            name="testPassword"
+            type="password"
+            placeholder="the subscriber's password"
+          />
+        </div>
+
+        {state.kind === "error" && (
+          <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === "done" && state.result.radius && (
+          <div className="mt-3 space-y-1 rounded-lg border border-zinc-800 p-3 text-xs">
+            <p>
+              <span
+                className={state.result.radius.ok ? "text-emerald-400" : "text-rose-400"}
+              >
+                {state.result.radius.ok
+                  ? "accepted"
+                  : state.result.radius.outcome}
+              </span>{" "}
+              <span className="text-zinc-400">RADIUS access request</span>
+              <span className="text-zinc-600">
+                {state.result.radius.ok
+                  ? ` — ${state.result.radius.replyMessage ?? "accepted"}`
+                  : ` — ${state.result.radius.error ?? state.result.radius.outcome}`}
+              </span>
+            </p>
+            <p>
+              <span
+                className={state.result.routeros.ok ? "text-emerald-400" : "text-rose-400"}
+              >
+                {state.result.routeros.ok ? "ok" : "failed"}
+              </span>{" "}
+              <span className="text-zinc-400">RouterOS API</span>
+              <span className="text-zinc-600">
+                {state.result.routeros.ok
+                  ? ` — ${state.result.routeros.model ?? "router"} on ${state.result.routeros.version ?? "unknown version"}`
+                  : ` — ${state.result.routeros.error ?? "could not log in"}`}
+              </span>
+            </p>
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center gap-3">
+          <Button type="submit" disabled={state.kind === "running"}>
+            {state.kind === "running" ? "Testing…" : "Send the request"}
+          </Button>
+          <p className="text-[11px] text-zinc-600">
+            The password is used for one request and dropped. It is never
+            stored.
+          </p>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Seconds as "1h 04m". */
+function formatUptime(seconds: number): string {  if (!Number.isFinite(seconds) || seconds <= 0) return "0s";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  if (minutes > 0) return `${minutes}m ${String(rest).padStart(2, "0")}s`;
+  return `${rest}s`;
+}
+
+/** A byte count as "12.4 MB". */
+function formatBytes(value: string): string {
+  const bytes = Number.parseInt(value, 10);
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = bytes;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }

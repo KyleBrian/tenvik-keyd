@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiStaff } from "@/lib/auth";
+import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { testRouterConnection } from "@/lib/network/routeros";
 import { testRadiusAuth } from "@/lib/network/radius-client";
@@ -22,10 +22,14 @@ import { nasTargetsFrom } from "@/lib/network/nas";
  * it could never succeed.
  */
 export async function POST(req: Request) {
-  const session = await apiStaff();
-  if (!session) {
-    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  // A network read, so it takes the network permission. It reaches out to a
+  // router and to the RADIUS server, and it answers with the router's
+  // identity, so "is this any member of staff" is not a wide enough gate.
+  const auth = await apiPermission("viewNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const session = auth.session;
 
   const form = await req.formData();
   const nasDeviceId = form.get("nasDeviceId");

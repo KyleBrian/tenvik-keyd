@@ -93,6 +93,30 @@ export function loadEnv(options = {}) {
   return loaded;
 }
 
+/**
+ * The database connection string, under whichever name it was configured.
+ *
+ * The Prisma schema reads POSTGRES_PRISMA_URL. The scripts in this folder
+ * have always spoken about DATABASE_URL, and a deployment may set either
+ * one — so both are accepted here, POSTGRES_PRISMA_URL wins when both are
+ * present, and the result is exported under BOTH names so that a child
+ * process finds it whichever one it looks for.
+ *
+ * Without this, `npm run db:migrate` fails with "Environment variable not
+ * found: POSTGRES_PRISMA_URL" on a machine whose .env is perfectly correct,
+ * because the script was checking a different name than the schema reads.
+ *
+ * @returns {string | undefined} the connection string, if there is one
+ */
+export function databaseUrl() {
+  const url = process.env.POSTGRES_PRISMA_URL || process.env.DATABASE_URL;
+  if (url) {
+    process.env.POSTGRES_PRISMA_URL = url;
+    process.env.DATABASE_URL = url;
+  }
+  return url;
+}
+
 // Also usable directly: `node scripts/load-env.mjs`
 if (import.meta.url === `file://${process.argv[1]}`) {
   // `--shell` prints `export KEY='value'` lines that a bash script can eval.

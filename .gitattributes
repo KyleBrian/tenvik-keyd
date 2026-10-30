@@ -1,0 +1,21 @@
+# Line endings.
+#
+# The repository is LF. Ten files were once committed to a working tree as
+# CRLF by an editor that did not ask, and every line of them showed up in
+# every diff — which is the same as no diff at all, because nobody reads
+# a thousand changed lines to find the three that matter.
+#
+# `text=auto eol=lf` makes git normalise on checkin and check the working
+# tree out with LF, so an editor cannot quietly change the endings again.
+* text=auto eol=lf
+
+# The things that are not text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.zip binary

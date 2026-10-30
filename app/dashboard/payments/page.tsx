@@ -1,5 +1,9 @@
 import { requireStaff } from "@/lib/auth";
 import { listPayments } from "@/lib/data";
+import {
+  paymentReconciliation,
+  RECONCILE_LABELS,
+} from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
 
@@ -7,7 +11,19 @@ export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage() {
   const session = await requireStaff("/dashboard/payments");
-  const payments = await listPayments(session);
+  const [payments, reconcile] = await Promise.all([
+    listPayments(session),
+    paymentReconciliation(session.tenantId),
+  ]);
+
+  // Money that cannot be explained to a customer who says they paid.
+  const unexplained = reconcile
+    .filter(
+      (bucket) =>
+        bucket.bucket === "event_without_intent" ||
+        bucket.bucket === "intent_without_event",
+    )
+    .reduce((sum, bucket) => sum + bucket.itemCount, 0);
 
   const settled = payments.filter((p) => p.status === "success");
   const stuck = payments.filter(
@@ -23,6 +39,12 @@ export default async function PaymentsPage() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat
+          label="Unexplained"
+          value={unexplained}
+          tone={unexplained > 0 ? "bad" : "good"}
+          hint="Payments and callbacks that do not agree"
+        />
         <Stat label="Settled" value={settled.length} tone="good" />
         <Stat
           label="Awaiting confirmation"

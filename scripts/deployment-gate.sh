@@ -18,7 +18,11 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # file is only a development convenience.
 eval "$(node scripts/load-env.mjs --shell)"
 
-export DATABASE_URL="${DATABASE_URL:-postgresql://postgres@localhost:5433/tenvik?host=/tmp/pgrun}"
+# The schema reads POSTGRES_PRISMA_URL; the scripts in this folder have
+# always spoken about DATABASE_URL. Both names are exported, pointing at the
+# same connection string, so nothing depends on which one it looks for.
+export POSTGRES_PRISMA_URL="${POSTGRES_PRISMA_URL:-${DATABASE_URL:-postgresql://postgres@localhost:5433/tenvik?host=/tmp/pgrun}}"
+export DATABASE_URL="${DATABASE_URL:-$POSTGRES_PRISMA_URL}"
 export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0}"
 export APP_URL="${APP_URL:-http://localhost:3100}"
 export NEXT_PUBLIC_SITE_URL="${NEXT_PUBLIC_SITE_URL:-http://localhost:3100}"
@@ -94,13 +98,20 @@ step "7. the live behaviour"
 GOOD=3200
 BAD=3201
 
-# The wrong-password URL is derived from the real DATABASE_URL rather than
-# written out by hand. A hardcoded one tests a different database than the
-# one the build just used, and if that database does not exist the test
+# The wrong-password URL is derived from the real connection string rather
+# than written out by hand. A hardcoded one tests a different database than
+# the one the build just used, and if that database does not exist the test
 # fails for the wrong reason — which is the worst kind of gate failure,
 # because it looks like a real failure.
+#
+# The broken server has to be broken under BOTH names. The Prisma schema
+# reads POSTGRES_PRISMA_URL, and the scripts in this folder speak about
+# DATABASE_URL. Injecting the wrong URL under one of them leaves the app
+# reading the good one — so the "broken database" server was talking to a
+# perfectly healthy database, and the two checks below passed for the wrong
+# reason. A negative test that cannot go negative is not a test.
 BAD_DATABASE_URL=$(node -e '
-const u = new URL(process.env.DATABASE_URL);
+const u = new URL(process.env.POSTGRES_PRISMA_URL || process.env.DATABASE_URL);
 u.password = "WRONG-PASSWORD";
 u.protocol = "postgresql:";
 u.hostname = "127.0.0.1";
@@ -122,7 +133,7 @@ done
 sleep 2
 
 ( "$BIN/next" start -p $GOOD >/tmp/gate-good.log 2>&1 & echo $! >/tmp/gate-good.pid )
-( DATABASE_URL="$BAD_DATABASE_URL" \
+( POSTGRES_PRISMA_URL="$BAD_DATABASE_URL" DATABASE_URL="$BAD_DATABASE_URL" \
   "$BIN/next" start -p $BAD >/tmp/gate-bad.log 2>&1 & echo $! >/tmp/gate-bad.pid )
 sleep 14
 

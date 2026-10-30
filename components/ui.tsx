@@ -14,19 +14,36 @@ export function Card({
   action,
   children,
   className = "",
+  tone = "plain",
+  bodyClassName = "",
 }: {
   title?: string;
   description?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  /**
+   * A hairline along the top edge. `plain` for ordinary panels, `accent` for
+   * the one card on a screen that is the point of the screen, `attention` for
+   * the ones that cost money.
+   */
+  tone?: "plain" | "accent" | "attention";
+  bodyClassName?: string;
 }) {
   return (
     <section
-      className={`rounded-xl border border-zinc-800 bg-zinc-900/40 ${className}`}
+      className={`relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console ${className}`}
     >
+      {tone !== "plain" && (
+        <span
+          aria-hidden
+          className={`absolute inset-x-0 top-0 h-px ${
+            tone === "attention" ? "bg-copper/70" : "bg-emerald-400/60"
+          }`}
+        />
+      )}
       {(title || action) && (
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-800 px-5 py-3.5">
+        <header className="flex items-start justify-between gap-4 border-b border-zinc-800/70 px-5 py-3.5">
           <div>
             {title && (
               <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
@@ -38,7 +55,7 @@ export function Card({
           {action}
         </header>
       )}
-      <div className="px-5 py-4">{children}</div>
+      <div className={`px-5 py-4 ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
@@ -48,11 +65,22 @@ export function Stat({
   value,
   hint,
   tone = "neutral",
+  delta,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: "neutral" | "good" | "bad" | "warn";
+  /**
+   * A change against the previous period. The arrow says which way the
+   * number moved; `goodWhen` says whether that is good news, because a
+   * fall in arrears is good news and a fall in revenue is not.
+   */
+  delta?: {
+    value: string;
+    direction: "up" | "down" | "flat";
+    goodWhen?: "up" | "down";
+  };
 }) {
   const toneClass = {
     neutral: "text-zinc-100",
@@ -62,13 +90,165 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 shadow-console">
       <div className="text-[11px] uppercase tracking-wide text-zinc-500">
         {label}
       </div>
-      <div className={`mt-1.5 font-mono text-xl ${toneClass}`}>{value}</div>
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <span className={`font-mono text-xl tabular ${toneClass}`}>{value}</span>
+        {delta && <DeltaPill {...delta} />}
+      </div>
       {hint && <div className="mt-1 text-[11px] text-zinc-600">{hint}</div>}
     </div>
+  );
+}
+
+/**
+ * A change, drawn small.
+ *
+ * The arrow points in the direction the number moved. The colour points in
+ * the direction that is good, which is not always the same way: more arrears
+ * is an arrow up and a red pill.
+ */
+export function DeltaPill({
+  value,
+  direction,
+  goodWhen = "up",
+}: {
+  value: string;
+  direction: "up" | "down" | "flat";
+  goodWhen?: "up" | "down";
+}) {
+  const arrow = { up: "↑", down: "↓", flat: "→" }[direction];
+  const isGood = direction === "flat" ? null : direction === goodWhen;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular ${
+        isGood === null
+          ? "bg-zinc-500/10 text-zinc-400"
+          : isGood
+            ? "bg-emerald-500/10 text-emerald-400"
+            : "bg-rose-500/10 text-rose-400"
+      }`}
+    >
+      <span aria-hidden>{arrow}</span>
+      {value}
+    </span>
+  );
+}
+
+/**
+ * The headline figure on a screen.
+ *
+ * Bigger than a Stat, because it is the one number the screen is about, and
+ * given room for a trend line so the number is not read on its own.
+ */
+export function Kpi({
+  label,
+  value,
+  hint,
+  tone = "neutral",
+  delta,
+  trend,
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  tone?: "neutral" | "good" | "bad" | "warn";
+  delta?: {
+    value: string;
+    direction: "up" | "down" | "flat";
+    goodWhen?: "up" | "down";
+  };
+  trend?: number[];
+}) {
+  const toneClass = {
+    neutral: "text-zinc-50",
+    good: "text-emerald-400",
+    bad: "text-rose-400",
+    warn: "text-amber-400",
+  }[tone];
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 px-5 py-4 shadow-console">
+      <span
+        aria-hidden
+        className={`absolute inset-x-0 top-0 h-px ${
+          tone === "bad"
+            ? "bg-rose-400/60"
+            : tone === "warn"
+              ? "bg-amber-400/60"
+              : tone === "good"
+                ? "bg-emerald-400/60"
+                : "bg-zinc-700"
+        }`}
+      />
+      <div className="text-[11px] uppercase tracking-wide text-zinc-500">
+        {label}
+      </div>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="flex items-baseline gap-2">
+          <span className={`font-mono text-3xl leading-none tabular ${toneClass}`}>
+            {value}
+          </span>
+          {delta && <DeltaPill {...delta} />}
+        </div>
+        {trend && trend.length > 1 && <Sparkline points={trend} />}
+      </div>
+      {hint && <div className="mt-2 text-[11px] text-zinc-600">{hint}</div>}
+    </div>
+  );
+}
+
+/**
+ * A trend line, small enough to sit beside a number.
+ *
+ * Drawn from the values themselves, so it is honest by construction: there
+ * is no second series to disagree with the headline figure.
+ */
+export function Sparkline({
+  points,
+  className = "",
+  tone = "emerald",
+}: {
+  points: number[];
+  className?: string;
+  tone?: "emerald" | "amber" | "rose" | "zinc";
+}) {
+  const stroke = {
+    emerald: "#45AC87",
+    amber: "#fbbf24",
+    rose: "#fb7185",
+    zinc: "#8591A0",
+  }[tone];
+
+  if (points.length < 2) return null;
+
+  const width = 88;
+  const height = 28;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+
+  const path = points
+    .map((point, index) => {
+      const x = (index / (points.length - 1)) * width;
+      const y = height - ((point - min) / span) * (height - 4) - 2;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(" ");
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      width={width}
+      height={height}
+      className={`overflow-visible ${className}`}
+      aria-hidden
+    >
+      <path d={path} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -77,8 +257,13 @@ const BADGE_TONES: Record<string, string> = {
   success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   paid: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   resolved: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  applied: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  working: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   unused: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   pending: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  reminder: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  escalate: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  drifted: "bg-purple-500/10 text-purple-400 border-purple-500/20",
   grace: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   open: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   in_progress: "bg-sky-500/10 text-sky-400 border-sky-500/20",
@@ -90,6 +275,9 @@ const BADGE_TONES: Record<string, string> = {
   overdue: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   cancelled: "bg-zinc-500/10 text-zinc-500 border-zinc-500/20",
   reversed: "bg-purple-500/10 text-purple-400 border-purple-500/20",
+  write_off: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
+  waived: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
+  suspend: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   unknown: "bg-purple-500/10 text-purple-400 border-purple-500/20",
   admin: "bg-purple-500/10 text-purple-400 border-purple-500/20",
   manager: "bg-sky-500/10 text-sky-400 border-sky-500/20",
@@ -181,6 +369,8 @@ export function Input({
   name,
   type = "text",
   defaultValue,
+  value,
+  onChange,
   placeholder,
   required,
   hint,
@@ -190,6 +380,13 @@ export function Input({
   name: string;
   type?: string;
   defaultValue?: string | number;
+  /**
+   * A controlled input. The form on the settings pages is a plain form and
+   * leaves the value to the browser; a screen that fills a field in from
+   * what it just read off a router needs to hold the value itself.
+   */
+  value?: string;
+  onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
   placeholder?: string;
   required?: boolean;
   hint?: string;
@@ -201,7 +398,9 @@ export function Input({
       <input
         name={name}
         type={type}
-        defaultValue={defaultValue}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onChange}
         placeholder={placeholder}
         required={required}
         className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-600/60 ${className}`}
@@ -216,14 +415,21 @@ export function Select({
   name,
   options,
   defaultValue,
+  value,
+  onChange,
   required,
+  hint,
   className = "",
 }: {
   label: string;
   name: string;
   options: Array<{ value: string; label: string }>;
   defaultValue?: string;
+  /** A controlled select, for a screen that changes the list it offers. */
+  value?: string;
+  onChange?: (event: React.ChangeEvent<HTMLSelectElement>) => void;
   required?: boolean;
+  hint?: string;
   className?: string;
 }) {
   return (
@@ -231,7 +437,9 @@ export function Select({
       <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
       <select
         name={name}
-        defaultValue={defaultValue}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onChange}
         required={required}
         className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-600/60 ${className}`}
       >
@@ -241,6 +449,7 @@ export function Select({
           </option>
         ))}
       </select>
+      {hint && <span className="mt-1 block text-[11px] text-zinc-600">{hint}</span>}
     </label>
   );
 }

@@ -93,6 +93,7 @@ model Tenant {
   portalSessions  PortalSession[]
   portalOtps      PortalOtp[]
   radiusProvisions RadiusProvision[]
+  dunningActions   DunningAction[]
 
   @@map("tenants")
   passwordResetTokens PasswordResetToken[]
@@ -127,6 +128,7 @@ model Customer {
   paymentIntents PaymentIntent[]
   equipment     Equipment[]
   tickets       Ticket[]
+  dunningActions DunningAction[]
   portalSessions PortalSession[]
   portalOtps    PortalOtp[]
 
@@ -626,6 +628,11 @@ model Voucher {
   expiresAt  DateTime  @map("expires_at")
   createdAt  DateTime  @default(now()) @map("created_at")
 
+  // hotspot | pppoe. A voucher is usually a walk-in hotspot code, but an
+  // operator with a prepaid PPPoE offering sells those too, and the two
+  // are provisioned in different places: a hotspot user on the router, or
+  // a PPPoE secret.
+  accessType String @default("hotspot") @map("access_type")
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   plan   Plan   @relation(fields: [planId], references: [id])
 
@@ -762,6 +769,7 @@ model Invoice {
 
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  dunningActions DunningAction[]
 
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -864,14 +872,59 @@ model RadiusProvision {
   // The projected attribute list, as sent to the NAS.
   attributes Json
   appliedAt  DateTime? @map("applied_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  // What happened when it was sent. A subscriber whose provisioning failed
+  // cannot connect, and they will phone about it, so the platform has to be
+  // able to tell that apart from a subscriber whose password was simply
+  // not accepted.
+  // pending | applied | failed | drifted
+  state     String  @default("pending")
+  lastError String? @map("last_error")
+  attempts  Int     @default(0)
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
   @@unique([subscriptionId])
   @@map("radius_provisions")
+}
+
+// ---------------------------------------------------------------------------
+// Dunning
+//
+// What the platform did about money that was owed. The arrears screen can
+// say what is owed; this says what was sent, when, and whether it landed.
+// "We sent a notice" is not something an operator can otherwise evidence.
+// ---------------------------------------------------------------------------
+
+model DunningAction {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenantId    String  @map("tenant_id") @db.Uuid
+  invoiceId   String? @map("invoice_id") @db.Uuid
+  customerId  String? @map("customer_id") @db.Uuid
+
+  // reminder | suspend | escalate | write_off | paid | waived
+  action   String @default("reminder")
+  // sms | email | whatsapp | manual
+  channel  String @default("sms")
+  // sent | delivered | failed | skipped
+  outcome  String @default("sent")
+
+  amountMinor BigInt  @default(0) @map("amount_minor")
+  note       String?
+  sentAt     DateTime @default(now()) @map("sent_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice  Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, sentAt])
+  @@index([tenantId, invoiceId])
+  @@map("dunning_actions")
 }
 
 // ---------------------------------------------------------------------------

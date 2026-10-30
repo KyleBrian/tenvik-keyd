@@ -8,7 +8,13 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 
 # Environment variables
-.env*.local
+#
+# The whole file, not just the .local ones. A filled-in .env holds the
+# database password and the account secrets, and ".env*.local" left the
+# file that operators actually use tracked by git.
+.env
+.env.*
+!.env.example
 
 # Common ignores
 node_modules

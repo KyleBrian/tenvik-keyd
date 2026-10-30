@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "Pricing — Tenvik",
   description:
-    "Three plans by subscriber count: Starter to 500 subscribers, Growth to 5,000, Scale to 25,000. KRA eTIMS certification and provider charges are excluded, and we say why.",
+    "Three plans by subscriber count: Starter to 250 subscribers, Growth to 1,500, Scale to 5,000. KRA eTIMS certification and provider charges are excluded, and we say why.",
 };
 
 /**
@@ -26,8 +26,8 @@ export const metadata: Metadata = {
 const PLANS = [
   {
     name: "Starter",
-    subscribers: "Up to 500 subscribers",
-    price: "KES 12,500",
+    subscribers: "Up to 250 subscribers",
+    price: "KES 600",
     cadence: "per month",
     hosting: "Managed, or on your own server",
     includes: [
@@ -38,27 +38,28 @@ const PLANS = [
       "SMS notifications, billed at provider cost",
       "Customer portal",
     ],
-    onboarding: "Self-hosted setup is KES 25,000 once. Managed onboarding is included.",
+    onboarding: "Self-hosted setup is KES 5,000 once. Managed onboarding is included.",
   },
   {
     name: "Growth",
-    subscribers: "Up to 5,000 subscribers",
-    price: "KES 35,000",
+    subscribers: "Up to 1,500 subscribers",
+    price: "KES 1,200",
     cadence: "per month",
     hosting: "Managed, or on your own server",
     includes: [
       "Everything in Starter",
       "WhatsApp notifications",
       "KRA eTIMS invoices, submitted for you",
+      "Your own KRA device, registered against your own TIN",
       "Priority support, one business day",
       "Quarterly review of your billing configuration",
     ],
-    onboarding: "Self-hosted setup is KES 40,000 once. Managed onboarding is included.",
+    onboarding: "Self-hosted setup is KES 12,000 once. Managed onboarding is included.",
   },
   {
     name: "Scale",
-    subscribers: "Up to 25,000 subscribers",
-    price: "KES 85,000",
+    subscribers: "Up to 5,000 subscribers",
+    price: "KES 2,500",
     cadence: "per month",
     hosting: "Managed, or on your own server",
     includes: [
@@ -67,7 +68,7 @@ const PLANS = [
       "Same-day support",
       "Help with the KRA certification process, not the certificate itself",
     ],
-    onboarding: "Self-hosted setup is KES 60,000 once. Managed onboarding is included.",
+    onboarding: "Self-hosted setup is KES 25,000 once. Managed onboarding is included.",
   },
 ];
 
@@ -95,9 +96,9 @@ export default function PricingPage() {
         title="Three plans, and a list of what is not in them."
         lead="Priced by subscriber count, because that is what actually costs us. There is no discount timer, no struck-through anchor price, and no tier marked most popular — those are tactics for pages that cannot be checked, and this one can."
               index={[
-          { label: "Starter", detail: "Up to 500 subscribers" },
-          { label: "Growth", detail: "Up to 5,000 subscribers" },
-          { label: "Scale", detail: "Up to 25,000 subscribers" },
+          { label: "Starter", detail: "Up to 250 subscribers" },
+          { label: "Growth", detail: "Up to 1,500 subscribers" },
+          { label: "Scale", detail: "Up to 5,000 subscribers" },
           { label: "Scope", detail: "What every plan includes, and what none does" },
           { label: "Comparison", detail: "Capability by capability" },
         ]}
@@ -154,7 +155,7 @@ export default function PricingPage() {
         </div>
 
         <div className="mt-10">
-          <Callout title="Above 25,000 subscribers">
+          <Callout title="Above 5,000 subscribers">
             Priced per subscriber, and we will quote it against your actual
             usage rather than a flat guess. If you run a large network, talk
             to us — the shape of the deployment matters as much as the count.

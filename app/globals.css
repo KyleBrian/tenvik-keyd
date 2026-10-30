@@ -81,6 +81,25 @@ body {
   }
 }
 
+/* The console's own surfaces, now that the palette has been re-tinted.
+   Kept here rather than repeated in every component, so a change to the
+   console's depth is one edit. */
+.console-panel {
+  @apply rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console;
+}
+
+/* Motion is a preference, not a decoration. The attention dot on the
+   dashboard pulses so it is noticed; somebody who has asked their machine
+   not to animate anything should not have to watch it do so. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin,
+  .animate-bounce {
+    animation: none !important;
+  }
+}
+
 /* The display serif is for headlines. It is never used in UI chrome, and
    never below 28px, where it stops reading as an editorial voice and starts
    reading as a font. */

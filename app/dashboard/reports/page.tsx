@@ -39,7 +39,7 @@ export default async function ReportsPage() {
               label: g.month.slice(5),
               net: g.net,
             }))}
-            series={[{ key: "net", color: "#10b981", label: "Net change" }]}
+            series={[{ key: "net", color: "#45AC87", label: "Net change" }]}
           />
         </Card>
 

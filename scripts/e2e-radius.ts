@@ -28,10 +28,16 @@ async function main() {
   const tenant = await app.tenant.findFirst({ where: { slug: "demo-isp" } });
   if (!tenant) throw new Error("no demo tenant — run the seed first");
 
-  const subscription = await app.subscription.findFirst({
-    where: { tenantId: tenant.id },
-    include: { plan: true },
-  });
+  // The subscription read happens INSIDE the tenant context. Row-level
+  // security is forced, so a read with no context set returns nothing at
+  // all — and a script that quietly finds no subscription looks like a
+  // provisioning failure rather than a broken read.
+  const subscription = await withTenant(tenant.id, (tx) =>
+    tx.subscription.findFirst({
+      where: { tenantId: tenant.id },
+      include: { plan: true },
+    }),
+  );
   if (!subscription) throw new Error("no subscription — run the seed first");
 
   // Give the subscriber a password, the way the platform stores one.

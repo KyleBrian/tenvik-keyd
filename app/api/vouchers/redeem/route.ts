@@ -1,0 +1,234 @@
+import { NextResponse } from "next/server";
+import { json } from "@/lib/http";
+import { z } from "zod";
+import { apiPermission } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
+import { advancePeriod } from "@/lib/billing/proration";
+import { encryptCredential } from "@/lib/credentials";
+import { generateRadiusPassword } from "@/lib/radius/password";
+import {
+  looksLikeVoucherCode,
+  normaliseVoucherCode,
+  voucherRadiusUsername,
+} from "@/lib/billing/vouchers";
+import { resolveRouter } from "@/lib/network/router-target";
+import { RouterOsClient } from "@/lib/network/routeros";
+import { limitForPlan } from "@/lib/network/accounts";
+
+/**
+ * Redeem a voucher.
+ *
+ * This is the moment a code becomes a subscriber, and it happens at a
+ * counter with the customer standing there. So it has to finish before
+ * they leave: the subscription is written, the provisioning is queued, and
+ * — when a router is named — the account is created on the router inside
+ * the same request.
+ *
+ * The account name on the router is derived from the code, so the same
+ * code always means the same account. That makes a redemption that half
+ * failed safe to run again: the account is either there or it is not, and
+ * creating it twice is a trap rather than a duplicate.
+ *
+ * The password is returned once, here. There is no endpoint that will
+ * hand it back, so the operator has to write it down now.
+ */
+
+const Body = z.object({
+  code: z.string().min(1),
+  fullName: z.string().min(1),
+  phone: z.string().regex(/^254\d{9}$/, "Phone must be E.164, e.g. 254712345009"),
+  nasDeviceId: z.string().uuid().optional(),
+  radiusPassword: z.string().optional(),
+});
+
+export async function POST(req: Request) {
+  const auth = await apiPermission("manageSubscribers");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const tenantId = auth.session.tenantId;
+
+  const body = await req.json().catch(() => ({}));
+  const parsed = Body.safeParse(body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
+  }
+  const input = parsed.data;
+
+  if (!looksLikeVoucherCode(input.code)) {
+    return json(
+      { error: "that is not the shape of a voucher code" },
+      { status: 400 },
+    );
+  }
+  const normalised = normaliseVoucherCode(input.code);
+
+  // The code is stored with its dashes, and an operator typing at a
+  // counter will lose them. So the tenant's vouchers are read and matched
+  // on the normalised form rather than on the exact string.
+  const candidates = await withTenant(tenantId, (tx) =>
+    tx.voucher.findMany({
+      where: { tenantId },
+      include: { plan: true },
+    }),
+  );
+  const found = candidates.find(
+    (v) => normaliseVoucherCode(v.code) === normalised,
+  );
+
+  if (!found) {
+    return json({ error: "there is no voucher with that code" }, { status: 404 });
+  }
+  if (found.status !== "unused") {
+    return json(
+      { error: `that voucher has already been ${found.status}` },
+      { status: 409 },
+    );
+  }
+  if (found.expiresAt.getTime() < Date.now()) {
+    return json({ error: "that voucher has expired" }, { status: 409 });
+  }
+
+  const password = input.radiusPassword || generateRadiusPassword();
+  const radiusUsername = voucherRadiusUsername(found.code);
+  const now = new Date();
+
+  const result = await withTenant(tenantId, async (tx) => {
+    const existing = await tx.customer.findFirst({
+      where: { tenantId, accountNumber: `voucher-${normalised}` },
+    });
+    if (existing) {
+      return { error: "that voucher has already been redeemed" };
+    }
+
+    const customer = await tx.customer.create({
+      data: {
+        tenantId,
+        accountNumber: `voucher-${normalised}`,
+        fullName: input.fullName,
+        phone: input.phone,
+        status: "active",
+      },
+    });
+
+    const { start, end } = advancePeriod(now, "month");
+
+    const subscription = await tx.subscription.create({
+      data: {
+        tenantId,
+        customerId: customer.id,
+        planId: found.planId,
+        status: "active",
+        cycleAnchor: now,
+        currentPeriodStart: start,
+        currentPeriodEnd: end,
+        radiusUsername,
+        radiusPassword: encryptCredential(
+          tenantId,
+          "radius_password",
+          password,
+        ),
+        accessType: found.accessType,
+        autoRenew: false,
+      },
+    });
+
+    await tx.voucher.update({
+      where: { id: found.id },
+      data: {
+        status: "active",
+        usedAt: now,
+        usedById: customer.id,
+        radiusUsername,
+      },
+    });
+
+    await tx.jobQueue.create({
+      data: {
+        id: crypto.randomUUID(),
+        kind: "provision_subscription",
+        payload: { subscriptionId: subscription.id },
+        idempotencyKey: `provision:${subscription.id}`,
+        tenantId,
+      },
+    });
+
+    return { subscription, customer };
+  });
+
+  if ("error" in result && result.error) {
+    return json({ error: result.error }, { status: 409 });
+  }
+
+  // The router account, when a router was named. This is outside the
+  // transaction on purpose: a router that cannot be reached must not roll
+  // back a sale that has already been made and paid for.
+  let routerResult: {
+    ok: boolean;
+    error?: string;
+    account?: string;
+  } = { ok: true };
+
+  if (input.nasDeviceId) {
+    const resolved = await resolveRouter(tenantId, input.nasDeviceId);
+    if (!resolved.ok) {
+      routerResult = { ok: false, error: resolved.error };
+    } else {
+      const client = new RouterOsClient({
+        host: resolved.router.host,
+        username: resolved.router.username,
+        password: resolved.router.password,
+        timeoutMs: 10000,
+      });
+      try {
+        await client.login();
+
+        const limits = limitForPlan(
+          found.plan.downloadKbps,
+          found.plan.uploadKbps,
+        );
+
+        const existing = await client.command([
+          found.accessType === "hotspot"
+            ? "/ip/hotspot/user/print"
+            : "/ppp/secret/print",
+        ]);
+        const already = existing.some((r) => r["name"] === radiusUsername);
+
+        if (!already) {
+          if (found.accessType === "hotspot") {
+            await client.addHotspotUser({
+              name: radiusUsername,
+              password,
+              limitUp: limits.limitUp,
+              limitDown: limits.limitDown,
+            });
+          } else {
+            await client.addPppSecret({ name: radiusUsername, password });
+          }
+        }
+
+        routerResult = { ok: true, account: radiusUsername };
+      } catch (err) {
+        routerResult = {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      } finally {
+        client.close();
+      }
+    }
+  }
+
+  return json({
+    ok: true,
+    subscriptionId: result.subscription!.id,
+    radiusUsername,
+    // Returned once. There is nowhere else to read it from.
+    radiusPassword: password,
+    plan: { id: found.planId, name: found.plan.name },
+    accessType: found.accessType,
+    router: routerResult,
+  });
+}

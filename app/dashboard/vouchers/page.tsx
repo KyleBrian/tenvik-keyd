@@ -1,37 +1,84 @@
 import { requireStaff } from "@/lib/auth";
-import { listVouchers } from "@/lib/data";
+import { listVouchers, listPlans, listNasDevices } from "@/lib/data";
+import { voucherSales, VOUCHER_LABELS } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
+import { VoucherStore } from "@/components/voucher-store";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Hotspot vouchers.
+ *
+ * The counter. A batch of codes is made here and sold off the shelf; a
+ * code is redeemed here when somebody pays for it.
+ *
+ * The list underneath is the operator's record of what has been sold. It
+ * does not show the codes themselves — they are not kept in the clear —
+ * so a lost sheet cannot be reprinted. It does show which plan a code was
+ * sold on, what it was worth, and whether it has been used.
+ */
 export default async function VouchersPage() {
   const session = await requireStaff("/dashboard/vouchers");
-  const vouchers = await listVouchers(session);
+  const [vouchers, plans, devices, sales] = await Promise.all([
+    listVouchers(session),
+    listPlans(session),
+    listNasDevices(session),
+    voucherSales(session.tenantId),
+  ]);
+
+  const soldValue = sales
+    .filter((bucket) => bucket.bucket === "active")
+    .reduce((sum, bucket) => sum + bucket.amountMinor, 0n);
+  const onShelf = sales
+    .filter((bucket) => bucket.bucket === "unused")
+    .reduce((sum, bucket) => sum + bucket.amountMinor, 0n);
 
   const unused = vouchers.filter((v) => v.status === "unused").length;
   const used = vouchers.filter((v) => v.status === "active").length;
+  const expired = vouchers.filter((v) => v.status === "expired").length;
 
   return (
     <>
       <PageHeader
         title="Hotspot vouchers"
-        description="Prepaid codes for walk-in customers"
+        description="Prepaid codes for walk-in customers, and the counter where they are sold"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <Stat label="Unused" value={unused} />
-        <Stat label="Redeemed" value={used} tone="good" />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Unsold" value={unused} hint={formatMoney(onShelf)} />
+        <Stat label="Redeemed" value={used} tone="good" hint={formatMoney(soldValue)} />
+        <Stat label="Expired" value={expired} tone={expired > 0 ? "warn" : "good"} />
+        <Stat
+          label="Sell-through"
+          value={`${unused + used > 0 ? Math.round((used / (unused + used)) * 100) : 0}%`}
+          hint="Of the shelf"
+        />
+        <Stat
+          label="Stock value"
+          value={formatMoney(onShelf)}
+          hint="Money already on the shelf"
+        />
       </div>
 
-      <Card>
+      <div className="mb-4">
+        <VoucherStore
+          plans={plans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            priceMinor: p.priceMinor.toString(),
+          }))}
+          routers={devices.map((d) => ({ id: d.id, name: d.name }))}
+        />
+      </div>
+
+      <Card title="What has been sold">
         {vouchers.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
-          <Table headers={["Code", "Plan", "Price", "Status", "Expires"]}>
+          <Table headers={["Plan", "Price", "Status", "Expires", ""]}>
             {vouchers.map((v) => (
               <tr key={v.id}>
-                <td className="px-3 py-2 font-mono text-emerald-400">{v.code}</td>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
                   {formatMoney(v.priceMinor)}
@@ -41,6 +88,9 @@ export default async function VouchersPage() {
                 </td>
                 <td className="px-3 py-2 font-mono text-zinc-500">
                   {v.expiresAt.toISOString().slice(0, 10)}
+                </td>
+                <td className="px-3 py-2 font-mono text-xs text-zinc-600">
+                  {v.status === "unused" ? "not sold" : "sold"}
                 </td>
               </tr>
             ))}
