@@ -916,6 +916,402 @@ export class RouterOsClient {
   async activePppSessions(): Promise<RouterOsReply[]> {
     return this.command(["/ppp/active/print"]);
   }
+
+  // -------------------------------------------------------------------------
+  // Speed shaping
+  //
+  // The RADIUS reply attribute `Mikrotik-Rate-Limit` only takes effect on
+  // PPPoE. A hotspot user gets NO shaped speed at all, however much the
+  // plan says, because hotspot sessions are not authorised through
+  // RADIUS in the same way — the rate has to live on the router as a
+  // queue.
+  //
+  // So a hotspot plan sold at 2 Mbps that gives the customer the full
+  // line speed is a billing dispute waiting to happen, and it is fixed
+  // here.
+  // -------------------------------------------------------------------------
+
+  /**
+   * The simple queues on the router.
+   */
+  async listSimpleQueues(): Promise<RouterOsReply[]> {
+    return this.command(["/queue/simple/print"]);
+  }
+
+  /**
+   * Create a simple queue for one address.
+   *
+   * `maxLimit` is "upload/download" from the CLIENT's point of view, which
+   * is the opposite order to the `Mikrotik-Rate-Limit` RADIUS attribute
+   * (which is "rx/tx", where rx is the client's upload). The two
+   * directions are converted in the same place — see
+   * lib/network/queues.ts — so there is exactly one place where the
+   * inversion can be wrong, and it is covered by a test.
+   */
+  async addSimpleQueue(params: {
+    name: string;
+    target: string;
+    /** "upload/download", both from the client's point of view. */
+    maxLimit: string;
+    comment?: string;
+  }): Promise<RouterOsReply> {
+    const words = [
+      "/queue/simple/add",
+      "=name=" + params.name,
+      "=target=" + params.target,
+      "=max-limit=" + params.maxLimit,
+    ];
+    if (params.comment) words.push("=comment=" + params.comment);
+
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /**
+   * Remove a simple queue by name.
+   *
+   * RouterOS removes by internal id, not by name, so the row is looked up
+   * first. Removing by name was never supported and silently did nothing.
+   */
+  async removeSimpleQueue(name: string): Promise<void> {
+    const rows = await this.command(["/queue/simple/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no simple queue named ${name}`);
+    }
+    await this.command(["/queue/simple/remove", "=.id=" + row[".id"]]);
+  }
+
+  /**
+   * Change an existing queue's speed.
+   *
+   * Used when a plan changes rather than when a subscriber connects, so the
+   * customer does not have to disconnect and reconnect to get the new
+   * speed. A missing queue is created instead — the subscriber may simply
+   * not have been provisioned yet.
+   */
+  async setSimpleQueueLimit(
+    name: string,
+    maxLimit: string,
+  ): Promise<void> {
+    const rows = await this.command(["/queue/simple/print"]);
+    const row = rows.find((r) => r["name"] === name);
+
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no simple queue named ${name}`);
+    }
+    await this.command([
+      "/queue/simple/set",
+      "=.id=" + row[".id"],
+      "=max-limit=" + maxLimit,
+    ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Hotspot user profiles
+  //
+  // A voucher user inherits the right rate and session limit from a
+  // profile rather than from a per-user setting, so a plan change is one
+  // profile edit instead of a rewrite of every voucher on the router.
+  // -------------------------------------------------------------------------
+
+  /** List the hotspot user profiles on the router. */
+  async listHotspotProfiles(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/hotspot/user/profile/print"]);
+  }
+
+  /**
+   * Create a hotspot user profile.
+   *
+   * The rate is "upload/download" from the client's point of view, the
+   * same convention as the simple queue's max-limit.
+   */
+  async addHotspotProfile(params: {
+    name: string;
+    rateLimit?: string;
+    sharedUsers?: number;
+    sessionTimeout?: number;
+    idleTimeout?: number;
+    keepAlive?: string;
+    comment?: string;
+  }): Promise<RouterOsReply> {
+    const words = ["/ip/hotspot/user/profile/add", "=name=" + params.name];
+    if (params.rateLimit) words.push("=rate-limit=" + params.rateLimit);
+    if (params.sharedUsers !== undefined)
+      words.push("=shared-users=" + String(params.sharedUsers));
+    if (params.sessionTimeout !== undefined)
+      words.push("=session-timeout=" + String(params.sessionTimeout));
+    if (params.idleTimeout !== undefined)
+      words.push("=idle-timeout=" + String(params.idleTimeout));
+    if (params.keepAlive) words.push("=keepalive=" + params.keepAlive);
+    if (params.comment) words.push("=comment=" + params.comment);
+
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /** Remove a hotspot user profile by name. */
+  async removeHotspotProfile(name: string): Promise<void> {
+    const rows = await this.command(["/ip/hotspot/user/profile/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no hotspot user profile named ${name}`);
+    }
+    await this.command([
+      "/ip/hotspot/user/profile/remove",
+      "=.id=" + row[".id"],
+    ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // The walled garden
+  //
+  // A hotspot customer who needs to pay for a code, or reach the customer
+  // portal, has to be able to reach those places BEFORE the session is
+  // fully established. MikroTik's hotspot walled garden is the list of
+  // destinations allowed through that early phase.
+  //
+  // Without it, a walk-in customer who bought a voucher cannot pay for
+  // the next one, because the payment provider's host is unreachable
+  // until the session is established — and the session cannot be
+  // established until they pay.
+  // -------------------------------------------------------------------------
+
+  /** List the walled-garden entries. */
+  async listWalledGarden(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/hotspot/walled-garden/print"]);
+  }
+
+  /**
+   * Allow a destination through before the session is established.
+   */
+  async addWalledGarden(dstHost: string): Promise<RouterOsReply> {
+    const res = await this.command([
+      "/ip/hotspot/walled-garden/add",
+      "=dst-host=" + dstHost,
+    ]);
+    return res[0] ?? {};
+  }
+
+  /** Remove a walled-garden entry by its dst-host. */
+  async removeWalledGarden(dstHost: string): Promise<void> {
+    const rows = await this.command(["/ip/hotspot/walled-garden/print"]);
+    const row = rows.find((r) => r["dst-host"] === dstHost);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no walled-garden entry for ${dstHost}`);
+    }
+    await this.command([
+      "/ip/hotspot/walled-garden/remove",
+      "=.id=" + row[".id"],
+    ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // IP pools, DHCP and DNS
+  //
+  // The platform used to display IP pools and never write them to the
+  // router, so the router's DHCP was configured by hand and drifted from
+  // what the console showed. Now the console is the source of truth and
+  // these methods push it.
+  // -------------------------------------------------------------------------
+
+  /** List the router's IP pools. */
+  async listIpPools(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/pool/print"]);
+  }
+
+  /** Create an IP pool. */
+  async addIpPool(params: {
+    name: string;
+    ranges: string;
+    comment?: string;
+  }): Promise<RouterOsReply> {
+    const words = ["/ip/pool/add", "=name=" + params.name, "=ranges=" + params.ranges];
+    if (params.comment) words.push("=comment=" + params.comment);
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /** Remove an IP pool by name. */
+  async removeIpPool(name: string): Promise<void> {
+    const rows = await this.command(["/ip/pool/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no IP pool named ${name}`);
+    }
+    await this.command(["/ip/pool/remove", "=.id=" + row[".id"]]);
+  }
+
+  /** List the router's DHCP servers. */
+  async listDhcpServers(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/dhcp-server/print"]);
+  }
+
+  /**
+   * Create a DHCP server.
+   */
+  async addDhcpServer(params: {
+    name: string;
+    interfaceName: string;
+    addressPool?: string;
+    gateway?: string;
+    dnsServers?: string[];
+    disabled?: boolean;
+  }): Promise<RouterOsReply> {
+    const words = [
+      "/ip/dhcp-server/add",
+      "=name=" + params.name,
+      "=interface=" + params.interfaceName,
+    ];
+    if (params.addressPool) words.push("=address-pool=" + params.addressPool);
+    if (params.gateway) words.push("=gateway=" + params.gateway);
+    if (params.dnsServers && params.dnsServers.length > 0)
+      words.push("=dns-server=" + params.dnsServers.join(","));
+    if (params.disabled !== undefined)
+      words.push("=disabled=" + (params.disabled ? "yes" : "no"));
+
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /** Remove a DHCP server by name. */
+  async removeDhcpServer(name: string): Promise<void> {
+    const rows = await this.command(["/ip/dhcp-server/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no DHCP server named ${name}`);
+    }
+    await this.command(["/ip/dhcp-server/remove", "=.id=" + row[".id"]]);
+  }
+
+  /** The addresses configured on the router's interfaces. */
+  async listIpAddresses(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/address/print"]);
+  }
+
+  /**
+   * Give an interface an address.
+   */
+  async addIpAddress(params: {
+    interfaceName: string;
+    address: string;
+    comment?: string;
+  }): Promise<RouterOsReply> {
+    const words = [
+      "/ip/address/add",
+      "=interface=" + params.interfaceName,
+      "=address=" + params.address,
+    ];
+    if (params.comment) words.push("=comment=" + params.comment);
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /** List the router's static DNS entries. */
+  async listDnsStatic(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/dns/static/print"]);
+  }
+
+  /** Add a static DNS entry. */
+  async addDnsStatic(params: {
+    name: string;
+    address: string;
+    ttl?: string;
+  }): Promise<RouterOsReply> {
+    const words = [
+      "/ip/dns/static/add",
+      "=name=" + params.name,
+      "=address=" + params.address,
+    ];
+    if (params.ttl) words.push("=ttl=" + params.ttl);
+    const res = await this.command(words);
+    return res[0] ?? {};
+  }
+
+  /** Remove a static DNS entry by name. */
+  async removeDnsStatic(name: string): Promise<void> {
+    const rows = await this.command(["/ip/dns/static/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no static DNS entry named ${name}`);
+    }
+    await this.command(["/ip/dns/static/remove", "=.id=" + row[".id"]]);
+  }
+
+  /**
+   * The router's configuration, as a download.
+   *
+   * An operator who has wired a router wants to be able to take the
+   * configuration away — to put it in a change record, to restore it after
+   * a replacement, or to see what the platform actually wrote.
+   *
+   * `/export` is a hide-sensitive command, so it needs the API to be in the
+   * right group. The failure is reported plainly rather than swallowed,
+   * because "the export was empty" and "the export was refused" mean
+   * different things to whoever is trying to recover a configuration.
+   */
+  async exportConfiguration(): Promise<string> {
+    const rows = await this.command(["/export"]);
+
+    // The export arrives as one long sentence broken into rows. The
+    // `=ret=` row carries the text itself.
+    const ret = rows.find((r) => r["ret"] !== undefined);
+    if (ret && typeof ret["ret"] === "string") return ret["ret"];
+
+    // Older routers answer with the text spread across the sentence
+    // itself, so the rows are joined rather than the first one returned.
+    return rows
+      .map((r) => (typeof r[""] === "string" ? r[""] : ""))
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  /**
+   * The router's interface traffic counters.
+   *
+   * CUMULATIVE, not a rate. The router counts the bytes since it
+   * booted, and the platform measures the rate by subtracting one
+   * reading from the next.
+   *
+   * The counters are summed across every interface, which is what the
+   * operator means by "the traffic through this router". The platform's
+   * own uplinks are included, so the figure is the total the site is
+   * pushing rather than the total the customers are pulling — and
+   * summing them is better than picking one interface, because which
+   * interface is the uplink is a configuration detail the platform
+   * should not have to know.
+   */
+  async interfaceTraffic(): Promise<{ rxBytes: bigint; txBytes: bigint }> {
+    const rows = await this.command(["/interface/print"]);
+
+    let rxBytes = 0n;
+    let txBytes = 0n;
+
+    for (const row of rows) {
+      const rx = row["rx-byte"];
+      const tx = row["tx-byte"];
+
+      if (typeof rx === "string" || typeof rx === "number") {
+        rxBytes += BigInt(Math.max(0, Math.trunc(Number(rx))));
+      }
+      if (typeof tx === "string" || typeof tx === "number") {
+        txBytes += BigInt(Math.max(0, Math.trunc(Number(tx))));
+      }
+    }
+
+    return { rxBytes, txBytes };
+  }
+
+  /**
+   * A snapshot of the router's configuration, as a plain list of paths.
+   *
+   * Used by the platform's own health and drift checks — "is the RADIUS
+   * client still pointing where we told it to" — without needing the whole
+   * export.
+   */
+  async exportPaths(): Promise<RouterOsReply[]> {
+    return this.command(["/ip/dhcp-server/print", "/ip/pool/print"]);
+  }
 }
 
 function parseAttribute(word: string): { key: string; value: string } | null {

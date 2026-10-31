@@ -72,32 +72,88 @@ const config: Config = {
       // The console's dark surfaces. Blue-black rather than neutral grey:
       // a warm grey reads as "unfinished", a blue-black reads as a room
       // with the lights off.
+      //
+      // These are the brand's dark ramp, in order, on Tailwind's scale. The
+      // scale is the mechanism; the values are the brand. So `zinc-900` IS
+      // the brand's surface colour and `zinc-800` IS its hairline, and
+      // there is exactly one place where the console's depth is decided.
+      //
+      // The two steps that carry text were set against WCAG AA on the card
+      // surface (`zinc-900` over the page), not by eye:
+      //
+      //   zinc-400  #8A97A6   5.9:1   the workhorse secondary
+      //   zinc-500  #7A8797   4.9:1   quiet, still readable
+      //   zinc-600  #5D6875   3.3:1   faint — eyebrows and separators only
+      //
+      // `zinc-600` is not a body-text colour. It is the brand's "text
+      // faint", and it is only legible at that size when it is not
+      // information the reader needs.
       zinc: {
-        50: "#F5F7F9",
-        100: "#EAEEF2",
-        200: "#D2D9E2",
-        300: "#AFB9C6",
-        400: "#8591A0",
-        500: "#657180",
-        600: "#4D5866",
-        700: "#3E4753",
-        800: "#2A323C",
-        900: "#181F27",
-        950: "#0C1116",
+        50: "#F7F9FB",
+        100: "#EEF2F5",
+        200: "#D5DDE5",
+        300: "#B4BECC",
+        400: "#8A97A6",
+        500: "#7A8797",
+        600: "#5D6875",
+        700: "#47525F",
+        800: "#232B36",
+        900: "#131820",
+        950: "#0B0E12",
       },
 
       // Viridian, at the lightness steps the console actually uses.
+      // `emerald-400` is the brand's lifted accent — the one the console
+      // uses for the accent on dark, so it reads at the contrast the dark
+      // surface needs.
       emerald: {
         50: "#EEF8F4",
         100: "#D5EEE3",
         200: "#A9DCC7",
-        300: "#76C5A7",
-        400: "#45AC87",
+        300: "#46B899",
+        400: "#2E9E82",
         500: "#25936D",
         600: "#187658",
         700: "#155E48",
         800: "#144B3A",
         900: "#123E32",
+      },
+
+      // The danger ramp. Tailwind's rose is a hot pink-red at 400 and 500,
+      // which on a near-black surface reads as an alarm light rather than
+      // a state. The brand has one danger colour, and it is quieter than
+      // that: #E06865 on the console, #B0413E on the light pages.
+      rose: {
+        50: "#FBEEED",
+        100: "#F6D9D8",
+        200: "#EEB4B2",
+        300: "#E68E8B",
+        400: "#E06865",
+        500: "#C95050",
+        600: "#B0413E",
+        700: "#8E3230",
+        800: "#6E2725",
+        900: "#4E1B1A",
+      },
+
+      // The attention ramp, which is copper.
+      //
+      // Copper is what the product is about when something is about to
+      // cost the reader money: the dunning notice, the throttle, the
+      // subscriber whose router is not wired yet. Tailwind's amber is a
+      // bright yellow, which says "warning" in the way a hazard stripe
+      // does. Copper says the same thing in the brand's voice.
+      amber: {
+        50: "#FAF1EA",
+        100: "#F4E0D1",
+        200: "#E9C0A1",
+        300: "#DDA37C",
+        400: "#D98B5A",
+        500: "#C4703F",
+        600: "#A85B31",
+        700: "#86472A",
+        800: "#653521",
+        900: "#452419",
       },
 
       // Light surfaces.

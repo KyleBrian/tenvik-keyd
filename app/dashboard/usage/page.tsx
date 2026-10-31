@@ -1,7 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { Card, Table, PageHeader, EmptyState, Stat } from "@/components/ui";
-import { formatMoney } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +77,7 @@ export default async function UsagePage() {
         )}
       </Card>
 
-      <p className="mt-3 text-xs text-zinc-600">
+      <p className="mt-3 text-xs text-zinc-500">
         Fair-use is enforced by FreeRADIUS sqlcounter, which returns reject at
         authorization time. A subscriber already connected keeps their session
         until they reconnect — the current session is never cut by a counter.

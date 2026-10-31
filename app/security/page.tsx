@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import {
   Callout,
   ClosingCta,
-  Eyebrow,
   FactTable,
   PageHero,
   Section,

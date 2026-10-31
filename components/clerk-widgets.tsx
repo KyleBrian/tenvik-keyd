@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { clerkEnabled } from "@/lib/clerk-config";
 import { Show, SignIn, SignUp, UserProfile } from "@clerk/nextjs";
 import { clerkAppearance } from "@/components/clerk-appearance";
 
@@ -48,10 +47,17 @@ export function SignInWidget({
   redirectUrl?: string;
 }) {
   if (!enabled) {
+    // The website's account layer is not switched on. Say so plainly and
+    // point at the sign-in that IS live — the operator console's own.
+    //
+    // The old fallback pointed at /login, which was itself a Clerk
+    // widget, so on a deployment without Clerk the link led to a page
+    // that offered the same missing thing. The operator form is now a
+    // real form, so this link goes somewhere that works.
     return (
       <div className="flex flex-wrap gap-3">
         <PrimaryLink href="/login">Operator sign-in</PrimaryLink>
-        <SecondaryLink href="/contact">Talk to us</SecondaryLink>
+        <SecondaryLink href="/portal/login">Subscriber portal</SecondaryLink>
       </div>
     );
   }

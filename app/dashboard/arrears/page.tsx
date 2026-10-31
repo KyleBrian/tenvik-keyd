@@ -71,13 +71,17 @@ export default async function ArrearsPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Ageing" description="How long the money has been late">
-          <BarChart
-            data={overdue.map((bucket) => ({
-              label: AGEING_LABELS[bucket.bucket] ?? bucket.bucket,
-              value: Number(bucket.amountMinor / 100n),
-            }))}
-            formatValue={(v) => `KSh ${v.toLocaleString("en-KE")}`}
-          />
+          {totalOverdue === 0n ? (
+            <EmptyState message="Nothing is late. The buckets below will fill up as invoices go past their due date." />
+          ) : (
+            <BarChart
+              data={overdue.map((bucket) => ({
+                label: AGEING_LABELS[bucket.bucket] ?? bucket.bucket,
+                value: Number(bucket.amountMinor / 100n),
+              }))}
+              formatValue={(v) => `KSh ${v.toLocaleString("en-KE")}`}
+            />
+          )}
         </Card>
 
         <Card title="Buckets" description="The same numbers, counted">
@@ -115,7 +119,7 @@ export default async function ArrearsPage() {
                   </td>
                   <td className="px-3 py-2 text-zinc-300">
                     {invoice.customerName}
-                    <div className="font-mono text-[10px] text-zinc-600">
+                    <div className="font-mono text-[10px] text-zinc-500">
                       {invoice.accountNumber}
                     </div>
                   </td>
@@ -129,7 +133,7 @@ export default async function ArrearsPage() {
                     {invoice.lastDunning ? (
                       <Badge value={invoice.lastDunning} />
                     ) : (
-                      <span className="text-xs text-zinc-600">Nothing sent</span>
+                      <span className="text-xs text-zinc-500">Nothing sent</span>
                     )}
                   </td>
                 </tr>

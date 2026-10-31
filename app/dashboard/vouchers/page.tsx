@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { listVouchers, listPlans, listNasDevices } from "@/lib/data";
-import { voucherSales, VOUCHER_LABELS } from "@/lib/console/insights";
+import { voucherSales } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
 import { VoucherStore } from "@/components/voucher-store";
@@ -89,7 +89,7 @@ export default async function VouchersPage() {
                 <td className="px-3 py-2 font-mono text-zinc-500">
                   {v.expiresAt.toISOString().slice(0, 10)}
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-600">
+                <td className="px-3 py-2 font-mono text-xs text-zinc-500">
                   {v.status === "unused" ? "not sold" : "sold"}
                 </td>
               </tr>

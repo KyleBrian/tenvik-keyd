@@ -80,7 +80,7 @@ export default async function SettingsPage() {
               value={tenant?.mpesaPasskey ? "••••••••" : "not set"}
             />
           </dl>
-          <p className="mt-3 text-xs text-zinc-600">
+          <p className="mt-3 text-xs text-zinc-500">
             Credentials are encrypted at rest with APP_ENCRYPTION_KEY and are
             never returned by any endpoint. Register the C2B confirmation URL
             after setting them.
@@ -94,7 +94,7 @@ export default async function SettingsPage() {
           <RadiusServerSettings
             radiusServerIp={tenant?.radiusServerIp ?? null}
           />
-          <p className="mt-3 text-xs text-zinc-600">
+          <p className="mt-3 text-xs text-zinc-500">
             This address is pushed to every MikroTik the platform wires up. A
             router pointing at the wrong server fails every login with no
             obvious cause. Each router can override it — the shared secret
@@ -113,7 +113,7 @@ export default async function SettingsPage() {
             <Row label="eTIMS" value={tenant?.etimsMode ?? "not certified"} />
             <Row label="KRA PIN" value={tenant?.kraPin ?? "not set"} />
           </dl>
-          <p className="mt-3 text-xs text-zinc-600">
+          <p className="mt-3 text-xs text-zinc-500">
             eTIMS certification is a KRA process with weeks of lead time. Start
             it early — the invoice schema changes are far cheaper now.
           </p>
@@ -163,7 +163,7 @@ export default async function SettingsPage() {
             ))}
           </Table>
         )}
-        <p className="mt-3 text-xs text-zinc-600">
+        <p className="mt-3 text-xs text-zinc-500">
           Roles available: {STAFF_ROLES.join(", ")}. A technician can
           re-provision a router but cannot alter what a customer is charged; an
           accountant can correct a ledger entry but cannot touch router

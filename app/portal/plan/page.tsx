@@ -15,7 +15,13 @@ import { withTenant } from "@/lib/db";
 export default async function PortalPlanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; result?: string; plan?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    result?: string;
+    plan?: string;
+    payment?: string;
+    amount?: string;
+  }>;
 }) {
   const session = await requirePortalSession();
   const params = await searchParams;
@@ -94,6 +100,13 @@ export default async function PortalPlanPage({
             ? "That is already your current plan."
             : "We could not change your plan. Please try again or contact your provider."}
         </p>
+      ) : params.payment === "required" ? (
+        <p className="mb-4 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
+          To move to {params.plan ?? "the new plan"} straight away we need to
+          charge {formatMoney(BigInt(params.amount ?? "0"))} for the days
+          you have already used this period. Pay it from the Pay tab and the
+          change will be applied automatically.
+        </p>
       ) : params.result ? (
         <p className="mb-4 rounded-xl border border-viridian/20 bg-viridian/10 px-4 py-3 text-sm text-ink">
           Your plan change to {params.plan ?? "the selected plan"} has been recorded. The connection update will follow automatically.
@@ -121,6 +134,12 @@ export default async function PortalPlanPage({
                 {subscription.autoRenew ? "Yes" : "No"}
               </span>
             </div>
+            {subscription.siteName ? (
+              <div className="flex items-center justify-between">
+                <span className="text-ink0">Connected from</span>
+                <span className="text-ink">{subscription.siteName}</span>
+              </div>
+            ) : null}
             {subscription.isTrial && subscription.trialEndsAt ? (
               <div className="flex items-center justify-between">
                 <span className="text-ink0">Trial ends</span>
@@ -173,6 +192,11 @@ export default async function PortalPlanPage({
                         <input type="hidden" name="strategy" value="immediate" />
                         <button type="submit" className="rounded-lg bg-viridian px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-viridian-dark">Change now</button>
                       </form>
+                      <p className="w-full text-[11px] leading-relaxed text-ink-muted">
+                        {option.priceMinor > plan.priceMinor
+                          ? "Changing now means paying for the days you have already used this period at the new price. The change is applied once that payment settles."
+                          : "Changing now applies straight away, and the difference is credited to your account."}
+                      </p>
                     </div>
                   ) : <p className="mt-4 text-xs font-medium text-viridian">Current plan</p>}
                 </div>

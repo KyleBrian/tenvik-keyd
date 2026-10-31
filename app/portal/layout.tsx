@@ -20,6 +20,8 @@ const NAV = [
   { href: "/portal/usage", label: "Usage" },
   { href: "/portal/plan", label: "Plan" },
   { href: "/portal/pay", label: "Pay" },
+  { href: "/portal/topup", label: "Top up" },
+  { href: "/portal/tickets", label: "Support" },
 ];
 
 export default async function PortalLayout({
@@ -33,9 +35,26 @@ export default async function PortalLayout({
     <div className="min-h-screen bg-bone text-ink">
       <header className="border-b border-hair bg-paper">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/portal" className="text-sm font-semibold tracking-tight">
-            Customer portal
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/portal"
+              className="text-sm font-semibold tracking-tight"
+            >
+              Customer portal
+            </Link>
+
+            {/* The way back out.
+                A customer who has come to pay a bill is in the middle of
+                something, and a portal with no exit is a trap. The link
+                goes to the public site, not to the operator console —
+                this is a customer, and the console is not theirs. */}
+            <Link
+              href="/"
+              className="text-[13px] text-ink-muted transition-colors duration-150 hover:text-ink"
+            >
+              Back to the site
+            </Link>
+          </div>
 
           {session ? (
             <div className="flex items-center gap-4">

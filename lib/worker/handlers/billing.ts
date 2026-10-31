@@ -29,6 +29,8 @@ import type { JobContext, JobResult } from "@/lib/worker/types";
 import { withTenant } from "@/lib/db";
 import { postPayment } from "@/lib/ledger/posting";
 import { generateInvoices } from "@/lib/billing/invoicing";
+import { renewDueSubscriptions } from "@/lib/billing/renewal";
+import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
   radiusGroupFor,
@@ -1238,9 +1240,81 @@ function startOfCurrentMonth(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
+/**
+ * Renew the subscriptions whose period has ended.
+ *
+ * The automatic run. It is the thing that makes the platform bill
+ * without anybody pressing a button, and it is the thing that has to be
+ * safe to run twice — because it will be, whenever the worker is
+ * restarted mid-run or two workers start at once.
+ *
+ * It is safe because a renewal refuses a subscription whose period has
+ * not ended, so the second run finds nothing left to do.
+ */
+async function handleRenewSubscriptions(ctx: JobContext): Promise<JobResult> {
+  const limit = optionalNumber(ctx.payload.limit) ?? 500;
+  const budget = optionalNumber(ctx.payload.budgetMinor);
+
+  const result = await renewDueSubscriptions(ctx.tenantId, {
+    reason: "automatic",
+    limit,
+    ...(budget !== undefined ? { budgetMinor: BigInt(Math.round(budget)) } : {}),
+  });
+
+  // A run where some renewals failed is a run worth retrying, but only
+  // for the failures. The job is reported as not-ok so the worker's
+  // backoff applies, and the detail names how many failed so the
+  // operator can see whether it is one bad subscription or a systemic
+  // problem.
+  return {
+    ok: result.failed === 0,
+    detail:
+      `Renewed ${result.renewed} subscription(s); ` +
+      `skipped ${result.skipped}; failed ${result.failed}; ` +
+      `total ${result.totalMinor} minor units`,
+  };
+}
+
+/**
+ * End the trials that have run out.
+ *
+ * The recurring run. Without it a trial that nobody converts stays live
+ * until a human notices, which for an ISP that gives free service for a
+ * fortnight is a leak, not a feature.
+ */
+async function handleCheckTrialExpiry(ctx: JobContext): Promise<JobResult> {
+  const result = await expireTrials(ctx.tenantId, new Date());
+
+  return {
+    ok: true,
+    detail:
+      `Checked the trials: ${result.converted.length} converted, ` +
+      `${result.suspended.length} suspended, ${result.skipped} still running`,
+  };
+}
+
+/**
+ * Read a number out of a job payload.
+ *
+ * The payload is JSON that came from a cron definition or an API call,
+ * so the value might be a number, or a string that holds a number, or
+ * missing entirely. All three are handled, because a job that throws on
+ * a malformed payload is a job that never runs.
+ */
+function optionalNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number.parseFloat(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
 registerJobHandler("post_ledger_entry", handlePostLedgerEntry);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
 registerJobHandler("provision_subscription", handleProvisionSubscription);
 registerJobHandler("initiate_trial_conversion", handleInitiateTrialConversion);
 registerJobHandler("generate_invoices", handleGenerateInvoices);
+registerJobHandler("renew_subscriptions", handleRenewSubscriptions);
+registerJobHandler("check_trial_expiry", handleCheckTrialExpiry);

@@ -3,7 +3,6 @@ import { getPrisma, probeDatabase } from "@/lib/db";
 import {
   classifyDatabaseFailure,
   describeConnection,
-  type DatabaseFailure,
 } from "@/lib/db/diagnostics";
 import { hasDiagnosticAccess } from "@/lib/diagnostics";
 

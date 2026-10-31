@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 
@@ -34,6 +35,21 @@ export async function POST(req: Request) {
   }
 
   const { subscriptionId } = parsed.data;
+
+  // AN STK PUSH COSTS THE OPERATOR MONEY. Every push is a billed message
+  // to Safaricom's API. So this endpoint is limited per subscription and
+  // per address: five a minute per subscription is generous for a
+  // customer retrying a push that failed to connect, and thirty a minute
+  // per address stops a spray.
+  //
+  // Without this, a single authenticated staff account — or a leaked
+  // session cookie — becomes a way to spend the operator's money one push
+  // at a time.
+  const limited = await limit(req, BUDGETS.stkInitiate, {
+    tenantId: session.tenantId,
+    account: subscriptionId,
+  });
+  if (limited) return limited;
 
   const context = await withTenant(session.tenantId, async (tx) => {
     const sub = await tx.subscription.findFirst({

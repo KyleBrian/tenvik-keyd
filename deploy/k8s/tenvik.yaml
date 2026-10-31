@@ -1,0 +1,665 @@
+# The platform on Kubernetes.
+#
+# THIS IS THE ALTERNATIVE, NOT THE DEFAULT
+#
+# An ISP with two thousand subscribers should run the docker-compose file.
+# A cluster is an operating cost — somebody has to patch the nodes, watch
+# the etcd, and know what to do when a certificate expires.
+#
+# So this file exists for the operator who ALREADY has a cluster, and for
+# the operator who has outgrown one box. It is the same platform, with the
+# parts a cluster does well: rolling updates, horizontal scaling, and
+# self-healing.
+#
+# THE FOUR THINGS THAT ACTUALLY MATTER HERE
+#
+#   1. The probes. A liveness probe that does not exist means a wedged
+#      container stays in the load balancer forever, serving 502s to
+#      every visitor.
+#   2. The resources. A request that goes unbounded on memory gets the
+#      pod OOM-killed, and the restart loop looks like a crash rather
+#      than a leak.
+#   3. The disruption budget. A node drain during a deploy must not take
+#      every replica with it.
+#   4. The secrets. Nothing in this file contains a credential, and the
+#      manifests say where the credentials come from instead.
+#
+# THE SECRETS
+#
+# Every credential here is a `secretKeyRef` into a Secret that is NOT in
+# this repository. The manifest names the Secret and the key; it does not
+# contain the value. A manifest with a base64 password in it is a
+# manifest with a password in it — base64 is an encoding, not
+# encryption, and anybody reading the repository can decode it.
+#
+# The Secrets are expected to come from one of:
+#
+#   - External Secrets Operator, reading from AWS Secrets Manager, GCP
+#     Secret Manager, or Vault.
+#   - Sealed Secrets, which encrypts the Secret for one cluster.
+#   - A hand-created Secret, for a small cluster, created from the
+#     environment at deploy time and never committed.
+
+---
+# ---------------------------------------------------------------------------
+# The namespace
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tenvik
+  labels:
+    app.kubernetes.io/name: tenvik
+    # This label is what the network policy below selects on. The default
+    # deny policy applies to everything in the namespace, and this label is
+    # how a pod earns its way out of it.
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+# ---------------------------------------------------------------------------
+# The configuration
+#
+# NOT A SECRET. Everything here is not a credential — it is the shape of
+# the deployment. The credentials are in the Secret below.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tenvik-config
+  namespace: tenvik
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  APP_URL: "https://tenvik.co.ke"
+  NEXT_PUBLIC_SITE_URL: "https://tenvik.co.ke"
+
+  # The service names. Kubernetes Services ARE DNS names, so the platform's
+  # own service discovery resolves them without a registry — see
+  # lib/service-discovery.ts.
+  TENVIK_SERVICE_URLS: "web=http://tenvik-web:3000,worker=http://tenvik-worker:3000"
+
+  # Where the backups are written. A PersistentVolume, so a backup
+  # survives a pod restart — a backup in the container's writable layer
+  # does not.
+  BACKUP_DIRECTORY: "/app/backups"
+  STORAGE_ROOT: "/app/storage"
+
+  # The service account the pods run as.
+  RUN_AS_USER: "1001"
+  RUN_AS_GROUP: "1001"
+
+---
+# ---------------------------------------------------------------------------
+# The credentials
+#
+# The values are NOT here. Create this from a secret manager, or with:
+#
+#   kubectl -n tenvik create secret generic tenvik-secrets \
+#     --from-literal=APP_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+#     --from-literal=CRON_SECRET="$(openssl rand -hex 32)" \
+#     --from-literal=DATABASE_URL='postgresql://...' \
+#     --from-literal=REDIS_URL='redis://...'
+#
+# The APP_ENCRYPTION_KEY and the CRON_SECRET are generated with 32 bytes
+# of randomness and never rotated casually — rotating the encryption key
+# makes every stored credential unreadable.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tenvik-secrets
+  namespace: tenvik
+type: Opaque
+stringData:
+  # PLACEHOLDER VALUES.
+  #
+  # These are here so that `kubectl apply -f` works on a fresh cluster and
+  # the manifests are self-documenting. They are NOT secrets — they are
+  # the strings that would be wrong in production, and they are marked
+  # so that anybody deploying this knows to replace them.
+  #
+  # `kubectl apply` on a Secret with stringData REPLACES the values. So
+  # applying this file after a real secret exists would overwrite the
+  # real one with the placeholder. That is a footgun, and it is why this
+  # block is commented out.
+  #
+  # APP_ENCRYPTION_KEY: "REPLACE_WITH_32_BYTES_OF_HEX"
+  # CRON_SECRET: "REPLACE_WITH_32_BYTES_OF_HEX"
+  # DATABASE_URL: "postgresql://tenvik:REPLACE@tenvik-postgres:5432/tenvik"
+  # REDIS_URL: "redis://tenvik-redis:6379"
+  # RESEND_API_KEY: ""
+  # AFRICASTALKING_USERNAME: ""
+  # AFRICASTALKING_API_KEY: ""
+  # ROUTEROS_USER: ""
+  # ROUTEROS_PASSWORD: ""
+  # RADIUS_DB_URL: ""
+
+---
+# ---------------------------------------------------------------------------
+# The web application
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tenvik-web
+  namespace: tenvik
+  labels:
+    app: tenvik-web
+    app.kubernetes.io/name: tenvik
+    app.kubernetes.io/component: web
+spec:
+  # Three replicas, so a node can be drained without taking the site
+  # down. Two would also work; one would not.
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: tenvik-web
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # The old pods keep serving until the new ones are ready. A rolling
+      # update with maxUnavailable at 100% is a downtime, whatever it
+      # looks like.
+      maxUnavailable: 0
+      maxSurge: 1
+
+  template:
+    metadata:
+      labels:
+        app: tenvik-web
+        app.kubernetes.io/name: tenvik
+        app.kubernetes.io/component: web
+      annotations:
+        # A change here restarts the pods. It is the right place for a
+        # release marker.
+        tenvik.co.ke/release: "${RELEASE_TAG}"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+
+      # The pod is spread across nodes, so a single node's failure does
+      # not take a third of the capacity with it.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: tenvik-web
+
+      containers:
+        - name: web
+          image: ghcr.io/tenvik/tenvik:${RELEASE_TAG}
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 3000
+
+          envFrom:
+            - configMapRef:
+                name: tenvik-config
+            - secretRef:
+                name: tenvik-secrets
+
+          env:
+            # The DATABASE_URL has to be assembled from the parts, because
+            # the credentials live in the Secret and the host in the
+            # ConfigMap.
+            - name: POSTGRES_PRISMA_URL
+              valueFrom:
+                secretKeyRef:
+                  name: tenvik-secrets
+                  key: DATABASE_URL
+
+          # ------------------------------------------------------------------------
+          # The probes
+          #
+          # The readiness probe is the one that matters most. A pod that
+          # is not ready is removed from the Service, so a pod that has
+          # just started — or that has lost its database connection — stops
+          # receiving traffic without being killed.
+          #
+          # The liveness probe is deliberately less strict. It asks the
+          # application whether it is alive, NOT whether its dependencies
+          # are up. A liveness probe that fails when the database is slow
+          # restarts every pod at once, which turns a database problem
+          # into a total outage.
+          # ------------------------------------------------------------------------
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+            successThreshold: 1
+
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+            successThreshold: 1
+
+          # The startup probe gives a cold start room to breathe. Without
+          # it, the liveness probe can kill a pod that is still compiling
+          # its routes, and the pod restarts forever.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1536Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: backups
+              mountPath: /app/backups
+            - name: storage
+              mountPath: /app/storage
+
+      volumes:
+        # The root filesystem is read-only, so anything that writes needs
+        # somewhere to write. /tmp is the usual one.
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        - name: backups
+          persistentVolumeClaim:
+            claimName: tenvik-backups
+        - name: storage
+          persistentVolumeClaim:
+            claimName: tenvik-storage
+
+      terminationGracePeriodSeconds: 45
+
+---
+# ---------------------------------------------------------------------------
+# The worker
+#
+# The job runner, as its own deployment so it can be scaled separately
+# from the web application and so a long invoice run never competes with
+# a dashboard request.
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tenvik-worker
+  namespace: tenvik
+  labels:
+    app: tenvik-worker
+    app.kubernetes.io/name: tenvik
+    app.kubernetes.io/component: worker
+spec:
+  # One replica by default. The queue is claimed with FOR UPDATE SKIP
+  # LOCKED, so two workers do not do the same job — but one is enough for
+  # an operator with thousands of subscribers, and it is the number to
+  # raise when the queue is backing up.
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: tenvik-worker
+
+  template:
+    metadata:
+      labels:
+        app: tenvik-worker
+        app.kubernetes.io/name: tenvik
+        app.kubernetes.io/component: worker
+      annotations:
+        tenvik.co.ke/release: "${RELEASE_TAG}"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: worker
+          image: ghcr.io/tenvik/tenvik:${RELEASE_TAG}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "./scripts/worker.sh"]
+
+          envFrom:
+            - configMapRef:
+                name: tenvik-config
+            - secretRef:
+                name: tenvik-secrets
+
+          env:
+            - name: APP_URL
+              value: "http://tenvik-web:3000"
+            - name: POSTGRES_PRISMA_URL
+              valueFrom:
+                secretKeyRef:
+                  name: tenvik-secrets
+                  key: DATABASE_URL
+            # The worker authenticates with the cron secret, not with a
+            # staff password. That is deliberate.
+            - name: CRON_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tenvik-secrets
+                  key: CRON_SECRET
+
+          # The worker has no HTTP port, so the probes are exec probes
+          # rather than HTTP ones.
+          livenessProbe:
+            exec:
+              command: ["bash", "-c", "pgrep -f worker.sh > /dev/null"]
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            failureThreshold: 5
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: backups
+              mountPath: /app/backups
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: backups
+          persistentVolumeClaim:
+            claimName: tenvik-backups
+
+---
+# ---------------------------------------------------------------------------
+# The Services
+#
+# A ClusterIP service is the DNS name the platform's service discovery
+# resolves. `tenvik-web` is the name in TENVIK_SERVICE_URLS.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: tenvik-web
+  namespace: tenvik
+  labels:
+    app: tenvik-web
+spec:
+  type: ClusterIP
+  selector:
+    app: tenvik-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+  # The publish-not-ready addresses is false, so a pod that has not
+  # passed its readiness probe gets no traffic. It defaults to false,
+  # which is correct, and it is stated here because it is the single most
+  # important line in this file for anyone who reads only one.
+  publishNotReadyAddresses: false
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tenvik-worker
+  namespace: tenvik
+  labels:
+    app: tenvik-worker
+spec:
+  type: ClusterIP
+  selector:
+    app: tenvik-worker
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+
+---
+# ---------------------------------------------------------------------------
+# The autoscaler
+#
+# The platform scales on CPU, and the floor is three — the same as the
+# deployment's replica count, so a traffic spike does not scale down past
+# the capacity the disruption budget assumes.
+# ---------------------------------------------------------------------------
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: tenvik-web
+  namespace: tenvik
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: tenvik-web
+  minReplicas: 3
+  maxReplicas: 12
+
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+
+  behavior:
+    scaleUp:
+      # Fast up, slow down. A traffic spike should be absorbed in
+      # seconds; scaling down eagerly causes oscillation.
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 60
+
+---
+# ---------------------------------------------------------------------------
+# The disruption budget
+#
+# A node drain during a deploy must not take every replica with it. This
+# says "always keep at least two of the three".
+# ---------------------------------------------------------------------------
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tenvik-web
+  namespace: tenvik
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: tenvik-web
+
+---
+# ---------------------------------------------------------------------------
+# The network policy
+#
+# The default is DENY. Every pod in the namespace can only talk to what
+# this file says it may talk to.
+#
+# This is not decoration. The platform holds every subscriber's personal
+# details and every operator's payment credentials, and a compromised pod
+# that can reach the whole cluster can reach everything in it.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: tenvik
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tenvik-allow
+  namespace: tenvik
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tenvik
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # From the ingress controller, and from the internal services.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 3000
+  egress:
+    # DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # The database and the cache.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tenvik-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tenvik-redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    # The internet. Outbound HTTPS is how the platform reaches M-Pesa,
+    # Africa's Talking, Resend and the routers.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+    # The routers, over the RouterOS API.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 8728
+        - protocol: UDP
+          port: 1812
+        - protocol: UDP
+          port: 1813
+        - protocol: UDP
+          port: 3799
+
+---
+# ---------------------------------------------------------------------------
+# The persistent volumes
+#
+# The backups volume is the important one. A backup written into a
+# container's writable layer disappears when the container is replaced,
+# and a backup that disappears with the container is not a backup.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tenvik-backups
+  namespace: tenvik
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tenvik-storage
+  namespace: tenvik
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

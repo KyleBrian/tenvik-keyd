@@ -55,7 +55,7 @@ export default async function SubscribersPage({
             name="q"
             defaultValue={q ?? ""}
             placeholder="Search name, account, phone, RADIUS user"
-            className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-600/60"
+            className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-emerald-600/60"
           />
           <select
             name="status"

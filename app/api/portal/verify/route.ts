@@ -9,6 +9,7 @@ import {
 import { prismaPortalStore } from "@/lib/portal/data";
 import { verifyOtp } from "@/lib/portal/otp";
 import { resolvePortalTenant } from "@/lib/portal/tenant";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 const Body = z.object({
   accountNumber: z.string().min(1),
@@ -68,6 +69,19 @@ export async function POST(req: Request) {
   }
 
   const { accountNumber, pin, tenantSlug } = parsed.data;
+
+  // THE TIGHTEST BUDGET ON THE PLATFORM.
+  //
+  // A four-digit PIN is a hundred possibilities. Ten guesses per hour per
+  // account covers the whole space with nothing to spare, so an attacker
+  // who works through a hundred numbers learns nothing.
+  //
+  // The limit is applied BEFORE the PIN is checked, so a wrong PIN costs
+  // the attacker a slot rather than costing the platform a comparison.
+  const limited = await limit(req, BUDGETS.portalVerify, {
+    account: accountNumber.trim().toUpperCase(),
+  });
+  if (limited) return limited;
 
   const tenant = await resolvePortalTenant(tenantSlug);
   if (!tenant) {

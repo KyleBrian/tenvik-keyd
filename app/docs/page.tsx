@@ -185,7 +185,7 @@ export default function DocsPage() {
               is held on the server, so when somebody leaves, their access
               ends at the moment you revoke it rather than whenever a token
               happens to expire. Every query is scoped to one operator, so a
-              forgotten filter returns nothing instead of another operator's
+              forgotten filter returns nothing instead of another operator’s
               customers.
             </p>
           </div>
@@ -198,7 +198,7 @@ export default function DocsPage() {
               A subscriber in the customer portal gives their account number
               and the phone number on the account, and proves it with a code
               sent by SMS. The code is short-lived, works once, and every
-              attempt is counted. Nobody can look at another subscriber's
+              attempt is counted. Nobody can look at another subscriber’s
               bill by guessing a number.
             </p>
           </div>

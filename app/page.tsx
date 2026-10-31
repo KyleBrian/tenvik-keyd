@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import {
   ClosingCta,
   Eyebrow,
-  FeatureCard,
-  ProofStat,
   Section,
   SiteButton,
   SiteShell,
 } from "@/components/site";
+import { ConsoleMockup, NetworkTopology, PortalMockup } from "@/components/visuals";
 
 export const metadata: Metadata = {
   title: "Tenvik — billing software for internet service providers",
@@ -119,27 +118,45 @@ export default function HomePage() {
         }}
       />
 
-      {/* Hero — one idea, two actions. */}
+      {/* Hero — one idea, two actions, and the product itself.
+          The picture is not decoration: a visitor who has never heard of
+          Tenvik cannot tell from the headline whether it is a spreadsheet
+          or a system. The console does that faster than a paragraph can,
+          so the console is the first thing after the promise. */}
       <section className="border-b border-hair bg-paper">
-        <div className="mx-auto max-w-site px-6 pb-20 pt-20 text-center md:pb-24 md:pt-28">
-          <Eyebrow>Billing software for ISPs</Eyebrow>
-          <h1 className="display mx-auto mt-5 max-w-[15ch] text-[46px] leading-[1.05] text-ink md:text-[66px]">
-            Get paid, every month, automatically.
-          </h1>
-          <p className="mx-auto mt-6 max-w-[54ch] text-[19px] leading-relaxed text-ink-muted">
-            Tenvik bills your subscribers, takes their M-Pesa payments,
-            provisions their connections and answers their questions — with a
-            ledger that balances to the shilling.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <SiteButton href="/sign-up">Create an account</SiteButton>
-            <SiteButton href="/login" variant="secondary">
-              Operator sign-in
-            </SiteButton>
+        <div className="mx-auto max-w-site px-6 pb-16 pt-16 md:pb-20 md:pt-24">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+            <div>
+              <Eyebrow>Billing software for ISPs</Eyebrow>
+              <h1 className="display mt-5 max-w-[15ch] text-[42px] leading-[1.05] text-ink sm:text-[52px] md:text-[62px]">
+                Get paid, every month, automatically.
+              </h1>
+              <p className="mt-6 max-w-[52ch] text-[18px] leading-relaxed text-ink-muted md:text-[19px]">
+                Tenvik bills your subscribers, takes their M-Pesa payments,
+                provisions their connections and answers their questions — with a
+                ledger that balances to the shilling.
+              </p>
+              <div className="mt-9 flex flex-wrap items-center gap-3">
+                <SiteButton href="/sign-up">Create an account</SiteButton>
+                <SiteButton href="/login" variant="secondary">
+                  Operator sign-in
+                </SiteButton>
+              </div>
+              <p className="mt-5 text-[13px] text-ink-faint">
+                No card. No sales call. Talk to us if you want one.
+              </p>
+            </div>
+
+            {/* The console, drawn. It is the same structure the operator
+                sees, so the picture cannot drift away from the product. */}
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-6 rounded-[28px] bg-gradient-to-br from-viridian-wash via-transparent to-transparent"
+              />
+              <ConsoleMockup className="relative w-full drop-shadow-lift" />
+            </div>
           </div>
-          <p className="mt-5 text-[13px] text-ink-faint">
-            No card. No sales call. Talk to us if you want one.
-          </p>
         </div>
       </section>
 
@@ -196,6 +213,14 @@ export default function HomePage() {
               </div>
             ))}
           </div>
+
+          {/* The topology. The relationships are the product, and they are
+              clearer as a diagram than as a paragraph — especially the one
+              that matters most, which is that a subscriber's traffic never
+              reaches Tenvik. */}
+          <div className="mt-16 overflow-hidden rounded-card border border-hair bg-bone p-6 md:p-10">
+            <NetworkTopology className="mx-auto w-full max-w-[720px]" />
+          </div>
         </div>
       </Section>
 
@@ -216,6 +241,56 @@ export default function HomePage() {
                 </p>
               </div>
             ))}
+          </div>
+        </div>
+      </Section>
+
+      {/* The subscriber's side of it. An operator buys the console, but
+          the subscriber is who actually touches the product every month,
+          and a portal they do not enjoy produces a support call. */}
+      <Section
+        eyebrow="For subscribers"
+        title="A bill they can check without ringing the office."
+        className="border-t border-hair bg-paper py-16 md:py-20"
+      >
+        <div className="mx-auto max-w-site px-6">
+          <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.85fr] lg:gap-16">
+            <div>
+              <p className="max-w-[46ch] text-[16px] leading-relaxed text-ink-muted">
+                The portal is the brand&apos;s front door. A subscriber can
+                see their balance, their plan, their usage and their
+                invoices, and pay a bill by M-Pesa from a phone — without a
+                call, without a queue, and without asking a human to read
+                a number out of a database.
+              </p>
+              <ul className="mt-8 space-y-3.5">
+                {[
+                  "Balance, plan and usage on one screen",
+                  "Every invoice, and a receipt for each one",
+                  "Pay by M-Pesa without leaving the page",
+                  "Swahili, because Kenya has two official languages",
+                ].map((item) => (
+                  <li key={item} className="flex gap-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-viridian"
+                    />
+                    <span className="text-[15px] leading-relaxed text-ink-muted">
+                      {item}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-8">
+                <SiteButton href="/portal/login" variant="secondary">
+                  See the subscriber portal →
+                </SiteButton>
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <PortalMockup className="w-[260px] drop-shadow-lift sm:w-[300px]" />
+            </div>
           </div>
         </div>
       </Section>

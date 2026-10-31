@@ -49,7 +49,7 @@ export default async function InvoicesPage() {
                   <td className="px-3 py-2 font-mono text-zinc-200">{i.number}</td>
                   <td className="px-3 py-2 text-zinc-300">
                     {i.customer.fullName}
-                    <div className="font-mono text-[10px] text-zinc-600">
+                    <div className="font-mono text-[10px] text-zinc-500">
                       {i.customer.accountNumber}
                     </div>
                   </td>

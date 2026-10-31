@@ -14,18 +14,14 @@
  * nothing to do with Clerk. The symptom was "an error occurred in the
  * Server Components render" on pages nobody would expect to be affected.
  *
- * So the switch is:
+ * So the switch is the presence of both keys, and the middleware and the
+ * layout read it from here so they cannot disagree.
  *
- *   1. both keys present, AND
- *   2. CLERK_ENABLED=true — a deliberate statement that Clerk is wired
- *      and working.
- *
- * With the keys set and CLERK_ENABLED unset, the site works exactly as it
- * did before Clerk was ever considered: the operator console signs
- * operators in with its own scrypt sessions, and the customer portal signs
- * subscribers in with its own SMS PIN. Neither has ever depended on
- * Clerk, and neither should start depending on it because a key ended up
- * in the environment.
+ * With neither key set, the site works exactly as it did before Clerk was
+ * ever considered: the operator console signs operators in with its own
+ * scrypt sessions, and the customer portal signs subscribers in with its
+ * own SMS PIN. Neither has ever depended on Clerk, and neither should
+ * start depending on it because a key ended up in the environment.
  *
  * The keys can be present for another reason entirely — the website's
  * account layer — and that must not be able to break the product.
@@ -42,11 +38,22 @@ export function clerkKeysPresent(): boolean {
 /**
  * Is Clerk switched on?
  *
- * Both the keys and the explicit opt-in are required. See the note above.
+ * The keys being present IS the switch.
+ *
+ * An earlier version of this required CLERK_ENABLED=true as well, and
+ * the note above explains why that seemed safer. But a deployment that
+ * supplies both keys and does not set the flag ended up with the Clerk
+ * sign-in buttons in the header and the legacy operator form behind
+ * them — a page that looked signed-in and was not. Two ways in, and the
+ * one the person actually used was not the one the platform was reading.
+ *
+ * The failure the opt-in was guarding against cannot happen any more,
+ * because the middleware installs `clerkMiddleware()` on exactly this
+ * switch, and the root layout mounts `ClerkProvider` on exactly this
+ * switch. The two cannot be out of step.
+ *
+ * So: the keys present means Clerk is on, and it is on COMPLETELY.
  */
 export function clerkEnabled(): boolean {
-  // The deployment already supplies both Clerk keys. Treat that complete
-  // configuration as enabled so the live sign-in pages use Clerk instead of
-  // silently falling back to the legacy operator form.
   return clerkKeysPresent();
 }

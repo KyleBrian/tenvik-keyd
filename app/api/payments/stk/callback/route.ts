@@ -43,11 +43,6 @@ async function processCallback(body: StkCallbackBody) {
     return;
   }
 
-  const cb = body.stkCallback;
-  const amountItem = cb.CallbackMetadata?.Item?.find(
-    (i) => i.Name === "Amount",
-  );
-
   await handleStkCallback(
     {
       async recordEvent(event) {

@@ -49,7 +49,7 @@ export default async function PlansPage() {
                 <tr key={p.id}>
                   <td className="px-3 py-2">
                     <div className="text-zinc-200">{p.name}</div>
-                    <div className="font-mono text-[10px] text-zinc-600">
+                    <div className="font-mono text-[10px] text-zinc-500">
                       {p.slug}
                     </div>
                   </td>
@@ -63,7 +63,7 @@ export default async function PlansPage() {
                         ).toFixed(0)}M`
                       : "—"}
                     {rate && (
-                      <div className="text-[10px] text-zinc-600">{rate}</div>
+                      <div className="text-[10px] text-zinc-500">{rate}</div>
                     )}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
@@ -91,7 +91,7 @@ export default async function PlansPage() {
         )}
       </Card>
 
-      <p className="mt-3 text-xs text-zinc-600">
+      <p className="mt-3 text-xs text-zinc-500">
         The RADIUS group is the binding contract between a plan and the network.
         A plan without one cannot be provisioned — subscribers on it would
         authenticate but receive no rate limit or data cap.

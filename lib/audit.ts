@@ -1,0 +1,485 @@
+/**
+ * The audit log.
+ *
+ * WHY THIS EXISTS
+ *
+ * For a system that moves money and changes what a customer is entitled to,
+ * the current state is not the interesting thing. The current state is
+ * always on the screen. The interesting question is what HAPPENED, and who
+ * did it.
+ *
+ * Right now nothing can answer:
+ *   - who voided that invoice?
+ *   - who changed the price on that plan?
+ *   - who issued that refund?
+ *   - who promoted that technician to manager?
+ *
+ * Every one of those is a question an operator has to be able to answer,
+ * and every one of them is a question about a MUTATION — so the audit log
+ * is written where the mutation happens, not in a separate place that has
+ * to be kept in step.
+ *
+ * HOW TO USE IT
+ *
+ *   const audit = auditContext(session, request);
+ *   await withAudit(audit, "invoice.voided", "invoice", invoiceId, {
+ *     before: invoice,
+ *     after: { ...invoice, status: "void" },
+ *   });
+ *
+ * And for a mutation that must be atomic with its audit row — a money
+ * movement, where "the money moved but the audit row was not written" is
+ * not an acceptable outcome — use the transactional form:
+ *
+ *   await withTenant(tenantId, async (tx) => {
+ *     await tx.invoice.update(...);
+ *     await writeAudit(tx, audit, "invoice.voided", "invoice", id, {...});
+ *   });
+ *
+ * THE APPEND-ONLY RULE
+ *
+ * There is no update and no delete path in this module, and the database
+ * policy in migration 0014 forbids both. An audit log that can be edited
+ * is not an audit log — it is a log with an edit button, and whoever has
+ * the button is the person you most need to catch.
+ */
+
+import type { Prisma } from "@prisma/client";
+import { getPrisma, withTenant, type TenantClient } from "./db";
+import type { StaffSession } from "./auth";
+
+/**
+ * Who is acting, and from where.
+ *
+ * Built once per request and passed around, so every audit row in a
+ * request carries the same actor, the same IP and the same request id.
+ */
+export interface AuditContext {
+  tenantId: string;
+  actorStaffId: string | null;
+  actorRole: string | null;
+  actorEmail: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  requestId: string | null;
+}
+
+/**
+ * The context for a staff member acting in a request.
+ */
+export function auditContext(
+  session: StaffSession,
+  request?: Request,
+  requestId?: string,
+): AuditContext {
+  return {
+    tenantId: session.tenantId,
+    actorStaffId: session.staffUserId,
+    actorRole: session.role,
+    actorEmail: session.email,
+    ip: request ? requestIp(request) : null,
+    userAgent: request?.headers.get("user-agent") ?? null,
+    requestId: requestId ?? null,
+  };
+}
+
+/**
+ * The context for something the platform did by itself.
+ *
+ * A background job changing a subscription is recorded with no actor and
+ * the action "system". This matters: "the operator suspended this" and
+ * "the dunning policy suspended this" are different facts, and an audit
+ * log that cannot tell them apart is not telling the truth.
+ */
+export function systemContext(
+  tenantId: string,
+  requestId?: string,
+): AuditContext {
+  return {
+    tenantId,
+    actorStaffId: null,
+    actorRole: null,
+    actorEmail: null,
+    ip: null,
+    userAgent: null,
+    requestId: requestId ?? null,
+  };
+}
+
+/**
+ * The caller's IP address.
+ *
+ * The FIRST value in X-Forwarded-For, because that is the original client.
+ * The platform is always behind a proxy.
+ */
+function requestIp(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return (
+    request.headers.get("x-real-ip")?.trim() ||
+    request.headers.get("cf-connecting-ip")?.trim() ||
+    null
+  );
+}
+
+/**
+ * The audited action names.
+ *
+ * A union rather than a free string, so the action column cannot drift
+ * into fifty near-miss spellings. The convention is
+ * `entity.verb_past_tense` — "invoice.voided", not "invoice.void" and not
+ * "void_invoice".
+ */
+export type AuditAction =
+  // Auth
+  | "auth.login"
+  | "auth.login_failed"
+  | "auth.logout"
+  | "auth.password_reset_requested"
+  | "auth.password_changed"
+  // Operator and access
+  | "staff.invited"
+  | "staff.role_changed"
+  | "staff.status_changed"
+  | "staff.suspended"
+  // Billing
+  | "invoice.generated"
+  | "invoice.voided"
+  | "invoice.paid"
+  | "invoice.overdue"
+  | "refund.requested"
+  | "refund.approved"
+  | "refund.settled"
+  | "credit_note.issued"
+  | "payment.initiated"
+  | "payment.settled"
+  | "payment.failed"
+  | "ledger.posted"
+  | "fiscal_period.closed"
+  // Subscribers
+  | "subscriber.created"
+  | "subscriber.updated"
+  | "subscriber.suspended"
+  | "subscriber.churned"
+  | "subscription.created"
+  | "subscription.plan_changed"
+  | "subscription.suspended"
+  | "subscription.resumed"
+  | "subscription.cancelled"
+  | "subscription.trial_converted"
+  // Plans and pricing
+  | "plan.created"
+  | "plan.updated"
+  | "plan.price_changed"
+  | "plan.archived"
+  | "price_list.version_created"
+  | "tax_rate.updated"
+  // Network
+  | "router.registered"
+  | "router.updated"
+  | "router.unregistered"
+  | "router.wired"
+  | "router.provisioned"
+  | "router.health_failed"
+  | "ip_pool.created"
+  | "ip_pool.updated"
+  | "ip_address.allocated"
+  | "ip_address.released"
+  | "radius.nas_registered"
+  | "radius.group_created"
+  // Support
+  | "ticket.created"
+  | "ticket.assigned"
+  | "ticket.status_changed"
+  | "ticket.resolved"
+  | "equipment.assigned"
+  | "equipment.returned"
+  | "equipment.replaced"
+  | "technician_job.created"
+  | "technician_job.completed"
+  // Vouchers
+  | "voucher.batch_generated"
+  | "voucher.redeemed"
+  | "voucher.refunded"
+  | "voucher.disabled"
+  // Settings and system
+  | "settings.updated"
+  | "notification.dispatched"
+  | "webhook.created"
+  | "api_key.created"
+  | "api_key.revoked"
+  | "backup.created"
+  | "tenant.exported"
+  | "system"
+  // Portal
+  | "portal.otp_requested"
+  | "portal.login"
+  | "portal.topup_requested"
+  | "portal.plan_change_requested";
+
+/**
+ * What was audited, before and after.
+ *
+ * `before` and `after` are JSON documents. The shape of what is being
+ * audited differs per entity, so a typed diff would need a type per
+ * entity, and every new entity would need a new type. JSON is the honest
+ * representation.
+ */
+export interface AuditPayload {
+  before?: unknown;
+  after?: unknown;
+}
+
+/**
+ * Write an audit row inside an existing transaction.
+ *
+ * The transactional form, and the one to prefer for anything that moves
+ * money. The audit row and the mutation commit together or not at all —
+ * which is the property that makes the log worth having.
+ */
+export async function writeAudit(
+  tx: TenantClient,
+  context: AuditContext,
+  action: AuditAction | string,
+  entity: string,
+  entityId?: string | null,
+  payload?: AuditPayload,
+): Promise<void> {
+  await tx.auditLog.create({
+    data: {
+      tenantId: context.tenantId,
+      actorStaffId: context.actorStaffId,
+      actorRole: context.actorRole,
+      actorEmail: context.actorEmail,
+      action,
+      entity,
+      entityId: entityId ?? null,
+      before: toJson(payload?.before),
+      after: toJson(payload?.after),
+      ip: context.ip,
+      userAgent: context.userAgent,
+      requestId: context.requestId,
+    },
+  });
+}
+
+/**
+ * Write an audit row in its own transaction.
+ *
+ * Use this when the mutation has already committed and cannot be joined to
+ * the audit row. It is weaker — a crash between the two leaves the
+ * mutation without its audit row — so it is not the default.
+ */
+export async function audit(
+  context: AuditContext,
+  action: AuditAction | string,
+  entity: string,
+  entityId?: string | null,
+  payload?: AuditPayload,
+): Promise<void> {
+  await withTenant(context.tenantId, (tx) =>
+    writeAudit(tx, context, action, entity, entityId, payload),
+  );
+}
+
+/**
+ * A plain object to JSON.
+ *
+ * Dates become ISO strings and BigInt becomes a decimal string, because
+ * the audit column is JSON and a BigInt cannot be serialised into one.
+ * `undefined` becomes null, because a missing key and a null key mean
+ * different things to somebody reading the log.
+ */
+function toJson(value: unknown): Prisma.InputJsonValue | undefined {
+  if (value === undefined) return undefined;
+
+  return JSON.parse(
+    JSON.stringify(value, (_key, item: unknown) => {
+      if (typeof item === "bigint") return item.toString();
+      if (item instanceof Date) return item.toISOString();
+      return item;
+    }),
+  ) as Prisma.InputJsonValue;
+}
+
+/**
+ * The fields worth auditing from a subscriber or a plan.
+ *
+ * Not the whole row. An audit log that stores the whole row of everything
+ * becomes a second copy of the database, and the interesting part — what
+ * changed — is buried. So the caller picks the fields, and this helper
+ * offers the common sets.
+ */
+export function subscriberFields(customer: {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  status: string;
+  location: string | null;
+}): Record<string, unknown> {
+  return {
+    id: customer.id,
+    fullName: customer.fullName,
+    email: customer.email,
+    phone: customer.phone,
+    status: customer.status,
+    location: customer.location,
+  };
+}
+
+export function planFields(plan: {
+  id: string;
+  name: string;
+  slug: string;
+  priceMinor: bigint | number;
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: bigint | number;
+  isActive: boolean;
+}): Record<string, unknown> {
+  return {
+    id: plan.id,
+    name: plan.name,
+    slug: plan.slug,
+    priceMinor: plan.priceMinor.toString(),
+    downloadKbps: plan.downloadKbps,
+    uploadKbps: plan.uploadKbps,
+    dataCapBytes: plan.dataCapBytes.toString(),
+    isActive: plan.isActive,
+  };
+}
+
+export function invoiceFields(invoice: {
+  id: string;
+  number: string;
+  status: string;
+  subtotalMinor: bigint | number;
+  vatMinor: bigint | number;
+  totalMinor: bigint | number;
+}): Record<string, unknown> {
+  return {
+    id: invoice.id,
+    number: invoice.number,
+    status: invoice.status,
+    subtotalMinor: invoice.subtotalMinor.toString(),
+    vatMinor: invoice.vatMinor.toString(),
+    totalMinor: invoice.totalMinor.toString(),
+  };
+}
+
+/**
+ * Read the audit trail for an entity.
+ *
+ * The answer to "who voided that invoice" — which is the question the whole
+ * module exists to answer.
+ */
+export async function trailFor(
+  tenantId: string,
+  entity: string,
+  entityId: string,
+  limit = 50,
+): Promise<
+  Array<{
+    id: string;
+    action: string;
+    actorEmail: string | null;
+    actorRole: string | null;
+    before: unknown;
+    after: unknown;
+    ip: string | null;
+    createdAt: Date;
+  }>
+> {
+  return withTenant(tenantId, (tx) =>
+    tx.auditLog.findMany({
+      where: { entity, entityId },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(limit, 200),
+      select: {
+        id: true,
+        action: true,
+        actorEmail: true,
+        actorRole: true,
+        before: true,
+        after: true,
+        ip: true,
+        createdAt: true,
+      },
+    }),
+  );
+}
+
+/**
+ * The most recent activity, whatever it was.
+ */
+export async function recentActivity(
+  tenantId: string,
+  limit = 100,
+): Promise<
+  Array<{
+    id: string;
+    action: string;
+    entity: string;
+    entityId: string | null;
+    actorEmail: string | null;
+    createdAt: Date;
+  }>
+> {
+  return withTenant(tenantId, (tx) =>
+    tx.auditLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: Math.min(limit, 500),
+      select: {
+        id: true,
+        action: true,
+        entity: true,
+        entityId: true,
+        actorEmail: true,
+        createdAt: true,
+      },
+    }),
+  );
+}
+
+/**
+ * Record a sign-in attempt.
+ *
+ * Successes as well as failures. The failures are what detects a
+ * brute-force attempt; the successes are what answers "who signed in and
+ * when" after a suspected compromise.
+ *
+ * This is written OUTSIDE the tenant transaction, because a failed sign-in
+ * has no tenant — the caller may not even exist.
+ */
+export async function recordLoginAttempt(params: {
+  tenantId?: string | null;
+  email?: string | null;
+  ip: string;
+  userAgent?: string | null;
+  ok: boolean;
+  reason?: string | null;
+}): Promise<void> {
+  try {
+    await getPrisma().loginAttempt.create({
+      data: {
+        tenantId: params.tenantId ?? null,
+        email: params.email ?? null,
+        ip: params.ip,
+        userAgent: params.userAgent ?? null,
+        ok: params.ok,
+        reason: params.reason ?? null,
+      },
+    });
+  } catch {
+    // Recording an attempt must never be the reason a sign-in fails.
+    // If the insert fails the sign-in still stands, and the failure is
+    // visible in the server log.
+    console.error(
+      `[audit] could not record a login attempt for ${params.email ?? "(no email)"}`,
+    );
+  }
+}

@@ -102,6 +102,11 @@ const NOT_FORCED_TABLES = new Set([
   "payment_intents",
   "payment_events",
   "job_queue",
+  // The memberships are read before the tenant is known, because CHOOSING
+  // the organisation is the act of determining the tenant. The same
+  // information is already readable through staff_users, which is exempt
+  // for the same reason, so this adds no exposure.
+  "tenant_memberships",
 ]);
 
 async function main() {

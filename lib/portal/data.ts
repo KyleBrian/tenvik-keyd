@@ -57,6 +57,17 @@ export interface PortalSubscription {
   trialEndsAt: Date | null;
   autoRenew: boolean;
   plan: PortalPlan;
+  /**
+   * The location the service is delivered from.
+   *
+   * The customer is told which town their connection comes from, because
+   * "my internet is down" becomes "the Westlands router is down" once
+   * both parties know it is the same place. The customer's own
+   * address on their account record is not used for this — that is a
+   * thing they typed, and it is not what the platform provisions.
+   */
+  siteName: string | null;
+  siteCode: string | null;
 }
 
 export interface PortalUsage {
@@ -137,7 +148,7 @@ export const prismaPortalStore: PortalStore = {
   },
 
   async listSubscriptions(tenantId, customerId) {
-    return withTenant(tenantId, async (tx) =>
+    const rows = await withTenant(tenantId, async (tx) =>
       tx.subscription.findMany({
         where: { tenantId, customerId },
         orderBy: { createdAt: "desc" },
@@ -149,6 +160,7 @@ export const prismaPortalStore: PortalStore = {
           isTrial: true,
           trialEndsAt: true,
           autoRenew: true,
+          site: { select: { name: true, code: true } },
           plan: {
             select: {
               id: true,
@@ -164,6 +176,14 @@ export const prismaPortalStore: PortalStore = {
         },
       }),
     );
+
+    // The site is flattened, so the portal's own shape stays flat and
+    // the page does not have to reach through a relation for a name.
+    return rows.map((row) => ({
+      ...row,
+      siteName: row.site?.name ?? null,
+      siteCode: row.site?.code ?? null,
+    }));
   },
 
   async listUsage(tenantId, customerId) {

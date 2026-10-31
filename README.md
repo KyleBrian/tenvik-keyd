@@ -1,0 +1,502 @@
+# Tenvik
+
+**Billing software for internet service providers.** Recurring invoicing, M-Pesa
+collection, MikroTik provisioning, usage and fair-use enforcement, a customer
+portal, and KRA fiscal invoicing — on a double-entry ledger that always
+balances.
+
+Built in Nairobi. Runs on one server or on Kubernetes.
+
+---
+
+## What it actually does
+
+| Domain | What it does |
+|---|---|
+| **The ledger** | Every shilling becomes a journal entry. The database refuses to commit an unbalanced one — a deferred constraint trigger, not a rule the code follows and might forget. Mistakes are reversed, never edited. |
+| **Invoicing** | Recurring bills, prorated to the day, idempotent on re-run. KRA eTIMS invoice packing with the control-number fields carried from day one. |
+| **Collection** | M-Pesa STK push and paybill (C2B). Reconciliation against the paybill. Dunning with a policy the operator sets. |
+| **Provisioning** | RADIUS projection, FreeRADIUS row writing, `nas` registration, MikroTik PPPoE secrets, hotspot users, **simple queues** for hotspot speed shaping, DHCP/IP-pool push, walled garden, CoA and packet-of-disconnect. |
+| **Usage** | Hourly rollups from `radacct`, fair-use enforcement that actually reaches the router, usage alerts before the throttle rather than after. |
+| **Messaging** | SMS and WhatsApp through Africa's Talking, plus an email channel. Delivery receipts, bulk sends, per-message cost tracking, editable templates per tenant per locale. |
+| **The portals** | An operator console (20 pages) and a customer portal (balance, invoices, usage, plan, pay, top-up, tickets) — both responsive, both in English and Swahili. |
+| **Sites** | Every location, its routers and the subscribers served from them. Router state, PPPoE and hotspot counts, revenue and traffic by access type, daily/weekly/monthly trends, and a drill-down into the people at a site. |
+| **Identity** | One person, one email, several organisations. The console carries a switcher, and a switch issues a new session rather than rewriting the old one. |
+| **Operations** | An append-only audit log, backups with a restore drill that verifies the RLS policies survived, a tenant export, a job queue with a worker that runs unattended — including the recurring work, which is scheduled rather than assumed. |
+
+---
+
+## The three things that matter
+
+### 1. One operator never sees another operator's data
+
+Not by policy. By the database.
+
+Every tenant-scoped table has row-level security **forced** — so the policies
+apply to the table owner as well, which is the role that actually connects.
+Every query runs inside `withTenant()`, which sets the transaction-local
+`app.tenant_id`. A forgotten `WHERE` clause returns **no rows** rather than
+another operator's subscribers.
+
+Migration `0010` exists because the original policies were decorative:
+Postgres does not apply RLS to the table owner, and the application role owns
+the tables. The fix is `FORCE ROW LEVEL SECURITY`, and the deployment gate
+verifies it.
+
+**Seven tables cannot be forced**, because the platform has to read them
+*before* it knows which tenant the caller belongs to, or because a system
+job crosses tenants on purpose:
+
+| Table | Why it is exempt |
+|---|---|
+| `staff_users` | Sign-in looks the operator up by email. The tenant is a property of the row, so looking it up by tenant is circular. |
+| `sessions` | A session is looked up by its token, before its tenant is known. |
+| `password_reset_tokens` | Same: looked up by the token in the email. |
+| `payment_intents`, `payment_events` | The M-Pesa callback arrives with a merchant reference, not a tenant. |
+| `job_queue` | The runner claims work for every operator in one statement. That is the point of it. |
+| `tenant_memberships` | Choosing which organisation a person lands in **is** the act of determining the tenant. The same information is already readable through `staff_users`, so this adds no exposure. |
+
+They keep RLS enabled with their policies in place and are filtered by the
+application layer. The residual risk is real and is written down in
+`scripts/verify-rls.mjs` rather than hidden.
+
+### The two bugs this table hides
+
+Both of these were found by running the platform against a **non-superuser**
+application role, which is what a real deployment uses.
+
+**Registration failed on every production install.** The `identities` table
+had RLS forced and exactly one policy — a `SELECT` policy. A table with no
+`INSERT` policy rejects every insert, and the application role is not a
+superuser, so it does not get past it. The symptom was "We could not create
+that account. Please try again." The development database grants the
+application role superuser rights, and a superuser bypasses RLS entirely —
+so it worked on the developer's machine and failed on the first real
+install.
+
+**Every operator was told their account had been disabled.** The memberships
+were tenant-scoped, and the sign-in flow has to read *every* membership a
+person has — that list is the question being answered. The database
+resolved the circularity by returning nothing, and the sign-in said "Your
+account is not active in any organisation."
+
+The lesson is the same in both cases: **a superuser test database proves
+nothing about row-level security.** If the role that connects can bypass
+RLS, every isolation bug is invisible.
+
+### 2. The money is where the disputes are
+
+A subscriber who was not told their access was ending will dispute the bill.
+So the platform tells them, and it actually disconnects the session — not just
+the attributes.
+
+Removing the RADIUS credentials stops the *next* login. Terminating the
+session stops *this* one. Both happen, and a failure to disconnect is recorded
+as a failure rather than swallowed.
+
+### 3. A subscriber's traffic never reaches Tenvik
+
+The router and the RADIUS server hold the session up. The platform is in the
+control plane, not the data path — so it can be down without taking an ISP's
+existing subscribers offline.
+
+```
+Tenvik ──writes──> FreeRADIUS <──asks── MikroTik ──> Subscriber ──> Internet
+```
+
+---
+
+## Quick start
+
+### With Docker (recommended)
+
+```bash
+git clone <your-repo> tenvik && cd tenvik
+
+cp .env.example .env
+```
+
+Fill in `.env`. Three values are mandatory:
+
+```bash
+# Generate each with:
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+APP_ENCRYPTION_KEY=<64 hex characters>   # encrypts credentials at rest
+CRON_SECRET=<32+ random characters>      # the worker's bearer token
+POSTGRES_PASSWORD=<something long>       # the database
+```
+
+Then:
+
+```bash
+docker compose up -d
+docker compose exec web pnpm db:setup     # migrate, seed, verify isolation
+```
+
+The platform is on `http://localhost:8080`. nginx terminates TLS in front of
+it; point a certificate at `deploy/nginx/certs/` when you have one.
+
+### Without Docker
+
+```bash
+pnpm install
+cp .env.example .env      # fill it in
+pnpm db:setup             # migrate, seed, verify isolation
+pnpm dev
+```
+
+You need Postgres 15 or later. The `db:setup` script applies every migration
+in order, seeds the starter plans and the chart of accounts, and then runs the
+tenant-isolation check — so if it finishes, the database is correct.
+
+---
+
+## The worker
+
+**Nothing happens without it.** No invoices are generated, trials do not
+convert, fair use is not enforced, usage is not rolled up, and notifications
+are not sent — unless something calls `POST /api/jobs/run`.
+
+There are two ways in, and they do the same thing:
+
+- **A scheduler.** Set `CRON_SECRET` and the endpoint accepts
+  `Authorization: Bearer $CRON_SECRET`. `vercel.json` already carries a cron
+  entry that runs it every minute.
+- **The worker script.** `scripts/worker.sh` signs in as a staff user and
+  ticks on a loop. Use it under systemd on a self-hosted box — see
+  `scripts/worker.service.example`.
+
+The cron secret is deliberately **not** a staff password. A secret that exists
+only to be presented to the worker has exactly one job; a password is typed by
+people and ends up in half a dozen places.
+
+The runner claims work for **every** tenant in one statement, and each job
+then runs inside its own tenant's context. A cron run has no tenant of its
+own, and it must not inherit one.
+
+### The recurring work is scheduled, not assumed
+
+Each tick enqueues the recurring jobs before it claims anything:
+probing the routers every five minutes, pruning their health history
+hourly, renewing the subscriptions whose period has ended, ending the
+trials that have run out, enforcing fair use, and dispatching the
+notifications.
+
+Every recurring job carries an idempotency key built from the tenant and
+the time bucket, so two ticks in the same minute enqueue the same key and
+the second insert is a no-op. That is what makes it safe to schedule from
+the tick itself rather than from a separate cron entry — a scheduler that
+could double-enqueue would need its own locking, and a separate locking
+mechanism is a separate thing to get wrong at three in the morning.
+
+This was the worst failure mode a job platform can have: every handler
+registered, every test passing, and **nothing happening**, because the
+queue was only ever written to by things a person did.
+
+---
+
+## One person, several organisations
+
+A person who runs two ISPs has **one email and one password**. Which
+organisation they are looking at is a separate question, and the platform
+answers it in a defined order: the organisation they asked for, then the
+one they used last, then the first by slug. The console carries a
+switcher, so "I was in the wrong account" is one click rather than a
+support call.
+
+The person is an `Identity`. The link between a person and an organisation
+is a `TenantMembership`. The `StaffUser` row survives as the
+**authorisation** record, because a role and a status are genuinely
+per-organisation — an administrator of one ISP is not automatically an
+administrator of another, and suspending somebody in one organisation
+must not suspend them in the others.
+
+Switching organisations issues a **new** session and revokes the old one.
+The session carries the tenant id and the permission checks read it, so a
+switch has to produce a session pointing at the new tenant; reusing the
+old one would leave a valid token pointing at an organisation the person
+has already left.
+
+```bash
+pnpm db:backfill-identities   # for staff rows created before this existed
+```
+
+The migration backfills too. The script exists because a platform that has
+been running while the identity layer was being built has picked up new
+staff rows since, and those would sign in but would not appear in the
+switcher.
+
+---
+
+## Clerk, and how a person is personalised
+
+Clerk is the **website's account layer**. It knows who somebody is. It
+does not know which ISP they operate, and it is not the platform's
+authentication — the operator console signs operators in with its own
+scrypt sessions, and the customer portal signs subscribers in with its
+own SMS PIN. Neither depends on Clerk being reachable.
+
+### The shape
+
+| Layer | What it knows | How it is keyed |
+|---|---|---|
+| **Clerk** | Who the person is: email, name, sign-in. | `clerkUserId` |
+| **Identity** | The person as the platform knows them: one email, one identity, many organisations. | `identities.clerk_user_id` |
+| **TenantMembership** | Which organisations they belong to, and their role in each. | `identity_id` + `tenant_id` |
+| **StaffUser** | The authorisation record. One per organisation, carrying the role and the status. | `staff_users` |
+
+**Why the Clerk id lives on the identity and not on the staff row.**
+Because the person is one identity with several organisations. A Clerk id
+on a staff row would only ever be found on one of them, and the person
+would be permanently locked into whichever organisation the lookup
+returned first. On the identity, the Clerk id resolves to the person, and
+the person's memberships resolve to the organisations — the same code path
+as an email sign-in, so the same switcher and the same answer.
+
+### How the personalisation actually works
+
+The platform personalises on **organisation**, not on person. A person
+who runs two ISPs has one email and one password; which organisation
+they are looking at is the variable.
+
+The choice is made in a defined order:
+
+1. The organisation they explicitly asked for.
+2. The organisation in the `tenvik_org` cookie — the one they used last.
+3. The one they used most recently, by `last_used_at`.
+4. The first, alphabetically by slug, so it is deterministic.
+
+The cookie is the platform's own rather than Clerk's. Clerk knows who the
+person is; it does not know which ISP they operate, and writing that
+answer into Clerk's metadata would need a write scope the deployment may
+not have granted. The cookie holds a tenant **slug** — which is not a
+secret, it is in the sign-in form — and the platform checks it against
+the membership before honouring it. A cookie naming an organisation the
+person is not a member of is ignored, not obeyed.
+
+So: **set the personalisation from Clerk's own session claims if you
+want to, but the platform will not depend on it.** Put the tenant slug in
+`publicMetadata` and the switcher will not read it, because the
+membership check is the authority and the cookie is the mechanism. The
+one thing Clerk must do is be the authority on the *email* — that is what
+lets a first-time Clerk sign-in resolve to an existing operator account
+instead of creating a second one.
+
+### When Clerk is not configured
+
+Nothing breaks. The console signs operators in with its own sessions, the
+portal signs subscribers in with its own PIN, and the middleware never
+asks Clerk anything. The switch is in `lib/clerk-config.ts` and it is one
+place, so the middleware, the root layout and the session layer cannot
+disagree about it.
+
+---
+
+## Sites
+
+Westlands, Kisingi, Utawala — the places the operator has a presence.
+
+A site groups routers and the subscribers served from them. Everything the
+operator asks about a place is answered from it: which routers are there
+and which of them are off, how many PPPoE clients and how many hotspot
+clients, how much revenue from each access type, how much traffic, and
+which subscriptions are due for renewal.
+
+**The site is a column, not a guess.** It is set on the subscription and
+on the router. It is not derived from the customer's address string,
+because an address is a thing somebody typed and a subscription is a
+thing the platform is responsible for. Every number is an exact aggregate
+rather than a fuzzy match.
+
+**A router that cannot be reached is still listed.** The operator put it
+exactly right: *"we can't obviously access the MikroTik, unless we are
+connected."* So reachability is a **state** — online, offline, unknown —
+and the state is written onto the router row at probe time. A router that
+is unreachable is registered, it is at a site, and it is **offline**.
+
+That distinction is the whole design. "Utawala's router is down" and
+"there is no router at Utawala" are different problems with different
+fixes, and a platform that collapses them into "no data" cannot tell them
+apart. The first one sends the operator to drive out to Utawala; the
+second one sends them to the cupboard to plug a router in.
+
+Traffic is computed from **cumulative** counters, because that is what the
+router reports: the rate is the difference between two readings. A router
+that has only ever been read once has no throughput, and the screen says
+so rather than showing zero.
+
+---
+
+## Routing
+
+There are two populations and they sign in with two different things.
+
+| | Operator | Customer |
+|---|---|---|
+| **Signs in with** | Email, password, role | Account number, phone, PIN |
+| **Session** | `isp_session` — the platform's own | A portal session — the platform's own |
+| **Screens** | `/dashboard` | `/portal` |
+| **Sees** | The whole operator's business | One customer's own bill |
+
+Neither depends on the other. A customer cannot reach an operator screen,
+and an operator's staff session is not enough to read or spend a
+customer's credit.
+
+**Every screen lives in `lib/routes.ts`.** That file is the single source
+of truth for which paths exist, which of them need a session, which roles
+may see them, and which appear in the sidebar. The middleware reads it to
+decide whether to redirect, the console reads it to build the sidebar,
+and the pages read it to check the role. They cannot disagree, because
+there is one file.
+
+Two rules the registry enforces, because breaking either is expensive:
+
+- **A dynamic path is never in the navigation.** `/dashboard/sites/[id]/subscribers`
+  is a template, and Next.js's App Router refuses to put a template in a
+  `<Link>`. It throws during the server render, which takes down **every**
+  page in the console, because the sidebar is on every one of them. The
+  symptom is "the console is broken" and the cause is one line in the
+  registry.
+- **A public endpoint has to be named.** The health check, the sign-in
+  forms, the payment callbacks and the voucher redemption are open on
+  purpose, and the test says so by name — so a new public endpoint cannot
+  be added quietly.
+
+The routing tests live in `lib/routing.test.ts` (the policy, over every
+route) and `lib/routing-requests.test.ts` (the real handlers, for both
+populations).
+
+---
+
+## Configuration
+
+Everything in `.env.example` is documented there. The three that matter most:
+
+| Variable | What it is | Why it is separate |
+|---|---|---|
+| `APP_ENCRYPTION_KEY` | Encrypts subscriber passwords, router credentials and RADIUS secrets at rest. Bound to the tenant and the column, so a value moved to another row fails to decrypt instead of returning the wrong secret. | Rotating it makes every stored credential unreadable. It is not rotated casually. |
+| `CRON_SECRET` | The worker's bearer token. | It exists only to run the worker. |
+| `APP_BACKUP_KEY` | Encrypts the database backups. | **Must be different from `APP_ENCRYPTION_KEY` and stored somewhere else.** A backup encrypted with a key beside the data is a copy, and a copy does not survive the thing that destroyed the original. |
+
+Operator-facing settings — trial policy, dunning cadence, branding, tax rate,
+security policy, portal settings, plan defaults — live in the console under
+**Settings**, not in the environment. An environment variable is
+deployment-wide, and this platform is multi-tenant: one operator's tax rate
+cannot be everybody's tax rate.
+
+---
+
+## Deployment
+
+| Target | What to read |
+|---|---|
+| One server | `docker-compose.yml`. Postgres, Redis, the app, the worker, nginx. |
+| Kubernetes | `deploy/k8s/tenvik.yaml`. Three replicas, rolling updates, HPA, disruption budget, a default-deny network policy, and probes that distinguish "alive" from "ready". |
+| Behind nginx | `deploy/nginx/`. TLS, Brotli, an edge cache, an edge rate limit, and least-connections load balancing. |
+| CI/CD | `.github/workflows/ci.yml`. Types, lint, tests against a real Postgres, an image build with layer caching, a deploy, a smoke test, and a rollback. |
+
+### The cache, and what is never cached
+
+nginx caches the static assets forever (their filenames are content hashes)
+and the public marketing pages for sixty seconds. It **never** caches the
+console or the portal — a cached console page would show one operator another
+operator's numbers, which is the exact failure the tenancy design exists to
+prevent.
+
+---
+
+## Backups
+
+```bash
+pnpm db:backup          # pg_dump, encrypted, with retention
+pnpm db:restore-drill   # restore into a throwaway database and verify
+```
+
+The drill restores into a database that is **not** the live one, and then
+checks that the row-level security policies survived the restore. A restore
+that completes without its policies is worse than a failed restore, because
+it looks like a success.
+
+The operator can also export their own tenant's data — JSON, with the
+credential columns as the ciphertext they are stored as. It is the right to
+leave, and it is the migration path for every future schema change.
+
+---
+
+## The layout
+
+```
+app/                 Routes. Pages and API handlers.
+  api/               Every endpoint. Each one is rate limited.
+  dashboard/         The operator console.
+  portal/            The customer portal.
+components/          The UI kits. site.tsx is the marketing site, ui.tsx is
+                     the console, visuals.tsx is the product's own pictures.
+lib/
+  billing/           Invoicing, proration, trials, vouchers, renewals.
+  ledger/            Double-entry posting.
+  network/           The RouterOS client, queues, DHCP, walled garden.
+  radius/            The projection, the FreeRADIUS writer, nas, groups.
+  analytics/         The operator's numbers. advanced.ts is the board,
+                     sites.ts is the estate.
+  identity.ts        One person, several organisations.
+  worker/            The job handlers, the dispatcher, the scheduler.
+  resilience.ts      Circuit breaker, retry with backoff, timeouts.
+  rate-limit.ts      The shared limiter, one budget table.
+  cache.ts           The cache, with a stale-while-error fallback.
+  audit.ts           The append-only audit log.
+  settings.ts        The operator's policy, per tenant.
+prisma/              The schema, the migrations, the FreeRADIUS schema.
+deploy/              nginx, Kubernetes.
+scripts/             The worker, the migrations, the backups.
+```
+
+---
+
+## Working on it
+
+```bash
+pnpm dev            # the dev server
+pnpm typecheck      # tsc --noEmit
+pnpm lint           # eslint
+pnpm test           # vitest
+pnpm gate           # the full pre-deployment gate
+```
+
+The code has a house style, and it is a deliberate one: **every file opens
+with a comment explaining why the module exists, not what it does**, and
+comments explain the failure mode a decision prevents. If you are adding to
+this codebase, read three files first and match them.
+
+The tests run against a real Postgres, not a mock — because the platform's
+central guarantees are enforced by Postgres (the RLS policies, the balance
+constraint, the idempotency key). A mock cannot test any of that.
+
+---
+
+## What is not built
+
+Named, on purpose, because a platform that pretends is worse than one that
+is honest:
+
+- **Multi-currency.** The ledger is BigInt minor units and every model assumes
+  KES. A second currency needs an exchange-rate table and a rounding policy on
+  every journal line.
+- **Per-site invoicing.** A site is a reporting dimension. Every invoice is
+  still raised against the subscription, so a site cannot yet have its own
+  billing calendar, its own tax treatment or its own invoice sequence. The
+  numbers per site are exact; the *process* is still one calendar for the
+  whole operator.
+- **A published API.** The `ApiKey` and webhook models exist, but the API
+  surface is not published until the console is stable. A published API is a
+  compatibility promise.
+- **KRA eTIMS certification.** The client packs and generates. The
+  certification is an external process with a real cost and a lead time
+  measured in weeks.
+
+---
+
+## Licence
+
+Proprietary. Built by BKNG Labs, Nairobi.

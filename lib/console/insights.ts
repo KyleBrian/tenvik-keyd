@@ -118,6 +118,7 @@ export const ATTENTION_LINKS: Record<string, { href: string; label: string }> = 
   trials_ending: { href: "/dashboard/subscriptions", label: "Open subscriptions" },
   unmatched_callbacks: { href: "/dashboard/payments", label: "Reconcile payments" },
   vouchers_expiring: { href: "/dashboard/vouchers", label: "Open vouchers" },
+  routers_offline: { href: "/dashboard/sites", label: "Open sites" },
 };
 
 const SEVERITY_ORDER: Record<Severity, number> = { bad: 0, warn: 1, info: 2 };

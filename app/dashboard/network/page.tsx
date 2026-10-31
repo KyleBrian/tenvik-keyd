@@ -133,7 +133,7 @@ export default async function NetworkPage() {
               the platform can throttle and disconnect a session.
             </li>
           </ul>
-          <p className="mt-3 text-xs text-zinc-600">
+          <p className="mt-3 text-xs text-zinc-500">
             Apply is idempotent. Running it on a router that is already wired
             changes nothing and says so. Verify checks without changing
             anything.

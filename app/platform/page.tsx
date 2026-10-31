@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import {
   Callout,
   ClosingCta,
@@ -151,6 +152,42 @@ export default function PlatformPage() {
           </SiteButton>
         </div>
       </PageHero>
+
+      {/* A photograph, once. The pages of this site are mostly diagrams
+          and prose, because that is what the subject is. One piece of
+          photography at the top is enough to say "this is about real
+          equipment, not an abstraction" without turning the page into a
+          stock-photo montage. */}
+      <div className="border-b border-hair bg-bone">
+        <div className="mx-auto max-w-site px-6 py-14 md:py-20">
+          <div className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+            <div>
+              <Eyebrow>The physical layer</Eyebrow>
+              <h2 className="display mt-4 max-w-[18ch] text-[28px] leading-tight text-ink md:text-[34px]">
+                Every abstraction here is a cable somebody pulled.
+              </h2>
+              <p className="mt-5 max-w-[46ch] text-[16px] leading-relaxed text-ink-muted">
+                A subscriber on a 2 Mbps package who gets the full line
+                speed is a billing dispute. So the platform shapes hotspot
+                traffic with real queues on the router, pushes the IP plan
+                to the DHCP server, and writes the walled garden that lets
+                a not-yet-paying customer reach the payment provider.
+              </p>
+            </div>
+            <div className="overflow-hidden rounded-card border border-hair">
+              <Image
+                src="/images/platform-fibre.jpg"
+                alt="A bundle of fibre optic strands, some glowing green and some copper, photographed in close-up."
+                width={1600}
+                height={1065}
+                className="h-full w-full object-cover"
+                priority={false}
+                sizes="(max-width: 1024px) 100vw, 55vw"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
 
       {PILLARS.map((pillar, index) => (
         <Section
