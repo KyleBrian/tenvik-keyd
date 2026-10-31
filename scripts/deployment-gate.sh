@@ -80,6 +80,25 @@ else
   bad "the tenant isolation does not hold"; tail -20 /tmp/gate-isolation.log
 fi
 
+# 4c. THE DATABASE MATCHES THE SCHEMA.
+#
+# The schema is what the application expects. The migrations are what a
+# deployment actually receives. A column that is in the schema but in no
+# migration file exists ONLY in a database somebody ran `prisma db push`
+# against — so a deployment that was migrated rather than pushed does not
+# have it, and the first query that names the column fails with Prisma's
+# P2022: "The column does not exist in the current database".
+#
+# That is not hypothetical. `vouchers.radius_username` was in the schema and
+# in no migration, and the voucher page and voucher creation both answered
+# 500 on a live deployment — with an empty body, because the failure path
+# on those routes was never written down.
+if node scripts/check-schema.mjs >/tmp/gate-schema.log 2>&1; then
+  ok "$(grep -oE 'Checked [0-9]+ table\(s\) and [0-9]+ column\(s\)' /tmp/gate-schema.log | tail -1)"
+else
+  bad "the database does not match the schema"; grep -E "MISSING|NOT NULL" /tmp/gate-schema.log | head -10
+fi
+
 step "5. the public pages publish nothing they should not"
 if "$BIN/vitest" run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
   ok "no secret names, table names, API paths or build-time file reads"

@@ -144,7 +144,7 @@ export default async function SubscriberDetailPage({
               Apply change
             </Button>
           </form>
-          <p className="mt-3 text-xs text-zinc-600">
+          <p className="mt-3 text-xs text-zinc-500">
             Prorated downgrades generate most billing disputes. Scheduling the
             change for period end avoids the arithmetic entirely and is the
             recommended default.
@@ -153,7 +153,7 @@ export default async function SubscriberDetailPage({
 
         <Card title="Recent payments">
           {payments.length === 0 ? (
-            <p className="py-6 text-center text-sm text-zinc-600">
+            <p className="py-6 text-center text-sm text-zinc-500">
               No payment attempts yet.
             </p>
           ) : (

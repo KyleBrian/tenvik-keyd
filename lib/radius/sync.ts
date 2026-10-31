@@ -31,18 +31,15 @@
  * by making the platform authoritative and the projection rebuildable.
  */
 
-import { PrismaClient } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
 import { projectPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
 import {
-  isSharedRadiusDatabase,
   radiusUsernameFor,
   tenantPrefix,
 } from "@/lib/radius/username";
 import {
   PostgresRadiusSubscriberWriter,
-  type RadiusSubscriberWriter,
 } from "@/lib/radius/radcheck";
 
 /**
@@ -78,7 +75,6 @@ export interface RadiusTarget {
  */
 export async function resolveRadiusTarget(
   tenantId: string,
-  client: PrismaClient = new PrismaClient(),
 ): Promise<RadiusTarget> {
   const own = await withTenant(tenantId, (tx) =>
     tx.tenant.findUnique({

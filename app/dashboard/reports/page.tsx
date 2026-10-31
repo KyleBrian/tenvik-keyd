@@ -2,7 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { getOverview } from "@/lib/data";
 import { formatMoney, formatMoneyCompact } from "@/lib/analytics";
 import { Card, Stat, Table, PageHeader, EmptyState } from "@/components/ui";
-import { BarChart, LineChart, DonutChart } from "@/components/charts";
+import { BarChart, LineChart } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,8 @@ export default async function ReportsPage() {
               label: g.month.slice(5),
               net: g.net,
             }))}
-            series={[{ key: "net", color: "#45AC87", label: "Net change" }]}
+            series={[{ key: "net", color: "#2E9E82", label: "Net change" }]}
+            formatValue={(v) => String(v)}
           />
         </Card>
 

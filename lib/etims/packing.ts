@@ -244,7 +244,7 @@ export function allocateProportionally(
 
   const exactNumerators = weights.map((w) => absoluteTotal * w);
   const floors = exactNumerators.map((n) => n / totalWeight);
-  const remainders = exactNumerators.map((n, i) => n % totalWeight);
+  const remainders = exactNumerators.map((n) => n % totalWeight);
 
   let assigned = floors.reduce((sum, f) => sum + f, 0n);
   let leftover = absoluteTotal - assigned;
@@ -312,7 +312,6 @@ export function buildItemCode(
   unitCode = "NTU",
 ): string {
   const cleanPrefix = prefix.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-  const fixed = `${cleanPrefix}${unitCode}`;
   // "KE" + 3 prefix chars + 3 unit chars + 8 sequence digits = 16.
   const room = 16 - 2 - unitCode.length - 8;
   const trimmed = cleanPrefix.slice(0, Math.max(room, 0));

@@ -155,7 +155,7 @@ export function MpesaSettings({
         <Button type="submit" disabled={state.kind === "saving"}>
           {state.kind === "saving" ? "Saving…" : "Save credentials"}
         </Button>
-        <p className="text-[11px] text-zinc-600">
+        <p className="text-[11px] text-zinc-500">
           Register the C2B confirmation URL after setting them.
         </p>
       </div>
@@ -222,7 +222,7 @@ export function RadiusServerSettings({
         label="FreeRADIUS server"
         name="radiusServerIp"
         defaultValue={radiusServerIp ?? ""}
-        placeholder="10.44.0.1"
+        placeholder="192.0.2.1"
         hint="The address the routers authenticate against. An address, not a URL."
       />
 

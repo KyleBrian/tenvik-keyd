@@ -16,10 +16,38 @@ __v0_jsx-dev-runtime.ts
 .env.*
 !.env.example
 
+# The backups.
+#
+# A backup holds every subscriber's details, every invoice and every
+# operator's credentials. It is encrypted, and it is still not something
+# that belongs in a repository — a repository is the one place that is
+# copied to every laptop that clones it.
+backups/
+*.sql
+*.sql.enc
+*.dump
+
+# The deployment secrets.
+#
+# The Kubernetes manifests name the Secret and its keys; they never
+# contain the values. This ignores a file somebody might create by
+# exporting a Secret to disk, because it would be picked up otherwise.
+deploy/k8s/*-secrets.yaml
+secrets/
+*.pem
+*.key
+
 # Common ignores
 node_modules
 .next/
+out/
+build/
+coverage/
 .DS_Store
+*.log
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 
 # The TypeScript build info file. `tsc --noEmit` writes it because
 # "incremental" is on, and the deployment gate runs tsc — so it appears

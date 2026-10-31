@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import {
   provisioningHealth,
@@ -11,10 +10,10 @@ import { DonutChart } from "@/components/charts";
 export const dynamic = "force-dynamic";
 
 const STATE_COLOURS: Record<string, string> = {
-  applied: "#45AC87",
-  pending: "#fbbf24",
-  failed: "#fb7185",
-  drifted: "#a78bfa",
+  applied: "#2E9E82",
+  pending: "#D98B5A",
+  failed: "#E06865",
+  drifted: "#8A97A6",
 };
 
 /**
@@ -47,7 +46,12 @@ export default async function ProvisioningPage() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Working" value={applied} tone="good" hint="Set up on the network" />
+        <Kpi
+          label="Working"
+          value={applied}
+          tone={applied > 0 ? "good" : "neutral"}
+          hint="Set up on the network"
+        />
         <Kpi
           label="Failed"
           value={failed}
@@ -74,7 +78,7 @@ export default async function ProvisioningPage() {
             data={states.map((entry) => ({
               label: PROVISION_LABELS[entry.state] ?? entry.state,
               value: entry.itemCount,
-              color: STATE_COLOURS[entry.state] ?? "#8591A0",
+              color: STATE_COLOURS[entry.state] ?? "#8A97A6",
             }))}
           />
         </Card>
@@ -92,7 +96,7 @@ export default async function ProvisioningPage() {
                 <tr key={issue.id}>
                   <td className="px-3 py-2 text-zinc-300">
                     {issue.customerName}
-                    <div className="font-mono text-[10px] text-zinc-600">
+                    <div className="font-mono text-[10px] text-zinc-500">
                       {issue.accountNumber}
                     </div>
                   </td>

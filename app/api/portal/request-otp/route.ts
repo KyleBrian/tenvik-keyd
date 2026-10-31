@@ -9,6 +9,7 @@ import {
   renderOtpMessage,
 } from "@/lib/portal/otp";
 import { resolvePortalTenant } from "@/lib/portal/tenant";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 const Body = z.object({
   accountNumber: z.string().min(1),
@@ -51,6 +52,22 @@ export async function POST(req: Request) {
 
   const { accountNumber, phone, tenantSlug } = parsed.data;
   const account = accountNumber.trim().toUpperCase();
+
+  // THE LIMIT THAT MATTERS MOST ON THIS PLATFORM.
+  //
+  // The response is deliberately uniform — a wrong account and a right one
+  // look identical — so the response body cannot be used to learn which
+  // account numbers exist. But the TIMING and the SIDE EFFECTS still can:
+  // an attacker who sprays account numbers learns which ones exist from
+  // whether a message was sent, and learns from the fact that a real
+  // account has a cooldown and a fake one does not.
+  //
+  // So there are two limits here: one per account number, which stops a
+  // spray against a known account, and one per address, which stops the
+  // spray itself. The per-address limit is the one that closes the
+  // enumeration hole.
+  const limited = await limit(req, BUDGETS.portalOtp, { account });
+  if (limited) return limited;
 
   // The PIN screen, whether or not anything was sent.
   const toPinScreen = (devCode?: string) => {

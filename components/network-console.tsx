@@ -263,7 +263,7 @@ export function NetworkConsole({
                   {report.test.routeros.ok ? "ok" : "failed"}
                 </span>{" "}
                 <span className="text-zinc-400">RouterOS API</span>
-                <span className="text-zinc-600">
+                <span className="text-zinc-500">
                   {report.test.routeros.ok
                     ? ` — ${report.test.routeros.model ?? "router"} on ${report.test.routeros.version ?? "unknown version"}, up ${report.test.routeros.uptime ?? "?"}`
                     : ` — ${report.test.routeros.error ?? "could not log in"}`}
@@ -277,14 +277,14 @@ export function NetworkConsole({
                     {report.test.radius.ok ? "ok" : report.test.radius.outcome}
                   </span>{" "}
                   <span className="text-zinc-400">RADIUS access request</span>
-                  <span className="text-zinc-600">
+                  <span className="text-zinc-500">
                     {report.test.radius.ok
                       ? ` — ${report.test.radius.replyMessage ?? "accepted"}`
                       : ` — ${report.test.radius.error ?? report.test.radius.outcome}`}
                   </span>
                 </p>
               ) : (
-                <p className="text-zinc-600">
+                <p className="text-zinc-500">
                   No RADIUS access request was made — give a test subscriber&apos;s
                   username and password to check the path end to end.
                 </p>
@@ -308,7 +308,7 @@ export function NetworkConsole({
                     {c.action}
                   </span>
                   <span className="text-zinc-400">{c.step}</span>
-                  <span className="text-zinc-600">{c.detail}</span>
+                  <span className="text-zinc-500">{c.detail}</span>
                 </li>
               ))}
             </ul>
@@ -321,7 +321,7 @@ export function NetworkConsole({
                   {c.ok ? "ok" : "not set"}
                 </span>
                 <span className="text-zinc-400">{c.step}</span>
-                <span className="text-zinc-600">{c.detail}</span>
+                <span className="text-zinc-500">{c.detail}</span>
               </li>
             ))}
           </ul>
@@ -375,7 +375,7 @@ export function NetworkConsole({
               <tr key={d.id}>
                 <td className="px-3 py-2">
                   <div className="text-zinc-200">{d.name}</div>
-                  <div className="font-mono text-[11px] text-zinc-600">
+                  <div className="font-mono text-[11px] text-zinc-500">
                     {d.nasName}
                   </div>
                 </td>
@@ -386,18 +386,18 @@ export function NetworkConsole({
                   {d.hasRouterPassword ? (
                     <span className="text-emerald-400">RouterOS</span>
                   ) : (
-                    <span className="text-zinc-600">RouterOS missing</span>
+                    <span className="text-zinc-500">RouterOS missing</span>
                   )}
                   {d.hasRadiusSecret ? (
                     <span className="ml-2 text-emerald-400">secret</span>
                   ) : (
-                    <span className="ml-2 text-zinc-600">secret missing</span>
+                    <span className="ml-2 text-zinc-500">secret missing</span>
                   )}
                 </td>
                 <td className="px-3 py-2">
                   <WiringStatus status={d.wiringStatus} />
                   {d.lastVerifiedAt && (
-                    <div className="mt-0.5 font-mono text-[11px] text-zinc-600">
+                    <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
                       {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
                     </div>
                   )}
@@ -618,7 +618,7 @@ function RegisterRouterForm({
           label="Address"
           name="nasName"
           required
-          placeholder="10.44.0.2"
+          placeholder="192.0.2.2"
           hint="The router's IP address or hostname."
         />
         <Input
@@ -643,7 +643,7 @@ function RegisterRouterForm({
           label="RADIUS server"
           name="radiusServerIp"
           defaultValue={tenantRadiusServerIp ?? ""}
-          placeholder="10.44.0.1"
+          placeholder="192.0.2.1"
           hint="Leave blank to use the operator's default."
         />
         <Input
@@ -677,7 +677,7 @@ function RegisterRouterForm({
         <Button type="submit" disabled={state.kind === "saving"}>
           {state.kind === "saving" ? "Registering…" : "Register router"}
         </Button>
-        <p className="text-[11px] text-zinc-600">
+        <p className="text-[11px] text-zinc-500">
           Scanning reads the router and changes nothing. Registering saves it
           against your organisation; use Apply to push the RADIUS settings to
           it.
@@ -713,7 +713,7 @@ function ScanReport({ result }: { result: ScanResult }) {
 
       <ul className="mt-2 space-y-1 text-zinc-400">
         <li>
-          <span className={wiring?.radiusClient ? "text-emerald-400" : "text-zinc-600"}>
+          <span className={wiring?.radiusClient ? "text-emerald-400" : "text-zinc-500"}>
             {wiring?.radiusClient === null
               ? "not checked"
               : wiring?.radiusClient
@@ -748,7 +748,7 @@ function ScanReport({ result }: { result: ScanResult }) {
         </li>
       </ul>
 
-      <p className="mt-2 text-zinc-600">
+      <p className="mt-2 text-zinc-500">
         Nothing was changed. Use Apply to write the four settings.
       </p>
     </div>
@@ -865,7 +865,7 @@ function LiveSessions() {
               <p className="text-xs text-zinc-300">
                 {router.name}
                 {router.identity?.model && (
-                  <span className="text-zinc-600"> — {router.identity.model}</span>
+                  <span className="text-zinc-500"> — {router.identity.model}</span>
                 )}
               </p>
               {!router.ok ? (
@@ -878,7 +878,7 @@ function LiveSessions() {
                 </p>
               ) : (
                 <table className="mt-1 w-full text-left text-xs">
-                  <thead className="text-zinc-600">
+                  <thead className="text-zinc-500">
                     <tr>
                       <th className="py-1 font-medium">Type</th>
                       <th className="py-1 font-medium">User</th>
@@ -1051,7 +1051,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
                   : state.result.radius.outcome}
               </span>{" "}
               <span className="text-zinc-400">RADIUS access request</span>
-              <span className="text-zinc-600">
+              <span className="text-zinc-500">
                 {state.result.radius.ok
                   ? ` — ${state.result.radius.replyMessage ?? "accepted"}`
                   : ` — ${state.result.radius.error ?? state.result.radius.outcome}`}
@@ -1064,7 +1064,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
                 {state.result.routeros.ok ? "ok" : "failed"}
               </span>{" "}
               <span className="text-zinc-400">RouterOS API</span>
-              <span className="text-zinc-600">
+              <span className="text-zinc-500">
                 {state.result.routeros.ok
                   ? ` — ${state.result.routeros.model ?? "router"} on ${state.result.routeros.version ?? "unknown version"}`
                   : ` — ${state.result.routeros.error ?? "could not log in"}`}
@@ -1077,7 +1077,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
           <Button type="submit" disabled={state.kind === "running"}>
             {state.kind === "running" ? "Testing…" : "Send the request"}
           </Button>
-          <p className="text-[11px] text-zinc-600">
+          <p className="text-[11px] text-zinc-500">
             The password is used for one request and dropped. It is never
             stored.
           </p>

@@ -14,6 +14,13 @@
  */
 
 import { clerkEnabled } from "@/lib/clerk-config";
+import {
+  chooseOrganisation,
+  findIdentityByEmail,
+  identityForClerk,
+  linkClerkIdentity,
+  recordOrganisationUse,
+} from "@/lib/identity";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies, headers } from "next/headers";
@@ -94,6 +101,28 @@ export async function createSession(params: {
   return { token, expiresAt };
 }
 
+/**
+ * The cookie options for the organisation cookie.
+ *
+ * A year, because the choice is a preference rather than a credential —
+ * and because a person who switches organisation on their phone should
+ * not have to do it again on their laptop.
+ *
+ * It is NOT httpOnly: the switcher reads it on the client to show which
+ * organisation is current before the server has answered. That is a
+ * tenant SLUG, which is not a secret — it is in the sign-in form — and
+ * the server checks it against the membership before honouring it.
+ */
+export function organisationCookieOptions() {
+  return {
+    httpOnly: false,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  };
+}
+
 export function sessionCookieOptions(expiresAt: Date) {
   return {
     httpOnly: true,
@@ -105,6 +134,20 @@ export function sessionCookieOptions(expiresAt: Date) {
 }
 
 export const SESSION_COOKIE_NAME = SESSION_COOKIE;
+
+/**
+ * The cookie that remembers which organisation the person is working in.
+ *
+ * It is the platform's own, not Clerk's. Clerk knows who the person is;
+ * it does not know which ISP they operate, and writing that answer into
+ * Clerk's metadata would need a write scope the deployment may not have
+ * granted.
+ *
+ * So the choice lives here, where the platform can check it against the
+ * membership before honouring it. A cookie naming an organisation the
+ * person is not a member of is ignored, not obeyed.
+ */
+export const ORGANISATION_COOKIE_NAME = "tenvik_org";
 
 /**
  * Is Clerk switched on for this deployment?
@@ -162,27 +205,159 @@ async function clerkSession(): Promise<{ userId: string | null } | null> {
   }
 }
 
-/** Resolve the current staff session, or null. Never throws. */
+/**
+ * The signed-in Clerk user's email and name.
+ *
+ * Clerk's `auth()` returns the session; the USER carries the email, and
+ * the email is what the platform already knows the person by. Reading it
+ * is what makes a first-time Clerk sign-in resolve to an existing
+ * operator account rather than creating a second one.
+ *
+ * It returns null rather than throwing when Clerk cannot answer, because
+ * a Clerk hiccup must not take the console down — the platform's own
+ * scrypt sessions are unaffected.
+ */
+async function clerkUserDetails(): Promise<{
+  email: string;
+  fullName: string | null;
+} | null> {
+  if (!clerkIsConfigured()) return null;
+  try {
+    const { currentUser } = await import("@clerk/nextjs/server");
+    const user = await currentUser();
+    if (!user) return null;
+
+    const email = user.emailAddresses?.[0]?.emailAddress ?? null;
+    if (!email) return null;
+
+    const name =
+      [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+      user.username ||
+      null;
+
+    return { email, fullName: name };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The staff session for a Clerk user.
+ *
+ * WHY THIS GOES THROUGH THE IDENTITY AND NOT THE STAFF ROW
+ *
+ * Because a person can operate more than one organisation, and the
+ * Clerk id lives on the identity for exactly that reason. Looking the
+ * Clerk id up on the staff row finds ONE row — the first one that
+ * happens to carry it — and the person is then permanently locked into
+ * whichever organisation that row belongs to, with no way to reach the
+ * other one.
+ *
+ * So the resolution is the same as the email sign-in: the Clerk id
+ * resolves to an identity, the identity resolves to its memberships, and
+ * the memberships resolve to the organisations. The organisation the
+ * session lands in is chosen by the same rule — what they asked for,
+ * then the one they used last, then the first by slug.
+ *
+ * WHY THE CLERK EMAIL IS NOT TRUSTED FOR THE LOOKUP
+ *
+ * Because Clerk is the authority on who the person is, and the platform
+ * is the authority on which organisations they may see. If the two
+ * disagree about the email, the person still lands in the organisations
+ * the platform says they are a member of.
+ *
+ * A Clerk user with no membership gets null — not a session in some
+ * default organisation. A person who signed up on the website has not
+ * been given an operator account, and the platform must not invent one.
+ */
+async function clerkStaffSession(
+  clerkUserId: string,
+): Promise<StaffSession | null> {
+  const prisma = getPrisma();
+
+  // The organisation the person asked for, if they asked for one. It is
+  // a platform cookie rather than anything in Clerk's metadata, because
+  // writing to Clerk's metadata needs a write scope the deployment may
+  // not have granted, and because the platform's own membership check
+  // is the authority either way.
+  const requestedSlug = await requestedOrganisationSlug();
+
+  let profile = await identityForClerk(clerkUserId);
+
+  // A Clerk user the platform has never seen. If Clerk holds an email
+  // the platform knows, the two are the same person and the link is
+  // made. If not, an identity is created with no membership, so the
+  // person exists but has no organisation to land in.
+  if (!profile) {
+    const clerkUser = await clerkUserDetails();
+    if (clerkUser?.email) {
+      const identityId = await linkClerkIdentity({
+        clerkUserId,
+        email: clerkUser.email,
+        fullName: clerkUser.fullName,
+      });
+
+      if (identityId) {
+        profile = await findIdentityByEmail(clerkUser.email);
+      }
+    }
+  }
+
+  if (!profile) return null;
+
+  const chosen = chooseOrganisation(profile.organisations, requestedSlug);
+  if (!chosen) return null;
+
+  // The staff row the session points at. It carries the role, and the
+  // role is per-organisation.
+  const staff = await prisma.staffUser.findFirst({
+    where: {
+      identityId: profile.identityId,
+      tenantId: chosen.tenantId,
+    },
+    include: { tenant: true },
+  });
+
+  if (!staff || staff.status !== "active") return null;
+
+  await recordOrganisationUse(profile.identityId, chosen.tenantId);
+
+  return {
+    staffUserId: staff.id,
+    tenantId: staff.tenantId,
+    email: staff.email,
+    fullName: staff.fullName,
+    role: staff.role as StaffRole,
+    tenantName: staff.tenant.name,
+    sessionId: `clerk:${clerkUserId}`,
+  };
+}
+
+/**
+ * The organisation the person last chose, from the platform's cookie.
+ *
+ * It is a cookie rather than a query parameter because it has to
+ * survive a redirect through Clerk's own sign-in flow, and it has to
+ * apply to every request afterwards.
+ */
+async function requestedOrganisationSlug(): Promise<string | null> {
+  try {
+    const store = await cookies();
+    return store.get(ORGANISATION_COOKIE_NAME)?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the current staff session, or null. Never throws. */
 export async function getSession(): Promise<StaffSession | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   const clerk = await clerkSession();
 
   if (!token && clerk?.userId) {
-    const staff = await getPrisma().staffUser.findUnique({
-      where: { clerkUserId: clerk.userId },
-      include: { tenant: true },
-    });
-    if (!staff || staff.status !== "active") return null;
-    return {
-      staffUserId: staff.id,
-      tenantId: staff.tenantId,
-      email: staff.email,
-      fullName: staff.fullName,
-      role: staff.role as StaffRole,
-      tenantName: staff.tenant.name,
-      sessionId: `clerk:${clerk.userId}`,
-    };
+    return clerkStaffSession(clerk.userId);
   }
 
   if (!token) return null;

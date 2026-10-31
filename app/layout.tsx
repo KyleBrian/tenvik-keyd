@@ -89,8 +89,17 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        {/*
+          The fonts are loaded here, in the layout's head, rather than in
+          a _document.js — because this is the App Router, where there is
+          no _document.js and the layout's head is the only place a
+          document-wide link belongs. The lint rule that complains about
+          this is about the Pages Router and does not apply, so it is
+          turned off for this line.
+        */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
           href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
           rel="stylesheet"

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import {
   Callout,
   ClosingCta,
-  Eyebrow,
   FeatureCard,
   PageHero,
   Section,
@@ -31,6 +31,23 @@ export default function AboutPage() {
         ]}
       />
 
+      {/* The desk the work happens at. */}
+      <div className="border-b border-hair bg-paper">
+        <div className="mx-auto max-w-site px-6 py-12 md:py-16">
+          <div className="overflow-hidden rounded-card border border-hair">
+            <Image
+              src="/images/about-desk.jpg"
+              alt="A tidy network operations desk in daylight: coiled orange fibre cable, rack-mounted router equipment, a closed laptop, a notebook and a pencil."
+              width={2000}
+              height={1211}
+              className="h-auto w-full object-cover"
+              priority={false}
+              sizes="(max-width: 1200px) 100vw, 1200px"
+            />
+          </div>
+        </div>
+      </div>
+
       <Section
         eyebrow="Why"
         title="The billing layer is the business."
@@ -40,7 +57,7 @@ export default function AboutPage() {
           <FeatureCard eyebrow="Principle one" title="The ledger is the product.">
             Everything else in Tenvik is downstream of it. If the money does
             not balance, the invoice is wrong, the collection is wrong and the
-            subscriber's balance is a fiction. So the ledger was designed
+            subscriber’s balance is a fiction. So the ledger was designed
             append-only on day one — because retrofitting that onto a system
             that edits entries in place is a migration project measured in
             months.

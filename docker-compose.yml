@@ -1,0 +1,216 @@
+# The whole platform, on one machine.
+#
+# THIS IS THE DEPLOYMENT MOST READERS WILL ACTUALLY RUN
+#
+# An ISP with two thousand subscribers does not need Kubernetes. It needs
+# one server, a database, and something that keeps running. So this file
+# is the primary deployment, and the Kubernetes manifests are the
+# alternative for somebody who has a cluster already.
+#
+# WHAT IS IN HERE
+#
+#   postgres    The platform database, and the FreeRADIUS database.
+#   redis       The shared cache and the rate limiter's fast path.
+#   web         The Next.js application.
+#   worker      The job runner. It calls the same endpoint the cron does.
+#   nginx       The reverse proxy: TLS, compression, caching, and the
+#               rate limit that sits in front of the application.
+#
+# THE WORKER IS A SEPARATE SERVICE, AND WHY
+#
+# The job runner posts to /api/jobs/run. If that lived inside the web
+# container, a long-running job — generating a month of invoices for five
+# thousand subscribers — would compete with the dashboard for the same
+# process and the same event loop.
+#
+# So the worker is its own container, scaled separately, and it talks to
+# the web service over the internal network. Service discovery for that is
+# DNS: the compose network gives the web container the name `web`, and
+# lib/service-discovery.ts resolves it. No registry, no gossip protocol.
+#
+# THE VOLUMES
+#
+# Postgres keeps its data on a named volume. The backups directory is a
+# separate volume, because a backup written inside the container's
+# writable layer disappears when the container is replaced — and a backup
+# that disappears with the container is not a backup.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tenvik}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-tenvik}
+      # The database is not exposed to the host's network. Only the
+      # application reaches it, and it reaches it over the internal
+      # network.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/backup:/backups
+    command:
+      - postgres
+      # The tuning below is what makes the platform's own queries fast on
+      # a small machine, and it is the difference between a dashboard that
+      # answers in 80ms and one that answers in 900ms.
+      #
+      # The shared_buffers figure is a quarter of the memory the container
+      # is allowed, which is the starting point Postgres documents. The
+      # effective_cache_size is set higher because the operating system's
+      # page cache is also usable, and the planner wants to know that.
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=100
+      # The logs are kept long enough to be useful in an investigation and
+      # not so long that they fill the disk.
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - log_checkpoints=on
+      # The row-level security policies are the platform's tenancy
+      # guarantee, so the database is told to check them on every table
+      # owner access too.
+      - -c
+      - row_security=on
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tenvik} -d ${POSTGRES_DB:-tenvik}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - tenvik
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      # The cache is not a database of record. It can be lost, and the
+      # platform rebuilds it. So it is capped, and it is allowed to
+      # persist only briefly.
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - "60 1"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - tenvik
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # The service names here are DNS names on the compose network. The
+      # platform's own service discovery resolves them — see
+      # lib/service-discovery.ts.
+      POSTGRES_PRISMA_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
+      REDIS_URL: redis://redis:6379
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:8080}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY must be set}
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET must be set}
+      APP_BACKUP_KEY: ${APP_BACKUP_KEY:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      AFRICASTALKING_USERNAME: ${AFRICASTALKING_USERNAME:-}
+      AFRICASTALKING_API_KEY: ${AFRICASTALKING_API_KEY:-}
+      ROUTEROS_USER: ${ROUTEROS_USER:-}
+      ROUTEROS_PASSWORD: ${ROUTEROS_PASSWORD:-}
+      RADIUS_DB_URL: ${RADIUS_DB_URL:-}
+      STORAGE_ROOT: /app/storage
+      BACKUP_DIRECTORY: /app/backups
+      TENVIK_SERVICE_URLS: web=http://web:3000,worker=http://worker:3000
+    volumes:
+      - backups:/app/backups
+      - storage:/app/storage
+    expose:
+      - "3000"
+    networks:
+      - tenvik
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      APP_URL: http://web:3000
+      # The worker authenticates with the cron secret, which is a bearer
+      # token for this one endpoint — not a staff password. That is
+      # deliberate: a credential that exists only to be presented to the
+      # worker has exactly one job.
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET must be set}
+      POSTGRES_PRISMA_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
+      REDIS_URL: redis://redis:6379
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY must be set}
+      AFRICASTALKING_USERNAME: ${AFRICASTALKING_USERNAME:-}
+      AFRICASTALKING_API_KEY: ${AFRICASTALKING_API_KEY:-}
+      RADIUS_DB_URL: ${RADIUS_DB_URL:-}
+    volumes:
+      - backups:/app/backups
+    command: ["/bin/bash", "./scripts/worker.sh"]
+    environment_note: "WORKER_ONCE is unset so the worker loops."
+    networks:
+      - tenvik
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/nginx/certs:/etc/nginx/certs:ro
+      - nginx-cache:/var/cache/nginx
+    networks:
+      - tenvik
+
+volumes:
+  postgres-data:
+  redis-data:
+  backups:
+  storage:
+  nginx-cache:
+
+networks:
+  tenvik:
+    driver: bridge

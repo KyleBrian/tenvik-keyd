@@ -121,9 +121,49 @@ export async function registerOperator(
         select: { id: true },
       });
 
+      // The tenant context is set the moment the tenant exists.
+      //
+      // Everything after this point in the transaction is work FOR that
+      // tenant — the staff row, the membership, the chart of accounts,
+      // the plans — and the database enforces that with row-level
+      // security. The membership in particular has a tenant-scoped
+      // policy, so an insert with no tenant context is refused.
+      //
+      // It is set with `true`, which makes it transaction-local: it is
+      // discarded when the transaction ends, so it cannot leak onto a
+      // pooled connection and give the next tenant this one's view.
+      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
+
+      // The identity is reused when the email already has one.
+      //
+      // This is the "I already run an ISP and I am starting another one"
+      // case. The person is one identity with two memberships, not two
+      // identities, and the platform's sign-in flow depends on that: one
+      // email, one password, several organisations.
+      //
+      // The lookup is case-insensitive, because the identity's email was
+      // normalised when it was first written and the registration may
+      // have used different capitalisation.
+      const existingIdentity = await tx.identity.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+
+      const identity =
+        existingIdentity ??
+        (await tx.identity.create({
+          data: {
+            email,
+            fullName: yourName,
+            phone: input.phone?.trim() || null,
+          },
+          select: { id: true },
+        }));
+
       const staff = await tx.staffUser.create({
         data: {
           tenantId: tenant.id,
+          identityId: identity.id,
           email,
           passwordHash,
           fullName: yourName,
@@ -132,6 +172,18 @@ export async function registerOperator(
           phone: input.phone?.trim() || null,
         },
         select: { id: true },
+      });
+
+      // The membership is what tells the sign-in flow this person
+      // belongs here, so it is written alongside the staff row.
+      await tx.tenantMembership.create({
+        data: {
+          identityId: identity.id,
+          tenantId: tenant.id,
+          role: "admin",
+          status: "active",
+          lastUsedAt: new Date(),
+        },
       });
 
       await bootstrapTenant(tx as never, tenant.id, { mode: "create" });

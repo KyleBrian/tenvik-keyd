@@ -2,6 +2,7 @@ import { Card, Table, Badge, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
+import { receiptToken } from "@/lib/portal/receipt";
 
 /**
  * The customer's invoices.
@@ -28,7 +29,7 @@ export default async function PortalInvoicesPage() {
 
       <Card>
         <Table
-          headers={["Invoice", "Issued", "Due", "Subtotal", "VAT", "Total", "Status"]}
+          headers={["Invoice", "Issued", "Due", "Subtotal", "VAT", "Total", "Status", "Receipt"]}
           empty="No invoices yet."
         >
           {invoices.map((invoice) => (
@@ -53,6 +54,31 @@ export default async function PortalInvoicesPage() {
               </td>
               <td className="px-3 py-2">
                 <Badge value={invoice.status} />
+              </td>
+              <td className="px-3 py-2">
+                {/*
+                  A receipt is the thing a subscriber wants to KEEP, so
+                  the link opens a printable document rather than a
+                  download. The token is signed, so the link is safe to
+                  put in an email — it expires, and it cannot be used to
+                  read somebody else's invoice.
+                */}
+                <a
+                  href={`/api/portal/receipt?invoice=${encodeURIComponent(
+                    invoice.id,
+                  )}&token=${encodeURIComponent(
+                    receiptToken(
+                      invoice.id,
+                      session.tenantId,
+                      Date.now() + 30 * 24 * 60 * 60 * 1000,
+                    ),
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-viridian underline underline-offset-2 hover:text-viridian-dark"
+                >
+                  Receipt
+                </a>
               </td>
             </tr>
           ))}

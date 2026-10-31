@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth";
 import { registerOperator } from "@/lib/auth/register";
 import { databaseUnavailable, requestId } from "@/lib/http";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,10 @@ const Body = z.object({
  * the product never reads.
  */
 export async function POST(req: Request) {
+  // Each registration creates a tenant, a chart of accounts and a set of
+  // starter plans, so it is not free. Limited per address and per email:
+  // an address can try a handful of email addresses and an email address
+  // can be tried from a handful of addresses, and neither gets far.
   const id = requestId();
   const form = await req.formData();
   const parsed = Body.safeParse({
@@ -44,6 +49,24 @@ export async function POST(req: Request) {
     phone: form.get("phone") ?? undefined,
     subscriberCount: form.get("subscriberCount") ?? undefined,
   });
+
+  // The limit is applied AFTER the form is read, because the per-email
+  // budget needs the email.
+  //
+  // That matters. Without the email in the context, the email scope has
+  // nothing to key on and collapses onto the address — which turns two
+  // budgets into one, with the tighter of the two, and means the
+  // per-email budget is not doing the job it was written for at all.
+  //
+  // The email is normalised first, so "Aisha@Example.com" and
+  // "aisha@example.com" are counted against the same budget. Otherwise
+  // the limit is trivially bypassed by changing the capitalisation.
+  const email = parsed.success
+    ? parsed.data.email.trim().toLowerCase()
+    : "";
+
+  const limited = await limit(req, BUDGETS.register, { email });
+  if (limited) return limited;
 
   const fail = (msg: string) =>
     NextResponse.redirect(

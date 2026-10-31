@@ -18,7 +18,6 @@ export default async function ProfitabilityPage() {
 
   const mrr = plans.reduce((sum, p) => sum + p.mrrMinor, 0n);
   const collected = plans.reduce((sum, p) => sum + p.collectedMinor, 0n);
-  const arrears = plans.reduce((sum, p) => sum + p.arrearsMinor, 0n);
   const subscribers = plans.reduce((sum, p) => sum + p.subscriberCount, 0);
   const arpa = subscribers > 0 ? mrr / BigInt(subscribers) : 0n;
 
@@ -74,7 +73,7 @@ export default async function ProfitabilityPage() {
                 </td>
                 <td
                   className={`px-3 py-2 font-mono tabular ${
-                    plan.arrearsMinor > 0n ? "text-rose-400" : "text-zinc-600"
+                    plan.arrearsMinor > 0n ? "text-rose-400" : "text-zinc-500"
                   }`}
                 >
                   {formatMoney(plan.arrearsMinor)}

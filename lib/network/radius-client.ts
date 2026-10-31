@@ -149,7 +149,7 @@ export function parseAttributes(packet: Buffer): Array<{
   return out;
 }
 
-function attributeName(type: number, value: Buffer): string | null {
+function attributeName(type: number, _value: Buffer): string | null {
   switch (type) {
     case ATTR_REPLY_MESSAGE:
       return "Reply-Message";

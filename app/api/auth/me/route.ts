@@ -4,7 +4,7 @@ import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
 import { requestId, serviceUnavailable } from "@/lib/http";
 
 /** Current session details. Used by the client to confirm who is signed in. */
-export async function GET(req: Request) {
+export async function GET() {
   const id = requestId();
   try {
     const session = await getSession();

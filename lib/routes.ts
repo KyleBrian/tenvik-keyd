@@ -302,6 +302,20 @@ export const ROUTES: RouteDef[] = [
     hidden: true,
     description: "Subscriber M-Pesa payment",
   },
+  {
+    path: "/portal/topup",
+    label: "Portal top up",
+    access: "public",
+    hidden: true,
+    description: "Subscriber top-up and bundle purchase",
+  },
+  {
+    path: "/portal/tickets",
+    label: "Portal support",
+    access: "public",
+    hidden: true,
+    description: "Subscriber support requests",
+  },
 
   // Overview
   {
@@ -458,6 +472,32 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
   },
+  {
+    path: "/dashboard/sites",
+    label: "Sites",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician", "accountant"],
+    description:
+      "Every location, its routers, its subscribers and its revenue",
+  },
+  {
+    path: "/dashboard/sites/[id]/subscribers",
+    label: "The subscribers at a site",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician", "accountant"],
+    dynamic: true,
+    hidden: true,
+  },
+  {
+    path: "/dashboard/sites/manage",
+    label: "Manage sites",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager"],
+    description: "Create a location and attach routers to it",
+  },
 
   // Support
   {
@@ -510,8 +550,22 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/network/devices", label: "Routers collection", access: "authenticated" },
   { path: "/api/network/apply", label: "Wire a router to RADIUS", access: "authenticated" },
   { path: "/api/network/radius", label: "RADIUS server address", access: "authenticated" },
+  { path: "/api/network/queues", label: "Hotspot speed shaping", access: "authenticated" },
+  { path: "/api/network/dhcp", label: "IP plan and DHCP", access: "authenticated" },
+  { path: "/api/network/walled-garden", label: "Hotspot walled garden", access: "authenticated" },
+  { path: "/api/network/health", label: "Router health", access: "authenticated" },
+  { path: "/api/network/radius-nas", label: "FreeRADIUS NAS registration", access: "authenticated" },
+  { path: "/api/network/radius-groups", label: "RADIUS groups", access: "authenticated" },
+  { path: "/api/network/resources", label: "IP pools, equipment and tickets", access: "authenticated" },
+  { path: "/api/sites", label: "Sites and the estate", access: "authenticated" },
+  { path: "/api/sites/bind", label: "Attach a router to a site", access: "authenticated" },
+  { path: "/api/auth/organisations", label: "The operator's organisations", access: "authenticated" },
+  { path: "/api/auth/switch-organisation", label: "Switch organisation", access: "authenticated" },
+  { path: "/api/subscriptions/renew", label: "Renew a subscription", access: "authenticated" },
   { path: "/api/network/test", label: "Equipment connectivity test", access: "authenticated" },
   { path: "/api/settings/mpesa", label: "M-Pesa credentials", access: "authenticated" },
+  { path: "/api/settings", label: "Operator settings", access: "authenticated" },
+  { path: "/api/settings/backup", label: "Backup and export", access: "authenticated" },
   { path: "/api/trial/check", label: "Trial expiry check", access: "authenticated" },
   { path: "/api/jobs/run", label: "Worker tick", access: "authenticated" },
   { path: "/api/analytics/overview", label: "Overview analytics", access: "authenticated" },
@@ -523,11 +577,16 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/vouchers", label: "Voucher batch", access: "authenticated" },
   { path: "/api/vouchers/redeem", label: "Redeem a voucher", access: "public" },
   { path: "/api/vouchers/stats", label: "Voucher sales", access: "authenticated" },
+  { path: "/api/vouchers/print", label: "Voucher sheet", access: "authenticated" },
   { path: "/api/network/accounts", label: "Router access accounts", access: "authenticated" },
   { path: "/api/portal/request-otp", label: "Portal PIN request", access: "public" },
   { path: "/api/portal/verify", label: "Portal PIN verification", access: "public" },
   { path: "/api/portal/pay", label: "Portal M-Pesa payment", access: "public" },
+  { path: "/api/portal/topup", label: "Portal top-up", access: "public" },
+  { path: "/api/portal/tickets", label: "Portal support request", access: "public" },
+  { path: "/api/portal/receipt", label: "Portal receipt", access: "public" },
   { path: "/api/portal/logout", label: "Portal sign out", access: "public" },
+  { path: "/api/analytics/advanced", label: "Board analytics", access: "authenticated" },
 ];
 
 export const ALL_ROUTES = [...ROUTES, ...API_ROUTES];

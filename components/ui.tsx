@@ -32,7 +32,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`relative overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25 ${className}`}
+      className={`relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console ${className}`}
     >
       {tone !== "plain" && (
         <span
@@ -90,7 +90,7 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/25 px-4 py-3">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 shadow-console">
       <div className="text-[11px] uppercase tracking-wide text-zinc-500">
         {label}
       </div>
@@ -98,7 +98,7 @@ export function Stat({
         <span className={`font-mono text-xl tabular ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
-      {hint && <div className="mt-1 text-[11px] text-zinc-600">{hint}</div>}
+      {hint && <div className="mt-1 text-[11px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
@@ -171,7 +171,7 @@ export function Kpi({
   }[tone];
 
   return (
-    <div className="relative overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25 px-5 py-4">
+    <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 px-5 py-4 shadow-console">
       <span
         aria-hidden
         className={`absolute inset-x-0 top-0 h-px ${
@@ -189,14 +189,26 @@ export function Kpi({
       </div>
       <div className="mt-2 flex items-end justify-between gap-3">
         <div className="flex items-baseline gap-2">
-          <span className={`font-mono text-3xl leading-none tabular ${toneClass}`}>
+          <span
+            className={`font-mono leading-none tabular ${
+              // The headline scales to the number rather than the number
+              // being shortened to fit the tile. A money figure that
+              // wraps across two lines in a four-up row is worse than one
+              // that is a size smaller, and rounding it to "KSh 17K"
+              // would hide the difference between two numbers the
+              // operator is comparing.
+              typeof value === "string" && value.length > 11
+                ? "text-2xl"
+                : "text-3xl"
+            } ${toneClass}`}
+          >
             {value}
           </span>
           {delta && <DeltaPill {...delta} />}
         </div>
         {trend && trend.length > 1 && <Sparkline points={trend} />}
       </div>
-      {hint && <div className="mt-2 text-[11px] text-zinc-600">{hint}</div>}
+      {hint && <div className="mt-2 text-[11px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
@@ -217,10 +229,10 @@ export function Sparkline({
   tone?: "emerald" | "amber" | "rose" | "zinc";
 }) {
   const stroke = {
-    emerald: "#45AC87",
-    amber: "#fbbf24",
-    rose: "#fb7185",
-    zinc: "#8591A0",
+    emerald: "#2E9E82",
+    amber: "#D98B5A",
+    rose: "#E06865",
+    zinc: "#8A97A6",
   }[tone];
 
   if (points.length < 2) return null;
@@ -263,27 +275,39 @@ const BADGE_TONES: Record<string, string> = {
   pending: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   reminder: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   escalate: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  drifted: "bg-purple-500/10 text-purple-400 border-purple-500/20",
+  drifted: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   grace: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   open: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  in_progress: "bg-sky-500/10 text-sky-400 border-sky-500/20",
-  trial: "bg-sky-500/10 text-sky-400 border-sky-500/20",
+  in_progress: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  trial: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   suspended: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   failed: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   expired: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   terminated: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   overdue: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   cancelled: "bg-zinc-500/10 text-zinc-500 border-zinc-500/20",
-  reversed: "bg-purple-500/10 text-purple-400 border-purple-500/20",
+  reversed: "bg-rose-500/10 text-rose-400 border-rose-500/20",
   write_off: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   waived: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   suspend: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  unknown: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  admin: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  manager: "bg-sky-500/10 text-sky-400 border-sky-500/20",
+  unknown: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
+  admin: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  manager: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   technician: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   accountant: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   viewer: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
+
+  // The router states. Offline is deliberately loud: an unreachable
+  // router is still a registered router, and the operator needs to see
+  // that it is not answering rather than have it vanish from the list.
+  online: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+
+  // The two ways a customer connects. They are different products with
+  // different money behind them, so they are told apart at a glance.
+  pppoe: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  hotspot: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  offline: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+  degraded: "bg-amber-500/10 text-amber-400 border-amber-500/20",
 };
 
 export function Badge({ value, children }: { value: string; children?: React.ReactNode }) {
@@ -403,9 +427,9 @@ export function Input({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-600/60 ${className}`}
+        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-emerald-600/60 ${className}`}
       />
-      {hint && <span className="mt-1 block text-[11px] text-zinc-600">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
     </label>
   );
 }
@@ -449,7 +473,7 @@ export function Select({
           </option>
         ))}
       </select>
-      {hint && <span className="mt-1 block text-[11px] text-zinc-600">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
     </label>
   );
 }
@@ -491,7 +515,7 @@ export function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`block rounded-lg px-3 py-1.5 text-sm transition-colors ${
+      className={`block rounded-lg px-3 py-1 text-sm transition-colors ${
         active
           ? "bg-zinc-800 font-medium text-zinc-50"
           : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100"

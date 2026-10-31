@@ -84,7 +84,6 @@ async function main() {
     });
   }
 
-  const customerA = await customerFor(TENANT_A, "ACC-AAA", "Isolation Test A");
   const customerB = await customerFor(TENANT_B, "ACC-BBB", "Isolation Test B");
 
   // 1. No tenant context at all.

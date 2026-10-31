@@ -1,6 +1,7 @@
 import { json } from "@/lib/http";
 import { getPrisma } from "@/lib/db";
 import { validateLead, type LeadInput } from "@/lib/leads";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -16,50 +17,22 @@ export const dynamic = "force-dynamic";
  */
 
 /**
- * A very small in-process rate limiter.
+ * The limiter for this endpoint is the SHARED one now, not a private
+ * in-process counter.
  *
- * It is per-process, so it does not survive a restart and does not
- * coordinate between instances. For a self-hosted single-instance platform
- * that is enough to stop a script hammering the form; it is not a
- * substitute for a rate limiter at the edge, and it is not claimed to be one.
+ * The private counter was per-process, so on a deployment with more than
+ * one instance the effective limit was five times the window per instance.
+ * That is exactly the "it works on my machine" failure the rest of this
+ * platform was written to avoid: a limit that holds on one box and does
+ * not hold on three.
+ *
+ * The shared limiter counts against the caller's address, in Postgres when
+ * a database is configured, so every instance sees the same count.
  */
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 5;
-const hits = new Map<string, number[]>();
-
-function rateLimited(key: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((at) => now - at < WINDOW_MS);
-  if (recent.length >= MAX_PER_WINDOW) {
-    hits.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(key, recent);
-
-  // Keep the map from growing without bound.
-  if (hits.size > 5000) {
-    for (const [k, v] of hits) {
-      if (v.every((at) => now - at >= WINDOW_MS)) hits.delete(k);
-    }
-  }
-  return false;
-}
-
-function clientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
-  return request.headers.get("x-real-ip") ?? "unknown";
-}
 
 export async function POST(request: Request) {
-  const key = clientKey(request);
-  if (rateLimited(key)) {
-    return json(
-      { error: "Too many enquiries from this address. Try again shortly." },
-      { status: 429 },
-    );
-  }
+  const limited = await limit(request, BUDGETS.contact, {});
+  if (limited) return limited;
 
   let body: LeadInput;
   try {

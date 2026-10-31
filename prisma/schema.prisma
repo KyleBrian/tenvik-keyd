@@ -94,6 +94,28 @@ model Tenant {
   portalOtps      PortalOtp[]
   radiusProvisions RadiusProvision[]
   dunningActions   DunningAction[]
+  auditLogs        AuditLog[]
+  loginAttempts    LoginAttempt[]
+  tenantSettings   TenantSettings[]
+  refunds          Refund[]
+  creditNotes      CreditNote[]
+  taxRates         TaxRate[]
+  priceListVersions PriceListVersion[]
+  routerHealth     RouterHealth[]
+  ipAllocations    IpAllocation[]
+  equipmentMovements EquipmentMovement[]
+  sites            Site[]
+  agents           Agent[]
+  agentSales       AgentSale[]
+  usageAlerts      UsageAlert[]
+  notificationTemplates NotificationTemplate[]
+  technicianJobs   TechnicianJob[]
+  apiKeys          ApiKey[]
+  webhookEndpoints WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
+  // An Identity is NOT owned by a tenant — a person is not a property of
+  // an organisation. The link between the two is the membership.
+  memberships     TenantMembership[]
 
   @@map("tenants")
   passwordResetTokens PasswordResetToken[]
@@ -131,6 +153,10 @@ model Customer {
   dunningActions DunningAction[]
   portalSessions PortalSession[]
   portalOtps    PortalOtp[]
+  ipAllocations  IpAllocation[]
+  equipmentMovementsFrom EquipmentMovement[] @relation("EquipmentFrom")
+  equipmentMovementsTo   EquipmentMovement[] @relation("EquipmentTo")
+  technicianJobs TechnicianJob[]
 
   @@unique([tenantId, accountNumber])
   // Referenced as a compound key by Invoice, so an invoice can never point
@@ -169,6 +195,7 @@ model Plan {
   subscriptions Subscription[]
   pendingSubscriptions Subscription[] @relation("PendingPlan")
   vouchers     Voucher[]
+  priceListVersions PriceListVersion[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, isActive])
@@ -235,12 +262,27 @@ model Subscription {
   paymentIntents PaymentIntent[]
   usageRollups   UsageRollup[]
   radiusProvision RadiusProvision?
+  ipAllocations  IpAllocation[]
+  usageAlerts    UsageAlert[]
+  technicianJobs TechnicianJob[]
+  agentSales     AgentSale[]
+  site           Site? @relation(fields: [siteId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, radiusUsername])
   // pppoe | hotspot. A subscriber on a hotspot session and a subscriber on
   // a PPPoE session are billed and provisioned differently, so the platform
   // has to know which one they are before it can do anything sensible.
   accessType String  @default("pppoe") @map("access_type")
+
+  // Which site delivers this service.
+  //
+  // This is what makes the per-town numbers exact: the subscriber counts,
+  // the revenue, and the traffic all roll up from here rather than from
+  // an address string that might be misspelled.
+  //
+  // Nullable, because a subscription created before the sites existed has
+  // no site. Those roll up into the tenant as a whole.
+  siteId String? @map("site_id") @db.Uuid
   // The MAC the subscriber last connected from. Logged, never used as an
   // identifier for billing.
   macAddress String? @map("mac_address")
@@ -249,6 +291,7 @@ model Subscription {
 
   @@index([tenantId, status])
   @@index([currentPeriodEnd])
+  @@index([siteId, accessType])
   @@map("subscriptions")
 }
 
@@ -392,6 +435,18 @@ model NasDevice {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @db.Uuid @map("tenant_id")
 
+  // Which site this router belongs to.
+  //
+  // Westlands, Kisingi, Utawala — the places the operator has a presence.
+  // A router is registered with the platform by its address, and the site
+  // says which town it serves, which is what makes "the service in
+  // Utawala is down" a sentence the platform can say.
+  //
+  // Nullable, because a router registered before the sites existed has
+  // no site yet. It is still monitored — it just reports against the
+  // tenant as a whole rather than a town.
+  siteId String? @map("site_id") @db.Uuid
+
   name     String
   nasName  String  @map("nas_name")
   shortName String? @map("short_name")
@@ -424,12 +479,36 @@ model NasDevice {
   wiringStatus   String    @default("unknown") @map("wiring_status")
   lastVerifiedAt DateTime? @map("last_verified_at")
 
+  // The router's CURRENT health, written by the probe.
+  //
+  // This is deliberately a column on the router rather than something
+  // derived from the health history. The operator's question is "which
+  // routers are off", and answering it by scanning the history gets
+  // slower every day. The column is the fast answer; router_health is
+  // the record.
+  //
+  // unknown | online | offline | degraded
+  healthStatus    String    @default("unknown") @map("health_status")
+  healthCheckedAt DateTime? @map("health_checked_at")
+  healthError     String?   @map("health_error")
+
+  // The last cumulative traffic counters read from the router.
+  //
+  // Cumulative, not a rate: the router reports counters, and a rate is
+  // the difference between two readings. The difference is computed
+  // from consecutive router_health rows.
+  lastRxBytes BigInt @default(0) @map("last_rx_bytes")
+  lastTxBytes BigInt @default(0) @map("last_tx_bytes")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  routerHealth RouterHealth[]
 
   @@unique([tenantId, nasName])
+  @@index([siteId])
   @@map("nas_devices")
 }
 
@@ -523,11 +602,125 @@ model FiscalPeriod {
 // another ISP's subscribers.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Identity
+//
+// THE PERSON, SEPARATE FROM THE ORGANISATION
+//
+// The platform had one shape for this: a StaffUser row, carrying an email,
+// a tenant and a role. So a person who worked for two ISPs had to be two
+// rows, and signing in meant guessing which of them the browser meant.
+//
+// That is wrong for a multi-organisation operator. One person, one email,
+// several organisations: a consultant who runs three ISPs, or a
+// franchise owner with a group of companies.
+//
+// So the PERSON is now an Identity, and the link between a person and an
+// organisation is a TenantMembership. The StaffUser row stays — it is
+// the tenant-scoped authorisation record the rest of the platform already
+// reads — and it points at the Identity.
+//
+// WHY THE STAFF ROW STILL EXISTS
+//
+// Because it is what carries the ROLE and the STATUS, and those are
+// genuinely per-organisation. An administrator of one ISP is not
+// automatically an administrator of another, and suspending somebody in
+// one organisation must not suspend them in the others.
+//
+// So: the Identity is the person, the StaffUser is their authorisation
+// record in one organisation, and the TenantMembership is the explicit
+// list of which organisations a person belongs to.
+// ---------------------------------------------------------------------------
+
+model Identity {
+  id String @id @default(uuid()) @db.Uuid
+
+  // The email identifies the person. It is unique across the whole
+  // platform, because one person has one email — and an email is how
+  // they sign in.
+  email String @unique
+  fullName String @map("full_name")
+  phone    String?
+
+  // The Clerk user id, when this person signed in through Clerk.
+  //
+  // Clerk is the website's account layer. It knows who the person is and
+  // nothing about which ISP they operate, so the link between a Clerk
+  // user and the platform's organisations has to live here.
+  //
+  // It lives on the IDENTITY rather than on the staff row because the
+  // person is one identity with several organisations. Putting it on the
+  // staff row would mean the Clerk sign-in could only ever find one of
+  // them — the first staff row with that clerk id — and a person who
+  // runs two ISPs would be permanently locked into whichever one the
+  // lookup happened to return.
+  //
+  // Nullable, and indexed rather than unique.
+  //
+  // Nullable because most operators do not use Clerk at all.
+  //
+  // Indexed rather than UNIQUE because `prisma db push` treats a new
+  // unique constraint as a possible data loss and refuses to apply it
+  // without an explicit flag — which would break `db:setup` on a fresh
+  // install, the one moment a new column is guaranteed to be empty. The
+  // uniqueness is enforced in the application instead, where it can also
+  // be enforced PROPERLY: two identities must never share a Clerk user,
+  // and the code that attaches one checks for the other.
+  clerkUserId String? @map("clerk_user_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  staffUsers   StaffUser[]
+  memberships TenantMembership[]
+
+  @@index([clerkUserId])
+  @@map("identities")
+}
+
+// The explicit list of organisations a person belongs to.
+//
+// The StaffUser rows already say this implicitly — one row per tenant the
+// person works for — but an implicit list is hard to query ("which
+// organisations is this person in?") and impossible to constrain. This is
+// the explicit list, and it is what the sign-in flow reads.
+model TenantMembership {
+  id       String @id @default(uuid()) @db.Uuid
+  identityId String @map("identity_id") @db.Uuid
+  tenantId   String @map("tenant_id") @db.Uuid
+
+  // The role in THIS organisation. It is the same vocabulary as the
+  // StaffUser role, and the two are kept in step.
+  role   String @default("viewer")
+  // active | disabled
+  status String @default("active")
+
+  // When the person last used this organisation. It is what decides
+  // which organisation a sign-in lands in when the person has more than
+  // one and does not pick.
+  lastUsedAt DateTime? @map("last_used_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, tenantId])
+  @@index([tenantId])
+  @@map("tenant_memberships")
+}
+
 model StaffUser {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @db.Uuid @map("tenant_id")
 
   email        String
+  // The person this authorisation record belongs to.
+  //
+  // Nullable because the rows that existed before the Identity layer do
+  // not have one. `npm run db:backfill-identities` links them.
+  identityId   String? @map("identity_id") @db.Uuid
   // Clerk owns credentials; this stable external ID links the Clerk identity
   // to the tenant-scoped operator record and authorization role.
   clerkUserId  String? @unique @map("clerk_user_id")
@@ -545,6 +738,12 @@ model StaffUser {
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions Session[]
+  identity Identity? @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  refundsRequested Refund[] @relation("RefundRequested")
+  refundsApproved  Refund[] @relation("RefundApproved")
+  creditNotesIssued CreditNote[]
+  equipmentMovements EquipmentMovement[]
+  technicianJobs TechnicianJob[]
 
   passwordResetTokens PasswordResetToken[]
 
@@ -552,6 +751,7 @@ model StaffUser {
   // for two ISPs with the same email address.
   @@unique([tenantId, email])
   @@index([tenantId, role])
+  @@index([identityId])
   @@map("staff_users")
 }
 
@@ -662,6 +862,7 @@ model IpPool {
   createdAt DateTime @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  allocations IpAllocation[]
 
   @@unique([tenantId, name])
   @@map("ip_pools")
@@ -695,6 +896,7 @@ model Equipment {
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  movements EquipmentMovement[]
 
   @@unique([tenantId, name])
   @@index([tenantId, category, status])
@@ -770,6 +972,8 @@ model Invoice {
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
   dunningActions DunningAction[]
+  refunds      Refund[]
+  creditNotes  CreditNote[]
 
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -1012,4 +1216,744 @@ model NetworkSessionLog {
   @@index([tenantId, macAddress])
   @@index([sessionKey])
   @@map("network_session_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+//
+// Who did what.
+//
+// The platform moves money and changes what a customer is entitled to. When
+// something goes wrong, the question is never "what is the current state"
+// — the current state is always visible on the screen. The question is
+// "what HAPPENED, and who did it". Nothing else answers that.
+//
+// This table is append-only. There is no update path and no delete path in
+// the application, and the row-level security policy below forbids UPDATE
+// and DELETE outright, so a compromised application role cannot rewrite the
+// history either.
+//
+// The before/after columns are JSON rather than a typed diff, because the
+// entities being audited have different shapes. What is typed is the
+// important part: the actor, the action, the entity and the entity id.
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id       String  @id @default(uuid()) @db.Uuid
+  tenantId String? @map("tenant_id") @db.Uuid
+
+  // The staff member who did it. Null for a system action — a job handler
+  // changing a subscription is recorded with no actor, and the action says
+  // "system".
+  actorStaffId String? @map("actor_staff_id") @db.Uuid
+  // The actor's role at the time. Denormalised deliberately: a role change
+  // must not rewrite what the actor was when they did the thing.
+  actorRole    String? @map("actor_role")
+  // The email of the actor, for the same reason.
+  actorEmail   String? @map("actor_email")
+
+  // What was done. A dotted verb phrase: "invoice.voided", "plan.price_changed",
+  // "staff.role_changed", "subscription.suspended".
+  action String
+  // What it was done to: "invoice", "plan", "staff_user", "subscription".
+  entity String
+  // Which one. Not a foreign key — the audit log outlives the entity, and a
+  // deleted invoice must still have a row saying it was voided.
+  entityId String? @map("entity_id")
+
+  // The state before and after. Null when the action did not change state
+  // (a login, a read).
+  before Json?
+  after  Json?
+
+  // Where the request came from.
+  ip        String? @map("ip")
+  userAgent String? @map("user_agent")
+
+  // The request id, so an audit row can be tied to a server log line.
+  requestId String? @map("request_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entity, entityId])
+  @@index([tenantId, action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Login attempts
+//
+// Every sign-in attempt, successful or not.
+//
+// This is what makes brute-force detection possible at all: the rate
+// limiter counts requests, but the limiter cannot tell the difference
+// between one person typing their password wrongly three times and
+// somebody working through a list of stolen passwords.
+//
+// A successful attempt is recorded too, because "who signed in and when" is
+// the first question asked after a suspected compromise.
+// ---------------------------------------------------------------------------
+
+model LoginAttempt {
+  id       String  @id @default(uuid()) @db.Uuid
+  tenantId String? @map("tenant_id") @db.Uuid
+
+  email String?
+  ip    String  @map("ip")
+  userAgent String? @map("user_agent")
+
+  // Whether the attempt succeeded.
+  ok Boolean
+  // Why it failed: "bad_password", "unknown_email", "disabled", "rate_limited".
+  reason String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@map("login_attempts")
+}
+
+// ---------------------------------------------------------------------------
+// Operator settings
+//
+// The policy the operator chooses, as opposed to the values hardcoded in
+// the application.
+//
+// Trial duration, dunning cadence, tax rate, security policy, branding,
+// notification templates — all of it used to be a constant in a source
+// file, which meant a multi-tenant operator could not change any of it.
+//
+// One row per tenant per section. The section is a string rather than a
+// separate table per topic, because the shape of the data differs per
+// topic and a JSON document is the honest representation. The typed columns
+// that are read on a hot path — the tax rate, the trial days — are real
+// columns, so they are indexed and cannot drift from the JSON.
+// ---------------------------------------------------------------------------
+
+model TenantSettings {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  // Which document this is: "trial", "dunning", "branding", "tax",
+  // "security", "notifications", "portal", "plan_defaults".
+  section String
+
+  // The document itself.
+  data Json @default("{}")
+
+  // The hot fields, kept in columns so a query does not have to reach into
+  // JSON for something that is read on every invoice.
+  //
+  // These are denormalised copies of values inside `data`. The writer
+  // keeps them in step; the reader uses them.
+  taxRateBps        Int?    @map("tax_rate_bps")
+  trialDays         Int?    @map("trial_days")
+  dunningSuspendDays Int?   @map("dunning_suspend_days")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, section])
+  @@index([tenantId])
+  @@map("tenant_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Refunds and credit notes
+//
+// A refund is money going back. A credit note is the fiscal document that
+// says so.
+//
+// These are different things and are modelled separately on purpose. A
+// refund moves money; a credit note is a KRA document. One does not imply
+// the other: a goodwill credit note may be issued without money moving, and
+// a refund may be paid in cash without a credit note being issued.
+// ---------------------------------------------------------------------------
+
+model Refund {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  invoiceId       String? @map("invoice_id") @db.Uuid
+  paymentIntentId String? @map("payment_intent_id") @db.Uuid
+
+  amountMinor BigInt @map("amount_minor")
+  currency    String @default("KES")
+
+  reason String
+
+  // mpesa | manual | cash
+  method String @default("manual")
+  // pending | settled | failed
+  status String @default("pending")
+
+  externalRef String? @map("external_ref")
+
+  requestedById String? @map("requested_by_id") @db.Uuid
+  approvedById  String? @map("approved_by_id") @db.Uuid
+
+  settledAt DateTime? @map("settled_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice  Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  requestedBy StaffUser? @relation("RefundRequested", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy  StaffUser? @relation("RefundApproved", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([tenantId, invoiceId])
+  @@map("refunds")
+}
+
+// A KRA fiscal document. Not an accounting entry — a document with a
+// control number.
+model CreditNote {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  invoiceId String @map("invoice_id") @db.Uuid
+  number    String
+
+  amountMinor BigInt @map("amount_minor")
+  currency    String @default("KES")
+
+  reason String
+  issuedAt DateTime @default(now()) @map("issued_at")
+
+  kraControlNumber String? @map("kra_control_number")
+
+  createdById String? @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  createdBy StaffUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, number])
+  @@index([tenantId, invoiceId])
+  @@map("credit_notes")
+}
+
+// The tax rate, as a rule rather than a column.
+//
+// `Invoice.vatMinor` exists, but nothing computed it from a rate. This is
+// the rate: name, basis points, and whether the price includes the tax or
+// has it added on top.
+model TaxRate {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  name String
+  // Basis points. 1600 is 16%, which is the Kenyan VAT rate.
+  rateBps Int    @map("rate_bps")
+  // inclusive means the price already contains the tax; exclusive means it
+  // is added on top.
+  inclusive Boolean @default(false)
+  // What it applies to: "all", "plan", "voucher", "equipment".
+  appliesTo String @default("all") @map("applies_to")
+
+  isDefault Boolean @default(false) @map("is_default")
+  isActive  Boolean @default(true)  @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("tax_rates")
+}
+
+// The price history.
+//
+// `Plan.priceMinor` is overwritten in place today, so the platform cannot
+// answer "what did this plan cost last March", and a price change is
+// invisible to an invoice issued before it. This keeps the versions.
+model PriceListVersion {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  planId String @map("plan_id") @db.Uuid
+  priceMinor BigInt @map("price_minor")
+  currency String @default("KES")
+
+  effectiveFrom DateTime @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, planId, effectiveFrom])
+  @@map("price_list_versions")
+}
+
+// ---------------------------------------------------------------------------
+// Router health
+//
+// Whether a router is answering, and what it said.
+//
+// This is the fuel for the attention centre. "Router Edge PPPoE 01 has not
+// answered for 12 minutes" is the kind of thing an operator needs to be
+// told, and it is the kind of thing nobody can say if the platform only
+// talks to a router when an operator happens to open the network page.
+//
+// A row is written per probe, and the rows are pruned on a retention
+// policy — a router's CPU load is not interesting after a week.
+// ---------------------------------------------------------------------------
+
+model RouterHealth {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  nasDeviceId String @map("nas_device_id") @db.Uuid
+
+  ok Boolean
+  cpu    Int?
+  memory Int?
+  freeDiskKb Int? @map("free_disk_kb")
+  uptimeSeconds Int? @map("uptime_seconds")
+  version String?
+
+  // The cumulative traffic counters read from the router's interfaces.
+  //
+  // Cumulative, not a rate, because the router reports counters and not
+  // rates — a rate is only meaningful against the previous reading, and
+  // the health rows are kept long enough for that difference to be
+  // computed.
+  rxBytes BigInt @default(0) @map("rx_bytes")
+  txBytes BigInt @default(0) @map("tx_bytes")
+
+  error String?
+
+  checkedAt DateTime @default(now()) @map("checked_at")
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  nasDevice NasDevice @relation(fields: [nasDeviceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, nasDeviceId, checkedAt])
+  @@index([checkedAt])
+  @@map("router_health")
+}
+
+// ---------------------------------------------------------------------------
+// Address allocation
+//
+// Which addresses are handed out, and to whom.
+//
+// `IpPool.nextOffset` existed to track manual static assignment, and
+// nothing assigned an address. This is the assignment: a row per address,
+// so two operators cannot hand the same one out twice.
+//
+// The pool itself is unchanged — this is the bookkeeping that makes the
+// pool's "next free" number true.
+// ---------------------------------------------------------------------------
+
+model IpAllocation {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  ipPoolId String @map("ip_pool_id") @db.Uuid
+  address  String
+  // The offset within the pool, which is what `nextOffset` counts.
+  //
+  // Mapped to `host_offset`, because OFFSET is a reserved word in SQL and
+  // a column called `offset` has to be quoted in every statement that
+  // mentions it.
+  offset   Int @map("host_offset")
+
+  // What it is for: "static", "reservation", "management".
+  purpose String @default("static")
+
+  customerId     String? @map("customer_id") @db.Uuid
+  subscriptionId String? @map("subscription_id") @db.Uuid
+
+  description String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  releasedAt DateTime? @map("released_at")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ipPool      IpPool       @relation(fields: [ipPoolId], references: [id], onDelete: Cascade)
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, ipPoolId, address])
+  @@index([tenantId, ipPoolId, offset])
+  @@index([tenantId, customerId])
+  @@map("ip_allocations")
+}
+
+// ---------------------------------------------------------------------------
+// Equipment movement
+//
+// The CPE return/replace workflow the Equipment model promised.
+//
+// `Equipment.customerId` says "which customer holds this CPE", and there
+// was no way to move a CPE between customers, so the field could only ever
+// be set once and never corrected. This is the movement history: issue,
+// return, replace, swap.
+// ---------------------------------------------------------------------------
+
+model EquipmentMovement {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  equipmentId String @map("equipment_id") @db.Uuid
+
+  fromCustomerId String? @map("from_customer_id") @db.Uuid
+  toCustomerId   String? @map("to_customer_id") @db.Uuid
+
+  // issue | return | replace | swap
+  kind   String
+  reason String?
+
+  movedById String? @map("moved_by_id") @db.Uuid
+  movedAt   DateTime @default(now()) @map("moved_at")
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  equipment Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  fromCustomer Customer? @relation("EquipmentFrom", fields: [fromCustomerId], references: [id], onDelete: SetNull)
+  toCustomer   Customer? @relation("EquipmentTo", fields: [toCustomerId], references: [id], onDelete: SetNull)
+  movedBy      StaffUser? @relation(fields: [movedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, equipmentId, movedAt])
+  @@map("equipment_movements")
+}
+
+// ---------------------------------------------------------------------------
+// Sites and agents
+//
+// A tenant with three POPs has no way to say so, and an operator who
+// resells has no way to record the sale.
+//
+// Sites are branches: Arusha, Mombasa, the Nakuru POP. They carry a
+// timezone, because a reminder sent at 23:00 East Africa Time is not the
+// same reminder as one sent at 23:00 UTC.
+//
+// Agents are resellers, which is a common Kenyan ISP model: a shop that
+// sells subscriptions on the operator's behalf and takes a cut.
+// ---------------------------------------------------------------------------
+
+model Site {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  name String
+  code String
+  address String?
+  region String?
+  timezone String @default("Africa/Nairobi")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routers       NasDevice[]
+  subscriptions Subscription[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@map("sites")
+}
+
+model Agent {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  name  String
+  code  String
+  phone String?
+  email String?
+
+  // Basis points of the sale price paid to the agent. 500 is 5%.
+  commissionBps Int @default(0) @map("commission_bps")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sales  AgentSale[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@map("agents")
+}
+
+model AgentSale {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  agentId       String @map("agent_id") @db.Uuid
+  subscriptionId String? @map("subscription_id") @db.Uuid
+
+  amountMinor     BigInt @map("amount_minor")
+  commissionMinor BigInt @map("commission_minor")
+  currency        String @default("KES")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent  Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, agentId, createdAt])
+  @@map("agent_sales")
+}
+
+// ---------------------------------------------------------------------------
+// Usage alerts
+//
+// Warn a subscriber BEFORE the throttle, not after.
+//
+// The fair-use policy already reduces a speed when the cap is exceeded. But
+// a customer who finds out their speed dropped is an angry customer, and a
+// customer who was warned is a customer who bought a top-up. This records
+// that the warning went out, so the platform does not send it twice.
+// ---------------------------------------------------------------------------
+
+model UsageAlert {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  subscriptionId String @map("subscription_id") @db.Uuid
+
+  // The percentage of the cap at which this alert fired. 80 means "80% used".
+  thresholdPct Int @map("threshold_pct")
+
+  // sms | whatsapp | email
+  channel String @default("sms")
+  sentAt  DateTime @default(now()) @map("sent_at")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, thresholdPct])
+  @@index([tenantId, sentAt])
+  @@map("usage_alerts")
+}
+
+// ---------------------------------------------------------------------------
+// Notification templates
+//
+// The wording, per tenant, per event, per channel.
+//
+// `lib/notifications/templates.ts` has hardcoded copy. Every operator wants
+// their own wording, and every operator wants to write "Hi {name}" rather
+// than "Dear Customer". The built-in templates stay as the fallback, so a
+// deployment that does not customise anything behaves exactly as before.
+//
+// The locale column is what makes Swahili possible on the customer portal:
+// a template per locale, falling back to the default.
+// ---------------------------------------------------------------------------
+
+model NotificationTemplate {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  // Which event: "receipt", "expiry_warning", "dunning", "suspension",
+  // "reactivation", "usage_alert", "voucher_sold".
+  kind String
+  // sms | whatsapp | email
+  channel String @default("sms")
+
+  subject String?
+  body    String
+
+  // en | sw
+  locale String @default("en")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, kind, channel, locale])
+  @@index([tenantId, isActive])
+  @@map("notification_templates")
+}
+
+// ---------------------------------------------------------------------------
+// Technician jobs
+//
+// Field dispatch. There was no model for it at all.
+//
+// A technician going to a customer's house is the most expensive thing an
+// ISP does per subscriber, and nothing in the platform tracked it. A
+// subscription can be "suspended" on paper while the customer is still
+// plugged in and paying for a technician's visit.
+// ---------------------------------------------------------------------------
+
+model TechnicianJob {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  reference String
+
+  customerId     String? @map("customer_id") @db.Uuid
+  subscriptionId String? @map("subscription_id") @db.Uuid
+
+  assignedToId String? @map("assigned_to_id") @db.Uuid
+
+  // install | repair | upgrade | return
+  kind String
+  // low | normal | high | urgent
+  priority String @default("normal")
+  // scheduled | dispatched | in_progress | completed | cancelled
+  status String @default("scheduled")
+
+  scheduledFor DateTime? @map("scheduled_for")
+  completedAt  DateTime? @map("completed_at")
+
+  notes String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  assignedTo   StaffUser?   @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, reference])
+  @@index([tenantId, status])
+  @@index([tenantId, assignedToId, scheduledFor])
+  @@map("technician_jobs")
+}
+
+// ---------------------------------------------------------------------------
+// API keys and webhooks
+//
+// For external systems to talk to the platform, and for the platform to
+// tell external systems when something happens.
+//
+// The keys are hashed, like the session tokens, so a database leak does not
+// hand over working credentials. Only the prefix is stored, so the
+// operator can tell two keys apart in the UI without the UI being able to
+// reconstruct either.
+//
+// The API surface itself is deliberately not published yet. These models
+// exist so that the surface can be added without a schema change later.
+// ---------------------------------------------------------------------------
+
+model ApiKey {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  name   String
+  // The first few characters, shown in the UI so two keys are tellable apart.
+  prefix String
+  // SHA-256 of the key. The key itself is shown exactly once.
+  hash   String @unique
+
+  scopes String[] @default([])
+
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime? @map("expires_at")
+  isActive   Boolean   @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("api_keys")
+}
+
+model WebhookEndpoint {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  url    String
+  events String[] @default([])
+  // A hash of the signing secret. The secret itself is shown once.
+  secretHash String @map("secret_hash")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId, isActive])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  endpointId String @map("endpoint_id") @db.Uuid
+
+  event   String
+  payload Json
+
+  // pending | delivered | failed
+  status String @default("pending")
+  attempts Int @default(0)
+
+  responseCode Int?   @map("response_code")
+  error        String?
+
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, endpointId])
+  @@map("webhook_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// Infrastructure tables
+//
+// Not tenant data. These back the rate limiter and the cache, and they are
+// deliberately NOT under row-level security — they are shared state
+// between tenants, and the key itself carries the scope.
+//
+// They live in the platform database rather than in a separate store, so a
+// deployment that has not yet added Redis still gets a correct rate limiter
+// and a correct cache.
+// ---------------------------------------------------------------------------
+
+model RateLimitCounter {
+  key String @id
+
+  count    Int
+  resetAt  DateTime @map("reset_at")
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  @@index([resetAt])
+  @@map("rate_limit_counters")
+}
+
+model CacheEntry {
+  key String @id
+
+  value    Json
+  storedAt DateTime @default(now()) @map("stored_at")
+  ttlMs    Int      @map("ttl_ms")
+
+  @@index([storedAt])
+  @@map("cache_entries")
 }

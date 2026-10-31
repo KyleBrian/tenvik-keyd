@@ -3,6 +3,7 @@ import { requestPasswordReset } from "@/lib/auth/password-reset";
 import { sendMail, passwordResetEmail } from "@/lib/mailer";
 import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
 import { databaseUnavailable, requestId } from "@/lib/http";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,12 @@ export const dynamic = "force-dynamic";
  * back to /forgot-password?sent=1, so it works without JavaScript.
  */
 export async function POST(request: Request) {
+  // This endpoint sends an email. Unlimited, it is a way to mail-bomb a
+  // mailbox and to bury a reset flood in noise. Limited per address and
+  // per email address.
+  const limited = await limit(request, BUDGETS.forgotPassword, {});
+  if (limited) return limited;
+
   const id = requestId();
   const form = await request.formData().catch(() => null);
   const body = form
@@ -29,7 +36,6 @@ export async function POST(request: Request) {
 
   const tenantSlug = String(body.tenantSlug ?? "").trim();
   const email = String(body.email ?? "").trim();
-  const token = String(body.token ?? "").trim();
 
   const redirectTo = new URL("/forgot-password", request.url);
   redirectTo.searchParams.set("sent", "1");

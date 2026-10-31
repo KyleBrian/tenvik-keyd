@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { portalNeedsOperator } from "@/lib/portal/tenant";
+import { getPortalSession } from "@/lib/portal/session";
 import { TenvikMark } from "@/components/site";
 
 export const metadata = {
@@ -33,6 +35,17 @@ export default async function PortalLoginPage({
 }) {
   const params = await searchParams;
   const needsOperator = await portalNeedsOperator();
+
+  // A customer who is already signed in and comes back to the sign-in
+  // page is sent to their account.
+  //
+  // Without this, the sign-in form is offered to somebody who is already
+  // signed in, and asking them for their account number and a PIN they
+  // do not have is a dead end. It reads as the portal not knowing who
+  // they are, which is exactly the confusion the portal exists to
+  // remove.
+  const session = await getPortalSession();
+  if (session) redirect("/portal");
 
   return (
     <div className="flex min-h-screen flex-col bg-bone">

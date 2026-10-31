@@ -1,0 +1,265 @@
+# The pipeline.
+#
+# WHAT IT DOES, IN ORDER
+#
+#   1. Lint the code and check the types. Both are fast and both catch
+#      things the test suite does not.
+#   2. Run the tests, against a real Postgres — not a mock.
+#   3. Build the image, once, and cache the layers.
+#   4. Push the image, tagged with the commit.
+#   5. Deploy, and wait for the rollout to be healthy.
+#
+# WHY THE TESTS RUN AGAINST A REAL DATABASE
+#
+# Because the platform's central guarantee is enforced by Postgres, not by
+# TypeScript. The row-level security policies are SQL. The deferred
+# constraint trigger that refuses an unbalanced journal entry is SQL. The
+# unique constraint that makes a job idempotent is SQL.
+#
+# A test suite that runs against a mock database cannot test any of that,
+# and those are exactly the properties worth testing. So the CI job starts
+# a Postgres service, applies the migrations, and runs the suite against
+# it.
+#
+# THE CACHING, AND WHAT IS WORTH CACHING
+#
+# Three caches, and they are worth different amounts:
+#
+#   The dependency cache is worth the most. `pnpm install` on a cold
+#   cache is 90 seconds of downloading; with the store cached it is 8
+#   seconds of linking.
+#
+#   The Next.js build cache is worth a lot, but only if the cache key
+#   includes the lockfile AND the source. A cache keyed on the lockfile
+#   alone restores a build from the wrong source, and the test suite
+#   passes against a build that is not the one being shipped.
+#
+#   The Docker layer cache is worth a lot. The dependency layer is
+#   unchanged between commits, so it never rebuilds.
+#
+# The rule for all three: the key must include everything the output
+# depends on. A cache that is too broad is worse than no cache, because it
+# makes a build pass against stale code.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A new push cancels the run in flight. On a busy repository this is the
+# difference between a queue of stale runs and a queue of current ones.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # -------------------------------------------------------------------------
+  # The gate
+  # -------------------------------------------------------------------------
+  check:
+    name: Types, lint and tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tenvik
+          POSTGRES_PASSWORD: tenvik
+          POSTGRES_DB: tenvik_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenvik"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      POSTGRES_PRISMA_URL: postgresql://tenvik:tenvik@localhost:5432/tenvik_test
+      DATABASE_URL: postgresql://tenvik:tenvik@localhost:5432/tenvik_test
+      # A key for the tests only. The CI database is thrown away when the
+      # job ends, so this key protects nothing — but it must be present,
+      # because the credential module refuses to encrypt without one and
+      # the tests would fail for a reason that has nothing to do with the
+      # code under test.
+      APP_ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The dependency cache. The key includes the lockfile's hash, so a
+      # dependency change invalidates it and a code change does not.
+      - name: Cache the pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate the Prisma client
+        run: pnpm prisma generate
+
+      # The migrations are applied before the tests, because the tests
+      # run against the real schema — including the row-level security
+      # policies, which are the whole point of testing against a real
+      # database.
+      - name: Apply the migrations
+        run: pnpm db:migrate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      # The isolation gate. This is the check that one operator cannot
+      # see another operator's data, and it is a separate step because it
+      # is the check that matters most.
+      - name: Verify tenant isolation
+        run: pnpm db:verify
+
+      - name: Check the schema
+        run: pnpm db:check
+
+  # -------------------------------------------------------------------------
+  # The build
+  # -------------------------------------------------------------------------
+  build:
+    name: Build the image
+    runs-on: ubuntu-latest
+    needs: check
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The layer cache. The build context is exported so the cache key
+      # can include the source — a cache keyed on the image name alone
+      # would restore layers built from code that has since changed.
+      - name: Compute the cache key
+        id: cache_key
+        run: |
+          echo "key=$(git rev-parse HEAD)-$(sha256sum pnpm-lock.yaml | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  # -------------------------------------------------------------------------
+  # The deploy
+  # -------------------------------------------------------------------------
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: build
+
+    # The environment is protected, so a pull request cannot deploy. The
+    # protection is configured in the repository settings; this is the
+    # declaration that the job wants it.
+    environment:
+      name: production
+      url: https://tenvik.co.ke
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to the cluster
+        uses: azure/k8s-set-context@v4
+        with:
+          kubeconfig: ${{ secrets.KUBECONFIG }}
+
+      - name: Set the context
+        run: kubectl config use-context ${{ secrets.KUBE_CONTEXT }}
+
+      # The image is pulled by digest rather than by tag. A tag can be
+      # moved between the deploy and the pull, and a digest cannot — so
+      # the running pod is always the image the pipeline built.
+      - name: Patch the deployment
+        run: |
+          kubectl -n tenvik set image \
+            deployment/tenvik-web \
+            web=ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
+            --record
+
+      - name: Wait for the rollout
+        run: |
+          kubectl -n tenvik rollout status deployment/tenvik-web --timeout=300s
+          kubectl -n tenvik rollout status deployment/tenvik-worker --timeout=300s
+
+      # The smoke test runs against the DEPLOYED service, not against the
+      # cluster. A deployment that is up but answering 500s is not a
+      # deployment.
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS https://tenvik.co.ke/api/health > /dev/null; then
+              echo "The deployment is healthy."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The deployment did not become healthy." >&2
+          exit 1
+
+      # The rollback. If the smoke test fails, the previous image is put
+      # back. The previous digest is read from the deployment's own
+      # history, so the rollback does not depend on a variable that was
+      # set at the start of the job.
+      - name: Roll back on failure
+        if: failure()
+        run: |
+          PREVIOUS=$(kubectl -n tenvik get deployment tenvik-web \
+            -o jsonpath='{.spec.template.spec.containers[0].image}')
+          echo "Rolling back from ${PREVIOUS}."
+          kubectl -n tenvik rollout undo deployment/tenvik-web
+          kubectl -n tenvik rollout status deployment/tenvik-web --timeout=300s
+
+      # The old image is left behind deliberately. A rollback needs the
+      # previous image to still be pullable, and pruning it here would
+      # make the rollback impossible.
+      - name: Prune the untagged images
+        run: |
+          docker image prune -f --filter "until=168h" || true

@@ -2,7 +2,6 @@ import { requireStaff } from "@/lib/auth";
 import { listPayments } from "@/lib/data";
 import {
   paymentReconciliation,
-  RECONCILE_LABELS,
 } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
@@ -75,7 +74,7 @@ export default async function PaymentsPage() {
               <tr key={p.id}>
                 <td className="px-3 py-2 text-zinc-300">
                   {p.customer?.fullName ?? "—"}
-                  <div className="font-mono text-[10px] text-zinc-600">
+                  <div className="font-mono text-[10px] text-zinc-500">
                     {p.customer?.accountNumber}
                   </div>
                 </td>
@@ -102,7 +101,7 @@ export default async function PaymentsPage() {
         )}
       </Card>
 
-      <p className="mt-3 text-xs text-zinc-600">
+      <p className="mt-3 text-xs text-zinc-500">
         A payment is settled only when a payment event exists under a unique
         receipt reference with matching ledger entries. An open status here
         means no callback and no query result has confirmed it yet.

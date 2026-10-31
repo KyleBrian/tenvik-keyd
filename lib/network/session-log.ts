@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { getPrisma, withTenant } from "@/lib/db";
+import { withTenant } from "@/lib/db";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
 
 /**
@@ -304,7 +304,6 @@ export async function usageSummary(
     accessType?: AccessType;
   },
 ): Promise<UsageSummary[]> {
-  const prisma = getPrisma();
   const granularity = options.granularity ?? "day";
 
   return withTenant(tenantId, async (tx) => {
