@@ -77,6 +77,8 @@ function fakeStore(): PortalStore & {
     {
       id: "sub-a",
       status: "active",
+      siteName: "Nairobi West",
+      siteCode: "NRB-WEST",
       currentPeriodStart: new Date("2026-03-01T00:00:00Z"),
       currentPeriodEnd: new Date("2026-04-01T00:00:00Z"),
       isTrial: false,
