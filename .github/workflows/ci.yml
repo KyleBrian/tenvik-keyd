@@ -120,13 +120,6 @@ jobs:
       - name: Generate the Prisma client
         run: pnpm prisma generate
 
-      # The SQL files below are additive constraint/RLS migrations. The base
-      # tables come from the Prisma schema, so create that schema first on the
-      # disposable CI database. Without this step 0002 tries to alter
-      # journal_lines before journal_lines exists.
-      - name: Create the Prisma base schema
-        run: pnpm prisma db push --skip-generate
-
       # The migrations are applied before the tests, because the tests
       # run against the real schema — including the row-level security
       # policies, which are the whole point of testing against a real

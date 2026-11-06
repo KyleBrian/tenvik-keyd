@@ -55,6 +55,25 @@ if (files.length === 0) {
   process.exit(1);
 }
 
+// The SQL files are additive constraint/RLS migrations. The base tables come
+// from the Prisma schema, so an ephemeral CI database must be bootstrapped
+// before 0002 tries to alter journal_lines. Keep this automatic only for CI
+// and tests; production setup runs db:push explicitly through db:setup.
+if (process.env.CI === "true" || process.env.NODE_ENV === "test") {
+  const prisma = join(root, "node_modules", ".bin", "prisma");
+  console.log("Creating the Prisma base schema for the disposable database...\n");
+  const bootstrap = spawnSync(
+    prisma,
+    ["db", "push", "--skip-generate"],
+    { stdio: "inherit" },
+  );
+
+  if (bootstrap.status !== 0) {
+    console.error("The Prisma base schema could not be created.");
+    process.exit(bootstrap.status ?? 1);
+  }
+}
+
 console.log(`Applying ${files.length} migration(s) in order:\n`);
 
 for (const file of files) {
