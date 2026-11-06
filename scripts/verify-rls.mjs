@@ -107,6 +107,13 @@ const NOT_FORCED_TABLES = new Set([
   // information is already readable through staff_users, which is exempt
   // for the same reason, so this adds no exposure.
   "tenant_memberships",
+  // A collector presents a token, and the platform has to find out which
+  // collector it belongs to before it knows which tenant the request is
+  // for. The tenant is a property of the row being looked up, so looking
+  // the row up by tenant is circular — exactly as it is for a staff
+  // session and a password-reset token, which are exempt for the same
+  // reason.
+  "site_collectors",
 ]);
 
 async function main() {

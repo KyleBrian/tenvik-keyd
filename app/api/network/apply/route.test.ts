@@ -94,6 +94,11 @@ function fakeTx() {
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    // The route writes an audit row when the wiring finishes, so that the
+    // operator can find out later what the platform did to their router.
+    auditLog: {
+      create: vi.fn(),
+    },
   };
 }
 

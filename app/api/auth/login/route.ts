@@ -11,7 +11,7 @@ import {
 } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
-import { databaseUnavailable, requestId } from "@/lib/http";
+import { databaseUnavailable, json, requestId } from "@/lib/http";
 import { limit, BUDGETS, clientAddress } from "@/lib/rate-limit";
 import { recordLoginAttempt } from "@/lib/audit";
 import {
@@ -95,7 +95,25 @@ function organisationSlugFromCookie(header: string | null): string | null {
 
 export async function POST(req: Request) {
   const id = requestId();
-  const form = await req.formData();
+
+  // The sign-in form posts form-encoded fields. A client that sends JSON
+  // instead gets a 400 that says so, rather than a 500 from a parser that
+  // threw. The failure was never the caller's fault, and it did not stop
+  // the attempt from being recorded.
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    await recordLoginAttempt({
+      email: null,
+      ip: clientAddress(req),
+      userAgent: req.headers.get("user-agent"),
+      ok: false,
+      reason: "bad_request",
+    });
+    return json({ error: "send the sign-in fields as a form" }, { status: 400 });
+  }
+
   const parsed = Body.safeParse({
     email: form.get("email"),
     password: form.get("password"),

@@ -19,6 +19,7 @@
 
 import { useState } from "react";
 import { Button, Card, Input, Select } from "@/components/ui";
+import { formatMoney } from "@/lib/analytics";
 
 export interface VoucherPlan {
   id: string;
@@ -38,7 +39,15 @@ export function VoucherStore({
   plans: VoucherPlan[];
   routers: VoucherRouter[];
 }) {
-  const [planId, setPlanId] = useState(plans[0]?.id ?? "");
+  // The default is the first plan that costs something.
+  //
+  // The shelf starts with a free trial on it, and a free trial first in
+  // the list means a batch of codes worth nothing is one click away from
+  // being made and sold. The free plan is still in the list — it is a
+  // legitimate thing to sell — it is just not the one the form starts on.
+  const [planId, setPlanId] = useState(
+    plans.find((p) => Number(p.priceMinor) > 0)?.id ?? plans[0]?.id ?? "",
+  );
   const [quantity, setQuantity] = useState("10");
   const [price, setPrice] = useState("");
   const [validityDays, setValidityDays] = useState("1");
@@ -133,7 +142,13 @@ export function VoucherStore({
           <Select
             label="Plan"
             name="planId"
-            options={plans.map((p) => ({ value: p.id, label: p.name }))}
+            options={plans.map((p) => ({
+              value: p.id,
+              label:
+                Number(p.priceMinor) > 0
+                  ? `${p.name} — ${formatMoney(BigInt(p.priceMinor))}`
+                  : `${p.name} — free`,
+            }))}
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
           />

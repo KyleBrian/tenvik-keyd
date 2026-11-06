@@ -79,7 +79,7 @@ export default async function ArrearsPage() {
                 label: AGEING_LABELS[bucket.bucket] ?? bucket.bucket,
                 value: Number(bucket.amountMinor / 100n),
               }))}
-              formatValue={(v) => `KSh ${v.toLocaleString("en-KE")}`}
+              formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
             />
           )}
         </Card>

@@ -128,7 +128,7 @@ export default async function SubscriberDetailPage({
               defaultValue={sub.planId}
               options={plans.map((p) => ({
                 value: p.id,
-                label: `${p.name} — KSh ${Number(p.priceMinor / 100n).toLocaleString("en-KE")}`,
+                label: `${p.name} — KES ${Number(p.priceMinor / 100n).toLocaleString("en-KE")}`,
               }))}
             />
             <Select

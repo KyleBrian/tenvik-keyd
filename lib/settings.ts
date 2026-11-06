@@ -182,6 +182,31 @@ export const DEFAULT_PORTAL = {
  * What a new operator's starter plans look like, and what a new
  * subscription inherits.
  */
+/**
+ * The hotspot portal.
+ *
+ * The portal is the page a customer sees on their phone when they connect
+ * to the wifi. It is the operator's front door, so it carries the
+ * operator's name, the operator's colour and the operator's phone number —
+ * not ours.
+ */
+export const DEFAULT_HOTSPOT = {
+  /** The name on top of the portal. */
+  portalTitle: "",
+  /** One line under the name. */
+  tagline: "",
+  /** An image URL for the logo. */
+  logoUrl: "",
+  /** The accent colour, as a hex value. */
+  accent: "#2E9E82",
+  /** The number a stuck customer calls. */
+  supportPhone: "",
+  /** The address a stuck customer writes to. */
+  supportEmail: "",
+  /** Whether the packages are offered on the portal. */
+  showPackages: true,
+};
+
 export const DEFAULT_PLAN_DEFAULTS = {
   /** The default validity, in days. 30 is a month. */
   defaultValidityDays: 30,
@@ -205,6 +230,7 @@ export type SettingsSection =
   | "security"
   | "notifications"
   | "portal"
+  | "hotspot"
   | "plan_defaults";
 
 const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
@@ -215,6 +241,7 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   security: DEFAULT_SECURITY,
   notifications: {},
   portal: DEFAULT_PORTAL,
+  hotspot: DEFAULT_HOTSPOT,
   plan_defaults: DEFAULT_PLAN_DEFAULTS,
 };
 

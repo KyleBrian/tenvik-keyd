@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
+import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { advancePeriod } from "@/lib/billing/proration";
 import { encryptCredential } from "@/lib/credentials";
@@ -10,10 +11,14 @@ import {
   isAcceptableRadiusPassword,
 } from "@/lib/radius/password";
 import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
+import { resolveRouter } from "@/lib/network/router-target";
+import { RouterOsClient } from "@/lib/network/routeros";
+import { limitForPlan } from "@/lib/network/accounts";
 
 const Body = z.object({
   fullName: z.string().min(1),
-  accountNumber: z.string().min(1),
+  // Optional now: one is generated when the operator leaves it blank.
+  accountNumber: z.string().optional(),
   phone: z.string().regex(/^254\d{9}$/, "Phone must be E.164, e.g. 254712345009"),
   email: z.string().email().optional().or(z.literal("")),
   planId: z.string().uuid(),
@@ -22,6 +27,18 @@ const Body = z.object({
   trialAutoConvert: z.boolean().optional(),
   // The PPPoE password. Optional — one is generated when it is left blank.
   radiusPassword: z.string().optional(),
+  // Which site serves this subscriber. The site is the town, the estate or
+  // the estate's estate, and it is what makes "the service in Westlands is
+  // down" a sentence the platform can say.
+  siteId: z.string().uuid().optional(),
+  // How they are connected: fiber | wireless | fixed_wireless | hotspot.
+  connectionType: z
+    .enum(["fiber", "wireless", "fixed_wireless", "hotspot"])
+    .optional(),
+  // Which kind of account they get: a PPPoE secret or a hotspot user.
+  accessType: z.enum(["pppoe", "hotspot"]).optional(),
+  // Put the account on this router before the form comes back.
+  nasDeviceId: z.string().uuid().optional(),
 });
 
 /** List the subscribers on this operator's account. */
@@ -57,7 +74,7 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const parsed = Body.safeParse({
     fullName: form.get("fullName"),
-    accountNumber: form.get("accountNumber"),
+    accountNumber: (form.get("accountNumber") as string) || undefined,
     phone: form.get("phone"),
     email: form.get("email") || undefined,
     planId: form.get("planId"),
@@ -65,6 +82,10 @@ export async function POST(req: Request) {
     startTrial: form.get("startTrial") === "1",
     trialAutoConvert: form.get("trialAutoConvert") === "1",
     radiusPassword: (form.get("radiusPassword") as string) || undefined,
+    siteId: (form.get("siteId") as string) || undefined,
+    connectionType: (form.get("connectionType") as string) || undefined,
+    accessType: (form.get("accessType") as string) || undefined,
+    nasDeviceId: (form.get("nasDeviceId") as string) || undefined,
   });
 
   if (!parsed.success) {
@@ -77,6 +98,32 @@ export async function POST(req: Request) {
 
   const input = parsed.data;
   const now = new Date();
+  const startedAt = Date.now();
+
+  /**
+   * The account number.
+   *
+   * Left to the operator it is one more field to get wrong, and a
+   * duplicated account number is a customer whose bill goes to somebody
+   * else. So one is made when the field is blank: the operator's next
+   * number in their own series.
+   */
+  let accountNumber = input.accountNumber?.trim() ?? "";
+  if (!accountNumber) {
+    const last = await withTenant(session.tenantId, (tx) =>
+      tx.customer.findFirst({
+        where: { tenantId: session.tenantId, accountNumber: { startsWith: "ACC-" } },
+        orderBy: { accountNumber: "desc" },
+        select: { accountNumber: true },
+      }),
+    );
+    const lastNumber = Number.parseInt(
+      (last?.accountNumber ?? "ACC-0000").replace("ACC-", ""),
+      10,
+    );
+    const next = Number.isFinite(lastNumber) ? lastNumber + 1 : 1;
+    accountNumber = `ACC-${String(next).padStart(4, "0")}`;
+  }
 
   // The PPPoE password.
   //
@@ -115,7 +162,7 @@ export async function POST(req: Request) {
     const existing = await tx.customer.findFirst({
       where: {
         tenantId: session.tenantId,
-        accountNumber: input.accountNumber,
+        accountNumber,
       },
     });
     if (existing) return { error: "Account number already in use" };
@@ -125,7 +172,7 @@ export async function POST(req: Request) {
     const customer = await tx.customer.create({
       data: {
         tenantId: session.tenantId,
-        accountNumber: input.accountNumber,
+        accountNumber,
         fullName: input.fullName,
         phone: input.phone,
         email: input.email || null,
@@ -145,10 +192,13 @@ export async function POST(req: Request) {
         cycleAnchor: now,
         currentPeriodStart: start,
         currentPeriodEnd: end,
-        radiusUsername: input.accountNumber
+        radiusUsername: accountNumber
           .toLowerCase()
           .replace(/[^a-z0-9]/g, "")
           .slice(0, 32),
+        accessType: input.accessType ?? "pppoe",
+        connectionType: input.connectionType ?? null,
+        siteId: input.siteId ?? null,
         radiusPassword: encryptCredential(
           session.tenantId,
           "radius_password",
@@ -174,21 +224,113 @@ export async function POST(req: Request) {
       },
     });
 
-    return { subscription, customer };
+    return { subscription, customer, plan };
   });
 
   if ("error" in result && result.error) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
 
+  /**
+   * Put the account on the router now.
+   *
+   * The operator asked for it, so it happens before the form comes back —
+   * a subscriber who cannot dial in yet is a subscriber who is not on
+   * service. A router that cannot be reached is reported and does not
+   * undo the sale: the subscription is written either way, and the
+   * provisioning job will catch up.
+   */
+  let router: { ok: boolean; error?: string } | null = null;
+
+  if (input.nasDeviceId) {
+    const resolved = await resolveRouter(session.tenantId, input.nasDeviceId);
+    if (!resolved.ok) {
+      router = { ok: false, error: resolved.error };
+    } else {
+      const client = new RouterOsClient({
+        host: resolved.router.host,
+        username: resolved.router.username,
+        password: resolved.router.password,
+        timeoutMs: 10000,
+      });
+      try {
+        await client.login();
+        const limits = limitForPlan(
+          result.plan!.downloadKbps,
+          result.plan!.uploadKbps,
+        );
+        const kind = input.accessType === "hotspot" ? "hotspot" : "pppoe";
+        const existing = await client.command(
+          kind === "hotspot"
+            ? ["/ip/hotspot/user/print"]
+            : ["/ppp/secret/print"],
+        );
+        if (!existing.some((row) => row["name"] === result.subscription!.radiusUsername)) {
+          if (kind === "hotspot") {
+            await client.addHotspotUser({
+              name: result.subscription!.radiusUsername,
+              password,
+              limitUp: limits.limitUp,
+              limitDown: limits.limitDown,
+            });
+          } else {
+            await client.addPppSecret({
+              name: result.subscription!.radiusUsername,
+              password,
+            });
+          }
+        }
+        router = { ok: true };
+      } catch (err) {
+        router = {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      } finally {
+        client.close();
+      }
+    }
+  }
+
+  // The record of what was done.
+  //
+  // Adding a subscriber is the single most consequential thing an operator
+  // does in this platform: it creates a customer, a subscription and a
+  // bill. If it is not in the log, then "who added this, and when" has no
+  // answer, and the platform analytics cannot say how much of the system
+  // is actually being used.
+  await audit(
+    auditContext(session, req),
+    "subscriber.created",
+    "subscription",
+    result.subscription!.id,
+    {
+      after: {
+        accountNumber,
+        planId: result.plan!.id,
+        siteId: result.subscription!.siteId ?? null,
+        connectionType: result.subscription!.connectionType ?? null,
+        accessType: result.subscription!.accessType,
+        routerWritten: router?.ok ?? false,
+        durationMs: Date.now() - startedAt,
+      },
+    },
+  );
+
   return NextResponse.json(
     {
       id: result.subscription!.id,
+      accountNumber,
       radiusUsername: result.subscription!.radiusUsername,
       // The password is returned once, here, and never again. There is no
       // endpoint that will hand it back: it is encrypted at rest, and the
       // operator has to write it down or send it to the subscriber now.
       radiusPassword: password,
+      router,
+      // How long it took. An operator adding fifty subscribers in an
+      // afternoon should be able to see that the platform is not the slow
+      // part of their day.
+      durationMs: Date.now() - startedAt,
     },
     { status: 201 },
   );

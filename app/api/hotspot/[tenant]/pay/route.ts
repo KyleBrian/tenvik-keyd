@@ -1,0 +1,236 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { json } from "@/lib/http";
+import { withTenant } from "@/lib/db";
+import { normalisePhone } from "@/lib/phone";
+import { resolveHotspotTenant, HOTSPOT_PACKET_HOURS } from "@/lib/hotspot/portal";
+import { encryptCredential } from "@/lib/credentials";
+import { generateRadiusPassword } from "@/lib/radius/password";
+import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
+import { readCredential } from "@/lib/credentials";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Buy a packet on the portal.
+ *
+ * THE ORDER OF THINGS
+ *
+ * The subscription is created BEFORE the payment is pushed, with the status
+ * "pending", and the payment intent points at it. That ordering matters:
+ * when the money lands, the platform's release job is handed the
+ * subscription id and it knows exactly which service to switch on. If the
+ * order were the other way round, there would be a window in which the
+ * money had arrived and nothing knew what to do with it.
+ *
+ * Nothing is switched on before the money arrives. The portal polls the
+ * status endpoint, and the endpoint only answers "connected" once the
+ * payment has actually settled.
+ */
+
+const Body = z.object({
+  planId: z.string().uuid(),
+  phone: z.string().min(6),
+  fullName: z.string().optional(),
+  routerId: z.string().uuid().optional(),
+});
+
+export async function POST(
+  req: Request,
+  { params }: { params: Promise<{ tenant: string }> },
+) {
+  const { tenant: slug } = await params;
+  const tenant = await resolveHotspotTenant(slug);
+  if (!tenant) {
+    return json({ error: "this portal is not set up" }, { status: 404 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const parsed = Body.safeParse(body);
+  if (!parsed.success) {
+    return json(
+      { error: "a package and a phone number are both needed" },
+      { status: 400 },
+    );
+  }
+
+  const input = parsed.data;
+  const phone = normalisePhone(input.phone);
+  if (phone.length < 9) {
+    return json({ error: "that phone number is not complete" }, { status: 400 });
+  }
+
+  const context = await withTenant(tenant.id, async (tx) => {
+    const plan = await tx.plan.findFirst({
+      where: {
+        id: input.planId,
+        tenantId: tenant.id,
+        isActive: true,
+        isHotspot: true,
+      },
+      select: { id: true, name: true, priceMinor: true },
+    });
+    if (!plan) return { error: "that package is not available" };
+    if (plan.priceMinor <= 0n) {
+      return { error: "that package cannot be bought — redeem a code instead" };
+    }
+
+    const accountNumber = `hs-${phone.replace(/\D/g, "")}`;
+    let customer = await tx.customer.findFirst({
+      where: { tenantId: tenant.id, accountNumber },
+      select: { id: true, accountNumber: true },
+    });
+
+    if (!customer) {
+      customer = await tx.customer.create({
+        data: {
+          tenantId: tenant.id,
+          accountNumber,
+          fullName:
+            input.fullName?.trim() ||
+            `Hotspot ${phone.replace(/\D/g, "").slice(-4)}`,
+          phone: `254${phone.replace(/\D/g, "").slice(-9)}`,
+          status: "active",
+        },
+        select: { id: true, accountNumber: true },
+      });
+    }
+
+    const now = new Date();
+    const expiry = new Date(
+      now.getTime() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000,
+    );
+    const username = `hs${phone.replace(/\D/g, "").slice(-9)}`;
+    const password = generateRadiusPassword();
+
+    // Pending: the service exists in the books but is not switched on
+    // until the money arrives.
+    const subscription = await tx.subscription.create({
+      data: {
+        tenantId: tenant.id,
+        customerId: customer.id,
+        planId: plan.id,
+        status: "pending",
+        cycleAnchor: now,
+        currentPeriodStart: now,
+        currentPeriodEnd: expiry,
+        radiusUsername: username,
+        radiusPassword: encryptCredential(
+          tenant.id,
+          "radius_password",
+          password,
+        ),
+        accessType: "hotspot",
+        connectionType: "hotspot",
+        autoRenew: false,
+      },
+      select: { id: true },
+    });
+
+    const intent = await tx.paymentIntent.create({
+      data: {
+        tenantId: tenant.id,
+        customerId: customer.id,
+        subscriptionId: subscription.id,
+        amountMinor: plan.priceMinor,
+        currency: "KES",
+        phone: `254${phone.replace(/\D/g, "").slice(-9)}`,
+        status: "initiated",
+        metadata: {
+          source: "hotspot_portal",
+          subscriptionId: subscription.id,
+          planId: plan.id,
+          planName: plan.name,
+          accountNumber: customer.accountNumber,
+        },
+      },
+      select: { id: true },
+    });
+
+    return { plan, customer, subscription, intent };
+  });
+
+  if ("error" in context && typeof context.error === "string") {
+    return json({ error: context.error }, { status: 400 });
+  }
+
+  const { plan, intent, subscription } = context as {
+    plan: { id: string; name: string; priceMinor: bigint };
+    intent: { id: string };
+    subscription: { id: string };
+  };
+
+  const full = await withTenant(tenant.id, (tx) =>
+    tx.tenant.findUnique({
+      where: { id: tenant.id },
+      select: {
+        mpesaConsumerKey: true,
+        mpesaConsumerSecret: true,
+        mpesaShortCode: true,
+        mpesaPasskey: true,
+        mpesaEnvironment: true,
+      },
+    }),
+  );
+
+  if (!full?.mpesaConsumerKey || !full.mpesaShortCode) {
+    return json(
+      { error: "M-Pesa is not set up for this operator yet" },
+      { status: 503 },
+    );
+  }
+
+  const creds: DarajaCredentials = {
+    consumerKey: full.mpesaConsumerKey,
+    consumerSecret: readCredential(
+      tenant.id,
+      "mpesa_consumer_secret",
+      full.mpesaConsumerSecret,
+    )!,
+    shortCode: full.mpesaShortCode,
+    passkey:
+      readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
+    env: (full.mpesaEnvironment as "sandbox" | "production") ?? "sandbox",
+  };
+
+  try {
+    const { checkoutRequestId, merchantRequestId } = await stkPush(creds, {
+      phone: `254${phone.replace(/\D/g, "").slice(-9)}`,
+      amountMinor: plan.priceMinor,
+      accountReference: `hs${phone.replace(/\D/g, "").slice(-9)}`,
+      transactionDesc: plan.name,
+      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+    });
+
+    await withTenant(tenant.id, (tx) =>
+      tx.paymentIntent.update({
+        where: { id: intent.id },
+        data: { checkoutRequestId, merchantRequestId, status: "pending" },
+      }),
+    );
+
+    return json({
+      ok: true,
+      intentId: intent.id,
+      subscriptionId: subscription.id,
+      amountMinor: plan.priceMinor.toString(),
+      planName: plan.name,
+    });
+  } catch (err) {
+    await withTenant(tenant.id, (tx) =>
+      tx.paymentIntent.update({
+        where: { id: intent.id },
+        data: { status: "failed" },
+      }),
+    );
+    return json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "the payment prompt could not be sent",
+      },
+      { status: 502 },
+    );
+  }
+}

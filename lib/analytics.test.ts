@@ -190,13 +190,13 @@ describe("overview assembly", () => {
 
 describe("formatting", () => {
   it("formats money without float drift", () => {
-    expect(formatMoney(150000n)).toBe("KSh 1,500.00");
-    expect(formatMoney(0n)).toBe("KSh 0.00");
-    expect(formatMoney(-5000n)).toBe("-KSh 50.00");
+    expect(formatMoney(150000n)).toBe("KES 1,500.00");
+    expect(formatMoney(0n)).toBe("KES 0.00");
+    expect(formatMoney(-5000n)).toBe("-KES 50.00");
   });
 
   it("compacts large amounts", () => {
-    expect(formatMoneyCompact(150000000n)).toBe("KSh 1.5M");
-    expect(formatMoneyCompact(4500000n)).toBe("KSh 45K");
+    expect(formatMoneyCompact(150000000n)).toBe("KES 1.5M");
+    expect(formatMoneyCompact(4500000n)).toBe("KES 45K");
   });
 });

@@ -26,6 +26,13 @@ export interface PlanSeed {
   dataCapBytes: bigint;
   radiusGroup: string;
   description?: string;
+  /**
+   * Whether this package is sold on the hotspot portal.
+   *
+   * A new operator gets one packet on the shelf, so the portal has
+   * something on it the moment they sign up rather than an empty page.
+   */
+  isHotspot?: boolean;
 }
 
 export const LEDGER_ACCOUNTS: readonly LedgerAccountSeed[] = [
@@ -49,6 +56,7 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
     uploadKbps: 1000,
     dataCapBytes: 100n * GIGABYTE,
     radiusGroup: "plan-5m",
+    description: "5 Mbps down, 1 Mbps up, 100 GB a month",
   },
   {
     name: "Home 10 Mbps",
@@ -58,6 +66,7 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
     uploadKbps: 2000,
     dataCapBytes: 200n * GIGABYTE,
     radiusGroup: "plan-10m",
+    description: "10 Mbps down, 2 Mbps up, 200 GB a month",
   },
   {
     name: "Business 20 Mbps",
@@ -67,6 +76,7 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
     uploadKbps: 5000,
     dataCapBytes: 500n * GIGABYTE,
     radiusGroup: "plan-20m",
+    description: "20 Mbps down, 5 Mbps up, 500 GB a month",
   },
   {
     name: "Hotspot Daily",
@@ -76,6 +86,8 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
     uploadKbps: 1000,
     dataCapBytes: 2n * GIGABYTE,
     radiusGroup: "plan-hotspot",
+    description: "2 Mbps, 2 GB, valid for 24 hours",
+    isHotspot: true,
   },
   {
     name: "Free Trial 14 Days",
@@ -85,6 +97,7 @@ export const STARTER_PLANS: readonly PlanSeed[] = [
     uploadKbps: 1000,
     dataCapBytes: 10n * GIGABYTE,
     radiusGroup: "trial",
+    description: "14 days free, for a new line",
   },
 ] as const;
 
@@ -150,6 +163,7 @@ export async function bootstrapTenant(
         uploadKbps: plan.uploadKbps,
         dataCapBytes: plan.dataCapBytes,
         radiusGroup: plan.radiusGroup,
+        isHotspot: plan.isHotspot ?? false,
       })),
       skipDuplicates: true,
     });
@@ -173,7 +187,7 @@ export async function bootstrapTenant(
   for (const plan of STARTER_PLANS) {
     await tx.plan.upsert({
       where: { tenantId_slug: { tenantId, slug: plan.slug } },
-      update: {},
+      update: { isHotspot: plan.isHotspot ?? false },
       create: {
         tenantId,
         name: plan.name,
@@ -184,6 +198,7 @@ export async function bootstrapTenant(
         uploadKbps: plan.uploadKbps,
         dataCapBytes: plan.dataCapBytes,
         radiusGroup: plan.radiusGroup,
+        isHotspot: plan.isHotspot ?? false,
       },
     });
   }

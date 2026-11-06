@@ -75,6 +75,7 @@ import "@/lib/worker/handlers/billing";
 import "@/lib/worker/handlers/usage";
 import "@/lib/worker/handlers/notifications";
 import "@/lib/worker/handlers/network";
+import "@/lib/worker/handlers/discovery";
 
 export const dynamic = "force-dynamic";
 

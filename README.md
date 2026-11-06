@@ -43,7 +43,7 @@ Postgres does not apply RLS to the table owner, and the application role owns
 the tables. The fix is `FORCE ROW LEVEL SECURITY`, and the deployment gate
 verifies it.
 
-**Seven tables cannot be forced**, because the platform has to read them
+**Eight tables cannot be forced**, because the platform has to read them
 *before* it knows which tenant the caller belongs to, or because a system
 job crosses tenants on purpose:
 
@@ -55,6 +55,7 @@ job crosses tenants on purpose:
 | `payment_intents`, `payment_events` | The M-Pesa callback arrives with a merchant reference, not a tenant. |
 | `job_queue` | The runner claims work for every operator in one statement. That is the point of it. |
 | `tenant_memberships` | Choosing which organisation a person lands in **is** the act of determining the tenant. The same information is already readable through `staff_users`, so this adds no exposure. |
+| `site_collectors` | A collector at a branch office presents a token, and the platform has to find out which collector it belongs to before it knows which operator the request is for. Same circularity, same reason. |
 
 They keep RLS enabled with their policies in place and are filtered by the
 application layer. The residual risk is real and is written down in
@@ -131,7 +132,7 @@ Then:
 
 ```bash
 docker compose up -d
-docker compose exec web pnpm db:setup     # migrate, seed, verify isolation
+docker compose exec web pnpm db:setup     # migrate, verify isolation, check schema
 ```
 
 The platform is on `http://localhost:8080`. nginx terminates TLS in front of
@@ -142,13 +143,19 @@ it; point a certificate at `deploy/nginx/certs/` when you have one.
 ```bash
 pnpm install
 cp .env.example .env      # fill it in
-pnpm db:setup             # migrate, seed, verify isolation
+pnpm db:setup             # migrate, verify isolation, check schema
 pnpm dev
 ```
 
 You need Postgres 15 or later. The `db:setup` script applies every migration
-in order, seeds the starter plans and the chart of accounts, and then runs the
-tenant-isolation check — so if it finishes, the database is correct.
+in order, runs the tenant-isolation check and compares the database against
+the schema — so if it finishes, the database is correct.
+
+It does not seed a demo operator. The database comes up empty, and the chart
+of accounts and the starter packages are made for each operator when they
+sign up. If you want the demo operator to look at screens with content in
+them, run `pnpm db:seed:demo` — and remove it afterwards with
+`pnpm db:remove-demo -- --yes`.
 
 ---
 
@@ -328,6 +335,165 @@ so rather than showing zero.
 
 ---
 
+## Finding the routers
+
+The old workflow asked the technician to type the router's address, its MAC,
+its name and its credentials into a form, and then told them whether they
+had got it right. The new one asks them to **point at the box**.
+
+### What the platform can do on its own
+
+| Mechanism | What it sees | Credentials needed |
+|---|---|---|
+| **MNDP** | MikroTik's own neighbour protocol. Reports model, board, version and MAC address for every MikroTik on the segment. | none |
+| **LLDP / CDP** | The open and Cisco neighbour protocols, over SNMP. Sees the switches, the access points and the cabinets. | SNMP community |
+| **DHCP leases** | Everything that asks for an address, with the hostname it asked for. | none |
+| **ARP table** | Everything that has talked to the router recently, DHCP or not. | none |
+| **Port sweep** | The RouterOS API and the web interface on every address in a range. | none |
+| **Collector** | The same, but run at a site the platform cannot reach. | collector token |
+
+RouterOS 7 reads LLDP and CDP as well as MNDP and puts all three in
+`/ip/neighbor/print`. So **one authenticated read of a router's neighbour
+table reveals the MikroTiks, the switches and the access points around
+it** — with their models and their addresses.
+
+That is what makes this zero-touch rather than zero-typing: the platform
+needs exactly **one** router it can already log in to, and it finds the rest
+of the network from there.
+
+### The technician's side
+
+1. **Press one button.** No address, no MAC, no name.
+2. **The devices come back**, each one saying what it is, what it is
+   running and what the platform can do with it.
+3. **Press one button on the one you want**, type the password if the
+   platform does not have it, and confirm.
+
+The manual form is still there — behind a disclosure, not in front of it.
+It is for the router the platform genuinely cannot see, behind a firewall
+nobody controls.
+
+### Adopting a device
+
+Adoption does five things, and it is careful about the order:
+
+1. **Proves it is what it claims** — logs in over the RouterOS API and reads
+   the board, the version, the serial number, the identity and the router's
+   own MAC address.
+2. **Checks whether it is already managed** — matching on the **MAC
+   address** first, because that is the one identifier that does not change
+   when a router is re-addressed. A router that is already managed is
+   **updated**, never registered a second time.
+3. **Saves it**, with the credentials encrypted and the site attached. The
+   site is inherited from the router the device was discovered through, so
+   it is right without anybody being asked.
+4. **Writes back what it learned** about the hardware.
+5. **Asks before changing anything on the router.**
+
+### The router is not changed unless you ask
+
+Writing the RADIUS settings changes how **every subscriber** on that router
+authenticates. It is the right thing to do and it is not something to do
+behind somebody's back.
+
+So it is off unless the request says `applyRadius: true`. Without it, the
+router is registered, monitored and synchronised — and the response says
+exactly that the RADIUS settings were left alone.
+
+### The collector
+
+The platform reaches a router by opening an **outbound** connection to it.
+That works when the router can be routed to. It does not work when the site
+is behind a NAT with no port forward, when there is no tunnel, or when the
+link is down — which is exactly when somebody wants to know what is on the
+other end.
+
+So a collector runs **at** the site:
+
+```bash
+export COLLECTOR_TOKEN=isc_...          # from the console, shown once
+export COLLECTOR_PLATFORM=https://your-platform.example
+node scripts/collector-agent.mjs
+```
+
+It needs nothing but Node — no dependencies, because the machine it runs on
+is usually a router's own Linux box. It polls for work over one outbound
+HTTPS connection, sweeps locally, and posts the result back.
+
+Its token is stored as a SHA-256 hash, exactly like every other token in the
+platform, and it authenticates **one** thing: reporting devices for its own
+site. It cannot read subscribers, it cannot change a router, and it cannot
+see another operator's data.
+
+### What keeps running in the background
+
+| Job | Every | What it does |
+|---|---|---|
+| `sync_network_devices` | 15 min | Reads every managed router, refreshes what the platform knows about it, and records its health. |
+| `prune_discovered_devices` | 1 hour | Forgets the devices that have been gone for a month. An adopted device is never pruned. |
+
+A router that does not answer is **data, not an exception** — it is recorded
+as offline and the job moves on. And a router that answers but **refuses the
+login** is recorded as its own state, because "the password is wrong" and
+"the router is down" have completely different fixes and the summary must
+not blur them.
+
+### Four bugs this work uncovered
+
+**The sweep expanded a CIDR to nothing.** The range expansion counted
+**octets** where it had to count **bits**. A CIDR's length says how many
+bits are the network part, so a /24 has eight host bits — 256 addresses —
+but `4 - 24` is negative, and a loop running from 1 to a negative bound
+runs zero times.
+
+The result was that a sweep of `192.168.1.0/24` — the default value in the
+console, and the most common thing an operator types — expanded to **no
+addresses**, touched nothing, and reported that the network was empty. The
+sweep looked like it worked and did nothing. The partial-address form
+(`192.168.1.`) had the same problem for a different reason: `slice(0, -1)`
+took the trailing dot off, so the private-range check was run against
+`192.168.11` — a different address in a different octet.
+
+Both are fixed, and both are covered by `lib/network/discover.test.ts`.
+
+**Two reads at once came back mixed up.** A RouterOS reply is a *stream of
+sentences*, and the client cannot tell which sentence belongs to which
+command. Two commands in flight at once means the first reader consumes the
+second command's rows.
+
+That is not theoretical: it happens whenever two reads are started together
+with `Promise.all`, which is the obvious way to write code that reads
+several things at once. The result was a neighbour table silently mixed
+with the ARP table — the platform describing one device's details as
+belonging to another.
+
+The fix is in the client, where it belongs: `RouterOsClient.command()` now
+goes through a queue, so only one command is ever in flight on a socket.
+That also repairs `readLiveSessions()`, which had the same problem.
+
+**The isolation gate could never pass.** `scripts/e2e-isolation.ts` created
+a customer for one operator and then asserted that the *other* operator
+could see exactly one row — its own. On a fresh database that operator had
+no rows, so the assertion failed and the release gate failed, every time,
+for a reason that had nothing to do with isolation.
+
+**A database outage became an opaque 500.** The rate limiter keeps its
+counters in the same database as everything else, and the write was not
+guarded. When the database went away, the counter's error escaped the
+limiter and turned *every* endpoint into a 500 with an empty body — so the
+outage looked like a bug in the endpoint rather than what it was, a
+database that cannot be reached.
+
+That was the last gate to fail. The platform already goes to some trouble
+to explain exactly this ("the service is temporarily unavailable", with a
+reference number in the log beside the real error), and the limiter was
+taking the explanation away. The counter now fails **open**: the request
+proceeds, and the endpoint's own database call produces the proper answer.
+The only thing lost for as long as the database is down is the limit
+itself — and a database that is down is refusing the work anyway.
+
+---
+
 ## Routing
 
 There are two populations and they sign in with two different things.
@@ -437,6 +603,8 @@ lib/
   billing/           Invoicing, proration, trials, vouchers, renewals.
   ledger/            Double-entry posting.
   network/           The RouterOS client, queues, DHCP, walled garden.
+    discovery/       Finding the routers: identity, the collectors, the
+                     SNMP client, adoption, the background sync.
   radius/            The projection, the FreeRADIUS writer, nas, groups.
   analytics/         The operator's numbers. advanced.ts is the board,
                      sites.ts is the estate.
@@ -472,6 +640,32 @@ this codebase, read three files first and match them.
 The tests run against a real Postgres, not a mock — because the platform's
 central guarantees are enforced by Postgres (the RLS policies, the balance
 constraint, the idempotency key). A mock cannot test any of that.
+
+### Checking the router discovery against a real database
+
+The discovery work adds three tables, two of which are RLS-*forced*, so the
+isolation has to be proven rather than asserted. The platform's own gate
+does it:
+
+```bash
+pnpm db:migrate     # applies every migration, including 0017
+pnpm db:verify      # asserts the tenant-scoped tables are actually protected
+pnpm db:check       # asserts the database matches the schema
+pnpm gate           # the full pre-deployment gate, against a live database
+```
+
+Two details are worth knowing when reading that output. `site_collectors`
+is listed among the tables that are filtered by the application rather than
+by the database, because a collector reports its findings *before* the
+platform knows which tenant it belongs to — the token is the only thing it
+has. That is the same circularity as `staff_users` and `sessions`, and it
+is why the table is protected by RLS but not *forced*: a forced policy
+would block the very query that has to run first.
+
+And the migration is re-applied on every deployment, so it has to be safe
+to run twice. Every statement in it is idempotent — `CREATE TABLE IF NOT
+EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS` — and
+`pnpm db:migrate` can be run as many times as you like.
 
 ---
 

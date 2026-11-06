@@ -24,14 +24,16 @@
     "test:e2e-radius": "tsx scripts/e2e-radius.ts",
     "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "gate": "bash scripts/deployment-gate.sh",
-    "db:setup": "npm run db:encrypt-secrets && npm run db:push && npm run db:migrate && npm run db:seed && npm run db:verify && npm run db:check",
+    "db:setup": "npm run db:encrypt-secrets && npm run db:push && npm run db:migrate && npm run db:verify && npm run db:check",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "lint": "eslint . --ext .ts,.tsx,.js,.mjs --max-warnings=0",
     "lint:fix": "eslint . --ext .ts,.tsx,.js,.mjs --fix",
     "db:backup": "tsx scripts/backup.ts",
     "db:restore-drill": "tsx scripts/restore-drill.ts",
-    "db:backfill-identities": "tsx scripts/backfill-identities.ts"
+    "db:backfill-identities": "tsx scripts/backfill-identities.ts",
+    "db:seed:demo": "prisma db seed",
+    "db:remove-demo": "node scripts/remove-demo-data.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

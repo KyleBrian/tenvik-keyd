@@ -113,6 +113,9 @@ model Tenant {
   apiKeys          ApiKey[]
   webhookEndpoints WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
+  discoveredDevices DiscoveredDevice[]
+  discoveryJobs    DiscoveryJob[]
+  siteCollectors   SiteCollector[]
   // An Identity is NOT owned by a tenant — a person is not a property of
   // an organisation. The link between the two is the membership.
   memberships     TenantMembership[]
@@ -188,6 +191,14 @@ model Plan {
   sessionTimeoutSeconds Int @default(3600) @map("session_timeout_seconds")
 
   isActive  Boolean  @default(true) @map("is_active")
+
+  // Whether this package can be sold on the hotspot portal.
+  //
+  // A monthly subscription and a packet bought on the portal are the same
+  // plan row with a different way of selling it. The portal only offers
+  // the ones that are marked, so the shelf is what the operator chose.
+  isHotspot Boolean @default(false) @map("is_hotspot")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -273,6 +284,12 @@ model Subscription {
   // a PPPoE session are billed and provisioned differently, so the platform
   // has to know which one they are before it can do anything sensible.
   accessType String  @default("pppoe") @map("access_type")
+
+  // How the subscriber is physically connected: fiber | wireless |
+  // fixed_wireless | hotspot. Nullable, because a subscription that has
+  // not been classified has not been classified — a default would be a
+  // claim nobody made.
+  connectionType String? @map("connection_type")
 
   // Which site delivers this service.
   //
@@ -465,14 +482,44 @@ model NasDevice {
   routerUsername String? @map("router_username")
   routerPassword String? @map("router_password")
 
-  // Where this router's RADIUS client should point. Empty means it inherits
+  // How this router's RADIUS client should point. Empty means it inherits
   // the tenant's FreeRADIUS server.
   radiusServerIp String? @map("radius_server_ip")
+
+  // The SNMP community string for this router, encrypted with the
+  // operator's key. It is used to read the router's LLDP and CDP
+  // neighbours, which is how the platform finds the switches and access
+  // points around it.
+  snmpCommunity String? @map("snmp_community")
 
   coaPort  Int     @default(3799) @map("coa_port")
   ipAddress String? @map("ip_address")
   isActive Boolean @default(true) @map("is_active")
   lastSeenAt DateTime? @map("last_seen_at")
+
+  // The MAC address of the router's own interface.
+  //
+  // This is the one identifier of a router that does not change when it is
+  // re-addressed, so it is what the adoption workflow matches on. A router
+  // that has been given a new IP address is still the same router, and
+  // registering it again would leave the operator with two records of one
+  // piece of hardware and no way to tell which one the platform is using.
+  macAddress String? @map("mac_address")
+
+  // What the router said about itself the last time the platform read it.
+  //
+  // These are written by the discovery sync, not typed by anybody, so they
+  // are the platform's own record rather than the operator's guess.
+  model      String? @map("model")
+  osVersion  String? @map("os_version")
+  serialNumber String? @map("serial_number")
+  // The RouterOS identity — the name the operator gave the router.
+  routerIdentity String? @map("router_identity")
+  // When the platform last read this router and refreshed these columns.
+  lastSyncedAt DateTime? @map("last_synced_at")
+  // How the platform found this router: mndp | lldp | cdp | dhcp | arp |
+  // snmp | scan | manual | collector.
+  discoverySource String? @map("discovery_source")
 
   // What the last wiring check found: unknown | wired | broken. "unknown"
   // until the platform has actually talked to the router.
@@ -488,6 +535,10 @@ model NasDevice {
   // the record.
   //
   // unknown | online | offline | degraded
+  // Whether this router has been pointed at the operator's hotspot
+  // portal. It is a fact about the router, so it lives on the router.
+  hotspotPortal   Boolean   @default(false) @map("hotspot_portal")
+
   healthStatus    String    @default("unknown") @map("health_status")
   healthCheckedAt DateTime? @map("health_checked_at")
   healthError     String?   @map("health_error")
@@ -506,9 +557,12 @@ model NasDevice {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
   routerHealth RouterHealth[]
+  discoveredDevices DiscoveredDevice[]
 
   @@unique([tenantId, nasName])
   @@index([siteId])
+  @@index([tenantId, macAddress])
+  @@index([tenantId, ipAddress])
   @@map("nas_devices")
 }
 
@@ -1664,10 +1718,313 @@ model Site {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   routers       NasDevice[]
   subscriptions Subscription[]
+  discoveredDevices DiscoveredDevice[]
+  discoveryJobs    DiscoveryJob[]
+  collectors       SiteCollector[]
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
   @@map("sites")
+}
+
+// ---------------------------------------------------------------------------
+// Zero-touch discovery
+//
+// What the platform found on the operator's network, before anybody decided
+// what to do about it.
+//
+// WHY THIS IS A TABLE AND NOT A SWEEP RESULT
+//
+// A sweep returns its findings and then forgets them. That is fine for a
+// diagnostic and useless for a workflow: a technician who walks away from
+// a router and comes back with a different laptop has lost the sweep, and
+// the platform has to make them sweep again.
+//
+// The findings are kept, so "what is on this network?" is a question the
+// platform can answer between scans, and so a device can be ADOPTED later
+// — by name, by a link, by a collector — without rediscovering it.
+//
+// WHY THE IDENTITY KEY
+//
+// The same device is seen by several mechanisms. MNDP sees it, the ARP
+// table sees it, the DHCP server sees it, and a subnet sweep sees it
+// again. They are all the same box, and the platform must not turn one
+// router into four rows.
+//
+// So every sighting is reduced to an identity key, and the key is unique
+// per operator. A MAC address is the key when there is one, because a MAC
+// address does not change when a DHCP lease moves. The address is the key
+// when there is not, and the name is the key when there is not even that.
+// Whichever key is used, one device is one row.
+//
+// WHY A DEVICE IS NOT A ROUTER
+//
+// A MikroTik does not exist alone on a network. There are switches,
+// access points, phones, laptops and printers on the same wire, and they
+// are all discovered by the same mechanisms.
+//
+// So a discovered device is NOT a router. It is a thing that was found,
+// with what is known about it, and the operator decides what to do with
+// it. Only adoption turns it into a managed router.
+//
+// THE CREDENTIAL COLUMNS
+//
+// A technician who finds a router usually has the password in their hand.
+// Writing it down somewhere else and typing it in later is a step, and it
+// is a step that gets skipped.
+//
+// So the credential can be offered at the moment of discovery. It is
+// encrypted with the operator's key, exactly like every other secret in
+// this platform, and it is moved onto the router record at adoption and
+// cleared from here. A password that has been offered is not a password
+// that is lying around in a discovery table.
+// ---------------------------------------------------------------------------
+
+model DiscoveredDevice {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  // Which site this device was found at. Nullable, because a device found
+  // by a sweep has no site until the operator says which one it is, and
+  // guessing would be worse than asking.
+  siteId String? @map("site_id") @db.Uuid
+
+  // The canonical identity of this device. Unique per operator, so the
+  // same box found by four mechanisms is one row. See the note above.
+  identityKey String @map("identity_key")
+
+  ipAddress  String? @map("ip_address")
+  macAddress String? @map("mac_address")
+  hostname   String?
+  manufacturer String?
+  model      String?
+  osVersion  String? @map("os_version")
+  serialNumber String? @map("serial_number")
+
+  // router | switch | access_point | phone | computer | printer | camera |
+  // nas | unknown
+  //
+  // A guess, from the model name and the ports that answered. It is a
+  // guess because the platform often cannot know for certain — a MikroTik
+  // in a box with no model number can be a router or a switch — and it is
+  // recorded as one rather than presented as a fact.
+  deviceType String @default("unknown") @map("device_type")
+
+  // The vendor as the platform names it, when it knows. The manufacturer
+  // is what the device said about itself; the vendor is the platform's
+  // own word for the same thing.
+  vendor String?
+
+  // How the device was first found: mndp | lldp | cdp | dhcp | arp | snmp |
+  // scan | manual | collector.
+  discoverySource String @default("scan") @map("discovery_source")
+
+  // Every mechanism that has ever seen this device. A device seen by MNDP
+  // and by the DHCP server is a better-known device than one seen by a
+  // sweep alone, and this is where that is recorded.
+  discoverySources String[] @default([]) @map("discovery_sources")
+
+  // The management surface that answered.
+  //
+  // Only the ports that actually answered are recorded. The platform does
+  // not publish a list of ports it believes might work — a management port
+  // is only useful to the platform and to somebody who already has the
+  // router, and publishing a guess is how a device ends up with a service
+  // exposed that the operator never enabled.
+  apiPort Int? @map("api_port")
+  apiProtocol String? @map("api_protocol")
+  webPort Int? @map("web_port")
+  sshPort Int? @map("ssh_port")
+  openPorts Int[] @default([]) @map("open_ports")
+
+  // What the platform can do with this device: api | api-ssl | web |
+  // winbox | ssh | snmp | radius | none.
+  capabilities String[] @default([])
+
+  // The credential offered for this device, encrypted with the operator's
+  // key. Cleared the moment the device is adopted — at that point the
+  // credential belongs to the router record, which is the one the platform
+  // actually uses.
+  credentialUsername String? @map("credential_username")
+  credentialPassword String? @map("credential_password")
+
+  // The SNMP community string, encrypted. An SNMP community is a
+  // credential: "public" is the default on most equipment and the reason
+  // most equipment should not be reachable from the internet. It is
+  // stored per device and never returned by an endpoint.
+  snmpCommunity String? @map("snmp_community")
+
+  // discovered | adopting | adopted | unreachable | unsupported | duplicate
+  // | ignored
+  //
+  // "unsupported" is not the same as "unreachable". A device that answers
+  // but is not something the platform can manage has been found, and the
+  // operator is told so, because that is a fact about their network.
+  status String @default("discovered")
+
+  // Why the device is in that state. The diagnostics are the point: a
+  // technician who cannot adopt a device needs to be told WHY, in words
+  // they can act on.
+  statusReason String? @map("status_reason")
+
+  // The router this device became. Set at adoption.
+  adoptedNasDeviceId String? @map("adopted_nas_device_id") @db.Uuid
+  adoptedAt DateTime? @map("adopted_at")
+
+  firstSeenAt DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at")
+  // When the platform last talked to the device itself, as opposed to
+  // seeing it in a neighbour table.
+  lastProbedAt DateTime? @map("last_probed_at")
+
+  // Everything the mechanisms reported that has no column of its own: the
+  // RouterOS board name, the interface a neighbour was seen on, the
+  // description in an LLDP frame.
+  metadata Json @default("{}")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  adoptedNasDevice NasDevice? @relation(fields: [adoptedNasDeviceId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, identityKey])
+  @@index([tenantId, status])
+  @@index([tenantId, siteId])
+  @@index([tenantId, lastSeenAt])
+  @@index([adoptedNasDeviceId])
+  @@map("discovered_devices")
+}
+
+// ---------------------------------------------------------------------------
+// Discovery jobs
+//
+// One record of one attempt to find what is on the network.
+//
+// WHY THE RUN IS RECORDED
+//
+// Discovery fails in ways that need to be explainable. "Nothing was found"
+// and "the router refused the login" and "the subnet was not reachable
+// from here" are three different answers, and a technician who is told
+// only "nothing found" will assume the network is empty.
+//
+// So every run keeps its diagnostics: which mechanisms ran, which answered,
+// which failed and why. The run is the evidence.
+//
+// THE COLLECTOR PATH
+//
+// A site with no route from the platform cannot be swept by the platform.
+// A collector at the site does the sweep instead and reports the result
+// back, and the run is recorded here exactly as if the platform had done
+// it. The operator sees one list of devices, not two.
+// ---------------------------------------------------------------------------
+
+model DiscoveryJob {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  siteId String? @map("site_id") @db.Uuid
+
+  // site | seed | subnet | collector
+  scope String
+
+  // What the run was aimed at: a site code, a seed router id, a CIDR.
+  target String?
+
+  // pending | running | completed | partial | failed
+  status String @default("pending")
+
+  // manual | schedule | collector
+  trigger String @default("manual")
+
+  // The counts. "Twelve devices found, three new" is the summary an
+  // operator reads.
+  found Int @default(0)
+  newDevices Int @default(0) @map("new_devices")
+  updatedDevices Int @default(0) @map("updated_devices")
+
+  // The mechanisms that took part.
+  collectors String[] @default([])
+
+  // What each mechanism said. The diagnostics.
+  diagnostics Json @default("{}")
+
+  error String?
+  durationMs Int? @map("duration_ms")
+
+  startedAt DateTime? @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@index([status])
+  @@map("discovery_jobs")
+}
+
+// ---------------------------------------------------------------------------
+// Site collectors
+//
+// A small agent that runs at a site where the platform cannot reach.
+//
+// WHY THIS EXISTS
+//
+// The platform reaches a router by opening an outbound connection to it.
+// That works when the router can be routed to. It does not work when the
+// site is behind a NAT with no port forward, when the platform is on a
+// different network with no tunnel, or when the link is down — and "the
+// link is down" is exactly when somebody wants to know what is on the
+// other end.
+//
+// So a collector runs at the site. It polls for work, does the sweep
+// locally, and posts the result back over one outbound HTTPS connection.
+//
+// THE TOKEN
+//
+// The collector's token is stored as a hash, like the API keys, so a
+// database leak does not hand over a working credential. The prefix is
+// stored so the operator can tell two collectors apart in the interface
+// without the interface being able to reconstruct either.
+//
+// The token authenticates the collector and NOTHING else. It cannot read
+// subscribers, it cannot change a router, and it cannot reach another
+// operator's data. It can report devices it has seen, for one site.
+// ---------------------------------------------------------------------------
+
+model SiteCollector {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  // The collector belongs to a site. A collector enrolled against a site
+  // reports for that site and no other.
+  siteId String @map("site_id") @db.Uuid
+
+  name String
+
+  // SHA-256 of the collector token. The token itself is shown once.
+  tokenHash String @unique @map("token_hash")
+  // The first few characters, so two collectors are tellable apart.
+  tokenPrefix String @map("token_prefix")
+
+  // pending | online | offline | revoked
+  status String @default("pending")
+
+  version String?
+  lastSeenAt DateTime? @map("last_seen_at")
+  lastJobId String? @map("last_job_id")
+  lastError String? @map("last_error")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, siteId, name])
+  @@index([tenantId, status])
+  @@index([tenantId, lastSeenAt])
+  @@map("site_collectors")
 }
 
 model Agent {

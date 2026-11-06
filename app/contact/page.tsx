@@ -92,7 +92,7 @@ export default function ContactPage() {
       <ClosingCta
         title="Or read the platform first."
         body="What the software does, what it connects to, and what it protects are all written down and worth reading before you talk to anybody. If something in there does not fit your operation, say so and we will tell you honestly whether it is a problem."
-        primary={{ href: "/platform", label: "The platform" }}
+        primary={{ href: "/pricing", label: "See pricing" }}
         secondary={{ href: "/docs", label: "The documentation" }}
       />
     </SiteShell>

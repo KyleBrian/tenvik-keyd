@@ -273,7 +273,7 @@ export default async function DashboardPage({
                 label: p.plan,
                 value: Number(p.mrrMinor / 100n),
               }))}
-              formatValue={(v) => `KSh ${v.toLocaleString("en-KE")}`}
+              formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
             />
           )}
         </Card>

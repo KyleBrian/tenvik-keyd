@@ -40,6 +40,7 @@ const SECTIONS: SettingsSection[] = [
   "security",
   "notifications",
   "portal",
+  "hotspot",
   "plan_defaults",
 ];
 

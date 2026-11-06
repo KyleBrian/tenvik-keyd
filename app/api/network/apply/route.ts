@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
+import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -153,6 +154,26 @@ export async function POST(req: Request) {
         lastVerifiedAt: new Date(),
       },
     }),
+  );
+
+  // The verdict is worth a row in the log: "the operator wired the router
+  // and it came back broken" is a fact an operator will want to find
+  // later, and the platform analytics counts it.
+  await audit(
+    auditContext(session, req),
+    wired ? "router.wired" : "router.wire_failed",
+    "nas_device",
+    row.id,
+    {
+      after: {
+        host,
+        serverIp,
+        mode,
+        ok: wired,
+        error: failure,
+        checks: checks.map((c) => ({ step: c.step, ok: c.ok })),
+      },
+    },
   );
 
   return json({

@@ -4,35 +4,44 @@ import { listNasDevices } from "@/lib/data";
 import { withTenant } from "@/lib/db";
 import { Card, PageHeader, EmptyState } from "@/components/ui";
 import { NetworkConsole } from "@/components/network-console";
+import { DeviceDiscoveryCard } from "@/components/device-discovery";
+import { RouterDiscoveryCard } from "@/components/router-discovery";
 
 export const dynamic = "force-dynamic";
 
 /**
  * The network page.
  *
- * The order of the steps here is the order of the published integration
- * procedure, because the two are the same procedure. The website explains
- * it to somebody who is not signed in; this page walks somebody who is.
+ * THE ORDER OF THE CARDS
  *
- * Scanning comes first because it is free and it changes nothing. An
- * operator who has typed the wrong address finds out before the router is
- * saved, rather than after.
+ * Discovery comes first, and it is the default way to add a router. The
+ * technician points at the box they have been handed, the platform finds
+ * it, and they adopt it. No address, no MAC, no name typed by hand.
+ *
+ * The five-step procedure below is still there for the first run, because
+ * it explains what is about to happen to their MikroTik — the platform
+ * writes four settings into it, and an operator deserves to know that
+ * before it happens.
+ *
+ * The old sweep panel and the manual registration form are both still
+ * here, further down, behind disclosures. They are the advanced path,
+ * not the front door.
  */
 const STEPS = [
   {
     n: "1",
-    title: "Scan the router",
-    body: "Tenvik opens the RouterOS API, logs in, and tells you what the router is and how it is currently wired. It changes nothing, so it is safe to run as often as you like.",
+    title: "Find the router",
+    body: "Tenvik asks the routers it already manages what is around them, or sweeps your own private range when there are none yet. It reports what it found and changes nothing.",
   },
   {
     n: "2",
-    title: "Register it",
-    body: "The address, the RouterOS credentials and the shared secret are stored encrypted against your organisation. Signing out later does not disconnect the router — the platform still reaches it for every apply and every check.",
+    title: "Adopt it",
+    body: "You pick the device and give the password. Tenvik logs in, reads what the hardware says about itself, and registers it against the site it was found at. The address, the RouterOS credentials and the shared secret are stored encrypted against your organisation.",
   },
   {
     n: "3",
     title: "Apply",
-    body: "Tenvik writes four settings into the router: the RADIUS client, PPPoE authentication, hotspot authentication, and the CoA listener it uses to throttle and disconnect a live session.",
+    body: "Tenvik writes four settings into the router: the RADIUS client, PPPoE authentication, hotspot authentication, and the CoA listener it uses to throttle and disconnect a live session. This happens only when you ask for it.",
   },
   {
     n: "4",
@@ -93,6 +102,26 @@ export default async function NetworkPage() {
             ))}
           </ol>
         </Card>
+      )}
+
+      {/*
+        The discovery panel comes first, always. It is the default way to
+        add a router, and the manual path is one disclosure away inside
+        it.
+      */}
+      <div className={firstRun ? "mt-4 mb-4" : "mb-4"}>
+        <DeviceDiscoveryCard />
+      </div>
+
+      {/*
+        The original sweep panel. It is still useful — it is the fastest
+        way to check one specific address — but it is no longer the first
+        thing on the page.
+      */}
+      {devices.length === 0 && (
+        <div className="mb-4">
+          <RouterDiscoveryCard />
+        </div>
       )}
 
       <div className={firstRun ? "mb-4" : ""}>

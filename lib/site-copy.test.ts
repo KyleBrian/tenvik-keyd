@@ -23,11 +23,8 @@ const APP_DIR = join(process.cwd(), "app");
 /** The pages that carry marketing copy. */
 const MARKETING_PAGES = [
   "page.tsx",
-  "platform/page.tsx",
   "integrations/page.tsx",
-  "security/page.tsx",
   "pricing/page.tsx",
-  "about/page.tsx",
   "docs/page.tsx",
   "contact/page.tsx",
 ];

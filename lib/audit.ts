@@ -182,8 +182,11 @@ export type AuditAction =
   | "router.updated"
   | "router.unregistered"
   | "router.wired"
+  | "router.wire_failed"
   | "router.provisioned"
   | "router.health_failed"
+  | "router.discovered"
+  | "router.adopted"
   | "ip_pool.created"
   | "ip_pool.updated"
   | "ip_address.allocated"
@@ -463,17 +466,31 @@ export async function recordLoginAttempt(params: {
   ok: boolean;
   reason?: string | null;
 }): Promise<void> {
+  const data = {
+    tenantId: params.tenantId ?? null,
+    email: params.email ?? null,
+    ip: params.ip,
+    userAgent: params.userAgent ?? null,
+    ok: params.ok,
+    reason: params.reason ?? null,
+  };
+
   try {
-    await getPrisma().loginAttempt.create({
-      data: {
-        tenantId: params.tenantId ?? null,
-        email: params.email ?? null,
-        ip: params.ip,
-        userAgent: params.userAgent ?? null,
-        ok: params.ok,
-        reason: params.reason ?? null,
-      },
-    });
+    if (params.tenantId) {
+      // The write is made inside the tenant's own context.
+      //
+      // Postgres checks a RETURNING clause against the SELECT policy, not
+      // the INSERT policy — and the SELECT policy on this table is
+      // tenant-scoped. So an insert that carries a tenant, made with no
+      // tenant context, is rejected by the database even though the insert
+      // policy allows it. Setting the context is what makes the row
+      // visible to the returning clause that reads it back.
+      await withTenant(params.tenantId, (tx) => tx.loginAttempt.create({ data }));
+    } else {
+      // No tenant, no context. The row is written with no tenant, and the
+      // read policy allows a row with no tenant to be read back.
+      await getPrisma().loginAttempt.create({ data });
+    }
   } catch {
     // Recording an attempt must never be the reason a sign-in fails.
     // If the insert fails the sign-in still stands, and the failure is

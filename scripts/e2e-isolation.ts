@@ -84,7 +84,13 @@ async function main() {
     });
   }
 
+  // Both tenants need a customer. The check below asserts that tenant A
+  // sees EXACTLY ONE row — its own — and a tenant with no rows of its own
+  // would see zero, which is indistinguishable from the isolation
+  // failing.
+  const customerA = await customerFor(TENANT_A, "ACC-AAA", "Isolation Test A");
   const customerB = await customerFor(TENANT_B, "ACC-BBB", "Isolation Test B");
+  void customerA;
 
   // 1. No tenant context at all.
   const noContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(

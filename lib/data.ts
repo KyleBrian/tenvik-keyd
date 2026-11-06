@@ -157,6 +157,7 @@ export async function listNasDevices(session: StaffSession) {
         routerUsername: true,
         radiusSecret: true,
         routerPassword: true,
+        hotspotPortal: true,
       },
     }),
   );
@@ -176,6 +177,7 @@ export async function listNasDevices(session: StaffSession) {
     routerUsername: d.routerUsername,
     hasRouterPassword: Boolean(d.routerPassword),
     hasRadiusSecret: Boolean(d.radiusSecret),
+    hotspotPortal: d.hotspotPortal,
   }));
 }
 
@@ -206,6 +208,29 @@ export async function listVouchers(session: StaffSession) {
       orderBy: { createdAt: "desc" },
       include: { plan: true },
       take: 100,
+    }),
+  );
+}
+
+/**
+ * The sites this operator runs.
+ *
+ * A site is a place: a town, an estate, a building. It is what makes
+ * "the service in Westlands is down" a sentence the platform can say, and
+ * what makes the subscriber form's site picker possible.
+ */
+export async function listSites(session: StaffSession) {
+  return withTenant(session.tenantId, (tx) =>
+    tx.site.findMany({
+      where: { tenantId: session.tenantId },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        region: true,
+        isActive: true,
+      },
     }),
   );
 }

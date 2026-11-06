@@ -75,6 +75,18 @@ export interface RadiusWiringChange {
   detail?: string;
 }
 
+/**
+ * One change a write made to a router.
+ *
+ * The same shape as the RADIUS wiring report, because it answers the same
+ * question: what changed, and what did not.
+ */
+export interface RouterOsChange {
+  step: string;
+  action: "created" | "updated" | "unchanged" | "failed";
+  detail?: string;
+}
+
 /** What one check of the wiring found. */
 export interface RadiusWiringCheck {
   step: string;
@@ -232,6 +244,14 @@ export class RouterOsClient {
   private socket: Socket | null = null;
   private buffer: Buffer = Buffer.alloc(0);
   private readonly timeoutMs: number;
+  /**
+   * The command queue.
+   *
+   * A RouterOS reply is a stream of sentences and the client cannot tell
+   * which sentence belongs to which command, so only one command may be
+   * in flight at a time. See command().
+   */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly opts: RouterOsOptions) {
     this.timeoutMs = opts.timeoutMs ?? 8000;
@@ -693,6 +713,46 @@ export class RouterOsClient {
   async command(words: string[]): Promise<RouterOsReply[]> {
     if (!this.socket) throw new RouterOsError("RouterOS not connected");
 
+    // Commands are serialised on the socket.
+    //
+    // A RouterOS reply is a STREAM of sentences, and the client cannot
+    // tell which sentence belongs to which command. Two commands in
+    // flight at once means the first reader consumes the second
+    // command's rows, and the second reader gets the first command's
+    // "!done" — so the two replies come back swapped or interleaved.
+    //
+    // That is not a theoretical problem. It happens whenever two reads
+    // are started together with Promise.all, which is the obvious way to
+    // write code that reads several things at once — and the result is a
+    // neighbour table that has been silently mixed with the ARP table.
+    //
+    // So the queue is here, in the client, and every command goes
+    // through it. The cost is that two reads take as long as the two of
+    // them in sequence, which is what the router was doing anyway.
+    return this.serialise(() => this.readCommand(words));
+  }
+
+  /**
+   * Run one thing at a time on this socket.
+   *
+   * The queue holds a promise that settles when the previous command has
+   * finished. A command that throws must not break the queue for the
+   * ones behind it, so the chain swallows the failure and the caller
+   * still gets it.
+   */
+  private serialise<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  /**
+   * Read one command's reply. Runs inside the serialise() queue.
+   */
+  private async readCommand(words: string[]): Promise<RouterOsReply[]> {
     const results: RouterOsReply[] = [];
     let current: RouterOsReply = {};
 
@@ -1104,6 +1164,165 @@ export class RouterOsClient {
       "/ip/hotspot/walled-garden/remove",
       "=.id=" + row[".id"],
     ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Pointing the hotspot at the operator's portal
+  //
+  // Four settings, and each one is a step somebody would otherwise have to
+  // find in a forum post:
+  //
+  //   1. The portal's address. MikroTik redirects the customer's browser
+  //      there instead of serving its own login page, and appends
+  //      "/login" to it.
+  //
+  //   2. The walled garden, so the customer can reach the portal — and the
+  //      payment provider — before the session is established. Without it
+  //      a customer who has not paid cannot reach the page that takes
+  //      their payment, and the portal is a deadlock rather than a door.
+  //
+  //   3. The login methods. "mac-cookie" is the one that matters: the
+  //      router remembers the credentials against the phone's MAC address
+  //      and logs the customer back in by itself when they come back
+  //      within the timeout. That is the difference between a customer who
+  //      has to find their code again and one who just reconnects.
+  //
+  //   4. The cookie lifetimes, which are how long that memory lasts.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Point the hotspot at the portal, and let the router remember the
+   * customer.
+   *
+   * Everything is idempotent: a second run changes nothing and says so.
+   */
+  async configureHotspotPortal(options: {
+    /** The portal URL. MikroTik appends "/login" to it. */
+    httpServer: string;
+    /** Hosts the customer may reach before the session is established. */
+    walledGardenHosts: string[];
+    /** How long the router remembers a MAC address, in hours. */
+    macCookieHours?: number;
+    /** How long the browser cookie lives, in hours. */
+    cookieHours?: number;
+    /** The hotspot profile to change. */
+    profileName?: string;
+  }): Promise<RouterOsChange[]> {
+    const changes: RouterOsChange[] = [];
+    const profileName = options.profileName ?? "default";
+
+    const push = (
+      step: string,
+      action: RouterOsChange["action"],
+      detail?: string,
+    ) => changes.push({ step, action, detail });
+
+    // The portal address, on every interface that has the hotspot on it.
+    const interfaces = await this.command(["/ip/hotspot/print"]).catch(
+      () => [] as RouterOsReply[],
+    );
+
+    for (const iface of interfaces) {
+      const id = iface[".id"];
+      if (!id) continue;
+      const current = iface["http-server"] ?? "";
+      if (current === options.httpServer) {
+        push("portal address", "unchanged", current);
+        continue;
+      }
+      await this.command([
+        "/ip/hotspot/set",
+        `=.id=${id}`,
+        `=http-server=${options.httpServer}`,
+      ]);
+      push("portal address", current ? "updated" : "created", options.httpServer);
+    }
+
+    // The walled garden.
+    const garden = await this.listWalledGarden();
+    for (const host of options.walledGardenHosts) {
+      const already = garden.some((row) => row["dst-host"] === host);
+      if (already) {
+        push("walled garden", "unchanged", host);
+        continue;
+      }
+      await this.addWalledGarden(host);
+      push("walled garden", "created", host);
+    }
+
+    // The login methods, and how long the router remembers.
+    const profiles = await this.listHotspotProfiles();
+    const profile =
+      profiles.find((row) => row["name"] === profileName) ?? profiles[0];
+    if (!profile?.[".id"]) {
+      push("hotspot profile", "failed", `no hotspot profile named ${profileName}`);
+      return changes;
+    }
+
+    const macCookieHours = options.macCookieHours ?? 72;
+    const cookieHours = options.cookieHours ?? 72;
+    const wanted = {
+      "login-by": "mac-cookie,cookie,http-chap",
+      "add-mac-cookie": "yes",
+      "mac-cookie-timeout": `${macCookieHours}h`,
+      "http-cookie-lifetime": `${cookieHours}h`,
+    };
+
+    const differences = Object.entries(wanted).filter(
+      ([key, value]) => profile[key] !== value,
+    );
+
+    if (differences.length === 0) {
+      push("hotspot profile", "unchanged", "remember-me is on");
+    } else {
+      await this.command([
+        "/ip/hotspot/profile/set",
+        `=.id=${profile[".id"]}`,
+        ...differences.map(([key, value]) => `=${key}=${value}`),
+      ]);
+      push(
+        "hotspot profile",
+        "updated",
+        differences.map(([key, value]) => `${key}=${value}`).join(", "),
+      );
+    }
+
+    return changes;
+  }
+
+  /**
+   * Read back what the hotspot is pointing at.
+   *
+   * The portal address and the walled garden are the two things that go
+   * stale — an operator changes the domain and the portal stops appearing
+   * — so they are read rather than assumed.
+   */
+  async readHotspotPortal(): Promise<{
+    httpServers: string[];
+    walledGarden: string[];
+    loginBy: string | null;
+    macCookie: string | null;
+    macCookieTimeout: string | null;
+  }> {
+    const [interfaces, garden, profiles] = await Promise.all([
+      this.command(["/ip/hotspot/print"]).catch(() => [] as RouterOsReply[]),
+      this.listWalledGarden().catch(() => [] as RouterOsReply[]),
+      this.listHotspotProfiles().catch(() => [] as RouterOsReply[]),
+    ]);
+
+    const profile = profiles.find((row) => row["name"] === "default") ?? profiles[0];
+
+    return {
+      httpServers: interfaces
+        .map((row) => row["http-server"])
+        .filter((value): value is string => Boolean(value)),
+      walledGarden: garden
+        .map((row) => row["dst-host"])
+        .filter((value): value is string => Boolean(value)),
+      loginBy: profile?.["login-by"] ?? null,
+      macCookie: profile?.["add-mac-cookie"] ?? null,
+      macCookieTimeout: profile?.["mac-cookie-timeout"] ?? null,
+    };
   }
 
   // -------------------------------------------------------------------------

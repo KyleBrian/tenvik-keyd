@@ -155,25 +155,11 @@ export const ROUTES: RouteDef[] = [
   // The marketing site. These are public and hidden from the staff sidebar:
   // they belong to the website's own navigation, not to the operator console.
   {
-    path: "/platform",
-    label: "Platform",
-    access: "public",
-    hidden: true,
-    description: "The six subsystems, and the mechanism behind each",
-  },
-  {
     path: "/integrations",
     label: "Integrations",
     access: "public",
     hidden: true,
     description: "What Tenvik connects to, and what breaks when it is misconfigured",
-  },
-  {
-    path: "/security",
-    label: "Security",
-    access: "public",
-    hidden: true,
-    description: "Each control with its mechanism, and the gaps",
   },
   {
     path: "/pricing",
@@ -183,18 +169,11 @@ export const ROUTES: RouteDef[] = [
     description: "Three plans, and a list of what is not in them",
   },
   {
-    path: "/about",
-    label: "About",
-    access: "public",
-    hidden: true,
-    description: "Why it exists, and how it is built",
-  },
-  {
     path: "/docs",
     label: "Documentation",
     access: "public",
     hidden: true,
-    description: "Quickstart, API surface, data model and runbook",
+    description: "Five steps to a billing ISP",
   },
   {
     path: "/contact",
@@ -252,6 +231,21 @@ export const ROUTES: RouteDef[] = [
     label: "Sign in",
     access: "public",
     hidden: true,
+  },
+  {
+    path: "/hotspot",
+    label: "Hotspot portal",
+    access: "public",
+    hidden: true,
+    description: "The customer's own page on the wifi",
+  },
+  {
+    path: "/hotspot/[tenant]",
+    label: "Operator hotspot portal",
+    access: "public",
+    hidden: true,
+    dynamic: true,
+    description: "The customer's own page on the wifi",
   },
   {
     path: "/portal/login",
@@ -349,6 +343,14 @@ export const ROUTES: RouteDef[] = [
     roles: ["admin", "manager", "accountant"],
     description: "MRR, churn, ARPU and collections analysis",
   },
+  {
+    path: "/dashboard/analytics",
+    label: "Platform analytics",
+    group: "Overview",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician", "accountant"],
+    description: "What the system did, whether it worked, and who used it",
+  },
 
   // Subscribers
   {
@@ -442,6 +444,14 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     description: "Which subscribers can connect, and which cannot",
+  },
+  {
+    path: "/dashboard/hotspot",
+    label: "Hotspot portal",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "The page your customers see on their phone",
   },
   {
     path: "/dashboard/access",
@@ -547,6 +557,9 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/payments/c2b/confirm", label: "C2B confirmation", access: "public" },
   { path: "/api/network/sessions", label: "Live sessions", access: "authenticated" },
   { path: "/api/network/probe", label: "Scan an unregistered router", access: "authenticated" },
+  { path: "/api/network/discover", label: "Find routers on the network", access: "authenticated" },
+  { path: "/api/network/connect", label: "Connect and wire a router", access: "authenticated" },
+  { path: "/api/network/hotspot-portal", label: "Point a router at the hotspot portal", access: "authenticated" },
   { path: "/api/network/devices", label: "Routers collection", access: "authenticated" },
   { path: "/api/network/apply", label: "Wire a router to RADIUS", access: "authenticated" },
   { path: "/api/network/radius", label: "RADIUS server address", access: "authenticated" },

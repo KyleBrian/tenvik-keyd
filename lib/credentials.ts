@@ -43,7 +43,8 @@ export type CredentialField =
   | "router_password"
   | "radius_secret"
   | "radius_password"
-  | "radius_database_url";
+  | "radius_database_url"
+  | "snmp_community";
 
 /**
  * Encrypt a credential for storage.

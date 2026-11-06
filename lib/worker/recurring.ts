@@ -41,6 +41,10 @@ import type { Prisma } from "@prisma/client";
 import { getPrisma } from "../db";
 import { FUP_ENFORCE_JOB } from "./handlers/usage";
 import { DISPATCH_NOTIFICATIONS_JOB } from "./handlers/notifications";
+import {
+  SYNC_NETWORK_DEVICES_JOB,
+  PRUNE_DISCOVERED_DEVICES_JOB,
+} from "./handlers/discovery";
 
 /**
  * One recurring job.
@@ -77,6 +81,28 @@ export const RECURRING_JOBS: RecurringJob[] = [
   },
   {
     kind: "prune_router_health",
+    everySeconds: 3600,
+  },
+  {
+    // The network sync is the job that keeps the platform's record of the
+    // routers current — the model, the version, the serial number, the
+    // MAC address — and that tells a router that has started refusing
+    // the login apart from one that has gone dark.
+    //
+    // It runs more often than the health probe because it does more: it
+    // writes back what the router says about itself, not just whether it
+    // answered. Fifteen minutes is quick enough for a router that has
+    // gone down to reach the attention centre before a customer rings,
+    // and slow enough that a large fleet does not spend its whole day
+    // being read.
+    kind: SYNC_NETWORK_DEVICES_JOB,
+    everySeconds: 900,
+  },
+  {
+    // Pruning the discovery list is hourly, because a device that has
+    // been gone for a month is not coming back and a list that grows
+    // forever is a list nobody reads.
+    kind: PRUNE_DISCOVERED_DEVICES_JOB,
     everySeconds: 3600,
   },
   {

@@ -10,9 +10,9 @@ import {
 } from "@/components/site";
 
 export const metadata: Metadata = {
-  title: "Integrations — Tenvik",
+  title: "Connect your MikroTik — Tenvik",
   description:
-    "Connect a MikroTik router to Tenvik yourself: the six values it takes, the three ports that have to be open, the four settings written into the router, and how to check each one.",
+    "Find your MikroTik on the network, connect it in one press, point your hotspot at your own portal, and check every setting the platform writes.",
 };
 
 /**
@@ -187,11 +187,13 @@ export default function IntegrationsPage() {
       <PageHero
         eyebrow="Integrations"
         title="Connect your MikroTik."
-        lead="The procedure, and the platform that carries it out. Six values, three ports, five steps — and you run the steps yourself, in the console, against your own router."
+        lead="Find the router, connect it in one press, and check every setting the platform writes. You run the steps yourself, in the console, against your own router."
         index={[
+          { label: "Find it", detail: "Let the console find the router on your network" },
           { label: "What you need", detail: "The six values the procedure takes" },
           { label: "The ports", detail: "What has to be reachable, and from where" },
           { label: "The procedure", detail: "Scan, register, apply, verify, test" },
+          { label: "The hotspot", detail: "Pointing it at your own portal" },
           { label: "When it does not work", detail: "Six failures and what each one means" },
         ]}
       >
@@ -204,9 +206,62 @@ export default function IntegrationsPage() {
       </PageHero>
 
       <Section
+        eyebrow="Step zero"
+        title="Do not type the address. Let it find the router."
+        lead="If you know the address, type it. If you do not — a router in a cupboard, a technician on site, a handover from somebody else — the console will look for it."
+      >
+        <div className="mt-12 grid gap-6 md:grid-cols-[1fr_1fr]">
+          <div className="panel p-7">
+            <h3 className="text-[19px] font-semibold tracking-tight text-ink">
+              The sweep
+            </h3>
+            <p className="mt-3 text-[15.5px] leading-relaxed text-ink-muted">
+              Give the console the range your routers are on — 192.168.1.0/24,
+              for example. It opens a connection to every address in the range,
+              asks anything that answers whether it speaks RouterOS, and
+              reports back.
+            </p>
+            <p className="mt-3 text-[15.5px] leading-relaxed text-ink-muted">
+              No password is needed for this, nothing is written, and the
+              address of the router is never typed by hand.
+            </p>
+          </div>
+          <div className="panel p-7">
+            <h3 className="text-[19px] font-semibold tracking-tight text-ink">
+              What it finds
+            </h3>
+            <ul className="mt-4 space-y-3 text-[15.5px] leading-relaxed text-ink-muted">
+              {[
+                "The address, the model and the RouterOS version, so you can tell one router from another before you type a password into it.",
+                "The ports that answered, so a router with its API on a different port is still found.",
+                "How long it took, because a sweep that takes a minute and a half is a problem worth knowing about.",
+              ].map((item) => (
+                <li key={item} className="flex gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-viridian"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="mt-8">
+          <Callout title="Where it will not look">
+            The sweep only runs on private addresses — 10.0.0.0/8,
+            172.16.0.0/12 and 192.168.0.0/16 — and never on the link-local
+            range. A range outside those is refused, because a sweep of
+            somebody else&apos;s network is not ours to run.
+          </Callout>
+        </div>
+      </Section>
+
+      <Section
         eyebrow="Before you start"
         title="The six values this takes."
         lead="Everything below is built out of these. If you cannot fill in one of them, the step that needs it will tell you so rather than fail quietly."
+        className="border-t border-hair bg-paper"
       >
         <div className="mt-12">
           <FactTable
@@ -278,6 +333,39 @@ export default function IntegrationsPage() {
 
         <div className="mt-6 space-y-6">
           {SETTINGS.map((setting) => (
+            <div key={setting.path} className="panel p-6">
+              <p className="overflow-x-auto font-mono text-[12.5px] leading-relaxed text-ink">
+                {setting.path}
+              </p>
+              <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
+                {setting.why}
+              </p>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section
+        eyebrow="The hotspot"
+        title="Point the hotspot at your own portal."
+        lead="MikroTik serves its own login page by default. Three settings change that, and the console writes all three in one press."
+        className="border-t border-hair bg-paper"
+      >
+        <div className="mt-12 space-y-6">
+          {[
+            {
+              path: "/ip hotspot set [find] http-server=<your portal address>",
+              why: "The customer's phone is sent to your portal instead of MikroTik's login page. MikroTik appends /login to whatever you put here, so the portal answers at that path.",
+            },
+            {
+              path: "/ip hotspot walled-garden add dst-host=<your portal host>",
+              why: "Lets a customer who has not paid yet reach the page that takes their payment. Without it, the portal is a deadlock: they cannot pay because they are not online, and they are not online because they have not paid.",
+            },
+            {
+              path: "/ip hotspot profile set [find name=default] login-by=mac-cookie,cookie,http-chap add-mac-cookie=yes mac-cookie-timeout=72h http-cookie-lifetime=72h",
+              why: "This is the one that decides whether a customer has to find their code again. The router remembers the phone against its MAC address and logs the customer back in by itself when they come back.",
+            },
+          ].map((setting) => (
             <div key={setting.path} className="panel p-6">
               <p className="overflow-x-auto font-mono text-[12.5px] leading-relaxed text-ink">
                 {setting.path}

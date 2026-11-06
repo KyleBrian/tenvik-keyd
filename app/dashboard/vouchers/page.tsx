@@ -8,6 +8,19 @@ import { VoucherStore } from "@/components/voucher-store";
 export const dynamic = "force-dynamic";
 
 /**
+ * What a voucher status means on the counter.
+ *
+ * The platform calls a redeemed code "active", because that is what the
+ * subscription it created is. The operator calls it sold.
+ */
+const VOUCHER_STATUS: Record<string, string> = {
+  unused: "not sold",
+  active: "sold",
+  expired: "expired",
+  disabled: "disabled",
+};
+
+/**
  * Hotspot vouchers.
  *
  * The counter. A batch of codes is made here and sold off the shelf; a
@@ -76,7 +89,7 @@ export default async function VouchersPage() {
         {vouchers.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
-          <Table headers={["Plan", "Price", "Status", "Expires", ""]}>
+          <Table headers={["Plan", "Price", "Status", "Sold", "Expires"]}>
             {vouchers.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
@@ -84,13 +97,18 @@ export default async function VouchersPage() {
                   {formatMoney(v.priceMinor)}
                 </td>
                 <td className="px-3 py-2">
-                  <Badge value={v.status} />
+                  {/* The status in the database is the platform's word —
+                      "active" for a code that has been redeemed. The
+                      operator thinks in terms of what happened to the
+                      code on the counter, so the word they see is the
+                      one that describes their shelf. */}
+                  <Badge value={v.status}>{VOUCHER_STATUS[v.status] ?? v.status}</Badge>
+                </td>
+                <td className="px-3 py-2 font-mono text-zinc-500">
+                  {v.usedAt ? v.usedAt.toISOString().slice(0, 10) : "—"}
                 </td>
                 <td className="px-3 py-2 font-mono text-zinc-500">
                   {v.expiresAt.toISOString().slice(0, 10)}
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-500">
-                  {v.status === "unused" ? "not sold" : "sold"}
                 </td>
               </tr>
             ))}

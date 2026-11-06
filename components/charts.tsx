@@ -69,10 +69,66 @@ export function niceCeiling(value: number): number {
 export function axisTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0];
 
+  // A whole scale gets whole steps.
+  //
+  // Dividing 20 into four gives 6.667 and 13.333, and an axis that says
+  // "13.333 subscribers" is an axis that does not understand its own data.
+  // The step is rounded up to the next 1, 2, 5 or 10, so the numbers on
+  // the axis are numbers a reader recognises: 0, 10, 20.
+  if (Number.isInteger(max)) {
+    const step = niceStep(max / (count - 1));
+    const ticks: number[] = [];
+    for (let value = 0; value <= max; value += step) ticks.push(value);
+    const last = ticks[ticks.length - 1] ?? max;
+    if (last < max) ticks.push(last + step);
+    return ticks;
+  }
+
   const step = max / (count - 1);
   return Array.from({ length: count }, (_, index) =>
     Math.round(step * index * 1000) / 1000,
   );
+}
+
+/**
+ * Which points get a label under the axis.
+ *
+ * At most eight, evenly spaced, and the last one always. The last label
+ * is kept because "today" is the point the reader is looking for, and the
+ * label before it is dropped when it would sit on top of it.
+ */
+export function axisLabels(count: number, max = 8): number[] {
+  if (count <= 0) return [];
+  if (count <= max) return Array.from({ length: count }, (_, i) => i);
+
+  const every = Math.ceil(count / max);
+  const shown: number[] = [];
+  for (let i = 0; i < count; i += every) shown.push(i);
+  if (shown[shown.length - 1] !== count - 1) shown.push(count - 1);
+
+  // Two labels on top of each other are worse than one.
+  const last = shown[shown.length - 1];
+  if (shown.length > 1 && last - shown[shown.length - 2] < every) {
+    shown.splice(shown.length - 2, 1);
+  }
+
+  return shown;
+}
+
+/**
+ * The smallest round step that is at least the target.
+ *
+ * 1, 2, 5, 10, then a hundred of those. The same ladder the axis has
+ * always used for its ceiling, applied to the step instead of the top.
+ */
+function niceStep(target: number): number {
+  if (target <= 1) return 1;
+  const magnitude = 10 ** Math.floor(Math.log10(target));
+  const normalised = target / magnitude;
+  if (normalised <= 1) return magnitude;
+  if (normalised <= 2) return 2 * magnitude;
+  if (normalised <= 5) return 5 * magnitude;
+  return 10 * magnitude;
 }
 
 // ---------------------------------------------------------------------------
@@ -108,6 +164,11 @@ export function BarChart({
   const plotHeight = height - 24;
   const ticks = axisTicks(max);
 
+  // The bars are scaled to the top tick rather than to the raw maximum,
+  // so the top of the scale is a round number and the tallest bar does
+  // not float a few pixels below the top of the plot.
+  const scaleMax = ticks[ticks.length - 1] ?? max;
+
   return (
     <div className="w-full">
       <div className="flex gap-2">
@@ -118,7 +179,7 @@ export function BarChart({
           aria-hidden="true"
         >
           {ticks.map((tick) => {
-            const fromTop = plotHeight - (tick / max) * plotHeight;
+            const fromTop = plotHeight - (tick / scaleMax) * plotHeight;
             return (
               <span
                 key={tick}
@@ -135,7 +196,7 @@ export function BarChart({
           <div className="flex items-end gap-1" style={{ height }}>
             {data.map((d, i) => {
               const v = Number(d[valueKey] ?? 0);
-              const h = Math.max(2, (v / max) * plotHeight);
+              const h = Math.max(2, (v / scaleMax) * plotHeight);
               return (
                 <div
                   key={i}
@@ -153,15 +214,22 @@ export function BarChart({
             })}
           </div>
 
+          {/* Bar labels are thinned for the same reason as the line
+              chart's: a bar chart with thirty categories has thirty
+              unreadable labels under it. */}
           <div className="mt-2 flex gap-1">
-            {data.map((d, i) => (
-              <div
-                key={i}
-                className="flex-1 truncate text-center text-[10px] text-zinc-500"
-              >
-                {String(d[labelKey] ?? "")}
-              </div>
-            ))}
+            {data.map((d, i) => {
+              const every = Math.max(1, Math.ceil(data.length / 12));
+              const show = i % every === 0 || i === data.length - 1;
+              return (
+                <div
+                  key={i}
+                  className="flex-1 truncate text-center text-[10px] text-zinc-500"
+                >
+                  {show ? String(d[labelKey] ?? "") : ""}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -209,12 +277,16 @@ export function LineChart({
   // A series that never goes below zero is scaled from zero, because a
   // line chart whose baseline is not zero exaggerates the variation.
   // A series that does go below zero keeps its real minimum.
-  const max = rawMin < 0 ? rawMax : niceCeiling(rawMax);
   const min = rawMin < 0 ? rawMin : 0;
 
-  const range = max - min || 1;
+  // A scale that starts at zero is rounded to whole steps, and the chart
+  // is scaled to the top tick. A scale that crosses zero keeps its real
+  // maximum, because there the top tick has to sit where the data is.
+  const baseMax = rawMin < 0 ? rawMax : niceCeiling(rawMax);
+  const ticks = axisTicks(baseMax);
+  const max = rawMin < 0 ? baseMax : (ticks[ticks.length - 1] ?? baseMax);
 
-  const ticks = axisTicks(max);
+  const range = max - min || 1;
   const yFor = (v: number) =>
     padTop + (plotHeight - padTop - padBottom) - ((v - min) / range) * (plotHeight - padTop - padBottom);
 
@@ -318,15 +390,28 @@ export function LineChart({
             )}
           </svg>
 
-          <div className="mt-1 flex">
-            {data.map((d, i) => (
-              <div
-                key={i}
-                className="flex-1 truncate text-center text-[10px] text-zinc-500"
-              >
-                {String(d[labelKey] ?? "")}
-              </div>
-            ))}
+          {/* The labels under the axis.
+              Thirty days of labels do not fit under a chart, and a row of
+              truncated labels is worse than no labels at all: every one of
+              them says half of what it meant to say. So the labels are
+              thinned to what fits, and every point keeps its own label in
+              the tooltip above it. */}
+          <div className="relative mt-1 h-[14px]">
+            {axisLabels(data.length).map((i) => {
+              const d = data[i];
+              if (!d) return null;
+              const left =
+                data.length > 1 ? (i / (data.length - 1)) * 100 : 50;
+              return (
+                <span
+                  key={i}
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-zinc-500"
+                  style={{ left: `${left}%` }}
+                >
+                  {String(d[labelKey] ?? "")}
+                </span>
+              );
+            })}
           </div>
 
           <div className="mt-2 flex flex-wrap gap-4">

@@ -15,13 +15,17 @@ import { clerkEnabled as clerkIsEnabled } from "@/lib/clerk-config";
  * decisions were already made.
  */
 
+/**
+ * The navigation.
+ *
+ * Three links. A visitor checking whether to buy is looking for the price,
+ * the integration, and how to start — and every extra page is another
+ * chance to talk about something they did not come for.
+ */
 const NAV = [
-  { href: "/platform", label: "Platform" },
-  { href: "/integrations", label: "Integrations" },
-  { href: "/security", label: "Security" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/docs", label: "Docs" },
-  { href: "/about", label: "About" },
+  { href: "/integrations", label: "MikroTik" },
+  { href: "/docs", label: "Quickstart" },
 ];
 
 export function SiteHeader() {
@@ -120,18 +124,16 @@ export function SiteFooter() {
           <FooterColumn
             title="Product"
             links={[
-              { href: "/platform", label: "The platform" },
-              { href: "/integrations", label: "Integrations" },
               { href: "/pricing", label: "Pricing" },
-              { href: "/security", label: "Security" },
+              { href: "/integrations", label: "MikroTik setup" },
+              { href: "/docs", label: "Quickstart" },
             ]}
           />
           <FooterColumn
-            title="Resources"
+            title="Support"
             links={[
-              { href: "/docs", label: "Documentation" },
-              { href: "/about", label: "About" },
               { href: "/contact", label: "Contact" },
+              { href: "/sign-up", label: "Create an account" },
             ]}
           />
           <FooterColumn
@@ -148,8 +150,9 @@ export function SiteFooter() {
             © {new Date().getFullYear()} Tenvik. Nairobi, Kenya.
           </p>
           <p className="text-xs text-ink-faint">
-            Prices exclude KRA eTIMS certification, which is an external
-            process with its own cost and lead time.
+            Prices exclude KRA eTIMS certification. Photography by Compare
+            Fibre, Albert Stoynov and Ali Mkumbwa on Unsplash, and by Field
+            Engineer and RDNE Stock project on Pexels.
           </p>
         </div>
       </div>

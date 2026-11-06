@@ -480,7 +480,40 @@ export async function enforce(
       email: context.email,
     });
 
-    const result = await store.hit(key, budget.limit, budget.windowMs);
+    // A limiter whose storage is broken must not be the thing that fails
+    // the request.
+    //
+    // The counter lives in the same database as everything else, so a
+    // database outage takes the counters down with it. If that error
+    // were allowed to escape, every endpoint in the platform would
+    // answer 500 with an empty body — and the outage would look like a
+    // bug in the endpoint rather than what it is, a database that
+    // cannot be reached. The platform goes to some trouble to explain
+    // exactly that ("the service is temporarily unavailable", with a
+    // reference number in the log), and the limiter was taking that
+    // away.
+    //
+    // So the counter fails OPEN: the request proceeds, with the full
+    // budget still available, and the endpoint's own database call
+    // produces the proper answer. The one thing lost is the limit
+    // itself, for as long as the database is down — and a database
+    // that is down is refusing the work anyway.
+    let result: RateLimitResult;
+    try {
+      result = await store.hit(key, budget.limit, budget.windowMs);
+    } catch (error) {
+      console.error(
+        "[rate-limit] the counter could not be written; the request is allowed through",
+        error,
+      );
+      result = {
+        allowed: true,
+        remaining: budget.limit,
+        resetAt: Date.now() + budget.windowMs,
+        limit: budget.limit,
+      };
+    }
+
     results.push({ ...result, scope });
   }
 

@@ -44,16 +44,15 @@ const ROOT = process.cwd();
  */
 const PUBLIC_PAGES = [
   "app/page.tsx",
-  "app/about/page.tsx",
-  "app/platform/page.tsx",
   "app/integrations/page.tsx",
-  "app/security/page.tsx",
   "app/pricing/page.tsx",
   "app/docs/page.tsx",
   "app/contact/page.tsx",
   "app/sign-up/page.tsx",
   "app/sign-in/page.tsx",
   "app/account/page.tsx",
+  "app/hotspot/page.tsx",
+  "app/hotspot/[tenant]/page.tsx",
   "components/site.tsx",
   "components/site-auth.tsx",
 ];

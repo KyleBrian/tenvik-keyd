@@ -113,6 +113,28 @@ export const prismaC2bStore: C2bStore = {
 };
 
 /**
+ * Is this a masked MSISDN?
+ *
+ * Safaricom masks the sending number in paybill callbacks. A number that
+ * arrives as "2547**###123" identifies the handset only partly, and it is
+ * NOT the number the customer typed into the paybill.
+ *
+ * It used to be the exact number, and the lookup below leaned on it: a
+ * callback with no short code had to match the account reference AND the
+ * phone. With the number masked, that comparison can never succeed, and
+ * every paybill payment from a masked callback was refused and pushed into
+ * manual reconciliation — money that had arrived, treated as money that
+ * had not.
+ *
+ * So a masked number is treated as no number at all, and the lookup falls
+ * back to the account reference on its own.
+ */
+export function isMaskedMsisdn(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return /[*#]/.test(value);
+}
+
+/**
  * Find the customer a C2B payment belongs to.
  *
  * Returns null when there is no match, and null when the match is
@@ -139,16 +161,22 @@ export async function resolveC2bCustomer(
       )
     : tenants;
 
+  // A masked number is not a number. Using it as a filter would refuse
+  // every payment that arrives with one.
+  const msisdn = lookup.msisdn ?? null;
+  const usableMsisdn = isMaskedMsisdn(msisdn) ? null : msisdn;
+
   const matches: C2bCustomerMatch[] = [];
 
   for (const tenant of candidates) {
     const found = await store.findByAccountNumber(tenant.id, reference);
     for (const customer of found) {
       // The short code already told us the operator, so a customer paying
-      // from a different handset is still that customer's payment.
-      if (!shortCode && lookup.msisdn) {
+      // from a different handset is still that customer's payment. The
+      // same goes for a masked number: it cannot contradict anything.
+      if (!shortCode && usableMsisdn) {
         if (!customer.phone) continue;
-        if (!samePhone(customer.phone, lookup.msisdn)) continue;
+        if (!samePhone(customer.phone, usableMsisdn)) continue;
       }
       matches.push(customer);
     }

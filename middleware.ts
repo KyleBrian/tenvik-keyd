@@ -34,7 +34,44 @@ import { clerkEnabled } from "@/lib/clerk-config";
  * a Clerk outage cannot take either of them down.
  */
 function handle(req: NextRequest): NextResponse {
-  const { pathname } = req.nextUrl;
+  const { pathname, searchParams } = req.nextUrl;
+
+  /**
+   * The hotspot portal.
+   *
+   * MikroTik redirects a customer to the operator's portal and appends
+   * "/login" to whatever the router was told to use. So the portal has to
+   * answer at that path, and there are two shapes of it:
+   *
+   *   /hotspot/<operator>/login   the operator pointed the router at the
+   *                               portal by name
+   *   /login?link-login=...        the operator pointed the router at the
+   *                               bare domain, and the access point's
+   *                               address is in the URL
+   *
+   * Both are rewritten to the portal itself, with the query string kept
+   * intact — the query carries the destination and the access point's
+   * address, and the portal needs both to hand the customer back.
+   *
+   * The operator's own sign-in page is at /login too, so the rewrite only
+   * happens when the URL carries the markers of a captive portal. An
+   * operator typing /login by hand is never redirected to a customer page.
+   */
+  const isCaptivePortal =
+    searchParams.has("link-login") ||
+    searchParams.has("dst") ||
+    searchParams.has("link-orig");
+
+  if (pathname === "/login" && isCaptivePortal) {
+    return NextResponse.rewrite(new URL(`/hotspot${req.nextUrl.search}`, req.url));
+  }
+
+  const portalLogin = /^\/hotspot\/([^/]+)\/login$/.exec(pathname);
+  if (portalLogin) {
+    return NextResponse.rewrite(
+      new URL(`/hotspot/${portalLogin[1]}${req.nextUrl.search}`, req.url),
+    );
+  }
 
   if (pathname === "/operator/onboarding") {
     const hasClerkCookie = req.cookies.has("__session") || req.cookies.has("__client");

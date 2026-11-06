@@ -194,7 +194,7 @@ export function Kpi({
               // The headline scales to the number rather than the number
               // being shortened to fit the tile. A money figure that
               // wraps across two lines in a four-up row is worse than one
-              // that is a size smaller, and rounding it to "KSh 17K"
+              // that is a size smaller, and rounding it to "KES 17K"
               // would hide the difference between two numbers the
               // operator is comparing.
               typeof value === "string" && value.length > 11

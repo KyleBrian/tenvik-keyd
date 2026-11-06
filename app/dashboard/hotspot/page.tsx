@@ -1,0 +1,97 @@
+import { requireStaff } from "@/lib/auth";
+import { listNasDevices, listPlans } from "@/lib/data";
+import { withTenant } from "@/lib/db";
+import { hotspotBranding, portalUrl } from "@/lib/hotspot/portal";
+import { Card, PageHeader } from "@/components/ui";
+import { HotspotSettings } from "@/components/hotspot-settings";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The hotspot portal.
+ *
+ * The page a customer sees on their phone when their phone joins the wifi.
+ * It is the operator's front door, so it is on the operator's domain, in
+ * the operator's colours, with the operator's phone number on it.
+ *
+ * This console page is where it is set up:
+ *
+ *   - the portal's address, and what to put on the router
+ *   - what it looks like
+ *   - which packages are on the shelf
+ *   - and the one button that points a router at it
+ */
+export default async function HotspotPortalPage() {
+  const session = await requireStaff("/dashboard/hotspot");
+  const [devices, plans, branding, tenant] = await Promise.all([
+    listNasDevices(session),
+    listPlans(session),
+    hotspotBranding(session.tenantId),
+    withTenant(session.tenantId, (tx) =>
+      tx.tenant.findUnique({
+        where: { id: session.tenantId },
+        select: { slug: true, name: true },
+      }),
+    ),
+  ]);
+
+  return (
+    <>
+      <PageHeader
+        title="Hotspot portal"
+        description="The page your customers see on their phone when they join the wifi"
+      />
+
+      <HotspotSettings
+        portalUrl={portalUrl(tenant?.slug ?? "")}
+        operatorName={tenant?.name ?? ""}
+        branding={{
+          portalTitle: branding.portalTitle,
+          tagline: branding.tagline,
+          logoUrl: branding.logoUrl ?? "",
+          accent: branding.accent,
+          supportPhone: branding.supportPhone ?? "",
+          supportEmail: branding.supportEmail ?? "",
+          showPackages: branding.showPackages,
+        }}
+        plans={plans.map((plan) => ({
+          id: plan.id,
+          name: plan.name,
+          priceMinor: plan.priceMinor.toString(),
+          isHotspot: plan.isHotspot,
+        }))}
+        routers={devices.map((device) => ({
+          id: device.id,
+          name: device.name,
+          host: device.ipAddress ?? device.nasName,
+          hotspotPortal: device.hotspotPortal,
+        }))}
+      />
+
+      <div className="mt-4">
+        <Card title="What the customer sees">
+          <ul className="space-y-2 text-sm text-zinc-400">
+            <li>
+              <span className="text-zinc-200">Enter a code.</span> They bought a
+              voucher at the counter, they type it in, they are online.
+            </li>
+            <li>
+              <span className="text-zinc-200">Buy a packet.</span> They pick a
+              package, pay with M-Pesa, and the portal puts them online the
+              moment the payment lands — no code to collect.
+            </li>
+            <li>
+              <span className="text-zinc-200">Get back on.</span> Their session
+              dropped and all they have is the phone number they paid with.
+              They type it in and the platform finds the payment.
+            </li>
+          </ul>
+          <p className="mt-3 text-xs text-zinc-500">
+            On a router with mac-cookie switched on, a customer who comes back
+            to the wifi is logged in without being asked for anything at all.
+          </p>
+        </Card>
+      </div>
+    </>
+  );
+}

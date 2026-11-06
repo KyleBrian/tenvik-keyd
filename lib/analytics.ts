@@ -288,14 +288,14 @@ export function formatMoney(minor: bigint, currency = "KES"): string {
   const abs = negative ? -minor : minor;
   const whole = abs / 100n;
   const cents = abs % 100n;
-  const symbol = currency === "KES" ? "KSh " : `${currency} `;
+  const symbol = currency === "KES" ? "KES " : `${currency} `;
   return `${negative ? "-" : ""}${symbol}${whole.toLocaleString("en-KE")}.${String(cents).padStart(2, "0")}`;
 }
 
-/** Compact money for tight spaces: KSh 1.2M, KSh 45K. */
+/** Compact money for tight spaces: KES 1.2M, KES 45K. */
 export function formatMoneyCompact(minor: bigint): string {
   const whole = Number(minor / 100n);
-  if (whole >= 1_000_000) return `KSh ${(whole / 1_000_000).toFixed(1)}M`;
-  if (whole >= 1_000) return `KSh ${Math.round(whole / 1_000)}K`;
-  return `KSh ${whole}`;
+  if (whole >= 1_000_000) return `KES ${(whole / 1_000_000).toFixed(1)}M`;
+  if (whole >= 1_000) return `KES ${Math.round(whole / 1_000)}K`;
+  return `KES ${whole}`;
 }

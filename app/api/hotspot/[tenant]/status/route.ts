@@ -1,0 +1,145 @@
+import { NextResponse } from "next/server";
+import { json } from "@/lib/http";
+import { withTenant } from "@/lib/db";
+import {
+  resolveHotspotTenant,
+  writeHotspotAccount,
+} from "@/lib/hotspot/portal";
+import { readCredential } from "@/lib/credentials";
+import { limitForPlan } from "@/lib/network/accounts";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Has the payment landed yet?
+ *
+ * The portal polls this every couple of seconds after it has sent the
+ * customer to their phone to approve the payment.
+ *
+ * WHY THE ACTIVATION HAPPENS HERE
+ *
+ * The platform also has a background job that releases a service when a
+ * payment settles. That job is the record — it posts the ledger entry and
+ * re-projects the RADIUS attributes. But a customer standing in a hotel
+ * lobby waiting for the internet should not be waiting for a worker tick,
+ * so the switch-on happens here, inline, the moment the money is seen to
+ * have arrived. The background job then finds the service already active
+ * and confirms it.
+ *
+ * The two are not in conflict: both act on the same settled payment, and
+ * both are idempotent.
+ */
+export async function GET(
+  req: Request,
+  { params }: { params: Promise<{ tenant: string }> },
+) {
+  const { tenant: slug } = await params;
+  const tenant = await resolveHotspotTenant(slug);
+  if (!tenant) {
+    return json({ error: "this portal is not set up" }, { status: 404 });
+  }
+
+  const url = new URL(req.url);
+  const intentId = url.searchParams.get("intent") ?? "";
+  if (!intentId) {
+    return json({ error: "which payment?" }, { status: 400 });
+  }
+
+  const context = await withTenant(tenant.id, async (tx) => {
+    const intent = await tx.paymentIntent.findFirst({
+      where: { id: intentId, tenantId: tenant.id },
+      select: {
+        id: true,
+        status: true,
+        amountMinor: true,
+        subscriptionId: true,
+        mpesaReceiptNumber: true,
+        metadata: true,
+        subscription: {
+          select: {
+            id: true,
+            status: true,
+            radiusUsername: true,
+            radiusPassword: true,
+            currentPeriodEnd: true,
+            plan: {
+              select: {
+                name: true,
+                downloadKbps: true,
+                uploadKbps: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    return intent;
+  });
+
+  if (!context) {
+    return json({ error: "that payment could not be found" }, { status: 404 });
+  }
+
+  if (context.status !== "success") {
+    return json({
+      ok: false,
+      status: context.status,
+      message:
+        context.status === "failed"
+          ? "the payment did not go through"
+          : "waiting for the payment to land",
+    });
+  }
+
+  const subscription = context.subscription;
+  if (!subscription) {
+    return json({ error: "that payment has no service behind it" }, { status: 404 });
+  }
+
+  // The password was written when the subscription was created. It is read
+  // back here so the customer can be given it, and that is the only place
+  // it is readable.
+  const password = subscription.radiusPassword
+    ? readCredential(tenant.id, "radius_password", subscription.radiusPassword)
+    : null;
+
+  if (!password) {
+    return json({ error: "the account could not be read back" }, { status: 500 });
+  }
+
+  // The switch-on. The service was created as "pending" and becomes
+  // "active" the moment the money is seen.
+  await withTenant(tenant.id, (tx) =>
+    tx.subscription.update({
+      where: { id: subscription.id },
+      data: { status: "active" },
+    }),
+  );
+
+  const limits = limitForPlan(
+    subscription.plan.downloadKbps,
+    subscription.plan.uploadKbps,
+  );
+  const router = await writeHotspotAccount(
+    tenant.id,
+    "hotspot",
+    subscription.radiusUsername,
+    password,
+    limits,
+  );
+
+  return json({
+    ok: true,
+    status: "success",
+    username: subscription.radiusUsername,
+    password,
+    planName: subscription.plan.name,
+    expiresAt: subscription.currentPeriodEnd.toISOString(),
+    subscriptionId: subscription.id,
+    customerId: context.metadata && typeof context.metadata === "object"
+      ? ((context.metadata as Record<string, unknown>).customerId as string) ?? ""
+      : "",
+    receipt: context.mpesaReceiptNumber,
+    router,
+  });
+}

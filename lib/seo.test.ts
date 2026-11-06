@@ -61,7 +61,7 @@ describe("sitemap", () => {
       (route) =>
         route.access === "public" &&
         !route.hidden &&
-        ["/", "/platform", "/integrations", "/security", "/pricing", "/about", "/docs", "/contact"].includes(route.path),
+        ["/", "/integrations", "/pricing", "/docs", "/contact"].includes(route.path),
     ).map((route) => route.path);
 
     for (const path of publicRoutes) {
@@ -107,11 +107,8 @@ describe("robots", () => {
 describe("page metadata", () => {
   const pages = [
     "page.tsx",
-    "platform/page.tsx",
     "integrations/page.tsx",
-    "security/page.tsx",
     "pricing/page.tsx",
-    "about/page.tsx",
     "docs/page.tsx",
     "contact/page.tsx",
     "sign-up/page.tsx",

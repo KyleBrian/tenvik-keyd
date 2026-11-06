@@ -295,7 +295,7 @@ export function formatDate(date: Date): string {
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-/** "KSh 1,200.50" — the platform's own money format, in minor units. */
+/** "KES 1,200.50" — the platform's own money format, in minor units. */
 function money(minor: bigint, currency?: string): string {
   return formatMoney(minor, currency ?? "KES");
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
+import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import {
   makeUniqueCodes,
@@ -99,6 +100,26 @@ export async function POST(req: Request) {
         expiresAt,
       })),
     }),
+  );
+
+  // A batch of codes is money on a shelf. The log says how much was made,
+  // for what plan, at what price — so the counter can be reconciled with
+  // the money.
+  await audit(
+    auditContext(auth.session, req),
+    "voucher.batch_generated",
+    "voucher",
+    plan.id,
+    {
+      after: {
+        quantity: input.quantity,
+        planId: plan.id,
+        planName: plan.name,
+        priceMinor: priceMinor.toString(),
+        validityDays: input.validityDays,
+        accessType: input.accessType,
+      },
+    },
   );
 
   return json({

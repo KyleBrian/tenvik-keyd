@@ -450,3 +450,117 @@ export function VoucherMockup({
     </svg>
   );
 }
+
+// ---------------------------------------------------------------------------
+// The hotspot portal
+// ---------------------------------------------------------------------------
+
+/**
+ * A rendering of the hotspot portal on a phone.
+ *
+ * This is the screen a walk-in customer sees when their phone joins the
+ * wifi, so it is the one piece of the product a visitor can picture
+ * themselves showing to a customer. It is drawn from the same tokens the
+ * real portal uses, so it cannot drift into looking like something the
+ * product does not do.
+ */
+export function HotspotPortalMockup({
+  className = "",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 300 560"
+      className={className}
+      role="img"
+      aria-label="The Tenvik hotspot portal on a phone: a code, a package to buy, and a way back in."
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <linearGradient id="tenvik-hotspot-hero" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2E9E82" />
+          <stop offset="100%" stopColor="#1F6F5C" />
+        </linearGradient>
+      </defs>
+
+      {/* The phone. */}
+      <rect x="18" y="8" width="264" height="544" rx="30" fill="#0C1013" />
+      <rect x="24" y="14" width="252" height="532" rx="25" fill="#F4F2EC" />
+      <rect x="120" y="22" width="60" height="6" rx="3" fill="#0C1013" opacity="0.22" />
+
+      {/* The header: the operator's mark and name. */}
+      <rect x="24" y="14" width="252" height="62" fill="#FBFAF7" />
+      <line x1="24" y1="76" x2="276" y2="76" stroke="#E3DED2" />
+      <rect x="40" y="30" width="30" height="30" rx="9" fill="url(#tenvik-hotspot-hero)" />
+      <text
+        x="55"
+        y="50"
+        fontFamily="Outfit, sans-serif"
+        fontSize="15"
+        fontWeight="700"
+        fill="#FFFFFF"
+        textAnchor="middle"
+      >
+        W
+      </text>
+      <rect x="80" y="34" width="78" height="9" rx="4.5" fill="#0C1013" opacity="0.85" />
+      <rect x="80" y="49" width="54" height="6" rx="3" fill="#8A8F98" opacity="0.8" />
+
+      {/* The three ways in. */}
+      {[0, 1, 2].map((index) => {
+        const y = 94 + index * 66;
+        return (
+          <g key={index}>
+            <rect
+              x="40"
+              y={y}
+              width="220"
+              height="54"
+              rx="14"
+              fill="#FFFFFF"
+              stroke="#E3DED2"
+            />
+            <rect
+              x="56"
+              y={y + 16}
+              width={index === 2 ? 96 : 84}
+              height="8"
+              rx="4"
+              fill={index === 2 ? "#0C1013" : "#2E9E82"}
+              opacity={index === 2 ? 0.85 : 1}
+            />
+            <rect
+              x="56"
+              y={y + 31}
+              width={index === 0 ? 120 : 100}
+              height="6"
+              rx="3"
+              fill="#8A8F98"
+              opacity="0.55"
+            />
+            <path
+              d={`M 232 ${y + 27} l 8 -7 l 0 5 l 8 0 l 0 5 l -8 0 l 0 5 z`}
+              fill="#A9B1B9"
+            />
+          </g>
+        );
+      })}
+
+      {/* A package being bought. */}
+      <rect x="40" y="300" width="220" height="66" rx="14" fill="#FFFFFF" stroke="#E3DED2" />
+      <rect x="56" y="316" width="76" height="9" rx="4.5" fill="#0C1013" opacity="0.85" />
+      <rect x="56" y="334" width="110" height="6" rx="3" fill="#8A8F98" opacity="0.55" />
+      <rect x="196" y="316" width="48" height="12" rx="4" fill="#2E9E82" />
+
+      <rect x="40" y="380" width="220" height="66" rx="14" fill="#FFFFFF" stroke="#E3DED2" />
+      <rect x="56" y="396" width="66" height="9" rx="4.5" fill="#0C1013" opacity="0.85" />
+      <rect x="56" y="414" width="120" height="6" rx="3" fill="#8A8F98" opacity="0.55" />
+      <rect x="204" y="396" width="40" height="12" rx="4" fill="#2E9E82" />
+
+      {/* The pay button. */}
+      <rect x="40" y="466" width="220" height="52" rx="14" fill="url(#tenvik-hotspot-hero)" />
+      <rect x="118" y="488" width="64" height="8" rx="4" fill="#FFFFFF" opacity="0.95" />
+    </svg>
+  );
+}

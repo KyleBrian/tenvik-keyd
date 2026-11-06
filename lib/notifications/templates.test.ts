@@ -27,7 +27,7 @@ import {
 const NAME = "Amina Wanjiru";
 const ACCESS = "ACC0001";
 const INVOICE = "INV-2026-0042";
-/** KSh 1,200.50 — a value with cents, so a float would show up as a mistake. */
+/** KES 1,200.50 — a value with cents, so a float would show up as a mistake. */
 const AMOUNT = 120050n;
 
 const receipt: ReceiptContext = {
@@ -102,7 +102,7 @@ describe("every kind renders", () => {
       expect(body).toContain(NAME);
       expect(body).toContain(ACCESS);
       // The money is formatted, not dumped as a number of minor units.
-      expect(body).toContain("KSh 1,200.50");
+      expect(body).toContain("KES 1,200.50");
       expect(body).not.toContain("120050");
       // Nothing unrendered leaks into a message the customer reads.
       expect(body).not.toContain("undefined");
@@ -116,7 +116,7 @@ describe("receipt", () => {
   const body = renderReceipt(receipt);
 
   it("confirms the payment and the invoice it settles", () => {
-    expect(body).toContain("payment of KSh 1,200.50");
+    expect(body).toContain("payment of KES 1,200.50");
     expect(body).toContain(INVOICE);
   });
 
@@ -172,7 +172,7 @@ describe("dunning", () => {
   });
 
   it("states the actual next step", () => {
-    expect(body).toContain("pay KSh 1,200.50 with M-Pesa");
+    expect(body).toContain("pay KES 1,200.50 with M-Pesa");
     expect(body).toContain(`account number ${ACCESS} as the account reference`);
   });
 
@@ -207,7 +207,7 @@ describe("suspension", () => {
   });
 
   it("states the actual next step", () => {
-    expect(body).toContain("pay KSh 1,200.50 with M-Pesa");
+    expect(body).toContain("pay KES 1,200.50 with M-Pesa");
     expect(body).toContain(`account number ${ACCESS} as the account reference`);
   });
 
@@ -221,7 +221,7 @@ describe("reactivation", () => {
   const body = renderReactivation(reactivation);
 
   it("confirms the payment and that access is back", () => {
-    expect(body).toContain("payment of KSh 1,200.50");
+    expect(body).toContain("payment of KES 1,200.50");
     expect(body).toContain(INVOICE);
     expect(body).toContain("has been restored");
     expect(body).toContain("12 March 2026");

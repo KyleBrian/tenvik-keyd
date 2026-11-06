@@ -69,6 +69,22 @@ const config: Config = {
     colors: {
       ...PALETTE,
 
+      // Tailwind's own white, black, transparent and current.
+      //
+      // `theme.colors` REPLACES the default palette instead of adding to
+      // it. Without these four, every `text-white`, `bg-white`,
+      // `bg-transparent` and `ring-white` in the codebase compiles to
+      // nothing at all — the class is not in the stylesheet, and the
+      // element silently falls back to the inherited colour.
+      //
+      // What that looks like in the product: a green button with dark
+      // text on it, a card with no fill, a badge with no border. Nothing
+      // throws, nothing warns, and every one of them is wrong.
+      white: "#FFFFFF",
+      black: "#000000",
+      transparent: "transparent",
+      current: "currentColor",
+
       // The console's dark surfaces. Blue-black rather than neutral grey:
       // a warm grey reads as "unfinished", a blue-black reads as a room
       // with the lights off.
