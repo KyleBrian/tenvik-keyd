@@ -219,6 +219,18 @@ describe("POST /api/network/apply", () => {
     expect(router.login).not.toHaveBeenCalled();
   });
 
+  it("returns 403 when the caller may not manage the network", async () => {
+    forbidden();
+
+    const res = await POST(applyRequest({ nasDeviceId: "device-1" }));
+
+    expect(res.status).toBe(403);
+    const { body } = await readJson(res);
+    expect(body.error).toBe("forbidden");
+    expect(tx.nasDevice.findFirst).not.toHaveBeenCalled();
+    expect(router.login).not.toHaveBeenCalled();
+  });
+
   it("returns 400 when no router is named", async () => {
     const res = await POST(applyRequest({}));
 

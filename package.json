@@ -18,6 +18,7 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "node scripts/apply-migrations.mjs",
+    "db:status": "node scripts/apply-migrations.mjs --status",
     "db:verify": "node scripts/verify-rls.mjs",
     "db:check": "node scripts/check-schema.mjs",
     "db:encrypt-secrets": "tsx scripts/encrypt-legacy-secrets.ts",

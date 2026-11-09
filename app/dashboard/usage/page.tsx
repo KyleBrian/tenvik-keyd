@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
-import { Card, Table, PageHeader, EmptyState, Stat } from "@/components/ui";
+import { Card, Table, PageHeader, EmptyState, StatStrip } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -26,22 +26,15 @@ export default async function UsagePage() {
         description="Period-bucketed consumption and fair-use enforcement"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Subscribers metered" value={rollups.length} />
-        <Stat
-          label="Data consumed"
-          value={`${Number(totalBytes / (1024n * 1024n * 1024n))} GB`}
-        />
-        <Stat
-          label="Session time"
-          value={`${Math.round(totalSeconds / 3600)} h`}
-        />
-        <Stat
-          label="Fair-use enforcement"
-          value="Rejection on next auth"
-          tone="warn"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Subscribers metered", value: rollups.length },
+                { label: "Data consumed", value: `${Number(totalBytes / (1024n * 1024n * 1024n))} GB` },
+                { label: "Session time", value: `${Math.round(totalSeconds / 3600)} h` },
+                { label: "Fair-use enforcement", value: "Rejection on next auth", tone: "warn" },
+        ]}
+      />
 
       <Card>
         {rollups.length === 0 ? (

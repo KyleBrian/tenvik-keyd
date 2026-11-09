@@ -99,6 +99,23 @@ else
   bad "the database does not match the schema"; grep -E "MISSING|NOT NULL" /tmp/gate-schema.log | head -10
 fi
 
+# 4d. THE MIGRATIONS HAVE ALL BEEN APPLIED.
+#
+# "Which migrations does this database have?" had no answer. There was no
+# ledger, so the only way to find out was to run them all again and watch —
+# and a second run died on a policy that had already been created, leaving
+# the deployment's database half-migrated.
+#
+# The ledger is the answer, and this step reads it. It is a separate step
+# from the schema check because the two answer different questions: the
+# schema check asks whether the columns are there, and this asks whether
+# everything that was supposed to be applied was.
+if node scripts/apply-migrations.mjs --status >/tmp/gate-migrations.log 2>&1; then
+  ok "$(grep -oE '[0-9]+ file\(s\), nothing pending' /tmp/gate-migrations.log | tail -1)"
+else
+  bad "the database is behind the migrations"; grep -E "pending|CHANGED" /tmp/gate-migrations.log | head -10
+fi
+
 step "5. the public pages publish nothing they should not"
 if "$BIN/vitest" run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
   ok "no secret names, table names, API paths or build-time file reads"

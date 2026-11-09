@@ -6,13 +6,13 @@ import {
 import { formatMoney } from "@/lib/analytics";
 import {
   Card,
-  Stat,
+  StatStrip,
   Table,
   PageHeader,
   EmptyState,
   Badge,
 } from "@/components/ui";
-import { BarChart, LineChart } from "@/components/charts";
+import { HorizontalBarChart, LineChart } from "@/components/charts";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -93,29 +93,15 @@ export default async function PlatformAnalyticsPage({
         })}
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Subscribers added"
-          value={a.adoption.subscribersAdded}
-          hint={`Last ${a.window.label}`}
-        />
-        <Stat
-          label="Hotspot customers"
-          value={a.adoption.hotspotCustomers}
-          hint="Through the portal"
-        />
-        <Stat
-          label="Collected"
-          value={formatMoney(a.adoption.collectedMinor)}
-          tone="good"
-          hint={`Last ${a.window.label}`}
-        />
-        <Stat
-          label="Sites with service"
-          value={a.adoption.activeSites}
-          hint="Towns or estates"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Subscribers added", value: a.adoption.subscribersAdded, hint: `Last ${a.window.label}` },
+                { label: "Hotspot customers", value: a.adoption.hotspotCustomers, hint: "Through the portal" },
+                { label: "Collected", value: formatMoney(a.adoption.collectedMinor), hint: `Last ${a.window.label}`, tone: "good" },
+                { label: "Sites with service", value: a.adoption.activeSites, hint: "Towns or estates" },
+        ]}
+      />
 
       {/* Did it work? The panel an operator opens when something feels
           wrong and they want to know whether it is them or the system. */}
@@ -203,7 +189,7 @@ export default async function PlatformAnalyticsPage({
           {a.actions.length === 0 ? (
             <EmptyState message="No actions recorded in this window yet." />
           ) : (
-            <BarChart
+            <HorizontalBarChart
               data={a.actions.map((action) => ({
                 label: action.label,
                 value: action.count,

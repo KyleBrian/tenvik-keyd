@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: "About — Tenvik",
   description:
-    "Tenvik is built in Nairobi by a small engineering team. The ledger was designed append-only on day one, every release is tested against a live database, and the unfinished parts are named.",
+    "Tenvik is built in Nairobi by a small engineering team. The money is kept in a ledger the database will not let go unbalanced, one operator cannot see another's subscribers, and the unfinished parts are named.",
 };
 
 export default function AboutPage() {
@@ -22,10 +22,10 @@ export default function AboutPage() {
       <PageHero
         eyebrow="About"
         title="Built in Nairobi. Shipping now."
-        lead="Tenvik exists because the billing layer is where connectivity businesses actually fail — not the radio, not the fibre, but the part where somebody owes money and nobody can say exactly who or why. This page is about how the software was built and what is still unfinished."
+        lead="Tenvik exists because the billing layer is where connectivity businesses actually fail — not the radio, not the fibre, but the part where somebody owes money and nobody can say exactly who or why. This page is about what the software does, and what it does not do yet."
         index={[
           { label: "Why", detail: "The billing layer is the business" },
-          { label: "How it is built", detail: "The discipline is in the release" },
+          { label: "What is behind it", detail: "The parts that decide whether it works" },
           { label: "The work", detail: "Show the work, not the story" },
           { label: "Reach us", detail: "A human, not a form queue" },
         ]}
@@ -79,29 +79,31 @@ export default function AboutPage() {
       </Section>
 
       <Section
-        eyebrow="How it is built"
-        title="The discipline is in the release, not the roadmap."
+        eyebrow="What is behind it"
+        title="The parts that decide whether it works."
         className="border-t border-hair bg-paper"
       >
         <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_1fr] lg:gap-16">
           <div className="space-y-5">
             <p className="text-[17px] leading-relaxed text-ink-muted">
-              Every release runs the whole verification suite against a real
-              PostgreSQL instance — not a mock, not an in-memory substitute.
-              It migrates a clean database from scratch, bills a period,
-              checks the ledger balances, and then tries to break the
-              isolation and the portal as hard as the happy path.
+              Your money is not a number somebody typed into a column. Every
+              shilling that moves becomes a journal entry, and the entry is
+              refused by the database itself unless the debits and the credits
+              agree. An invoice that does not add up cannot be saved, so it
+              cannot be sent, and so it cannot be chased.
             </p>
             <p className="text-[17px] leading-relaxed text-ink-muted">
-              That discipline is why the claims on this site are specific. The
-              numbers are counts from the repository. The mechanisms are
-              quoted from the code. The gaps are the ones we found by looking
-              for them, and they are on the security page in full.
+              Your subscribers are yours. One operator&apos;s staff can only
+              see the rows that belong to that operator, and that is enforced
+              where the data lives rather than in the screen that shows it, so
+              a mistake in the console cannot show one ISP another
+              ISP&apos;s subscribers.
             </p>
             <p className="text-[17px] leading-relaxed text-ink-muted">
-              It is a small team, working directly with the operators who run
-              it. There is no account management layer between you and the
-              people writing the queries.
+              And the parts that are not finished are named. The security page
+              lists every control, what it actually does, and what is still
+              missing. A platform that tells you what it cannot do yet is
+              worth more than one that does not say.
             </p>
           </div>
 
@@ -109,19 +111,18 @@ export default function AboutPage() {
             <div className="overflow-hidden rounded-card border border-hair bg-bone shadow-card">
               <div className="flex items-center justify-between border-b border-hair px-5 py-3">
                 <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-faint">
-                  every release
+                  what you get
                 </span>
                 <span className="font-mono text-[11px] text-viridian">
-                  against a real database
+                  from the first day
                 </span>
               </div>
               <div className="space-y-4 px-6 py-6">
                 {[
-                  "A clean database, migrated from nothing, seeded and checked.",
-                  "A billing run that produces invoices, and a ledger that balances to the shilling.",
-                  "The same run twice, to prove a period cannot be billed twice.",
-                  "An attempt to read another operator's rows, refused by the database itself.",
-                  "A portal session with the wrong code, refused and counted.",
+                  "A ledger that balances, or an entry that is refused.",
+                  "Isolation enforced by the database, not by the screen.",
+                  "M-Pesa collection, MikroTik provisioning and a portal of your own.",
+                  "A named list of what is not built yet.",
                 ].map((line) => (
                   <p
                     key={line}
@@ -134,8 +135,7 @@ export default function AboutPage() {
               </div>
             </div>
             <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink-faint">
-              The suite runs on every release and against the database you
-              actually use. You are meant to run it yourself.
+              Set up in an afternoon, and the first invoice is a button away.
             </p>
           </div>
         </div>

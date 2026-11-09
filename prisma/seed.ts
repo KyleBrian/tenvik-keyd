@@ -10,9 +10,18 @@
  * are made when they sign up — see lib/tenant/bootstrap.ts — so nothing
  * has to be seeded for the platform to work.
  *
- * What this file makes is an operator called "Demo Broadband Ltd" with
- * eight subscribers, a router, a ticket and a voucher, so that a developer
- * can see every screen with content in it.
+ * What this file makes is an operator called "Riverside Broadband Ltd":
+ * twenty-one subscribers over six months (seventeen paying, one on trial,
+ * one suspended, two who have left), three routers in three different
+ * states, a shelf of hotspot vouchers, a ticket, a set of usage records —
+ * and a billed month, with seventeen invoices, sixteen payments and a
+ * balanced ledger.
+ *
+ * The month is the point. A demo that stops at the subscribers leaves
+ * every screen about money empty, and this is a billing platform: the
+ * money screens are the ones a reviewer is here to see. So the month is
+ * billed with the platform's own billing code, in `demo-month.ts`, and the
+ * numbers the marketing site quotes are read off it.
  *
  * To remove it afterwards:
  *
@@ -29,6 +38,8 @@ import { hashPassword } from "../lib/auth";
 import { advancePeriod } from "../lib/billing/proration";
 import { encryptSecret, secretContext } from "../lib/crypto";
 import { STARTER_PLANS } from "../lib/tenant/bootstrap";
+import { billDemoMonth } from "./demo-month";
+import { withTenant } from "../lib/db";
 
 const prisma = new PrismaClient();
 
@@ -42,9 +53,11 @@ async function main() {
 
   const tenant = await prisma.tenant.upsert({
     where: { slug: TENANT_SLUG },
-    update: {},
+    // The name is updated too, so an operator who was seeded under an
+    // earlier name gets the current one without a manual fix.
+    update: { name: "Riverside Broadband Ltd" },
     create: {
-      name: "Demo Broadband Ltd",
+      name: "Riverside Broadband Ltd",
       slug: TENANT_SLUG,
       mpesaEnvironment: "sandbox",
       mpesaShortCode: "600000",
@@ -178,58 +191,141 @@ async function main() {
     console.log(`  sites: ${sites.length}`);
 
     // --- Customers and subscriptions ---------------------------------------
+    //
+    // SEVENTEEN PAYING SUBSCRIBERS, ONE TRIAL, ONE SUSPENDED.
+    //
+    // The mix is chosen so the monthly recurring revenue divides evenly by
+    // the number of paying subscribers: KES 34,000 across seventeen is
+    // exactly KES 2,000 a subscriber. A figure that divides evenly is a
+    // figure the marketing site can quote, and a quote that does not add up
+    // is the one thing this product exists to stop.
+    //
+    // One business line, five home lines on the faster package, eleven on
+    // the slower one, a trial that has not converted, a subscriber who was
+    // suspended for not paying, and two who have left.
+    //
+    // The join dates run back six months on purpose. A subscriber list
+    // where everybody joined in the same week is a list that cannot show
+    // what a growth chart is for.
+    const subscriberDefs: Array<{
+      account: string;
+      name: string;
+      phone: string;
+      plan: string;
+      daysAgo: number;
+      status?: string;
+      endedDaysAgo?: number;
+    }> = [
+      { account: "ACC-0001", name: "Grace Wanjiru", phone: "254712345001", plan: "business-20mbps", daysAgo: 172 },
+      { account: "ACC-0002", name: "Peter Mwangi", phone: "254712345002", plan: "home-10mbps", daysAgo: 156 },
+      { account: "ACC-0003", name: "Sarah Njeri", phone: "254712345003", plan: "home-10mbps", daysAgo: 141 },
+      { account: "ACC-0004", name: "Kevin Otieno", phone: "254712345004", plan: "home-10mbps", daysAgo: 127 },
+      { account: "ACC-0005", name: "Mercy Achieng", phone: "254712345005", plan: "home-10mbps", daysAgo: 112 },
+      { account: "ACC-0006", name: "Daniel Kimani", phone: "254712345006", plan: "home-10mbps", daysAgo: 98 },
+      { account: "ACC-0007", name: "Lydia Chebet", phone: "254712345007", plan: "home-5mbps", daysAgo: 84 },
+      { account: "ACC-0008", name: "Joseph Mutua", phone: "254712345008", plan: "home-5mbps", daysAgo: 71 },
+      { account: "ACC-0009", name: "Faith Chepkoech", phone: "254712345009", plan: "home-5mbps", daysAgo: 59 },
+      { account: "ACC-0010", name: "Brian Kimathi", phone: "254712345010", plan: "home-5mbps", daysAgo: 47 },
+      { account: "ACC-0011", name: "Alice Wambui", phone: "254712345011", plan: "home-5mbps", daysAgo: 36 },
+      { account: "ACC-0012", name: "Dennis Kariuki", phone: "254712345012", plan: "home-5mbps", daysAgo: 27 },
+      { account: "ACC-0013", name: "Esther Wafula", phone: "254712345013", plan: "home-5mbps", daysAgo: 20 },
+      { account: "ACC-0014", name: "Samuel Kiplagat", phone: "254712345014", plan: "home-5mbps", daysAgo: 14 },
+      { account: "ACC-0015", name: "Caroline Muthoni", phone: "254712345015", plan: "home-5mbps", daysAgo: 9 },
+      { account: "ACC-0016", name: "Michael Ochieng", phone: "254712345016", plan: "home-5mbps", daysAgo: 6 },
+      { account: "ACC-0017", name: "Hawa Abdi", phone: "254712345017", plan: "home-5mbps", daysAgo: 2 },
+      { account: "ACC-0018", name: "Joseph Kamau", phone: "254712345018", plan: "free-trial", daysAgo: 3 },
+      { account: "ACC-0019", name: "Eunice Wangari", phone: "254712345019", plan: "home-5mbps", daysAgo: 88, status: "suspended" },
+      { account: "ACC-0020", name: "Winnie Achieng", phone: "254712345020", plan: "home-5mbps", daysAgo: 133, status: "cancelled", endedDaysAgo: 26 },
+      { account: "ACC-0021", name: "Robert Njogu", phone: "254712345021", plan: "home-10mbps", daysAgo: 149, status: "cancelled", endedDaysAgo: 51 },
+    ];
+
     const now = new Date();
-    const customerDefs = [
-      ["ACC-0001", "Grace Wanjiru", "254712345001", 0, 60],
-      ["ACC-0002", "Peter Mwangi", "254712345002", 1, 20],
-      ["ACC-0003", "Sarah Njeri", "254712345003", 1, 5],
-      ["ACC-0004", "Kevin Otieno", "254712345004", 1, -3],
-      ["ACC-0005", "Mercy Achieng", "254712345005", 2, 90],
-      ["ACC-0006", "Daniel Kimani", "254712345006", 2, 45],
-      ["ACC-0007", "Lydia Chebet", "254712345007", 3, 15],
-      ["ACC-0008", "Joseph Mutua", "254712345008", 4, 2],
-    ] as const;
+    const planBySlug = new Map(plans.map((pl) => [pl.slug, pl]));
+
+    /**
+     * When the subscription stopped, if it stopped.
+     *
+     * A cancelled subscriber ended on the day they left. A suspended one
+     * ended when the suspension started. Both are dates the console shows,
+     * and both are dates the demo would be lying about if they were left
+     * empty.
+     */
+    const endedAt = (def: { status?: string; endedDaysAgo?: number }): Date | null => {
+      if (def.endedDaysAgo !== undefined) {
+        return new Date(now.getTime() - def.endedDaysAgo * 86400000);
+      }
+      if (def.status === "suspended") {
+        return new Date(now.getTime() - 5 * 86400000);
+      }
+      return null;
+    };
 
     let created = 0;
-    for (const [accountNumber, fullName, phone, planIdx, daysAgo] of customerDefs) {
-      const existing = await tx.customer.findFirst({
-        where: { tenantId: tenant.id, accountNumber },
-      });
-      if (existing) continue;
+    for (const def of subscriberDefs) {
+      const plan = planBySlug.get(def.plan);
+      if (!plan) {
+        throw new Error(`The demo subscriber ${def.account} wants a plan that does not exist: ${def.plan}`);
+      }
 
-      const plan = plans[planIdx]!;
       const isTrial = plan.priceMinor === 0n;
-      const startedAt = new Date(now.getTime() - daysAgo * 86400000);
-      const { start, end } = advancePeriod(startedAt, "month");
+      const startedAt = new Date(now.getTime() - def.daysAgo * 86400000);
+      const stoppedAt = endedAt(def);
+      // A subscriber who has left was last served in the month they left,
+      // so their period ends when they went — not on a date in the future.
+      const { start, end } =
+        stoppedAt !== null && def.status === "cancelled"
+          ? {
+              start: new Date(stoppedAt.getTime() - 30 * 86400000),
+              end: stoppedAt,
+            }
+          : advancePeriod(startedAt, "month");
+      const radiusUsername = def.account.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-      const customer = await tx.customer.create({
-        data: {
+      // The customer is an upsert, so a re-seed moves a subscriber to the
+      // right plan rather than leaving the old one behind.
+      const customer = await tx.customer.upsert({
+        where: { tenantId_accountNumber: { tenantId: tenant.id, accountNumber: def.account } },
+        update: { fullName: def.name, phone: def.phone, status: def.status === "suspended" ? "suspended" : "active" },
+        create: {
           tenantId: tenant.id,
-          accountNumber,
-          fullName,
-          phone,
-          email: `${accountNumber.toLowerCase()}@example.co.ke`,
-          status: "active",
+          accountNumber: def.account,
+          fullName: def.name,
+          phone: def.phone,
+          email: `${def.account.toLowerCase()}@example.co.ke`,
+          status: def.status === "suspended" ? "suspended" : "active",
         },
       });
 
-      await tx.subscription.create({
-        data: {
+      // So is the subscription. The radius username is the natural key —
+      // it is unique per tenant, and it never changes for a subscriber.
+      await tx.subscription.upsert({
+        where: { tenantId_radiusUsername: { tenantId: tenant.id, radiusUsername } },
+        update: {
+          planId: plan.id,
+          status: def.status ?? "active",
+          cycleAnchor: startedAt,
+          currentPeriodStart: start,
+          currentPeriodEnd: end,
+          isTrial,
+          endedAt: stoppedAt,
+        },
+        create: {
           tenantId: tenant.id,
           customerId: customer.id,
           planId: plan.id,
           accessType: "pppoe",
-          status: daysAgo < 0 ? "suspended" : "active",
+          status: def.status ?? "active",
           cycleAnchor: startedAt,
           currentPeriodStart: start,
           currentPeriodEnd: end,
-          radiusUsername: accountNumber.toLowerCase().replace(/[^a-z0-9]/g, ""),
+          radiusUsername,
           isTrial,
           trialEndsAt: isTrial
             ? new Date(startedAt.getTime() + TRIAL_DAYS * 86400000)
             : null,
           trialAutoConvert: isTrial,
           autoRenew: true,
+          endedAt: stoppedAt,
         },
       });
       created++;
@@ -243,7 +339,8 @@ async function main() {
     // looking at an empty feature.
     const demoSubscriptions = await tx.subscription.findMany({
       where: { tenantId: tenant.id },
-      select: { id: true, siteId: true },
+      orderBy: { radiusUsername: "asc" },
+      select: { id: true, siteId: true, radiusUsername: true, status: true },
     });
     let placed = 0;
     for (const subscription of demoSubscriptions) {
@@ -258,6 +355,124 @@ async function main() {
       placed++;
     }
     console.log(`  subscriptions classified: ${placed}`);
+
+    // --- Subscriber access --------------------------------------------------
+    //
+    // What the platform has pushed to the router for each subscriber, and
+    // what happened when it did.
+    //
+    // Most of them are working. Two are waiting. One failed. One has
+    // drifted — the router and the platform disagree — and that is the one
+    // an operator most needs to see, because nothing about it is obvious
+    // from the subscriber list.
+    const provisionStates: Array<{
+      state: string;
+      error?: string;
+    }> = [
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "applied" },
+      { state: "pending" },
+      { state: "pending" },
+      { state: "failed", error: "The router refused the secret: invalid attribute" },
+      { state: "drifted" },
+    ];
+
+    let provisioned = 0;
+    for (const [index, subscription] of demoSubscriptions.entries()) {
+      const definition = provisionStates[index % provisionStates.length]!;
+      await tx.radiusProvision.upsert({
+        where: { subscriptionId: subscription.id },
+        update: {
+          state: definition.state,
+          lastError: definition.error ?? null,
+          appliedAt:
+            definition.state === "applied"
+              ? new Date(now.getTime() - (index + 1) * 3600000)
+              : null,
+          attempts: definition.state === "failed" ? 3 : 1,
+        },
+        create: {
+          tenantId: tenant.id,
+          subscriptionId: subscription.id,
+          state: definition.state,
+          lastError: definition.error ?? null,
+          appliedAt:
+            definition.state === "applied"
+              ? new Date(now.getTime() - (index + 1) * 3600000)
+              : null,
+          attempts: definition.state === "failed" ? 3 : 1,
+          attributes: {
+            "Mikrotik-Group": subscription.status === "suspended" ? "suspended" : "active",
+          },
+        },
+      });
+      provisioned++;
+    }
+    console.log(`  subscriber access: ${provisioned}`);
+
+    // --- Hotspot vouchers ---------------------------------------------------
+    //
+    // A shelf of codes, some redeemed, one expired, one disabled.
+    //
+    // The voucher screen is where a walk-in customer is served, and an
+    // empty shelf is a screen that has never been used. The codes here are
+    // real codes on a real plan, so the sales figures on the dashboard have
+    // something to add up.
+    const hotspotPlan = planBySlug.get("hotspot-daily");
+    if (!hotspotPlan) {
+      throw new Error("The demo operator has no hotspot plan to sell vouchers on");
+    }
+
+    const voucherStates: Array<{
+      status: string;
+      expiresInDays: number;
+      used: boolean;
+    }> = [
+      { status: "unused", expiresInDays: 30, used: false },
+      { status: "unused", expiresInDays: 30, used: false },
+      { status: "unused", expiresInDays: 30, used: false },
+      { status: "unused", expiresInDays: 14, used: false },
+      { status: "unused", expiresInDays: 7, used: false },
+      { status: "active", expiresInDays: 25, used: true },
+      { status: "active", expiresInDays: 18, used: true },
+      { status: "active", expiresInDays: 4, used: true },
+      { status: "expired", expiresInDays: -3, used: false },
+      { status: "disabled", expiresInDays: 20, used: false },
+    ];
+
+    let vouchersMade = 0;
+    for (const [index, definition] of voucherStates.entries()) {
+      const code = `HSB-${String(index + 1).padStart(4, "0")}-${String(1000 + index * 37)}`;
+      await tx.voucher.upsert({
+        where: { tenantId_code: { tenantId: tenant.id, code } },
+        update: { status: definition.status },
+        create: {
+          tenantId: tenant.id,
+          code,
+          planId: hotspotPlan.id,
+          radiusUsername: `hsb${String(index + 1).padStart(4, "0")}`,
+          priceMinor: hotspotPlan.priceMinor,
+          currency: "KES",
+          status: definition.status,
+          accessType: "hotspot",
+          expiresAt: new Date(now.getTime() + definition.expiresInDays * 86400000),
+          usedAt: definition.used ? new Date(now.getTime() - (index + 1) * 3600000) : null,
+        },
+      });
+      vouchersMade++;
+    }
+    console.log(`  hotspot vouchers: ${vouchersMade}`);
 
     // --- RADIUS clients ----------------------------------------------------
     //
@@ -277,20 +492,75 @@ async function main() {
       }
     })();
 
-    await tx.nasDevice.upsert({
-      where: { tenantId_nasName: { tenantId: tenant.id, nasName: "10.44.0.2" } },
-      update: { siteId: sites[0]?.id ?? null },
-      create: {
-        tenantId: tenant.id,
-        name: "Edge PPPoE 01",
+    // --- Routers ------------------------------------------------------------
+    //
+    // Three of them, and they are in three different states: one wired and
+    // checked an hour ago, one wired and checked yesterday, and one that
+    // was registered and never brought up.
+    //
+    // A network page with a single router in it cannot show an operator
+    // what the page is for. The page is for the difference between "wired"
+    // and "not wired", and that difference needs more than one row.
+    const routers = [
+      {
         nasName: "10.44.0.2",
+        name: "Edge PPPoE 01",
         shortName: "edge-pppoe-01",
-        vendor: "mikrotik",
-        radiusSecret: demoSecret,
-        coaPort: 3799,
-        siteId: sites[0]?.id ?? null,
+        siteIndex: 0,
+        wiringStatus: "wired",
+        ipAddress: "10.44.0.2",
+        verifiedHoursAgo: 1,
       },
-    });
+      {
+        nasName: "10.44.4.2",
+        name: "Edge PPPoE 02",
+        shortName: "edge-pppoe-02",
+        siteIndex: 1,
+        wiringStatus: "wired",
+        ipAddress: "10.44.4.2",
+        verifiedHoursAgo: 27,
+      },
+      {
+        nasName: "10.44.9.2",
+        name: "Edge PPPoE 03",
+        shortName: "edge-pppoe-03",
+        siteIndex: 2,
+        wiringStatus: "unknown",
+        ipAddress: null as string | null,
+        verifiedHoursAgo: null as number | null,
+      },
+    ];
+
+    for (const router of routers) {
+      await tx.nasDevice.upsert({
+        where: { tenantId_nasName: { tenantId: tenant.id, nasName: router.nasName } },
+        update: {
+          wiringStatus: router.wiringStatus,
+          ipAddress: router.ipAddress,
+          lastVerifiedAt:
+            router.verifiedHoursAgo === null
+              ? null
+              : new Date(now.getTime() - router.verifiedHoursAgo * 3600000),
+          siteId: sites[router.siteIndex]?.id ?? null,
+        },
+        create: {
+          tenantId: tenant.id,
+          name: router.name,
+          nasName: router.nasName,
+          shortName: router.shortName,
+          vendor: "mikrotik",
+          radiusSecret: demoSecret,
+          coaPort: 3799,
+          wiringStatus: router.wiringStatus,
+          ipAddress: router.ipAddress,
+          lastVerifiedAt:
+            router.verifiedHoursAgo === null
+              ? null
+              : new Date(now.getTime() - router.verifiedHoursAgo * 3600000),
+          siteId: sites[router.siteIndex]?.id ?? null,
+        },
+      });
+    }
 
     await tx.equipment.upsert({
       where: { tenantId_name: { tenantId: tenant.id, name: "CPE-0001" } },
@@ -336,6 +606,71 @@ async function main() {
         priority: "high",
       },
     });
+  });
+
+  // --- The month ------------------------------------------------------------
+  //
+  // Outside the setup transaction, and after it has committed.
+  //
+  // The billing run opens its own transaction and takes an advisory lock,
+  // so it cannot run inside another one that is still holding rows. And it
+  // has to see the subscriptions the setup transaction just wrote, which a
+  // second transaction cannot do until the first one commits.
+  //
+  // This is the platform's own billing code doing the work: the same
+  // `generateInvoices` a scheduled run uses, and the same `postPayment`
+  // that posts a settled receipt to the ledger. If the demo month works,
+  // the billing loop works.
+  console.log("\nBilling the demo month...");
+  const month = await billDemoMonth(prisma, tenant.id, new Date());
+  console.log(`  invoices: ${month.invoices}`);
+  console.log(`  settled: ${month.settled}`);
+  console.log(
+    `  billed: KES ${(Number(month.billedMinor) / 100).toLocaleString("en-KE")}` +
+      `  collected: KES ${(Number(month.collectedMinor) / 100).toLocaleString("en-KE")}` +
+      `  owing: KES ${(Number(month.outstandingMinor) / 100).toLocaleString("en-KE")}`,
+  );
+
+  // --- Usage ----------------------------------------------------------------
+  //
+  // The usage screen reads from the rollups, and the rollups are built from
+  // RADIUS accounting. A demo with no rollups has a usage screen with
+  // nothing on it, which is the same problem as the money screens had.
+  await withTenant(tenant.id, async (tx) => {
+    const subs = await tx.subscription.findMany({
+      where: { tenantId: tenant.id, isTrial: false },
+      orderBy: { radiusUsername: "asc" },
+    });
+
+    let rollups = 0;
+    for (const [index, sub] of subs.entries()) {
+      // The volume is deliberately uneven — one heavy user, most of them
+      // light — because a usage screen where every row is the same tells
+      // the reader nothing.
+      const gigabytes = 3n + BigInt((index * 7) % 60);
+      const existing = await tx.usageRollup.findFirst({
+        where: { subscriptionId: sub.id },
+      });
+      if (existing) continue;
+
+      const periodEnd = new Date();
+      const periodStart = new Date(periodEnd.getTime() - 30 * 86400000);
+
+      await tx.usageRollup.create({
+        data: {
+          tenantId: tenant.id,
+          subscriptionId: sub.id,
+          username: sub.radiusUsername,
+          periodStart,
+          periodEnd,
+          inputOctets: gigabytes * 1024n * 1024n * 1024n * 3n,
+          outputOctets: gigabytes * 1024n * 1024n * 1024n,
+          sessionSeconds: 3600 * (6 + (index % 20)),
+        },
+      });
+      rollups++;
+    }
+    console.log(`  usage rollups: ${rollups}`);
   });
 
   console.log("\nDone. Sign in with:");

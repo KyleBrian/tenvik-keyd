@@ -7,7 +7,7 @@ import {
   ATTENTION_LINKS,
 } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
-import { Card, Kpi, PageHeader, EmptyState } from "@/components/ui";
+import { Card, StatStrip, PageHeader, EmptyState } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -33,32 +33,15 @@ export default async function AttentionPage() {
         description="Everything that needs a decision, worst first"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label="Needs attention"
-          value={attentionCount(items)}
-          tone={attentionCount(items) > 0 ? "warn" : "good"}
-          hint={attentionCount(items) === 0 ? "Nothing outstanding" : "Across every screen"}
-        />
-        <Kpi
-          label="Money at risk"
-          value={formatMoney(atRisk)}
-          tone={atRisk > 0n ? "bad" : "good"}
-          hint="Owed, failed or unmatched"
-        />
-        <Kpi
-          label="Critical"
-          value={critical.length}
-          tone={critical.length > 0 ? "bad" : "good"}
-          hint="A subscriber cannot connect, or money cannot be explained"
-        />
-        <Kpi
-          label="Warning"
-          value={warning.length}
-          tone={warning.length > 0 ? "warn" : "good"}
-          hint="Worth a look today"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Needs attention", value: attentionCount(items), hint: attentionCount(items) === 0 ? "Nothing outstanding" : "Across every screen", tone: attentionCount(items) > 0 ? "warn" : "good" },
+                { label: "Money at risk", value: formatMoney(atRisk), hint: "Owed, failed or unmatched", tone: atRisk > 0n ? "bad" : "good" },
+                { label: "Critical", value: critical.length, hint: "A subscriber cannot connect, or money cannot be explained", tone: critical.length > 0 ? "bad" : "good" },
+                { label: "Warning", value: warning.length, hint: "Worth a look today", tone: warning.length > 0 ? "warn" : "good" },
+        ]}
+      />
 
       <Card title="What needs you" description="Ordered by what it costs you first">
         {items.length === 0 ? (

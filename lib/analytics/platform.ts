@@ -201,7 +201,6 @@ export async function platformAnalytics(
   windowKey?: string,
 ): Promise<PlatformAnalytics> {
   const days = windowDays(windowKey);
-  const since = new Date(Date.now() - days * 86400000);
 
   const [series, actions, reliability, adoption, feed] = await Promise.all([
     activitySeries(tenantId, days),

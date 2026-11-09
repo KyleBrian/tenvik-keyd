@@ -119,6 +119,17 @@ describe("GET /api/network/radius", () => {
     expect(tx.tenant.findUnique).not.toHaveBeenCalled();
   });
 
+  it("returns 403 when the caller may not view the network", async () => {
+    forbidden();
+
+    const res = await GET();
+
+    expect(res.status).toBe(403);
+    const { body } = await readJson(res);
+    expect(body.error).toBe("forbidden");
+    expect(tx.tenant.findUnique).not.toHaveBeenCalled();
+  });
+
   it("returns the operator's RADIUS server", async () => {
     tx.tenant.findUnique.mockResolvedValue({
       id: TENANT_ID,

@@ -54,10 +54,19 @@ export function AppShell({
           />
         </div>
 
-        <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+        {/* `min-h-0` is what lets this scroll. A flex child keeps its
+            content's height by default, so without it the navigation
+            grew past the bottom of the screen and pushed the sign-out
+            block off the panel. */}
+        <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
           {groups.map((g) => (
             <div key={g.group}>
-              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              {/* The group label is set in the monospaced face, small and
+                  tracked out, the same way the marketing site labels its
+                  sections. It is the reader's only clue about where they
+                  are in the console, so it is made to look like a label
+                  rather than a heading. */}
+              <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-600">
                 {g.group}
               </div>
               <div className="space-y-0.5">

@@ -1,8 +1,8 @@
 import { requireStaff } from "@/lib/auth";
 import { getOverview } from "@/lib/data";
-import { formatMoney, formatMoneyCompact } from "@/lib/analytics";
-import { Card, Stat, Table, PageHeader, EmptyState } from "@/components/ui";
-import { BarChart, LineChart } from "@/components/charts";
+import { formatMoney, formatMoneyCompact, monthLabel } from "@/lib/analytics";
+import { Card, StatStrip, Table, PageHeader, EmptyState } from "@/components/ui";
+import { HorizontalBarChart, LineChart } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
@@ -17,26 +17,21 @@ export default async function ReportsPage() {
         description="Revenue, subscriber movement and collections"
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="MRR" value={formatMoneyCompact(o.mrrMinor)} tone="good" />
-        <Stat label="ARPU" value={formatMoney(o.arpuMinor)} />
-        <Stat
-          label="Churn rate (30d)"
-          value={`${o.churnRatePercent.toFixed(1)}%`}
-          tone={o.churnRatePercent > 5 ? "bad" : "good"}
-        />
-        <Stat
-          label="Collection rate"
-          value={`${o.collectionRatePercent.toFixed(0)}%`}
-          tone={o.collectionRatePercent < 80 ? "warn" : "good"}
-        />
-      </div>
+      <StatStrip
+        className="mb-6"
+        stats={[
+                { label: "MRR", value: formatMoneyCompact(o.mrrMinor), tone: "good" },
+                { label: "ARPU", value: formatMoney(o.arpuMinor) },
+                { label: "Churn rate (30d)", value: `${o.churnRatePercent.toFixed(1)}%`, tone: o.churnRatePercent > 5 ? "bad" : "good" },
+                { label: "Collection rate", value: `${o.collectionRatePercent.toFixed(0)}%`, tone: o.collectionRatePercent < 80 ? "warn" : "good" },
+        ]}
+      />
 
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card title="Net subscriber growth" description="Last 6 months">
           <LineChart
             data={o.growthSeries.map((g) => ({
-              label: g.month.slice(5),
+              label: monthLabel(g.month),
               net: g.net,
             }))}
             series={[{ key: "net", color: "#2E9E82", label: "Net change" }]}
@@ -48,7 +43,7 @@ export default async function ReportsPage() {
           {o.revenueByPlan.length === 0 ? (
             <EmptyState message="No revenue-bearing subscriptions." />
           ) : (
-            <BarChart
+            <HorizontalBarChart
               data={o.revenueByPlan.map((p) => ({
                 label: p.plan,
                 value: Number(p.mrrMinor / 100n),

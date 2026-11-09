@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const APP_DIR = join(process.cwd(), "app");
@@ -23,6 +23,7 @@ const APP_DIR = join(process.cwd(), "app");
 /** The pages that carry marketing copy. */
 const MARKETING_PAGES = [
   "page.tsx",
+  "about/page.tsx",
   "integrations/page.tsx",
   "pricing/page.tsx",
   "docs/page.tsx",

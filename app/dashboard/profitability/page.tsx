@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { planEconomics } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
-import { Card, Kpi, Table, PageHeader, EmptyState } from "@/components/ui";
+import { Card, StatStrip, Table, PageHeader, EmptyState } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -28,22 +28,15 @@ export default async function ProfitabilityPage() {
         description="What each plan is worth, and what it is not collecting"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Committed" value={formatMoney(mrr)} hint="What the month should yield" />
-        <Kpi
-          label="Collected"
-          value={formatMoney(collected)}
-          tone={collected >= mrr ? "good" : "warn"}
-          hint="What actually arrived"
-        />
-        <Kpi
-          label="Uncollected"
-          value={formatMoney(mrr - collected)}
-          tone={mrr > collected ? "bad" : "good"}
-          hint="The gap, before arrears"
-        />
-        <Kpi label="Average revenue" value={formatMoney(arpa)} hint="Per active subscriber" />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Committed", value: formatMoney(mrr), hint: "What the month should yield" },
+                { label: "Collected", value: formatMoney(collected), hint: "What actually arrived", tone: collected >= mrr ? "good" : "warn" },
+                { label: "Uncollected", value: formatMoney(mrr - collected), hint: "The gap, before arrears", tone: mrr > collected ? "bad" : "good" },
+                { label: "Average revenue", value: formatMoney(arpa), hint: "Per active subscriber" },
+        ]}
+      />
 
       <Card title="By plan" description="Sorted by what each plan brings in">
         {plans.length === 0 ? (

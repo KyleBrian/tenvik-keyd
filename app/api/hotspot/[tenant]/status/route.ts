@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
 import {

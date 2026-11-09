@@ -59,7 +59,7 @@ export default async function SignUpPage({
 
         <form action="/api/auth/register" method="post" className="space-y-5">
           <label className="block">
-            <span className="eyebrow block">ISP name</span>
+            <span className="eyebrow block">Company name</span>
             <input
               name="organisation"
               required
@@ -109,12 +109,13 @@ export default async function SignUpPage({
             <input
               name="phone"
               type="tel"
+              required
               autoComplete="tel"
               placeholder="254712345009"
               className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
             <span className="mt-2 block text-[13px] leading-relaxed text-ink-faint">
-              Optional, but it is how M-Pesa payment confirmations reach you.
+              Required. It is how M-Pesa payment confirmations reach you.
             </span>
           </label>
 

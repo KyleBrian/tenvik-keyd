@@ -6,7 +6,9 @@ import {
   calculateCollectionRate,
   revenueByPlan,
   growthSeries,
+  calculateGrowth,
   buildOverview,
+  toSubscriptionSnapshot,
   formatMoney,
   formatMoneyCompact,
 } from "./analytics";
@@ -198,5 +200,51 @@ describe("formatting", () => {
   it("compacts large amounts", () => {
     expect(formatMoneyCompact(150000000n)).toBe("KES 1.5M");
     expect(formatMoneyCompact(4500000n)).toBe("KES 45K");
+  });
+});
+
+describe("the join date", () => {
+  /**
+   * The regression this guards.
+   *
+   * The analytics used to date a subscriber by `currentPeriodStart` — the
+   * start of the period they are in right now. For a monthly subscription
+   * that is always inside the last thirty days, so:
+   *
+   *   * every subscriber in the book counted as new in the last 30 days,
+   *   * and the six-month growth chart could only ever show one spike,
+   *     with five empty months in front of it.
+   *
+   * The join date is the cycle anchor.
+   */
+  const joinedInApril = toSubscriptionSnapshot({
+    id: "a",
+    status: "active",
+    priceMinor: 150_000n,
+    cycleAnchor: new Date("2026-04-09T00:00:00Z"),
+    endedAt: null,
+    isTrial: false,
+    planName: "Home 5 Mbps",
+  });
+
+  it("is the cycle anchor, not the current billing period", () => {
+    expect(joinedInApril.startedAt.toISOString()).toBe("2026-04-09T00:00:00.000Z");
+  });
+
+  it("does not make an old subscriber look new", () => {
+    const growth = calculateGrowth([joinedInApril], new Date("2026-06-15T00:00:00Z"));
+    expect(growth.newLast30).toBe(0);
+    expect(growth.churnedLast30).toBe(0);
+    expect(growth.net).toBe(0);
+  });
+
+  it("puts the subscriber in the month they joined", () => {
+    const series = growthSeries(
+      [joinedInApril],
+      6,
+      new Date("2026-06-15T00:00:00Z"),
+    );
+    const april = series.find((point) => point.month === "2026-04");
+    expect(april?.added).toBe(1);
   });
 });

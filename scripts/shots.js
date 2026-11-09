@@ -56,6 +56,34 @@ async function settle(page) {
   });
 }
 
+/**
+ * Go to a page — and go again if the server restarted underneath.
+ *
+ * The dev server restarts itself when its heap fills up, and it does it in
+ * the middle of a run: the browser sees a refused connection for a few
+ * seconds while the new process boots. One retry turns a failed run into
+ * a pause, which matters because the shots are how this project is
+ * reviewed.
+ */
+async function visit(page, pathname, options = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await page.goto(`${BASE}${pathname}`, {
+        waitUntil: "networkidle",
+        timeout: 60000,
+        ...options,
+      });
+    } catch (error) {
+      lastError = error;
+      const text = String(error);
+      if (!text.includes("ERR_CONNECTION_REFUSED")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+    }
+  }
+  throw lastError;
+}
+
 async function shoot(page, name, options = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const file = path.join(OUT, `${name}.png`);
@@ -90,9 +118,7 @@ async function shoot(page, name, options = {}) {
     ["/integrations", "site-integrations"],
     ["/docs", "site-quickstart"],
   ]) {
-    const response = await page.goto(`${BASE}${pathname}`, {
-      waitUntil: "networkidle",
-    });
+    const response = await visit(page, pathname);
     console.log(pathname, "->", response?.status());
     await page.waitForTimeout(400);
     await shoot(page, name);
@@ -109,9 +135,7 @@ async function shoot(page, name, options = {}) {
   const phone = await phoneContext.newPage();
   phone.on("pageerror", (error) => errors.push(String(error)));
 
-  const portal = await phone.goto(`${BASE}/hotspot/${TENANT}`, {
-    waitUntil: "networkidle",
-  });
+  const portal = await visit(phone, `/hotspot/${TENANT}`);
   console.log("/hotspot ->", portal?.status());
   await phone.waitForTimeout(400);
   await shoot(phone, "portal-choose", { fullPage: true });
@@ -122,13 +146,13 @@ async function shoot(page, name, options = {}) {
   await shoot(phone, "portal-code");
 
   // The buy path.
-  await phone.goto(`${BASE}/hotspot/${TENANT}`, { waitUntil: "networkidle" });
+  await visit(phone, `/hotspot/${TENANT}`);
   await phone.getByText("Buy internet").click();
   await phone.waitForTimeout(400);
   await shoot(phone, "portal-buy", { fullPage: true });
 
   // The restore path.
-  await phone.goto(`${BASE}/hotspot/${TENANT}`, { waitUntil: "networkidle" });
+  await visit(phone, `/hotspot/${TENANT}`);
   await phone.getByText("I paid before").click();
   await phone.waitForTimeout(400);
   await shoot(phone, "portal-restore");
@@ -136,17 +160,30 @@ async function shoot(page, name, options = {}) {
   await phoneContext.close();
 
   // ---- the console ----
-  const login = await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  const login = await visit(page, "/login");
   console.log("/login ->", login?.status());
   await shoot(page, "console-login");
 
-  await page.fill('input[name="email"]', "admin@demo.co.ke");
-  await page.fill('input[name="password"]', "demo1234");
-  await Promise.all([
-    page.waitForLoadState("networkidle"),
-    page.click('button[type="submit"]'),
-  ]);
+  // Sign in, and sign in again if the server restarted under the click.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await page.fill('input[name="email"]', "admin@demo.co.ke");
+      await page.fill('input[name="password"]', "demo1234");
+      await Promise.all([
+        page.waitForLoadState("networkidle"),
+        page.click('button[type="submit"]'),
+      ]);
+      break;
+    } catch (error) {
+      if (!String(error).includes("ERR_CONNECTION_REFUSED")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await visit(page, "/login");
+    }
+  }
   console.log("after login ->", page.url());
+  if (!page.url().includes("/dashboard")) {
+    throw new Error(`the demo login did not get through — ${page.url()}`);
+  }
 
   for (const [pathname, name] of [
     ["/dashboard", "console-dashboard"],
@@ -155,9 +192,7 @@ async function shoot(page, name, options = {}) {
     ["/dashboard/subscribers/new", "console-subscriber-new"],
     ["/dashboard/vouchers", "console-vouchers"],
   ]) {
-    const response = await page.goto(`${BASE}${pathname}`, {
-      waitUntil: "networkidle",
-    });
+    const response = await visit(page, pathname);
     console.log(pathname, "->", response?.status());
     await page.waitForTimeout(500);
     await shoot(page, name, { fullPage: true });

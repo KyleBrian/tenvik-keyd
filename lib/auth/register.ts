@@ -2,6 +2,7 @@ import { getPrisma } from "@/lib/db";
 import { classifyDatabaseFailure, type DatabaseFailure } from "@/lib/db/diagnostics";
 import { hashPassword } from "@/lib/auth";
 import { bootstrapTenant } from "@/lib/tenant/bootstrap";
+import { normalisePhone } from "@/lib/phone";
 
 /**
  * Self-service operator registration.
@@ -73,6 +74,7 @@ export async function registerOperator(
   const yourName = (input.yourName ?? "").trim();
   const email = (input.email ?? "").trim().toLowerCase();
   const password = input.password ?? "";
+  const phone = (input.phone ?? "").trim();
 
   if (organisation.length < 2 || organisation.length > 120) {
     return { ok: false, kind: "validation", error: "Enter your organisation's name." };
@@ -93,6 +95,33 @@ export async function registerOperator(
   if (password.length > 200) {
     return { ok: false, kind: "validation", error: "That password is too long." };
   }
+
+  // THE PHONE NUMBER IS NOT OPTIONAL.
+  //
+  // It is how M-Pesa payment confirmations reach the operator, and it is how
+  // the platform tells one operator's account from another's when a customer
+  // pays. An operator account without one is an account that cannot be told
+  // apart from a stranger's on a payment callback.
+  //
+  // It is stored in its canonical form — country code, then the national
+  // digits — so that "0712345009" and "+254 712 345 009" are the same
+  // handset to every comparison the platform makes.
+  if (phone.length === 0) {
+    return {
+      ok: false,
+      kind: "validation",
+      error: "Enter the phone number M-Pesa will reach you on.",
+    };
+  }
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (phoneDigits.length < 9 || phoneDigits.length > 15) {
+    return {
+      ok: false,
+      kind: "validation",
+      error: "That phone number does not look right.",
+    };
+  }
+  const canonicalPhone = normalisePhone(phone);
 
   const prisma = getPrisma();
   const passwordHash = await hashPassword(password);
@@ -155,7 +184,7 @@ export async function registerOperator(
           data: {
             email,
             fullName: yourName,
-            phone: input.phone?.trim() || null,
+            phone: canonicalPhone,
           },
           select: { id: true },
         }));
@@ -169,7 +198,7 @@ export async function registerOperator(
           fullName: yourName,
           role: "admin",
           status: "active",
-          phone: input.phone?.trim() || null,
+          phone: canonicalPhone,
         },
         select: { id: true },
       });

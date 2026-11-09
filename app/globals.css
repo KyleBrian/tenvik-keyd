@@ -34,7 +34,7 @@ body {
 /* Scrollbars that do not scream. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c9c3b6 transparent;
+  scrollbar-color: #c6cdc2 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -43,7 +43,7 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #c9c3b6;
+  background-color: #c6cdc2;
   border-radius: 9999px;
   border: 3px solid transparent;
   background-clip: content-box;
@@ -60,9 +60,13 @@ body {
 
 @layer components {
   /* The section eyebrow. 11px mono, uppercase, tracked. It is the connective
-     tissue of the site: every section opens with one. */
+     tissue of the site: every section opens with one.
+
+     Plex Mono is a wider face than the mono this replaced, so the tracking
+     is pulled back a little — at 0.14em the words were losing their word
+     shapes. */
   .eyebrow {
-    @apply font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint;
+    @apply font-mono text-[11px] uppercase tracking-[0.11em] text-ink-faint;
   }
 
   .hairline {
@@ -100,11 +104,17 @@ body {
   }
 }
 
-/* The display serif is for headlines. It is never used in UI chrome, and
-   never below 28px, where it stops reading as an editorial voice and starts
-   reading as a font. */
+/* The display face is for statements. It is never used in UI chrome, and
+   never below 28px, where it stops reading as a voice and starts reading
+   as a font.
+
+   Archivo is condensed to 87.5% — the width of a heading on an equipment
+   label — and set heavy, because the page is making a claim and the claim
+   should look like it weighs something. */
 .display {
-  @apply font-display font-normal tracking-[-0.005em];
+  @apply font-display tracking-[-0.022em];
+  font-weight: 700;
+  font-stretch: 87.5%;
   /* Balanced line breaks. A four-line headline with one orphan word on the
      last line looks like a mistake; this is the cheapest fix there is. */
   text-wrap: balance;

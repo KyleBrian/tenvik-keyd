@@ -6,8 +6,8 @@ import {
   AGEING_ORDER,
 } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
-import { Card, Kpi, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
-import { BarChart } from "@/components/charts";
+import { Card, StatStrip, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
+import { HorizontalBarChart } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
@@ -43,38 +43,22 @@ export default async function ArrearsPage() {
         description="What is owed, and how old it is"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label="Overdue"
-          value={formatMoney(totalOverdue)}
-          tone={totalOverdue > 0n ? "bad" : "good"}
-          hint={`${invoices.length} invoices listed`}
-        />
-        <Kpi
-          label="Oldest debt"
-          value={`${oldest} days`}
-          tone={oldest > 90 ? "bad" : oldest > 0 ? "warn" : "good"}
-        />
-        <Kpi
-          label="1 to 30 days"
-          value={formatMoney(ordered[1]!.amountMinor)}
-          tone={ordered[1]!.amountMinor > 0n ? "warn" : "good"}
-          hint="Still recoverable by a reminder"
-        />
-        <Kpi
-          label="Over 90 days"
-          value={formatMoney(ordered[4]!.amountMinor)}
-          tone={ordered[4]!.amountMinor > 0n ? "bad" : "good"}
-          hint="Usually a write-off decision"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Overdue", value: formatMoney(totalOverdue), hint: `${invoices.length} invoices listed`, tone: totalOverdue > 0n ? "bad" : "good" },
+                { label: "Oldest debt", value: `${oldest} days`, tone: oldest > 90 ? "bad" : oldest > 0 ? "warn" : "good" },
+                { label: "1 to 30 days", value: formatMoney(ordered[1]!.amountMinor), hint: "Still recoverable by a reminder", tone: ordered[1]!.amountMinor > 0n ? "warn" : "good" },
+                { label: "Over 90 days", value: formatMoney(ordered[4]!.amountMinor), hint: "Usually a write-off decision", tone: ordered[4]!.amountMinor > 0n ? "bad" : "good" },
+        ]}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Ageing" description="How long the money has been late">
           {totalOverdue === 0n ? (
             <EmptyState message="Nothing is late. The buckets below will fill up as invoices go past their due date." />
           ) : (
-            <BarChart
+            <HorizontalBarChart
               data={overdue.map((bucket) => ({
                 label: AGEING_LABELS[bucket.bucket] ?? bucket.bucket,
                 value: Number(bucket.amountMinor / 100n),

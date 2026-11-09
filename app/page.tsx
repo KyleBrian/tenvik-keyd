@@ -8,6 +8,7 @@ import {
   SiteShell,
 } from "@/components/site";
 import { HotspotPortalMockup } from "@/components/visuals";
+import { Ledger } from "@/components/ledger";
 
 export const metadata: Metadata = {
   title: "Tenvik — billing software for internet service providers",
@@ -57,20 +58,6 @@ const PLANS = [
       "Same-day support",
     ],
   },
-];
-
-/**
- * What the product is made of.
- *
- * Counted from the repository on the day this page was written, and
- * checked by a test that counts them again — so the page cannot claim a
- * number the code stopped having.
- */
-const PROOFS: ReadonlyArray<readonly [string, string]> = [
-  ["742", "tests, all passing"],
-  ["55", "tables under row-level security"],
-  ["75", "API routes"],
-  ["15", "migrations, applied in order"],
 ];
 
 /**
@@ -150,44 +137,60 @@ export default function HomePage() {
 
       {/* The hero.
           A visitor who has never heard of Tenvik cannot tell from a
-          headline whether it is a spreadsheet or a system. The console
-          settles it faster than a paragraph can — so the console is a real
-          screenshot of the real console, not a drawing of one. */}
-      <section className="border-b border-hair bg-paper">
+          headline whether it is a spreadsheet or a system. The journal
+          settles it faster than a paragraph can — so the journal is a real
+          one, with the demo operator's own figures in it, and not a drawing
+          of one.
+
+          `overflow-x-clip` and not `hidden`: the glow under the console
+          bleeds past the content column on purpose, and `hidden` would
+          clip it in the vertical direction too, where it has to reach. */}
+      <section className="overflow-x-clip border-b border-hair bg-paper">
         <div className="mx-auto max-w-site px-6 pb-16 pt-14 md:pb-24 md:pt-20">
-          <div className="max-w-[760px]">
-            <Eyebrow>Billing software for ISPs</Eyebrow>
-            <h1 className="display mt-5 max-w-[15ch] text-[40px] leading-[1.04] text-ink sm:text-[52px] md:text-[62px]">
-              Your subscribers, online and paid for.
-            </h1>
-            <p className="mt-6 max-w-[46ch] text-[18px] leading-relaxed text-ink-muted md:text-[19px]">
-              Tenvik bills your subscribers, takes their M-Pesa payments,
-              and puts them online through your MikroTik — on a ledger that
-              balances to the shilling.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <SiteButton href="/sign-up">Create an account</SiteButton>
-              <SiteButton href="/pricing" variant="secondary">
-                See what is included
-              </SiteButton>
-            </div>
-
-            {/* The price, on the first screen. */}
-            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-hair pt-6">
-              <div>
-                <div className="font-mono text-[26px] leading-none tracking-tight text-ink tabular">
-                  KES 600
-                </div>
-                <div className="mt-1.5 text-[13px] text-ink-faint">
-                  per month, up to 250 subscribers
-                </div>
-              </div>
-              <div className="h-10 w-px bg-hair" />
-              <p className="max-w-[30ch] text-[13.5px] leading-relaxed text-ink-muted">
-                No per-subscriber fee. No setup call. No card.
+          <div className="grid items-start gap-12 lg:grid-cols-[1fr_0.92fr] lg:gap-16">
+            <div>
+              <Eyebrow>Billing software for ISPs</Eyebrow>
+              <h1 className="display mt-5 max-w-[13ch] text-[40px] leading-[1.02] text-ink sm:text-[52px] md:text-[62px]">
+                Your subscribers, online and paid for.
+              </h1>
+              <p className="mt-6 max-w-[46ch] text-[18px] leading-relaxed text-ink-muted md:text-[19px]">
+                Tenvik bills your subscribers, takes their M-Pesa payments,
+                and puts them online through your MikroTik — on a ledger that
+                balances to the shilling.
               </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <SiteButton href="/sign-up">Create an account</SiteButton>
+                <SiteButton href="/pricing" variant="secondary">
+                  See what is included
+                </SiteButton>
+              </div>
             </div>
+
+            {/* The journal. The signature of the page: the thing this
+                product is actually about, and the only thing on it that no
+                other ISP platform can put on their homepage. */}
+            <Ledger className="lg:mt-1" />
+          </div>
+
+          {/* The price, on the first screen.
+
+              It runs the full width of the hero rather than sitting under
+              the headline, so the statement and the evidence share a row
+              and the price ties them together like the foot of a
+              statement. */}
+          <div className="mt-12 flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-t border-hair pt-6 md:mt-16">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="font-mono text-[26px] leading-none tracking-tight text-ink tabular">
+                KES 600
+              </span>
+              <span className="text-[13px] text-ink-faint">
+                per month, up to 250 subscribers
+              </span>
+            </div>
+            <p className="text-[13.5px] leading-relaxed text-ink-muted">
+              No per-subscriber fee. No setup call. No card.
+            </p>
           </div>
 
           {/* The product. The accent wash behind it is the only decoration
@@ -197,14 +200,14 @@ export default function HomePage() {
           <figure className="relative mt-14 md:mt-20">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[40px] bg-[radial-gradient(120%_100%_at_50%_0%,rgba(30,111,92,0.16),transparent_70%)]"
+              className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[40px] bg-[radial-gradient(120%_100%_at_50%_0%,rgba(31,111,92,0.16),transparent_70%)]"
             />
             <div className="relative overflow-hidden rounded-card border border-hair bg-ink shadow-lift">
               <Image
                 src="/img/console-dashboard.png"
                 alt="The Tenvik console: active subscribers, monthly revenue, outstanding invoices, subscriber growth and the subscriber mix, for a live Kenyan operator"
                 width={1920}
-                height={545}
+                height={790}
                 sizes="(max-width: 1200px) 100vw, 1200px"
                 className="block w-full"
                 priority
@@ -257,28 +260,41 @@ export default function HomePage() {
         </div>
       </Section>
 
-      {/* What it is made of. Real numbers, counted from the repository —
-          not adjectives. A prospect reading this is deciding whether the
-          people who built it are the kind of people who finish things. */}
-      <section className="bg-ink py-12 md:py-16">
-        <div className="mx-auto max-w-site px-6">
-          <div className="grid gap-10 md:grid-cols-[minmax(0,26ch)_1fr] md:items-center md:gap-16">
-            <p className="text-[17px] leading-relaxed text-bone/80">
-              Every number below is counted from the code that runs this
-              product, not from a brochure.
-            </p>
-            <dl className="grid grid-cols-2 gap-x-8 gap-y-8 md:grid-cols-4">
-              {PROOFS.map(([figure, label]) => (
-                <div key={label}>
-                  <dt className="font-mono text-[30px] leading-none tracking-tight text-bone tabular md:text-[34px]">
-                    {figure}
-                  </dt>
-                  <dd className="mt-2.5 text-[13.5px] leading-relaxed text-bone/60">
-                    {label}
-                  </dd>
+      {/* The band. One picture, four facts, no adjectives.
+
+          This is what an operator is actually buying, so it sits where the
+          numbers used to be. The numbers themselves moved to the About
+          page — a visitor deciding whether to buy is not deciding on a
+          count of the test suite, but a visitor reading how the thing was
+          built is. */}
+      <section className="relative isolate overflow-hidden border-t border-hair">
+        <Image
+          src="/img/patch-cords.jpg"
+          alt=""
+          fill
+          sizes="100vw"
+          className="-z-10 object-cover"
+        />
+        {/* 70% ink, not 60%: the photograph behind this one has lit fibre in
+            it, and a bright streak under a column of text is a contrast
+            problem even when it looks fine in a screenshot. */}
+        <div className="bg-ink/70">
+          <div className="mx-auto max-w-site px-6 py-16 md:py-20">
+            <div className="grid gap-10 md:grid-cols-4">
+              {[
+                ["A ledger that balances", "Every shilling is a journal entry, and the debits equal the credits."],
+                ["M-Pesa, collected", "Push requests and paybill payments, reconciled for you."],
+                ["MikroTik, provisioned", "Connections opened and closed on the live session."],
+                ["Hotspot, sold", "Vouchers, packets and a portal your customers can use themselves."],
+              ].map(([title, body]) => (
+                <div key={title}>
+                  <h3 className="text-[17px] font-semibold text-white">{title}</h3>
+                  <p className="mt-2 text-[14.5px] leading-relaxed text-white/75">
+                    {body}
+                  </p>
                 </div>
               ))}
-            </dl>
+            </div>
           </div>
         </div>
       </section>
@@ -422,36 +438,6 @@ export default function HomePage() {
           </p>
         </div>
       </Section>
-
-      {/* The band. One picture, four facts, no adjectives. */}
-      <section className="relative isolate overflow-hidden border-t border-hair">
-        <Image
-          src="/img/patch-cords.jpg"
-          alt=""
-          fill
-          sizes="100vw"
-          className="-z-10 object-cover"
-        />
-        <div className="bg-ink/65">
-          <div className="mx-auto max-w-site px-6 py-16 md:py-20">
-            <div className="grid gap-10 md:grid-cols-4">
-              {[
-                ["A ledger that balances", "Every shilling is a journal entry, and the debits equal the credits."],
-                ["M-Pesa, collected", "Push requests and paybill payments, reconciled for you."],
-                ["MikroTik, provisioned", "Connections opened and closed on the live session."],
-                ["Hotspot, sold", "Vouchers, packets and a portal your customers can use themselves."],
-              ].map(([title, body]) => (
-                <div key={title}>
-                  <h3 className="text-[17px] font-semibold text-white">{title}</h3>
-                  <p className="mt-2 text-[14.5px] leading-relaxed text-white/70">
-                    {body}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
 
       <ClosingCta
         title="Start with one subscriber, then five hundred."

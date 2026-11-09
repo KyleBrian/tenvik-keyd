@@ -245,8 +245,8 @@ export default function SecurityPage() {
               body: "How to deploy it, what each health check means, and what to do about the failures that actually happen. Written for an operator, not a developer.",
             },
             {
-              title: "The verification suite",
-              body: "The checks that prove isolation, balance and collection against a live database. We run it on every release, and you can run it against your own instance.",
+              title: "A proof you can run yourself",
+              body: "The checks that prove isolation, balance and collection against a live database. We run them on every release, and you can run them against your own instance.",
             },
             {
               title: "A security review",

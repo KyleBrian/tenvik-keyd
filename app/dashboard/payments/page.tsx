@@ -4,7 +4,7 @@ import {
   paymentReconciliation,
 } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
-import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
+import { Card, Table, Badge, PageHeader, EmptyState, StatStrip } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -37,31 +37,16 @@ export default async function PaymentsPage() {
         description="M-Pesa transactions and their reconciliation state"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Unexplained"
-          value={unexplained}
-          tone={unexplained > 0 ? "bad" : "good"}
-          hint="Payments and callbacks that do not agree"
-        />
-        <Stat label="Settled" value={settled.length} tone="good" />
-        <Stat
-          label="Awaiting confirmation"
-          value={stuck.length}
-          hint={formatMoney(unsettledValue)}
-          tone={stuck.length > 0 ? "warn" : "neutral"}
-        />
-        <Stat
-          label="Reversed"
-          value={payments.filter((p) => p.status === "reversed").length}
-          tone="bad"
-        />
-        <Stat
-          label="Unknown"
-          value={payments.filter((p) => p.status === "unknown").length}
-          tone="bad"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Unexplained", value: unexplained, hint: "Payments and callbacks that do not agree", tone: unexplained > 0 ? "bad" : "good" },
+                { label: "Settled", value: settled.length, tone: "good" },
+                { label: "Awaiting confirmation", value: stuck.length, hint: formatMoney(unsettledValue), tone: stuck.length > 0 ? "warn" : "neutral" },
+                { label: "Reversed", value: payments.filter((p) => p.status === "reversed").length, tone: "bad" },
+                { label: "Unknown", value: payments.filter((p) => p.status === "unknown").length, tone: "bad" },
+        ]}
+      />
 
       <Card>
         {payments.length === 0 ? (
