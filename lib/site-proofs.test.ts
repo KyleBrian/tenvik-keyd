@@ -1,82 +1,114 @@
 /**
- * The proof numbers on the marketing site.
+ * The site does not advertise the internals.
  *
- * The home page says "628 tests, all passing", "52 tables under row-level
- * security", "69 API routes" and "14 migrations". Those are the kind of
- * numbers that rot quietly: somebody adds a route, or a migration, or a
- * test, and the page goes on claiming the old figure to a prospect.
+ * WHY THIS TEST EXISTS
  *
- * So the numbers are counted here, from the repository, and compared with
- * the page. If the code moves, the page has to move with it, or the build
- * fails and says so.
+ * The home page used to carry a band of four numbers — the count of tests,
+ * of tables, of API routes and of migrations — and the About page carried a
+ * paragraph about the verification suite. They were true, and they were
+ * aimed at the wrong reader.
  *
- * The test count is the one number a test cannot count from inside itself,
- * so it is checked the other way round: the page must not claim more tests
- * than the repository contains. That direction fails safe — the number can
- * go down only if somebody edits the page to match, which is the point.
+ * A prospect is not deciding whether to buy on a count of the test suite.
+ * "747 tests, all passing" reads as a developer showing off, and a page
+ * that leads with it has confused the person it is trying to convince. It
+ * also tells a competitor exactly how big the codebase is, which is a thing
+ * nobody hands over for free.
+ *
+ * So the numbers are off the site, and this test is what stops them coming
+ * back.
+ *
+ * WHAT IS NOT IN QUESTION
+ *
+ * The test suite itself. It is not weakened, trimmed or made optional by
+ * this file — it is simply not advertised. And the security page still says
+ * how isolation is enforced, because that page exists precisely for the
+ * technical evaluator and the mechanism is the answer to the question they
+ * came with. This test is about counting things on a marketing page.
  */
-
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ROOT = process.cwd();
+const ROOT = join(__dirname, "..");
 
-function walk(dir: string, match: (path: string) => boolean): string[] {
-  const found: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    const stats = statSync(path);
-    if (stats.isDirectory()) {
-      found.push(...walk(path, match));
-    } else if (match(path)) {
-      found.push(path);
-    }
-  }
-  return found;
+/** The pages a reader lands on. */
+const MARKETING_PAGES = [
+  "app/page.tsx",
+  "app/about/page.tsx",
+  "app/pricing/page.tsx",
+  "app/integrations/page.tsx",
+  "app/docs/page.tsx",
+  "app/contact/page.tsx",
+  "app/platform/page.tsx",
+  "app/security/page.tsx",
+];
+
+function read(relative: string): string {
+  return readFileSync(join(ROOT, relative), "utf8");
 }
 
-describe("the numbers the site claims", () => {
-  const home = readFileSync(join(ROOT, "app", "page.tsx"), "utf8");
+/**
+ * The source with its comments removed.
+ *
+ * A comment is not shown to a reader, so it is not advertising. The rule is
+ * about the page, not about the file — and a page whose source explains
+ * where a number went should not be failed for having explained it.
+ */
+function visible(source: string): string {
+  return source
+    // Block comments, including the JSX flavour.
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    // Line comments, but not the `//` in a URL.
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1 ");
+}
 
-  it("the table count is the number of models in the schema", () => {
-    const schema = readFileSync(join(ROOT, "prisma", "schema.prisma"), "utf8");
-    const models = schema.match(/^model\s+/gm)?.length ?? 0;
-    expect(home).toContain(`["${models}", "tables under row-level security"]`);
+describe("the site does not advertise the internals", () => {
+  it("no page quotes a count of the codebase", () => {
+    // "755 tests", "55 tables", "75 API routes", "22 migrations" — a number
+    // next to the name of something in the repository.
+    const counts = [
+      /\b\d+\s+tests\b/i,
+      /\b\d+\s+tables\b/i,
+      /\b\d+\s+API routes\b/i,
+      /\b\d+\s+migrations\b/i,
+      /\b\d+\s+endpoints\b/i,
+      /\b\d+\s+test files\b/i,
+    ];
+
+    for (const page of MARKETING_PAGES) {
+      const source = visible(read(page));
+      for (const pattern of counts) {
+        expect(
+          source.match(pattern),
+          `${page} quotes a count of the codebase: ${pattern}`,
+        ).toBeNull();
+      }
+    }
   });
 
-  it("the API route count is the number of route handlers", () => {
-    const routes = walk(join(ROOT, "app", "api"), (p) =>
-      p.endsWith("route.ts"),
-    ).length;
-    expect(home).toContain(`["${routes}", "API routes"]`);
+  it("no page talks about the test suite as a selling point", () => {
+    const phrases = [
+      /verification suite/i,
+      /test suite/i,
+      /tests? (all )?passing/i,
+      /against a real (database|Postgres)/i,
+    ];
+
+    for (const page of MARKETING_PAGES) {
+      const source = visible(read(page));
+      for (const phrase of phrases) {
+        expect(
+          source.match(phrase),
+          `${page} advertises the test suite: ${phrase}`,
+        ).toBeNull();
+      }
+    }
   });
 
-  it("the migration count is the number of migration files", () => {
-    const migrations = readdirSync(join(ROOT, "prisma", "migrations")).filter(
-      (f) => f.endsWith(".sql"),
-    ).length;
-    expect(home).toContain(`["${migrations}", "migrations, applied in order"]`);
-  });
-
-  it("the claimed test count is no more than the repository contains", () => {
-    const claimed = Number(
-      home.match(/"(\d+)", "tests, all passing"/)?.[1] ?? "0",
-    );
-    expect(claimed).toBeGreaterThan(0);
-
-    // Every `it(` and `test(` in the suite is one test case, plus the
-    // `it.each` tables, which are counted from their data rows.
-    const files = walk(join(ROOT, "lib"), (p) => p.endsWith(".test.ts")).concat(
-      walk(join(ROOT, "app"), (p) => p.endsWith(".test.ts")),
-    );
-    const declared = files.reduce((sum, file) => {
-      const content = readFileSync(file, "utf8");
-      const direct = content.match(/\b(it|test)\s*\(/g)?.length ?? 0;
-      const each = content.match(/\b(it|test)\.each\s*\(/g)?.length ?? 0;
-      return sum + direct + each * 3;
-    }, 0);
-
-    expect(claimed).toBeLessThanOrEqual(declared);
+  it("the About page talks about what the software does", () => {
+    const about = visible(read("app/about/page.tsx"));
+    // It still has to answer the question, in the reader's terms.
+    expect(about).toContain("ledger");
+    expect(about).toContain("refused by the database");
   });
 });

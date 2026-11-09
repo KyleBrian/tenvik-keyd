@@ -72,7 +72,6 @@ console.log("\n1. Sign in");
 
 // ------------------------------------------------------- create a subscriber
 console.log("\n2. Create a PPPoE subscriber");
-let subscriber = null;
 {
   const sites = await api("/api/sites");
   const siteId = sites.json?.sites?.[0]?.id ?? sites.json?.[0]?.id ?? null;
@@ -101,7 +100,6 @@ let subscriber = null;
   check([200, 201].includes(r.status), "subscriber created", `status ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
   check(typeof r.json?.durationMs === "number", "the response says how long it took", `${r.json?.durationMs}ms (wall ${wall}ms)`);
   check(r.json?.durationMs < 5000, "creation is fast enough to feel instant", `${r.json?.durationMs}ms`);
-  subscriber = r.json;
   check(!!r.json?.radiusUsername && !!r.json?.radiusPassword, "credentials come back for the operator to hand over");
   check(!!r.json?.accountNumber?.startsWith("ACC-"), "the account number is made for the operator", r.json?.accountNumber);
 
@@ -183,7 +181,7 @@ console.log("\n5. Portal branding and the shelf");
   // The page title may name the operator — it is their door. What must not
   // appear is the platform's own name in the body the customer reads.
   const body = html.replace(/<title>[\s\S]*?<\/title>/gi, "").replace(/<meta[^>]*>/gi, "");
-  check(!body.includes("Demo Broadband Ltd"), "the page body does not leak the operator's legal name");
+  check(!body.includes("Riverside Broadband Ltd"), "the page body does not leak the operator's legal name");
   check(!/Tenvik/.test(body.replace(/<\/script>/g, "")), "the customer does not see the platform's name");
 }
 

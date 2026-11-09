@@ -76,12 +76,15 @@ describe("route registry integrity", () => {
   });
 
   it("every registered API endpoint has a route handler", () => {
-    const missing: string[] = [];
-    for (const r of API_ROUTES) {
-      const dir = join(APP_DIR, r.path);
-      const exists = statSync(dir, { throwIfNoEntry: false });
-      if (!exists?.isDirectory()) missing.push(r.path);
-    }
+    // The handler FILE, not merely the directory.
+    //
+    // A directory with no route.ts in it is a route that 404s, and a
+    // directory check alone would pass it. Matching against the handlers
+    // that are actually on disk asks the harder question: is there a file
+    // that will answer this path?
+    const missing = API_ROUTES.filter((r) => !existingApiRoutes.has(r.path)).map(
+      (r) => r.path,
+    );
     expect(missing).toEqual([]);
   });
 

@@ -19,6 +19,42 @@ export interface SubscriptionSnapshot {
   planName: string;
 }
 
+/**
+ * What the analytics need to know about a subscription, taken from a row.
+ *
+ * The one thing worth reading twice is `startedAt`.
+ *
+ * IT IS THE JOIN DATE, NOT THE START OF THE CURRENT BILLING PERIOD.
+ *
+ * `currentPeriodStart` is where the subscriber is *now* in their billing
+ * cycle. For a monthly subscription that is always inside the last thirty
+ * days, so counting it as "joined" made every subscriber in the book look
+ * brand new and left the six-month growth chart showing one spike and five
+ * empty months — for every operator, not just the demo one.
+ *
+ * `cycleAnchor` is the day the subscription was anchored to. It is
+ * preserved when a plan changes mid-period, so it stays the join date.
+ */
+export function toSubscriptionSnapshot(row: {
+  id: string;
+  status: string;
+  priceMinor: bigint;
+  cycleAnchor: Date;
+  endedAt: Date | null;
+  isTrial: boolean;
+  planName: string;
+}): SubscriptionSnapshot {
+  return {
+    id: row.id,
+    status: row.status,
+    priceMinor: row.priceMinor,
+    startedAt: row.cycleAnchor,
+    endedAt: row.endedAt,
+    isTrial: row.isTrial,
+    planName: row.planName,
+  };
+}
+
 export interface PaymentSnapshot {
   amountMinor: bigint;
   paidAt: Date;
@@ -298,4 +334,25 @@ export function formatMoneyCompact(minor: bigint): string {
   if (whole >= 1_000_000) return `KES ${(whole / 1_000_000).toFixed(1)}M`;
   if (whole >= 1_000) return `KES ${Math.round(whole / 1_000)}K`;
   return `KES ${whole}`;
+}
+
+/**
+ * A month, named.
+ *
+ * "2026-06" is a key, not a label. A chart whose axis says "06, 07, 08"
+ * asks the reader to do the conversion themselves, which is the one thing a
+ * chart should never ask.
+ *
+ * The year is left off the label because the axis is a run of consecutive
+ * months and the reader can see where the year turns; the full key is on
+ * the tooltip.
+ */
+export function monthLabel(month: string): string {
+  const parts = month.split("-");
+  const index = Number(parts[1]) - 1;
+  const names = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  return names[index] ?? month;
 }

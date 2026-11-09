@@ -196,8 +196,14 @@ export default function PlatformPage() {
           title={pillar.claim}
           className={index % 2 === 1 ? "border-t border-hair bg-paper" : ""}
         >
-          <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-            <div className="space-y-5">
+          {/* `minmax(0, 1fr)` rather than the default. The panel holds a
+              block of code, and a code block's intrinsic width is its
+              longest line — so without this the column grows past the
+              screen and the whole page scrolls sideways. With it, the
+              panel stays inside the page and the code scrolls inside the
+              panel. */}
+          <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+            <div className="min-w-0 space-y-5">
               {pillar.body.map((paragraph) => (
                 <p
                   key={paragraph.slice(0, 40)}
@@ -208,14 +214,14 @@ export default function PlatformPage() {
               ))}
             </div>
 
-            <div className="lg:pt-2">
+            <div className="min-w-0 lg:pt-2">
               <div className="overflow-hidden rounded-card border border-hair bg-paper shadow-card">
                 <div className="flex items-center justify-between border-b border-hair px-5 py-3">
                   <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-faint">
                     {pillar.panel.label}
                   </span>
                 </div>
-                <pre className="overflow-x-auto px-5 py-5 font-mono text-[12.5px] leading-relaxed text-ink">
+                <pre className="min-w-0 overflow-x-auto px-5 py-5 font-mono text-[12.5px] leading-relaxed text-ink">
                   {pillar.panel.body}
                 </pre>
               </div>

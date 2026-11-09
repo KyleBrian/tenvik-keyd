@@ -7,7 +7,7 @@
  */
 
 import { getPrisma, withTenant } from "./db";
-import { buildOverview } from "./analytics";
+import { buildOverview, toSubscriptionSnapshot } from "./analytics";
 import type { StaffSession } from "./auth";
 
 export async function getOverview(session: StaffSession) {
@@ -27,15 +27,17 @@ export async function getOverview(session: StaffSession) {
     ]);
 
     return buildOverview({
-      subscriptions: subs.map((s) => ({
-        id: s.id,
-        status: s.status,
-        priceMinor: s.plan.priceMinor,
-        startedAt: s.currentPeriodStart,
-        endedAt: s.endedAt,
-        isTrial: s.isTrial,
-        planName: s.plan.name,
-      })),
+      subscriptions: subs.map((s) =>
+        toSubscriptionSnapshot({
+          id: s.id,
+          status: s.status,
+          priceMinor: s.plan.priceMinor,
+          cycleAnchor: s.cycleAnchor,
+          endedAt: s.endedAt,
+          isTrial: s.isTrial,
+          planName: s.plan.name,
+        }),
+      ),
       invoices: invoices.map((i) => ({
         amountMinor: i.totalMinor,
         dueAt: i.dueAt,

@@ -157,6 +157,66 @@ sign up. If you want the demo operator to look at screens with content in
 them, run `pnpm db:seed:demo` — and remove it afterwards with
 `pnpm db:remove-demo -- --yes`.
 
+#### What the demo operator is
+
+`pnpm db:seed:demo` makes "Riverside Broadband Ltd": twenty-one subscribers
+across six months — seventeen paying, one on a trial, one suspended, two who
+have left — three routers in three different states, a shelf of hotspot
+vouchers, usage records, a ticket, and a billed month.
+
+The month is the part that matters. It is billed with the platform's own
+code — the same `generateInvoices` a scheduled run uses and the same
+`postPayment` that posts a receipt — so the demo holds seventeen invoices,
+sixteen payments, one invoice forty-five days late, and a journal that
+balances to the cent. The console's monthly revenue is KES 34,000 across
+seventeen subscribers, which is exactly KES 2,000 a subscriber, and those
+are the numbers the marketing site quotes.
+
+Signing in is `admin@demo.co.ke` / `demo1234`.
+
+### The migrations, and how to tell where a database got to
+
+```bash
+pnpm db:migrate     # apply every migration that has not been applied
+pnpm db:status      # what has been applied, and what is still pending
+```
+
+`db:migrate` does three things, in this order:
+
+1. **Creates the base schema if the database has none.** The migration files
+   assume the tables are already there — `prisma db execute` validates the
+   SQL against the live database before it runs it, so a file that alters
+   `journal_lines` is refused on a database that has no `journal_lines`. A
+   database with no platform tables at all is therefore pushed from
+   `prisma/schema.prisma` first. A database that has *some* tables is a live
+   one, and is never pushed: a push reconciles by resetting when it cannot
+   alter in place, and a reset on a deployment with customers in it is not a
+   thing anybody wants to discover.
+2. **Applies the migration files**, each in its own transaction, and records
+   each one as it goes.
+3. **Records what it applied** in `tenvik_migrations.applied_migrations`.
+
+That ledger is the answer to the question that has no other answer: *which
+migrations does this database have?* Without it, the only way to find out was
+to run them all again and watch.
+
+It lives in its own schema because `prisma db push` drops tables that are not
+in `prisma/schema.prisma`, and the ledger has to outlive a schema sync.
+
+**The deployment applies the migrations itself.** The container's entrypoint
+runs `db:migrate` before the application starts, so the image and the
+database cannot drift apart. It is a no-op after the first start, and an
+advisory lock inside the runner means three replicas starting at the same
+time take turns rather than race. If a migration cannot be applied the
+container does not start — a schema that does not match the code serves 500s
+on half its pages, and a 500 is much harder to diagnose than a container that
+will not come up. Set `SKIP_MIGRATIONS=1` to start anyway.
+
+To find out what a database is missing, run `pnpm db:status` against it. It
+prints every migration file, whether it has been applied and when, and it
+exits non-zero if anything is still pending — so it works as a release gate
+as well as a diagnostic.
+
 ---
 
 ## The worker
@@ -561,6 +621,9 @@ cannot be everybody's tax rate.
 | Kubernetes | `deploy/k8s/tenvik.yaml`. Three replicas, rolling updates, HPA, disruption budget, a default-deny network policy, and probes that distinguish "alive" from "ready". |
 | Behind nginx | `deploy/nginx/`. TLS, Brotli, an edge cache, an edge rate limit, and least-connections load balancing. |
 | CI/CD | `.github/workflows/ci.yml`. Types, lint, tests against a real Postgres, an image build with layer caching, a deploy, a smoke test, and a rollback. |
+
+The database is migrated by the container, on every start, before it serves
+a request. See [the migrations](#the-migrations-and-how-to-tell-where-a-database-got-to).
 
 ### The cache, and what is never cached
 

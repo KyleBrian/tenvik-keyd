@@ -139,4 +139,17 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
 # them until the process table is full.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-CMD ["node_modules/.bin/next", "start"]
+# The entrypoint applies the database migrations before the application
+# starts, and then execs the command below.
+#
+# It has to be here. The image ships the schema and the migrations, and the
+# deployment sets the database URL, but nothing else in the pipeline ever ran
+# them — the CI job applies migrations to its own throwaway Postgres, and the
+# container's command was `next start`. So the image and the database were
+# allowed to drift apart, and the drift surfaced as a signup that answered
+# "the service is temporarily unavailable" with no way to tell why.
+#
+# The migrations are recorded as they are applied, so this is a no-op on
+# every start after the first, and an advisory lock inside the runner means
+# three replicas starting together take turns rather than race.
+CMD ["scripts/entrypoint.sh", "node_modules/.bin/next", "start"]

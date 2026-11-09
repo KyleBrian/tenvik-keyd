@@ -16,7 +16,8 @@
  * WHAT IT DELETES
  *
  *   A tenant whose slug is on the demo list, or whose name says it is a
- *   demo ("Demo", "Smoke Test", "Test ISP"). Each one, and everything
+ *   demo ("Demo", "Smoke Test", "Test ISP", "Riverside Broadband"). Each
+ *   one, and everything
  *   under it — the foreign keys cascade.
  *
  * WHAT IT LEAVES ALONE
@@ -31,7 +32,6 @@
  *   node scripts/remove-demo-data.mjs --slug demo-isp --yes
  */
 
-import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnv, databaseUrl } from "./load-env.mjs";
@@ -58,7 +58,7 @@ const slugArg = args.includes("--slug")
 const DEMO_SLUGS = ["demo-isp"];
 
 /** Names that say "test" out loud. */
-const DEMO_NAME = /\b(demo|smoke\s*test|test\s*(isp|broadband|company)|sandbox)\b/i;
+const DEMO_NAME = /\b(demo|smoke\s*test|test\s*(isp|broadband|company)|sandbox|riverside\s*broadband)\b/i;
 
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();

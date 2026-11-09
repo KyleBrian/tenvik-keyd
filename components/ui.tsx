@@ -4,6 +4,20 @@
  * Deliberately small and internal rather than a large third-party component
  * library. One source of styling means the dashboard cannot drift into two
  * visual systems, and every control is one file away from being adjusted.
+ *
+ * THE CONSOLE IS A SHEET, NOT A GRID OF TILES
+ *
+ * Everything here is drawn with a hairline and a rule rather than with a
+ * shadow and a floating card. A console is read like a statement: the eye
+ * scans down a column of figures, and the lines are what make a column of
+ * figures scannable. Shadows are for things that float above the page;
+ * panels do not float, they sit on it.
+ *
+ * THE PANEL TITLE IS SET IN THE PRODUCT'S OWN FACE
+ *
+ * The headings are Archivo, condensed — the same face as the marketing
+ * site, on the same product. A prospect who has read the website and then
+ * opens the console should feel the same company, not two.
  */
 
 import Link from "next/link";
@@ -32,7 +46,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console ${className}`}
+      className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/40 ${className}`}
     >
       {tone !== "plain" && (
         <span
@@ -43,20 +57,117 @@ export function Card({
         />
       )}
       {(title || action) && (
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-800/70 px-5 py-3.5">
-          <div>
+        <header className="flex items-start justify-between gap-4 border-b border-zinc-800/70 px-5 py-3">
+          <div className="min-w-0">
             {title && (
-              <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
+              <h2 className="font-display text-[15px] font-semibold leading-tight tracking-tight text-zinc-100">
+                {title}
+              </h2>
             )}
             {description && (
-              <p className="mt-0.5 text-xs text-zinc-500">{description}</p>
+              <p className="mt-1 text-[12px] leading-snug text-zinc-500">
+                {description}
+              </p>
             )}
           </div>
           {action}
         </header>
       )}
-      <div className={`px-5 py-4 ${bodyClassName}`}>{children}</div>
+      <div
+        className={`flex min-w-0 flex-1 flex-col px-5 py-4 ${bodyClassName}`}
+      >
+        {children}
+      </div>
     </section>
+  );
+}
+
+/**
+ * A row of figures, on one band.
+ *
+ * The four numbers at the top of the dashboard used to be four separate
+ * cards with four separate borders, which reads as four unrelated
+ * widgets. They are not unrelated — they are the same statement, so they
+ * are set on one band with the rules between them drawn as hairlines, the
+ * way a ledger sheet separates its columns.
+ *
+ * The rules are made with a one-pixel gap over a background the colour of
+ * a rule, rather than with borders on every cell. That way the band is
+ * seamless at every width, with no doubled lines at the edges and no
+ * orphan border on the last cell of a row.
+ */
+export function StatStrip({
+  stats,
+  className = "",
+}: {
+  stats: Array<{
+    label: string;
+    value: string | number;
+    hint?: string;
+    tone?: "neutral" | "good" | "bad" | "warn";
+  }>;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`grid gap-px overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-800/70 sm:grid-cols-2 lg:grid-cols-4 ${className}`}
+    >
+      {stats.map((stat) => {
+        const toneClass = {
+          neutral: "text-zinc-50",
+          good: "text-emerald-400",
+          bad: "text-rose-400",
+          warn: "text-amber-400",
+        }[stat.tone ?? "neutral"];
+
+        return (
+          <div key={stat.label} className="min-w-0 bg-zinc-900/70 px-5 py-4">
+            <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+              {stat.label}
+            </div>
+            <div
+              className={`mt-2 flex items-baseline gap-1.5 font-mono text-2xl leading-none tabular ${toneClass}`}
+            >
+              {splitCurrency(stat.value)}
+            </div>
+            {stat.hint && (
+              <div className="mt-2 truncate text-[11.5px] text-zinc-500">
+                {stat.hint}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A money figure, split into its currency and its number.
+ *
+ * "KES 17,849" set entirely in a monospaced face has a full monospace
+ * space in the middle of it, and at a headline size that space is wider
+ * than the gap between two words of running text. It reads as a hole in
+ * the figure.
+ *
+ * So the currency is set smaller and quieter, as the unit it is, and the
+ * number stands on its own. "KES 17K" becomes KES, small and grey, and
+ * 17K, large — which is also how the figure is read out loud.
+ */
+function splitCurrency(
+  value: string | number,
+): React.ReactNode {
+  if (typeof value !== "string") return value;
+  const match = value.match(/^([A-Z]{2,3})\s+(.*)$/);
+  if (!match) return value;
+  const [, currency, figure] = match;
+  return (
+    <>
+      <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+        {currency}
+      </span>
+      <span>{figure}</span>
+    </>
   );
 }
 
@@ -90,15 +201,15 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 shadow-console">
-      <div className="text-[11px] uppercase tracking-wide text-zinc-500">
+    <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3">
+      <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
         {label}
       </div>
       <div className="mt-1.5 flex items-baseline gap-2">
         <span className={`font-mono text-xl tabular ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
-      {hint && <div className="mt-1 text-[11px] text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-1 truncate text-[11px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
@@ -171,7 +282,7 @@ export function Kpi({
   }[tone];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 px-5 py-4 shadow-console">
+    <div className="relative min-w-0 overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-5 py-4">
       <span
         aria-hidden
         className={`absolute inset-x-0 top-0 h-px ${
@@ -184,11 +295,11 @@ export function Kpi({
                 : "bg-zinc-700"
         }`}
       />
-      <div className="text-[11px] uppercase tracking-wide text-zinc-500">
+      <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
         {label}
       </div>
       <div className="mt-2 flex items-end justify-between gap-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
           <span
             className={`font-mono leading-none tabular ${
               // The headline scales to the number rather than the number
@@ -349,6 +460,17 @@ export function Table({
   );
 }
 
+/**
+ * Nothing here yet.
+ *
+ * An empty panel used to be a line of grey text in the middle of a large
+ * void, which looked like the page had failed to load rather than like a
+ * deliberate answer. The short rule above the message is the mark: it says
+ * "nothing on this line", the way a ruled sheet says it.
+ *
+ * The message is also given a measure, so a long sentence wraps into two
+ * readable lines instead of one very long one across the panel.
+ */
 export function EmptyState({
   message,
   action,
@@ -357,8 +479,11 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-      <p className="text-sm text-zinc-500">{message}</p>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-2 py-10 text-center">
+      <span aria-hidden className="h-px w-10 bg-zinc-700" />
+      <p className="max-w-[46ch] text-[13px] leading-relaxed text-zinc-500">
+        {message}
+      </p>
       {action}
     </div>
   );
@@ -490,7 +615,7 @@ export function PageHeader({
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+        <h1 className="font-display text-[26px] font-semibold leading-none tracking-tight text-zinc-50">
           {title}
         </h1>
         {description && (
@@ -515,9 +640,9 @@ export function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`block rounded-lg px-3 py-1 text-sm transition-colors ${
+      className={`relative block rounded-lg px-3 py-1 text-sm transition-colors ${
         active
-          ? "bg-zinc-800 font-medium text-zinc-50"
+          ? "bg-zinc-800/70 font-medium text-zinc-50"
           : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100"
       }`}
     >

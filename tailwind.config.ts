@@ -173,13 +173,34 @@ const config: Config = {
       },
 
       // Light surfaces.
-      bone: "#F7F5F0",
-      paper: "#FFFFFF",
-      hair: "#E6E1D6",
+      //
+      // LEDGER STOCK, NOT CREAM.
+      //
+      // The old ground was #F7F5F0 — a warm cream — and it was the single
+      // biggest reason this site looked like every other SaaS site: warm
+      // paper, a high-contrast serif and a terracotta accent is the default
+      // answer, and a default answer is not an identity.
+      //
+      // This is a cool, faintly green stock instead — the colour of the
+      // ruled paper a Kenyan office actually keeps its accounts on. It is
+      // the ground the console's viridian belongs to, which is the point:
+      // the site and the console are one product on one material.
+      //
+      // The three steps that carry text were checked against WCAG AA:
+      //
+      //   ink        #121815   15.9:1 on bone
+      //   ink-muted  #4E5A52    6.4:1 on bone
+      //   ink-faint  #657066    4.6:1 on bone — eyebrows, labels, captions
+      //
+      // `ink-faint` is the step that carries the site's connective tissue,
+      // so it is legible rather than merely quiet.
+      bone: "#EFF2EC",
+      paper: "#FBFCFA",
+      hair: "#DCE0D6",
       ink: {
-        DEFAULT: "#0C1013",
-        muted: "#5A6470",
-        faint: "#8A8F98",
+        DEFAULT: "#121815",
+        muted: "#4E5A52",
+        faint: "#657066",
       },
 
       // The one accent. Deep viridian: the product is about money that
@@ -188,28 +209,53 @@ const config: Config = {
         DEFAULT: "#1F6F5C",
         dark: "#17574A",
         light: "#2E9E82",
-        wash: "#EDF5F1",
+        wash: "#E8F1EC",
       },
 
       // Copper is the attention colour. It marks the things that cost the
       // reader money: a dunning notice, a throttle, a warning. It is never
       // decoration.
+      //
+      // `deep` is the step to use when copper is TEXT rather than a fill or
+      // a rule. The brand copper on the wash is 4.4:1, which is under the
+      // threshold for 11px type; `deep` is 5.0:1 on the same ground.
       copper: {
         DEFAULT: "#C4703F",
-        wash: "#FAF1EA",
+        wash: "#F7EFE7",
+        deep: "#9E5228",
       },
     },
     extend: {
       fontFamily: {
-        display: ['"DM Serif Display"', "Georgia", "serif"],
-        sans: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "Menlo", "monospace"],
+        // ARCHIVO, CONDENSED, FOR THE STATEMENTS.
+        //
+        // The site used a high-contrast serif for its headlines, which with
+        // a warm ground made it read as every other software company. This
+        // product is about records — a ledger, a journal, a receipt — and
+        // the typeface of records is not a serif. It is the condensed
+        // grotesque on an equipment label and the heading of an invoice.
+        //
+        // Archivo is variable, and the width axis is used: 87.5%, which is
+        // `font-stretch-semi-condensed`. At the sizes these headlines run,
+        // a narrow face lets a long sentence sit in a short measure without
+        // the line breaks turning ragged.
+        display: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
+
+        // IBM Plex Sans for the words, IBM Plex Mono for the figures.
+        //
+        // One family in two voices, and the figures are the part that
+        // matters: this product talks about money, so the numbers are set in
+        // a mono with tabular figures, down to the ledger.
+        sans: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "Menlo", "monospace"],
       },
 
       boxShadow: {
         // Diffusion only. Structure comes from hairlines, not from shadows.
-        card: "0 1px 2px rgba(12,16,19,.04), 0 8px 24px -12px rgba(12,16,19,.10)",
-        lift: "0 2px 4px rgba(12,16,19,.05), 0 16px 40px -16px rgba(12,16,19,.18)",
+        // The tint is the new ink, so the shadow sits in the same colour
+        // world as the paper it falls on.
+        card: "0 1px 2px rgba(18,24,21,.04), 0 8px 24px -12px rgba(18,24,21,.10)",
+        lift: "0 2px 4px rgba(18,24,21,.05), 0 16px 40px -16px rgba(18,24,21,.18)",
 
         // The console's own shadow: a lifted card against the near-black
         // needs a glow at the edge, because a dark drop shadow on a dark

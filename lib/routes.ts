@@ -155,6 +155,27 @@ export const ROUTES: RouteDef[] = [
   // The marketing site. These are public and hidden from the staff sidebar:
   // they belong to the website's own navigation, not to the operator console.
   {
+    path: "/about",
+    label: "About",
+    access: "public",
+    hidden: true,
+    description: "Who builds Tenvik, and what is still unfinished",
+  },
+  {
+    path: "/platform",
+    label: "Platform",
+    access: "public",
+    hidden: true,
+    description: "The billing, collection and provisioning layers, and what goes wrong in each",
+  },
+  {
+    path: "/security",
+    label: "Security",
+    access: "public",
+    hidden: true,
+    description: "Tenant isolation, ledger integrity and revocable sessions — plus the gaps, named",
+  },
+  {
     path: "/integrations",
     label: "Integrations",
     access: "public",
@@ -350,6 +371,13 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
     description: "What the system did, whether it worked, and who used it",
+  },
+  {
+    path: "/dashboard/capabilities",
+    label: "Capabilities",
+    group: "Overview",
+    access: "authenticated",
+    description: "What is live, what is being connected, and where Tenvik is headed",
   },
 
   // Subscribers

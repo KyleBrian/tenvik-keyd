@@ -4,8 +4,8 @@ import {
   provisioningIssues,
   PROVISION_LABELS,
 } from "@/lib/console/insights";
-import { Card, Kpi, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
-import { DonutChart } from "@/components/charts";
+import { Card, StatStrip, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
+import { MixStrip } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
@@ -45,36 +45,19 @@ export default async function ProvisioningPage() {
         description="Which subscribers can connect, and which cannot"
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label="Working"
-          value={applied}
-          tone={applied > 0 ? "good" : "neutral"}
-          hint="Set up on the network"
-        />
-        <Kpi
-          label="Failed"
-          value={failed}
-          tone={failed > 0 ? "bad" : "good"}
-          hint="A subscriber cannot connect"
-        />
-        <Kpi
-          label="Waiting"
-          value={pending}
-          tone={pending > 0 ? "warn" : "good"}
-          hint="Not yet pushed to the router"
-        />
-        <Kpi
-          label="Out of step"
-          value={drifted}
-          tone={drifted > 0 ? "warn" : "good"}
-          hint="The router and the platform disagree"
-        />
-      </div>
+      <StatStrip
+        className="mb-4"
+        stats={[
+                { label: "Working", value: applied, hint: "Set up on the network", tone: applied > 0 ? "good" : "neutral" },
+                { label: "Failed", value: failed, hint: "A subscriber cannot connect", tone: failed > 0 ? "bad" : "good" },
+                { label: "Waiting", value: pending, hint: "Not yet pushed to the router", tone: pending > 0 ? "warn" : "good" },
+                { label: "Out of step", value: drifted, hint: "The router and the platform disagree", tone: drifted > 0 ? "warn" : "good" },
+        ]}
+      />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Distribution" description="Every provisioned subscriber">
-          <DonutChart
+          <MixStrip
             data={states.map((entry) => ({
               label: PROVISION_LABELS[entry.state] ?? entry.state,
               value: entry.itemCount,

@@ -11,15 +11,15 @@ import {
   PROVISION_LABELS,
   VOUCHER_LABELS,
 } from "@/lib/console/insights";
-import { formatMoney, formatMoneyCompact } from "@/lib/analytics";
+import { formatMoney, formatMoneyCompact, monthLabel } from "@/lib/analytics";
 import {
   Card,
-  Stat,
+  StatStrip,
   Table,
   PageHeader,
   EmptyState,
 } from "@/components/ui";
-import { BarChart, DonutChart, LineChart } from "@/components/charts";
+import { HorizontalBarChart, LineChart, MixStrip } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
@@ -176,31 +176,38 @@ export default async function DashboardPage({
         </section>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Active subscribers"
-          value={overview.activeSubscribers}
-          hint={`${counts.expiringSoon} expiring within 7 days`}
-        />
-        <Stat
-          label="MRR"
-          value={formatMoneyCompact(overview.mrrMinor)}
-          hint={`ARPU ${formatMoney(overview.arpuMinor)}`}
-          tone="good"
-        />
-        <Stat
-          label="Outstanding"
-          value={formatMoneyCompact(overview.outstandingMinor)}
-          hint={`${overview.collectionRatePercent.toFixed(0)}% collected`}
-          tone={overview.outstandingMinor > 0n ? "warn" : "good"}
-        />
-        <Stat
-          label="Net growth (30d)"
-          value={`${overview.netGrowthLast30 >= 0 ? "+" : ""}${overview.netGrowthLast30}`}
-          hint={`${overview.newLast30} new · ${overview.churnedLast30} churned`}
-          tone={overview.netGrowthLast30 >= 0 ? "good" : "bad"}
-        />
-      </div>
+      {/* The four figures, on one band.
+          They were four separate cards, which made four unrelated widgets
+          out of one statement. They are the same statement now, with the
+          rules between them drawn as hairlines. */}
+      <StatStrip
+        className="mb-5"
+        stats={[
+          {
+            label: "Active subscribers",
+            value: overview.activeSubscribers,
+            hint: `${counts.expiringSoon} expiring within 7 days`,
+          },
+          {
+            label: "MRR",
+            value: formatMoneyCompact(overview.mrrMinor),
+            hint: `ARPU ${formatMoney(overview.arpuMinor)}`,
+            tone: "good",
+          },
+          {
+            label: "Outstanding",
+            value: formatMoneyCompact(overview.outstandingMinor),
+            hint: `${overview.collectionRatePercent.toFixed(0)}% collected`,
+            tone: overview.outstandingMinor > 0n ? "warn" : "good",
+          },
+          {
+            label: "Net growth (30d)",
+            value: `${overview.netGrowthLast30 >= 0 ? "+" : ""}${overview.netGrowthLast30}`,
+            hint: `${overview.newLast30} new · ${overview.churnedLast30} churned`,
+            tone: overview.netGrowthLast30 >= 0 ? "good" : "bad",
+          },
+        ]}
+      />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
         <Card
@@ -210,7 +217,7 @@ export default async function DashboardPage({
         >
           <LineChart
             data={overview.growthSeries.map((g) => ({
-              label: g.month.slice(5),
+              label: monthLabel(g.month),
               added: g.added,
               churned: -g.churned,
             }))}
@@ -226,7 +233,7 @@ export default async function DashboardPage({
           {statusBreakdown.every((s) => s.value === 0) ? (
             <EmptyState message="No subscribers yet." />
           ) : (
-            <DonutChart data={statusBreakdown} />
+            <MixStrip data={statusBreakdown} />
           )}
         </Card>
       </div>
@@ -268,7 +275,7 @@ export default async function DashboardPage({
           {overview.revenueByPlan.length === 0 ? (
             <EmptyState message="No revenue-bearing subscriptions." />
           ) : (
-            <BarChart
+            <HorizontalBarChart
               data={overview.revenueByPlan.map((p) => ({
                 label: p.plan,
                 value: Number(p.mrrMinor / 100n),

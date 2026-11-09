@@ -2,30 +2,36 @@
  * Charts.
  *
  * Hand-rolled SVG rather than a charting library. The shapes needed here are
- * a bar chart, a line chart and a donut — all trivial in SVG — and this way
- * there is no client-side charting bundle, the charts render on the server,
- * and the styling stays consistent with the rest of the UI kit.
+ * a bar chart, a line chart, a distribution strip — all trivial in SVG — and
+ * this way there is no client-side charting bundle, the charts render on the
+ * server, and the styling stays consistent with the rest of the UI kit.
  *
- * THE VALUE AXIS
+ * WHAT THESE ARE NOT
  *
- * Every chart here has one. That is not a decoration.
+ * They are not the shapes a charting library draws by default. A library
+ * draws a rounded rectangle on a grid with a legend underneath, and it looks
+ * the way every dashboard in the world looks. These are drawn the way an
+ * accountant would read them: a ruled sheet, a visible baseline, the figure
+ * written on the bar, and the category named in full.
  *
- * A line chart that labels the months and never says what the numbers
- * ARE cannot be read. The reader has to find the peak, work out which
- * month it was in, and guess the magnitude — and a chart that requires
- * guessing is a chart that is not doing its job. It was the single
- * biggest readability gap in this console.
+ * THE FOUR RULES
  *
- * So both the bar chart and the line chart draw a value axis with the
- * scale's endpoints labelled, and the labels use the same formatter the
- * caller's tooltip uses. If the tooltip says "KES 1.2M", the axis says
- * "KES 1.2M" — a chart whose axis and tooltip disagree is worse than a
- * chart with no axis at all.
+ *   1. Every chart has a value axis, and the axis is labelled in the same
+ *      units as the tooltip. "KES 10,000" on the axis and "KES 10,000" in
+ *      the tooltip. A chart whose axis and tooltip disagree is worse than a
+ *      chart with no axis.
  *
- * THE AXIS IS READ, NOT SEEN
+ *   2. The axis is sized to its longest label. A fixed width means a label
+ *      like "KES 10,000" hangs off the left of the plot and out of the
+ *      panel, which is how charts grow teeth.
  *
- * The axis labels are faint on purpose. They are there to be read once
- * and then ignored; they must not compete with the data.
+ *   3. A category's name is never truncated. When the names are long — plan
+ *      names, action names, ageing buckets — the bars go horizontal and the
+ *      name is written down the side where there is room for it.
+ *
+ *   4. A bar with a number on it is better than a bar that needs a mouse.
+ *      The figure is written above the bar whenever there is room for it,
+ *      and the tooltip is the confirmation rather than the source.
  */
 
 // ---------------------------------------------------------------------------
@@ -41,7 +47,7 @@
  * data set makes the chart harder to read, not easier.
  *
  * The steps are the 1-2-5 sequence: 1, 2, 5, 10, 20, 50, 100, 200, 500.
- * They are the numbers people already have in their heads.
+ * These are the numbers people already have in their heads.
  */
 export function niceCeiling(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1;
@@ -73,8 +79,8 @@ export function axisTicks(max: number, count = 4): number[] {
   //
   // Dividing 20 into four gives 6.667 and 13.333, and an axis that says
   // "13.333 subscribers" is an axis that does not understand its own data.
-  // The step is rounded up to the next 1, 2, 5 or 10, so the numbers on
-  // the axis are numbers a reader recognises: 0, 10, 20.
+  // The step is rounded up to the next 1, 2, 5 or 10, so the numbers on the
+  // axis are numbers a reader recognises: 0, 10, 20.
   if (Number.isInteger(max)) {
     const step = niceStep(max / (count - 1));
     const ticks: number[] = [];
@@ -131,8 +137,121 @@ function niceStep(target: number): number {
   return 10 * magnitude;
 }
 
+/**
+ * How wide a column of labels needs to be.
+ *
+ * The axis labels are set in the monospaced face at 10px, and the advance
+ * width of a monospaced character at that size is 0.6em — six pixels. So
+ * the width of the widest label is its length in characters times six, plus
+ * a pixel of breathing room.
+ *
+ * This is why the axis is never a fixed width. "KES 10,000" is ten
+ * characters and needs sixty pixels; "0" needs six. A column sized for the
+ * smaller one is a column the larger one hangs out of.
+ */
+export function axisColumnWidth(
+  ticks: number[],
+  formatValue: (v: number) => string,
+): number {
+  const longest = ticks.reduce(
+    (max, tick) => Math.max(max, formatValue(tick).length),
+    1,
+  );
+  return longest * 6 + 2;
+}
+
 // ---------------------------------------------------------------------------
-// The bar chart
+// Shared pieces
+// ---------------------------------------------------------------------------
+
+/** The hairline the bars stand on. */
+function Baseline() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-zinc-700/70"
+    />
+  );
+}
+
+/**
+ * The gridlines.
+ *
+ * They are drawn across the plot column rather than behind the whole
+ * chart, so a value can be read across to the axis instead of guessed from
+ * the height of a bar.
+ */
+function Gridlines({
+  ticks,
+  positionOf,
+}: {
+  ticks: number[];
+  positionOf: (tick: number) => number;
+}) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {ticks.map((tick) => (
+        <div
+          key={tick}
+          className="absolute inset-x-0 h-px bg-zinc-800/70"
+          style={{ top: positionOf(tick) }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The value axis.
+ *
+ * The labels are absolutely positioned against the plot's own coordinate
+ * space, so they cannot drift away from the gridlines they belong to. The
+ * caller says where a tick sits, which is the only way to keep a chart and
+ * its axis in step when the two are drawn by different code.
+ */
+function ValueAxis({
+  ticks,
+  height,
+  width,
+  positionOf,
+  formatValue,
+}: {
+  ticks: number[];
+  height: number;
+  width: number;
+  positionOf: (tick: number) => number;
+  formatValue: (v: number) => string;
+}) {
+  return (
+    <div
+      className="relative shrink-0"
+      style={{ height, width }}
+      aria-hidden="true"
+    >
+      {ticks.map((tick) => (
+        <span
+          key={tick}
+          className="absolute right-0 -translate-y-1/2 whitespace-nowrap font-mono text-[10px] leading-none text-zinc-500"
+          style={{ top: positionOf(tick) }}
+        >
+          {formatValue(tick)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Nothing to draw. */
+function NoData({ label = "No data" }: { label?: string }) {
+  return (
+    <div className="flex h-24 items-center justify-center text-xs text-zinc-500">
+      {label}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The vertical bar chart
 // ---------------------------------------------------------------------------
 
 export function BarChart({
@@ -141,26 +260,26 @@ export function BarChart({
   valueKey = "value",
   labelKey = "label",
   formatValue = (v: number) => String(v),
-  axisWidth = 52,
+  axisWidth,
+  colour = "viridian",
 }: {
   data: Array<Record<string, string | number>>;
   height?: number;
   valueKey?: string;
   labelKey?: string;
   formatValue?: (v: number) => string;
-  /** How much room the value axis takes on the left. */
+  /** A minimum width for the value axis. It grows to fit the labels. */
   axisWidth?: number;
+  /** The bar's colour, as a Tailwind gradient pair. */
+  colour?: "viridian" | "copper" | "blue";
 }) {
-  if (data.length === 0) {
-    return <div className="py-8 text-center text-xs text-zinc-500">No data</div>;
-  }
+  if (data.length === 0) return <NoData />;
 
   const max = niceCeiling(
     Math.max(...data.map((d) => Number(d[valueKey] ?? 0)), 0),
   );
 
-  // The plot area leaves room for the axis on the left and the labels
-  // underneath.
+  // The plot area leaves room for the labels underneath.
   const plotHeight = height - 24;
   const ticks = axisTicks(max);
 
@@ -169,50 +288,69 @@ export function BarChart({
   // not float a few pixels below the top of the plot.
   const scaleMax = ticks[ticks.length - 1] ?? max;
 
+  const column = Math.max(
+    axisWidth ?? 0,
+    axisColumnWidth(ticks, formatValue),
+  );
+
+  // The figure is written on the bar when there is room for it. Past a
+  // dozen bars the numbers collide and the tooltip takes over.
+  const showValues = data.length <= 8;
+
+  /** Where a tick sits, measured down from the top of the plot. */
+  const positionOf = (tick: number) =>
+    plotHeight - (tick / scaleMax) * plotHeight;
+
+  const gradient = {
+    viridian: "from-emerald-700 to-emerald-400",
+    copper: "from-amber-700 to-amber-400",
+    blue: "from-blue-800 to-blue-500",
+  }[colour];
+
   return (
     <div className="w-full">
       <div className="flex gap-2">
-        {/* The value axis. */}
-        <div
-          className="relative shrink-0"
-          style={{ height, width: axisWidth }}
-          aria-hidden="true"
-        >
-          {ticks.map((tick) => {
-            const fromTop = plotHeight - (tick / scaleMax) * plotHeight;
-            return (
-              <span
-                key={tick}
-                className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none text-zinc-500"
-                style={{ top: fromTop }}
-              >
-                {formatValue(tick)}
-              </span>
-            );
-          })}
-        </div>
+        <ValueAxis
+          ticks={ticks}
+          height={plotHeight}
+          width={column}
+          positionOf={positionOf}
+          formatValue={formatValue}
+        />
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-end gap-1" style={{ height }}>
+        <div className="relative min-w-0 flex-1">
+          <Gridlines ticks={ticks} positionOf={positionOf} />
+
+          <div
+            className="relative flex items-end gap-1"
+            style={{ height: plotHeight }}
+          >
             {data.map((d, i) => {
               const v = Number(d[valueKey] ?? 0);
               const h = Math.max(2, (v / scaleMax) * plotHeight);
               return (
                 <div
                   key={i}
-                  className="group relative flex flex-1 flex-col items-center justify-end"
+                  className="group relative flex h-full flex-1 items-end justify-center"
                 >
+                  {showValues && (
+                    <span
+                      className="absolute inset-x-0 text-center font-mono text-[10px] tabular text-zinc-400"
+                      style={{ bottom: h + 4 }}
+                    >
+                      {formatValue(v)}
+                    </span>
+                  )}
                   <div
-                    className="w-full rounded-t bg-emerald-600/70 transition-colors group-hover:bg-emerald-500"
+                    className={`w-full rounded-t-[3px] bg-gradient-to-t ${gradient} transition-opacity group-hover:opacity-80`}
                     style={{ height: h }}
                   />
-                  <div className="absolute -top-6 hidden whitespace-nowrap rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-200 group-hover:block">
-                    {formatValue(v)}
-                  </div>
                 </div>
               );
             })}
           </div>
+
+          <Baseline />
 
           {/* Bar labels are thinned for the same reason as the line
               chart's: a bar chart with thirty categories has thirty
@@ -238,6 +376,83 @@ export function BarChart({
 }
 
 // ---------------------------------------------------------------------------
+// The horizontal bar chart
+// ---------------------------------------------------------------------------
+
+/**
+ * Bars that go across instead of up.
+ *
+ * This is the chart for categories with long names. A plan called "Business
+ * 20 Mbps — 12 Month Prepaid" has no business being a vertical bar with
+ * its name truncated to "Business 20…". Laid on its side, the name is
+ * written down the margin at full length, the bar carries the figure, and
+ * the reader never has to guess which bar was which.
+ */
+export function HorizontalBarChart({
+  data,
+  valueKey = "value",
+  labelKey = "label",
+  formatValue = (v: number) => String(v),
+  colour = "viridian",
+  labelWidth = 140,
+}: {
+  data: Array<Record<string, string | number>>;
+  valueKey?: string;
+  labelKey?: string;
+  formatValue?: (v: number) => string;
+  colour?: "viridian" | "copper" | "blue";
+  /** How much room the names take on the left. */
+  labelWidth?: number;
+}) {
+  if (data.length === 0) return <NoData />;
+
+  const max = Math.max(...data.map((d) => Number(d[valueKey] ?? 0)), 0);
+  const scaleMax = max > 0 ? max : 1;
+
+  const gradient = {
+    viridian: "from-emerald-700 to-emerald-400",
+    copper: "from-amber-700 to-amber-400",
+    blue: "from-blue-800 to-blue-500",
+  }[colour];
+
+  return (
+    <div className="w-full">
+      <div className="divide-y divide-zinc-800/70">
+        {data.map((d, i) => {
+          const v = Number(d[valueKey] ?? 0);
+          const pct = (v / scaleMax) * 100;
+          return (
+            <div
+              key={i}
+              className="group grid items-center gap-3 py-2"
+              style={{ gridTemplateColumns: `${labelWidth}px minmax(0,1fr)` }}
+            >
+              <div
+                className="truncate text-[12.5px] text-zinc-400"
+                title={String(d[labelKey] ?? "")}
+              >
+                {String(d[labelKey] ?? "")}
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-800/70">
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${gradient} transition-opacity group-hover:opacity-80`}
+                    style={{ width: `${Math.max(pct, v > 0 ? 1.5 : 0)}%` }}
+                  />
+                </div>
+                <span className="w-20 shrink-0 text-right font-mono text-[11.5px] tabular text-zinc-300">
+                  {formatValue(v)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // The line chart
 // ---------------------------------------------------------------------------
 
@@ -247,19 +462,17 @@ export function LineChart({
   labelKey = "label",
   series,
   formatValue = (v: number) => String(v),
-  axisWidth = 52,
+  axisWidth,
 }: {
   data: Array<Record<string, string | number>>;
   height?: number;
   labelKey?: string;
   series: Array<{ key: string; color: string; label: string }>;
   formatValue?: (v: number) => string;
-  /** How much room the value axis takes on the left. */
+  /** A minimum width for the value axis. It grows to fit the labels. */
   axisWidth?: number;
 }) {
-  if (data.length === 0) {
-    return <div className="py-8 text-center text-xs text-zinc-500">No data</div>;
-  }
+  if (data.length === 0) return <NoData />;
 
   // The plot is drawn in SVG, and the axis is drawn beside it in HTML.
   // The two are kept aligned by giving the SVG the same height and by
@@ -287,108 +500,149 @@ export function LineChart({
   const max = rawMin < 0 ? baseMax : (ticks[ticks.length - 1] ?? baseMax);
 
   const range = max - min || 1;
-  const yFor = (v: number) =>
-    padTop + (plotHeight - padTop - padBottom) - ((v - min) / range) * (plotHeight - padTop - padBottom);
+  const baseline = plotHeight - padBottom;
+  const usable = plotHeight - padTop - padBottom;
+  const yFor = (v: number) => baseline - ((v - min) / range) * usable;
+
+  const column = Math.max(axisWidth ?? 0, axisColumnWidth(ticks, formatValue));
+
+  /** The x of a point, as a fraction of the width. */
+  const xFor = (i: number) =>
+    data.length > 1 ? (i / (data.length - 1)) * 100 : 50;
 
   return (
     <div className="w-full">
       <div className="flex gap-2">
-        {/* The value axis. */}
-        <div
-          className="relative shrink-0"
-          style={{ height: plotHeight, width: axisWidth }}
-          aria-hidden="true"
-        >
-          {ticks.map((tick) => (
-            <span
-              key={tick}
-              className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none text-zinc-500"
-              style={{ top: yFor(tick) }}
-            >
-              {formatValue(tick)}
-            </span>
-          ))}
-        </div>
+        <ValueAxis
+          ticks={ticks}
+          height={plotHeight}
+          width={column}
+          positionOf={yFor}
+          formatValue={formatValue}
+        />
 
         <div className="min-w-0 flex-1">
-          <svg
-            viewBox={`0 0 600 ${plotHeight}`}
-            className="w-full"
-            style={{ height: plotHeight }}
-            role="img"
-            aria-label="Trend chart"
-            preserveAspectRatio="none"
-          >
-            {/* The zero line, when the scale crosses zero. */}
-            {min < 0 ? (
-              <line
-                x1={0}
-                y1={yFor(0)}
-                x2={600}
-                y2={yFor(0)}
-                stroke="#232B36"
-                strokeWidth={1}
-              />
-            ) : null}
-
-            {/* The gridlines, so a value can be read across to the axis
-                rather than guessed from the point's height. */}
-            {ticks.map((tick) => (
-              <line
-                key={tick}
-                x1={0}
-                y1={yFor(tick)}
-                x2={600}
-                y2={yFor(tick)}
-                stroke="#1B222C"
-                strokeWidth={1}
-              />
-            ))}
-
-            {series.map((s) => {
-              const points = data
-                .map((d, i) => {
-                  const v = Number(d[s.key] ?? 0);
-                  const x =
-                    data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
-                  return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
-                })
-                .join(" ");
-
-              return (
-                <polyline
-                  key={s.key}
-                  points={points}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
+          {/* The gridlines and the area fill. The SVG is stretched
+              horizontally to fill the panel, so its x scale is not the
+              panel's — which is why the points are drawn in HTML below,
+              where they stay round. */}
+          <div className="relative">
+            <svg
+              viewBox={`0 0 600 ${plotHeight}`}
+              className="w-full"
+              style={{ height: plotHeight }}
+              role="img"
+              aria-label="Trend chart"
+              preserveAspectRatio="none"
+            >
+              {/* The zero line, when the scale crosses zero. It is drawn
+                  solid, because zero is a fact about the data rather than
+                  a step on the scale. */}
+              {min < 0 ? (
+                <line
+                  x1={0}
+                  y1={yFor(0)}
+                  x2={600}
+                  y2={yFor(0)}
+                  stroke="#39424F"
+                  strokeWidth={1}
                   vectorEffect="non-scaling-stroke"
                 />
-              );
-            })}
+              ) : null}
 
-            {series.map((s) =>
-              data.map((d, i) => {
-                const v = Number(d[s.key] ?? 0);
-                const x =
-                  data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
+              {/* The gridlines. */}
+              {ticks.map((tick) => (
+                <line
+                  key={tick}
+                  x1={0}
+                  y1={yFor(tick)}
+                  x2={600}
+                  y2={yFor(tick)}
+                  stroke="#1B222C"
+                  strokeWidth={1}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+
+              {/* The area under each line. A line on its own is a wire; a
+                  line with a body under it is a quantity. */}
+              {series.map((s) => {
+                const points = data.map((d, i) => {
+                  const v = Number(d[s.key] ?? 0);
+                  const x = data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
+                  return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
+                });
+                if (points.length === 0) return null;
+                const area = `M0,${baseline} L${points.join(" L")} L600,${baseline} Z`;
+                const id = `fill-${s.key}`;
                 return (
-                  <circle
-                    key={`${s.key}-${i}`}
-                    cx={x}
-                    cy={yFor(v)}
-                    r={2.5}
-                    fill={s.color}
-                    vectorEffect="non-scaling-stroke"
-                  >
-                    <title>{`${s.label}: ${formatValue(v)}`}</title>
-                  </circle>
+                  <g key={`area-${s.key}`}>
+                    <defs>
+                      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={s.color} stopOpacity="0.22" />
+                        <stop offset="100%" stopColor={s.color} stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path d={area} fill={`url(#${id})`} />
+                  </g>
                 );
-              }),
-            )}
-          </svg>
+              })}
+
+              {series.map((s) => {
+                const points = data
+                  .map((d, i) => {
+                    const v = Number(d[s.key] ?? 0);
+                    const x =
+                      data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
+                    return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
+                  })
+                  .join(" ");
+                return (
+                  <polyline
+                    key={s.key}
+                    points={points}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+            </svg>
+
+            {/* The points, in HTML, so they stay round. The SVG is
+                stretched to fill the panel, so a circle drawn in it would
+                be an ellipse. The vertical positions still map one to
+                one, because the SVG's height in pixels is the same
+                number as its height in the view box. */}
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              {series.map((s) =>
+                data.map((d, i) => {
+                  const v = Number(d[s.key] ?? 0);
+                  const isLast = i === data.length - 1;
+                  return (
+                    <span
+                      key={`${s.key}-${i}`}
+                      className="absolute rounded-full ring-2 ring-zinc-950"
+                      style={{
+                        left: `${xFor(i)}%`,
+                        top: yFor(v),
+                        width: isLast ? 9 : 6,
+                        height: isLast ? 9 : 6,
+                        marginLeft: isLast ? -4.5 : -3,
+                        marginTop: isLast ? -4.5 : -3,
+                        backgroundColor: s.color,
+                      }}
+                    >
+                      <title>{`${s.label}: ${formatValue(v)}`}</title>
+                    </span>
+                  );
+                }),
+              )}
+            </div>
+          </div>
 
           {/* The labels under the axis.
               Thirty days of labels do not fit under a chart, and a row of
@@ -400,13 +654,11 @@ export function LineChart({
             {axisLabels(data.length).map((i) => {
               const d = data[i];
               if (!d) return null;
-              const left =
-                data.length > 1 ? (i / (data.length - 1)) * 100 : 50;
               return (
                 <span
                   key={i}
                   className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-zinc-500"
-                  style={{ left: `${left}%` }}
+                  style={{ left: `${xFor(i)}%` }}
                 >
                   {String(d[labelKey] ?? "")}
                 </span>
@@ -434,6 +686,75 @@ export function LineChart({
   );
 }
 
+// ---------------------------------------------------------------------------
+// The distribution strip
+// ---------------------------------------------------------------------------
+
+/**
+ * A distribution, drawn as a strip.
+ *
+ * A donut is the wrong shape for three or four numbers. The reader has to
+ * compare the angles, and angles are hard to compare. A strip puts the
+ * numbers side by side, and the size of each part is read the same way a
+ * length is read — which is the one way people are good at.
+ *
+ * So: a segment per category, in proportion, with the figure written
+ * underneath. The same data as the donut, in a shape that can be read at
+ * a glance.
+ */
+export function MixStrip({
+  data,
+  height = 14,
+}: {
+  data: Array<{ label: string; value: number; color: string }>;
+  height?: number;
+}) {
+  const total = data.reduce((s, d) => s + d.value, 0);
+  if (total === 0) return <NoData label="Nothing to distribute" />;
+
+  const present = data.filter((d) => d.value > 0);
+
+  return (
+    <div className="w-full">
+      <div className="flex w-full overflow-hidden rounded-full bg-zinc-800/60" style={{ height }}>
+        {present.map((d) => (
+          <div
+            key={d.label}
+            className="h-full transition-opacity hover:opacity-80"
+            style={{
+              width: `${(d.value / total) * 100}%`,
+              backgroundColor: d.color,
+            }}
+            title={`${d.label}: ${d.value}`}
+          />
+        ))}
+      </div>
+
+      <dl className="mt-4 space-y-2.5">
+        {data.map((d) => (
+          <div key={d.label} className="flex items-center gap-2.5 text-[12.5px]">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: d.color }}
+            />
+            <dt className="min-w-0 flex-1 truncate text-zinc-400">{d.label}</dt>
+            <dd className="shrink-0 font-mono tabular text-zinc-200">{d.value}</dd>
+            <dd className="w-12 shrink-0 text-right font-mono tabular text-zinc-500">
+              {total > 0 ? Math.round((d.value / total) * 100) : 0}%
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * The old donut, kept for anything that still asks for one.
+ *
+ * It is the mix strip's predecessor and it is worse: the reader compares
+ * angles instead of lengths. New code should use `MixStrip`.
+ */
 export function DonutChart({
   data,
   size = 150,
@@ -442,9 +763,7 @@ export function DonutChart({
   size?: number;
 }) {
   const total = data.reduce((s, d) => s + d.value, 0);
-  if (total === 0) {
-    return <div className="py-8 text-center text-xs text-zinc-500">No data</div>;
-  }
+  if (total === 0) return <NoData label="Nothing to distribute" />;
 
   const radius = size / 2 - 8;
   const circumference = 2 * Math.PI * radius;
@@ -454,12 +773,7 @@ export function DonutChart({
     <div className="flex items-center gap-5">
       <svg width={size} height={size} role="img" aria-label="Distribution chart">
         <g transform={`translate(${size / 2},${size / 2}) rotate(-90)`}>
-          <circle
-            r={radius}
-            fill="none"
-            stroke="#131820"
-            strokeWidth={14}
-          />
+          <circle r={radius} fill="none" stroke="#131820" strokeWidth={14} />
           {data.map((d) => {
             const fraction = d.value / total;
             const dash = fraction * circumference;

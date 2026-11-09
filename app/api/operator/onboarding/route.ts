@@ -5,7 +5,10 @@ import { getPrisma } from "@/lib/db";
 import { bootstrapTenant } from "@/lib/tenant/bootstrap";
 import { slugifyOrganisation } from "@/lib/auth/register";
 
-const Body = z.object({ organisation: z.string().trim().min(2).max(120), phone: z.string().trim().max(40).optional() });
+const Body = z.object({
+  organisation: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(9).max(40),
+});
 
 export async function POST(req: Request) {
   // Clerk's auth() THROWS when clerkMiddleware() is not installed in the
@@ -31,7 +34,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   }
   const parsed = Body.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: "Enter your organisation name." }, { status: 400 });
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Enter your organisation name and a phone number." },
+      { status: 400 },
+    );
+  }
 
   const prisma = getPrisma();
   const existing = await prisma.staffUser.findUnique({ where: { clerkUserId: userId } });

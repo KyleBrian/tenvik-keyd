@@ -18,7 +18,7 @@ const Body = z.object({
   yourName: z.string().min(1),
   email: z.string().min(1),
   password: z.string().min(1),
-  phone: z.string().optional(),
+  phone: z.string().min(1),
   subscriberCount: z.string().optional(),
 });
 
@@ -29,10 +29,12 @@ const Body = z.object({
  * starter plans, signs the new administrator in, and sends them to the
  * console. It is a plain HTML form post, so it works without JavaScript.
  *
- * The subscriber count and phone number are recorded on the LEAD table, not
- * on the account. They are sales information, not account settings, and
- * keeping them apart means the operator's account is not carrying fields
- * the product never reads.
+ * The subscriber count is recorded on the LEAD table, not on the account. It
+ * is sales information, not account settings, and keeping them apart means
+ * the operator's account is not carrying fields the product never reads.
+ *
+ * The phone number IS account settings: it is how M-Pesa payment
+ * confirmations reach the operator, so it is required rather than optional.
  */
 export async function POST(req: Request) {
   // Each registration creates a tenant, a chart of accounts and a set of
@@ -40,13 +42,35 @@ export async function POST(req: Request) {
   // an address can try a handful of email addresses and an email address
   // can be tried from a handful of addresses, and neither gets far.
   const id = requestId();
-  const form = await req.formData();
+
+  const fail = (msg: string) =>
+    NextResponse.redirect(
+      new URL(`/sign-up?error=${encodeURIComponent(msg)}`, req.url),
+    );
+
+  // The signup form posts form-encoded fields. A client that sends
+  // something else — JSON, most often — used to get a 500 from the parser
+  // that threw, with a stack trace in the log and an empty body in the
+  // browser. It is a bad request, not a broken server, so it says so.
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    // The attempt is still counted. A malformed request is still a request
+    // from an address, and letting those through unthrottled would make the
+    // budget meaningless.
+    const limited = await limit(req, BUDGETS.register, { email: "" });
+    if (limited) return limited;
+    return fail("Send the form fields as a form.");
+  }
+
+  const phone = String(form.get("phone") ?? "").trim();
   const parsed = Body.safeParse({
     organisation: form.get("organisation"),
     yourName: form.get("yourName"),
     email: form.get("email"),
     password: form.get("password"),
-    phone: form.get("phone") ?? undefined,
+    phone,
     subscriberCount: form.get("subscriberCount") ?? undefined,
   });
 
@@ -68,12 +92,14 @@ export async function POST(req: Request) {
   const limited = await limit(req, BUDGETS.register, { email });
   if (limited) return limited;
 
-  const fail = (msg: string) =>
-    NextResponse.redirect(
-      new URL(`/sign-up?error=${encodeURIComponent(msg)}`, req.url),
-    );
-
-  if (!parsed.success) return fail("Fill in every field.");
+  if (!parsed.success) {
+    // The phone number gets its own message. It is the one field people
+    // leave out, and "fill in every field" does not say which one.
+    if (phone.length === 0) {
+      return fail("Enter the phone number M-Pesa will reach you on.");
+    }
+    return fail("Fill in every field.");
+  }
 
   const input = parsed.data;
   const result = await registerOperator(input);
@@ -104,7 +130,7 @@ export async function POST(req: Request) {
         name: input.yourName,
         email: input.email.toLowerCase(),
         company: input.organisation,
-        phone: input.phone ?? null,
+        phone: phone || null,
         subscriberCount: input.subscriberCount ?? null,
         message: "Created an operator account from the website signup.",
         source: "signup",

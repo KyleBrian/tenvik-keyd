@@ -89,6 +89,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/*
           The fonts are loaded here, in the layout's head, rather than in
           a _document.js — because this is the App Router, where there is
@@ -96,12 +98,15 @@ export default function RootLayout({
           document-wide link belongs. The lint rule that complains about
           this is about the Pages Router and does not apply, so it is
           turned off for this line.
+
+          Archivo, IBM Plex Sans and IBM Plex Mono.
+          Archivo is asked for with its width axis (wdth 62.5–125) so the
+          display face can be set at 87.5% — condensed, the way a heading on
+          an equipment label or an invoice is set.
         */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
       </head>
