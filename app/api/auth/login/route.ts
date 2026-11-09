@@ -14,6 +14,7 @@ import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
 import { databaseUnavailable, json, requestId } from "@/lib/http";
 import { limit, BUDGETS, clientAddress } from "@/lib/rate-limit";
 import { recordLoginAttempt } from "@/lib/audit";
+import { verifySupabasePassword } from "@/lib/supabase/admin";
 import {
   chooseOrganisation,
   findIdentityByEmail,
@@ -206,7 +207,20 @@ export async function POST(req: Request) {
     return fail("Invalid email or password.");
   }
 
-  const passwordOk = await verifyPasswordAcrossOrganisations(active, password);
+  let passwordOk = false;
+  try {
+    const supabaseResult = await verifySupabasePassword(email, password);
+    if (supabaseResult.error?.code === "email_not_confirmed") {
+      return fail("Confirm your email before signing in.");
+    }
+    passwordOk = Boolean(supabaseResult.user);
+  } catch (error) {
+    console.error("[login] Supabase credential check failed; using legacy credential check", error);
+  }
+
+  if (!passwordOk) {
+    passwordOk = await verifyPasswordAcrossOrganisations(active, password);
+  }
 
   if (!passwordOk) {
     // Recorded so the platform can tell one person mistyping a password

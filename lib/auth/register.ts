@@ -3,6 +3,7 @@ import { classifyDatabaseFailure, type DatabaseFailure } from "@/lib/db/diagnost
 import { hashPassword } from "@/lib/auth";
 import { bootstrapTenant } from "@/lib/tenant/bootstrap";
 import { normalisePhone } from "@/lib/phone";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 /**
  * Self-service operator registration.
@@ -125,6 +126,29 @@ export async function registerOperator(
 
   const prisma = getPrisma();
   const passwordHash = await hashPassword(password);
+  const supabase = getSupabaseAdmin();
+  const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: false,
+    user_metadata: { full_name: yourName, phone: canonicalPhone, organisation },
+  });
+
+  if (authError || !authUser.user) {
+    if (authError?.message.toLowerCase().includes("already registered")) {
+      return {
+        ok: false,
+        kind: "conflict",
+        error: "That email is already in use. Try signing in instead.",
+      };
+    }
+    console.error("[register] Supabase could not create the auth identity", authError);
+    return {
+      ok: false,
+      kind: "database",
+      error: "The service is temporarily unavailable. Please try again.",
+    };
+  }
 
   try {
     // Slug has to be unique. A collision gets a numeric suffix rather than
@@ -220,8 +244,21 @@ export async function registerOperator(
       return { tenantId: tenant.id, staffUserId: staff.id };
     });
 
+    await supabase.auth.admin.updateUserById(authUser.user.id, {
+      user_metadata: {
+        full_name: yourName,
+        phone: canonicalPhone,
+        organisation,
+        tenant_id: created.tenantId,
+        staff_user_id: created.staffUserId,
+      },
+    });
+
     return { ok: true, ...created, slug };
   } catch (error) {
+    await supabase.auth.admin.deleteUser(authUser.user.id).catch((cleanupError) => {
+      console.error("[register] could not roll back Supabase auth identity", cleanupError);
+    });
     const message = error instanceof Error ? error.message : String(error);
     // The only uniqueness constraint that can realistically fire is the
     // email, and only against the same tenant — which cannot happen here
