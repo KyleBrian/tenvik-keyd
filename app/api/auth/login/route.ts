@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { landingFor } from "@/lib/landing";
 import { z } from "zod";
 import {
@@ -11,10 +10,9 @@ import {
 } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
-import { databaseUnavailable, json, requestId } from "@/lib/http";
+import { databaseUnavailable, json, requestId, seeOther } from "@/lib/http";
 import { limit, BUDGETS, clientAddress } from "@/lib/rate-limit";
 import { recordLoginAttempt } from "@/lib/audit";
-import { verifySupabasePassword } from "@/lib/supabase/admin";
 import {
   chooseOrganisation,
   findIdentityByEmail,
@@ -123,7 +121,7 @@ export async function POST(req: Request) {
   });
 
   const fail = (msg: string) =>
-    NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(msg)}`, req.url));
+    seeOther(new URL(`/login?error=${encodeURIComponent(msg)}`, req.url));
 
   if (!parsed.success) return fail("Enter a valid email and password.");
 
@@ -207,20 +205,7 @@ export async function POST(req: Request) {
     return fail("Invalid email or password.");
   }
 
-  let passwordOk = false;
-  try {
-    const supabaseResult = await verifySupabasePassword(email, password);
-    if (supabaseResult.error?.code === "email_not_confirmed") {
-      return fail("Confirm your email before signing in.");
-    }
-    passwordOk = Boolean(supabaseResult.user);
-  } catch (error) {
-    console.error("[login] Supabase credential check failed; using legacy credential check", error);
-  }
-
-  if (!passwordOk) {
-    passwordOk = await verifyPasswordAcrossOrganisations(active, password);
-  }
+  const passwordOk = await verifyPasswordAcrossOrganisations(active, password);
 
   if (!passwordOk) {
     // Recorded so the platform can tell one person mistyping a password
@@ -318,7 +303,7 @@ export async function POST(req: Request) {
     const target = parsed.data.next?.startsWith("/")
       ? parsed.data.next
       : await landingFor(staff.tenantId);
-    const res = NextResponse.redirect(new URL(target, req.url));
+    const res = seeOther(new URL(target, req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;
   } catch (error) {

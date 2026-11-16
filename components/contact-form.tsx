@@ -100,7 +100,7 @@ export function ContactForm() {
           rows={6}
           maxLength={4000}
           placeholder="The disputed invoice. The paybill you reconcile by hand. The subscriber who says they paid."
-          className="mt-2.5 w-full resize-y rounded-xl border border-hair bg-bone px-4 py-3 text-[15px] leading-relaxed text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 w-full resize-y rounded-xl border border-hair bg-bone px-4 py-3 text-[15px] leading-relaxed text-ink focus-ring transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
         />
       </div>
 
@@ -156,7 +156,7 @@ function Field({
         autoComplete={autoComplete}
         placeholder={placeholder}
         maxLength={200}
-        className="mt-2.5 w-full rounded-xl border border-hair bg-bone px-4 py-2.5 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+        className="mt-2.5 w-full rounded-xl border border-hair bg-bone px-4 py-2.5 text-[15px] text-ink focus-ring transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
       />
     </div>
   );

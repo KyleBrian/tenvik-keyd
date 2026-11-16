@@ -29,6 +29,7 @@ import type { JobContext, JobResult } from "@/lib/worker/types";
 import { withTenant } from "@/lib/db";
 import { postPayment } from "@/lib/ledger/posting";
 import { generateInvoices } from "@/lib/billing/invoicing";
+import { emitEventInTx } from "@/lib/webhooks";
 import { renewDueSubscriptions } from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
@@ -708,6 +709,16 @@ export async function handleSuspendSubscription(
       await tx.subscription.update({
         where: { id: subscription.id },
         data: { status: "suspended" },
+      });
+
+      // The subscriber has lost service. That is the single most useful thing
+      // an operator's own tooling can be told about, and it is written in the
+      // same transaction as the status change so the two cannot disagree.
+      await emitEventInTx(tx, ctx.tenantId, "subscriber.suspended", {
+        subscriptionId: subscription.id,
+        customerId: subscription.customerId,
+        status: "suspended",
+        reason: subscriptionId,
       });
     }
 

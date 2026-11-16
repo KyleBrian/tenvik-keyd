@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
-import { json } from "@/lib/http";
+import { json, seeOther } from "@/lib/http";
 import {
   createPortalSession,
   portalCookieOptions,
@@ -56,7 +55,7 @@ export async function POST(req: Request) {
     const url = new URL("/portal/verify", req.url);
     url.searchParams.set("account", account);
     url.searchParams.set("error", message);
-    return NextResponse.redirect(url);
+    return seeOther(url);
   };
 
   if (!parsed.success) {
@@ -129,7 +128,7 @@ export async function POST(req: Request) {
     customerId: customer.id,
   });
 
-  const res = NextResponse.redirect(new URL("/portal", req.url));
+  const res = seeOther(new URL("/portal", req.url));
   res.cookies.set(PORTAL_SESSION_COOKIE, token, portalCookieOptions(expiresAt));
   return res;
 }

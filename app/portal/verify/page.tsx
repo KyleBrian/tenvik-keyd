@@ -61,7 +61,7 @@ export default async function PortalVerifyPage({
               required
               defaultValue={account}
               placeholder="ACC-0001"
-              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
+              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -76,7 +76,7 @@ export default async function PortalVerifyPage({
               autoComplete="one-time-code"
               maxLength={8}
               placeholder="123456"
-              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 font-mono text-lg tracking-[0.3em] text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
+              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 font-mono text-lg tracking-[0.3em] text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 

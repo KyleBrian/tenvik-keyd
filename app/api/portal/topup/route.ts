@@ -53,6 +53,7 @@ import { portalApiSession } from "@/lib/portal/session";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { seeOther } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -71,13 +72,13 @@ function back(req: Request, params: Record<string, string>): NextResponse {
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  return NextResponse.redirect(url);
+  return seeOther(url);
 }
 
 export async function POST(req: Request) {
   const session = await portalApiSession();
   if (!session) {
-    return NextResponse.redirect(new URL("/portal/login", req.url));
+    return seeOther(new URL("/portal/login", req.url));
   }
 
   // An STK push costs the operator money. This endpoint is limited per

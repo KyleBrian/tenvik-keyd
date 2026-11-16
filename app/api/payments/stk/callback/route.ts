@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { StkCallbackBody } from "@/lib/payments/daraja";
 import { handleStkCallback } from "@/lib/payments/settle";
 import { getPrisma } from "@/lib/db";
+import { emitEvent } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,31 @@ async function processCallback(body: StkCallbackBody) {
             },
             idempotencyKey: `ledger:${intent.id}`,
           },
+        });
+
+        /*
+         * The money has arrived, so tell the operator's endpoints.
+         *
+         * This is the point in the flow where a payment is definitely being
+         * recorded — not merely attempted — which is what makes it the right
+         * trigger for `payment.received`.
+         *
+         * It is deliberately NOT inside a transaction: `emitEvent` opens its
+         * own tenant transaction, and nesting one inside another would run it
+         * on a second connection while this one still holds locks.
+         *
+         * It cannot throw: `emitEvent` catches everything and returns a count.
+         * A webhook that fails must never fail a payment — the money moving is
+         * the fact and the notification is the courtesy. Without this call the
+         * whole webhook feature would exist and never fire, which is the
+         * failure mode this codebase already wrote down once for the job
+         * queue: every handler registered, and nothing enqueued.
+         */
+        await emitEvent(intent.tenantId, "payment.received", {
+          paymentIntentId: intent.id,
+          customerId: intent.customerId,
+          amountMinor: intent.amountMinor.toString(),
+          currency: "KES",
         });
       },
       async enqueue(kind, payload, key) {

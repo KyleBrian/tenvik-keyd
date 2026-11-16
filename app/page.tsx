@@ -146,8 +146,8 @@ export default function HomePage() {
           bleeds past the content column on purpose, and `hidden` would
           clip it in the vertical direction too, where it has to reach. */}
       <section className="overflow-x-clip border-b border-hair bg-paper">
-        <div className="mx-auto max-w-site px-6 pb-16 pt-14 md:pb-24 md:pt-20">
-          <div className="grid items-start gap-12 lg:grid-cols-[1fr_0.92fr] lg:gap-16">
+        <div className="mx-auto max-w-site px-gutter pb-section-tight pt-section">
+          <div className="grid items-start gap-10 lg:grid-cols-[1fr_0.92fr] lg:gap-16">
             <div>
               <Eyebrow>Billing software for ISPs</Eyebrow>
               <h1 className="display mt-5 max-w-[13ch] text-[40px] leading-[1.02] text-ink sm:text-[52px] md:text-[62px]">
@@ -195,19 +195,19 @@ export default function HomePage() {
 
           {/* The product. The accent wash behind it is the only decoration
               on this page: a wide, soft field of the brand colour, so the
-              dark console sits in a pool of light rather than on a flat
-              white page. */}
+              console sits in a pool of light rather than on a flat bone
+              page. */}
           <figure className="relative mt-14 md:mt-20">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[40px] bg-[radial-gradient(120%_100%_at_50%_0%,rgba(31,111,92,0.16),transparent_70%)]"
             />
-            <div className="relative overflow-hidden rounded-card border border-hair bg-ink shadow-lift">
+            <div className="relative overflow-hidden rounded-card border border-hair bg-paper shadow-lift">
               <Image
                 src="/img/console-dashboard.png"
                 alt="The Tenvik console: active subscribers, monthly revenue, outstanding invoices, subscriber growth and the subscriber mix, for a live Kenyan operator"
                 width={1920}
-                height={790}
+                height={900}
                 sizes="(max-width: 1200px) 100vw, 1200px"
                 className="block w-full"
                 priority
@@ -221,42 +221,40 @@ export default function HomePage() {
       </section>
 
       {/* Three steps. The whole of the integration, on one screen. */}
-      <Section className="py-16 md:py-20">
-        <div className="mx-auto max-w-site px-6">
-          <Eyebrow>How long it takes</Eyebrow>
-          <h2 className="display mt-3 max-w-[18ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
-            From nothing to billing in three steps.
-          </h2>
+      <Section>
+        <Eyebrow>How long it takes</Eyebrow>
+        <h2 className="display mt-3 max-w-[18ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
+          From nothing to billing in three steps.
+        </h2>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {STEPS.map((step) => (
-              <article
-                key={step.n}
-                className="flex flex-col overflow-hidden rounded-card border border-hair bg-paper"
-              >
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-bone">
-                  <Image
-                    src={step.image}
-                    alt={step.alt}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 33vw"
-                    className="object-cover"
-                  />
-                  <span className="absolute left-4 top-4 rounded-lg bg-bone/90 px-2.5 py-1 font-mono text-[11px] tracking-[0.12em] text-ink-muted backdrop-blur">
-                    {step.n}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col p-6">
-                  <h3 className="text-[19px] font-semibold tracking-tight text-ink">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2.5 text-[15px] leading-relaxed text-ink-muted">
-                    {step.body}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
+        <div className="mt-12 grid gap-6 md:grid-cols-3">
+          {STEPS.map((step) => (
+            <article
+              key={step.n}
+              className="flex flex-col overflow-hidden rounded-card border border-hair bg-paper"
+            >
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-bone">
+                <Image
+                  src={step.image}
+                  alt={step.alt}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 33vw"
+                  className="object-cover"
+                />
+                <span className="absolute left-4 top-4 rounded-lg bg-bone/90 px-2.5 py-1 font-mono text-[11px] tracking-[0.12em] text-ink-muted backdrop-blur">
+                  {step.n}
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col p-6">
+                <h3 className="text-[19px] font-semibold tracking-tight text-ink">
+                  {step.title}
+                </h3>
+                <p className="mt-2.5 text-[15px] leading-relaxed text-ink-muted">
+                  {step.body}
+                </p>
+              </div>
+            </article>
+          ))}
         </div>
       </Section>
 
@@ -279,7 +277,7 @@ export default function HomePage() {
             it, and a bright streak under a column of text is a contrast
             problem even when it looks fine in a screenshot. */}
         <div className="bg-ink/70">
-          <div className="mx-auto max-w-site px-6 py-16 md:py-20">
+          <div className="mx-auto max-w-site px-gutter py-section">
             <div className="grid gap-10 md:grid-cols-4">
               {[
                 ["A ledger that balances", "Every shilling is a journal entry, and the debits equal the credits."],
@@ -302,69 +300,67 @@ export default function HomePage() {
       {/* The hotspot portal. The customer-facing half of the product, which
           is the half an ISP operator has never been able to show a
           customer. */}
-      <Section className="border-t border-hair bg-paper py-16 md:py-20">
-        <div className="mx-auto max-w-site px-6">
-          <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.9fr] lg:gap-16">
-            <div>
-              <Eyebrow>Your customer, on their phone</Eyebrow>
-              <h2 className="display mt-3 max-w-[16ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
-                A login page that is yours, not MikroTik&apos;s.
-              </h2>
-              <p className="mt-5 max-w-[48ch] text-[16.5px] leading-relaxed text-ink-muted">
-                Point your hotspot at it and your customers get a page on
-                your domain, in your colours, with your packages on it.
-              </p>
+      <Section className="border-t border-hair bg-paper">
+        <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.9fr] lg:gap-16">
+          <div>
+            <Eyebrow>Your customer, on their phone</Eyebrow>
+            <h2 className="display mt-3 max-w-[16ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
+              A login page that is yours, not MikroTik&apos;s.
+            </h2>
+            <p className="mt-5 max-w-[48ch] text-[16.5px] leading-relaxed text-ink-muted">
+              Point your hotspot at it and your customers get a page on your
+              domain, in your colours, with your packages on it.
+            </p>
 
-              <ul className="mt-8 space-y-4">
-                {[
-                  [
-                    "I have a code",
-                    "They bought a voucher at the counter, they type it in, they are online.",
-                  ],
-                  [
-                    "Buy internet",
-                    "They pick a package and pay with M-Pesa. No code to collect, no queue.",
-                  ],
-                  [
-                    "I paid before",
-                    "Their session dropped and all they have is their phone number. That is enough to get them back on.",
-                  ],
-                ].map(([title, body]) => (
-                  <li key={title} className="flex gap-4">
-                    <span
-                      aria-hidden="true"
-                      className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-viridian"
-                    />
-                    <div>
-                      <div className="text-[16px] font-medium text-ink">
-                        {title}
-                      </div>
-                      <div className="mt-1 text-[15px] leading-relaxed text-ink-muted">
-                        {body}
-                      </div>
+            <ul className="mt-8 space-y-4">
+              {[
+                [
+                  "I have a code",
+                  "They bought a voucher at the counter, they type it in, they are online.",
+                ],
+                [
+                  "Buy internet",
+                  "They pick a package and pay with M-Pesa. No code to collect, no queue.",
+                ],
+                [
+                  "I paid before",
+                  "Their session dropped and all they have is their phone number. That is enough to get them back on.",
+                ],
+              ].map(([title, body]) => (
+                <li key={title} className="flex gap-4">
+                  <span
+                    aria-hidden="true"
+                    className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-viridian"
+                  />
+                  <div>
+                    <div className="text-[16px] font-medium text-ink">
+                      {title}
                     </div>
-                  </li>
-                ))}
-              </ul>
+                    <div className="mt-1 text-[15px] leading-relaxed text-ink-muted">
+                      {body}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
 
-              <div className="mt-8">
-                <SiteButton href="/integrations" variant="secondary">
-                  See the MikroTik procedure →
-                </SiteButton>
-              </div>
+            <div className="mt-8">
+              <SiteButton href="/integrations" variant="secondary">
+                See the MikroTik procedure →
+              </SiteButton>
             </div>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-6">
-              <HotspotPortalMockup className="w-[240px] drop-shadow-lift sm:w-[270px]" />
-              <div className="relative hidden aspect-[4/5] w-[190px] overflow-hidden rounded-card sm:block">
-                <Image
-                  src="/img/customer-phone.jpg"
-                  alt="A customer in a café connecting her phone to the wifi"
-                  fill
-                  sizes="190px"
-                  className="object-cover"
-                />
-              </div>
+          <div className="flex flex-wrap items-center justify-center gap-6">
+            <HotspotPortalMockup className="w-[240px] drop-shadow-lift sm:w-[270px]" />
+            <div className="relative hidden aspect-[4/5] w-[190px] overflow-hidden rounded-card sm:block">
+              <Image
+                src="/img/customer-phone.jpg"
+                alt="A customer in a café connecting her phone to the wifi"
+                fill
+                sizes="190px"
+                className="object-cover"
+              />
             </div>
           </div>
         </div>
@@ -374,69 +370,67 @@ export default function HomePage() {
       <Section
         eyebrow="Pricing"
         title="Three plans, priced by subscriber count."
-        className="border-t border-hair bg-paper py-16 md:py-20"
+        className="border-t border-hair bg-paper"
       >
-        <div className="mx-auto max-w-site px-6">
-          <div className="mt-10 grid gap-6 lg:grid-cols-3">
-            {PLANS.map((plan) => (
-              <div
-                key={plan.name}
-                className={`flex flex-col rounded-card border p-7 ${
-                  plan.featured
-                    ? "border-viridian/40 bg-bone shadow-card"
-                    : "border-hair bg-paper"
-                }`}
-              >
-                <Eyebrow>{plan.subscribers}</Eyebrow>
-                <h3 className="display mt-3 text-[26px] leading-tight text-ink">
-                  {plan.name}
-                </h3>
-                <div className="mt-5 flex items-baseline gap-2">
-                  <span className="font-mono text-[30px] leading-none tracking-tight text-ink tabular">
-                    {plan.price}
-                  </span>
-                  <span className="text-sm text-ink-faint">per month</span>
-                </div>
-
-                <ul className="mt-6 space-y-2.5 border-t border-hair pt-5">
-                  {plan.includes.map((item) => (
-                    <li
-                      key={item}
-                      className="flex gap-2.5 text-[14.5px] leading-relaxed text-ink-muted"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-viridian"
-                      />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-auto pt-7">
-                  <SiteButton
-                    href="/sign-up"
-                    variant={plan.featured ? "primary" : "secondary"}
-                    className="w-full"
-                  >
-                    Start with {plan.name}
-                  </SiteButton>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <p className="mt-8 text-[13.5px] text-ink-faint">
-            Excludes KRA eTIMS certification and provider charges.{" "}
-            <a
-              href="/pricing"
-              className="font-medium text-ink-muted underline underline-offset-2 hover:text-ink"
+        <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {PLANS.map((plan) => (
+            <div
+              key={plan.name}
+              className={`flex flex-col rounded-card border p-7 ${
+                plan.featured
+                  ? "border-viridian/40 bg-bone shadow-card"
+                  : "border-hair bg-paper"
+              }`}
             >
-              What is and is not included
-            </a>
-            .
-          </p>
+              <Eyebrow>{plan.subscribers}</Eyebrow>
+              <h3 className="display mt-3 text-[26px] leading-tight text-ink">
+                {plan.name}
+              </h3>
+              <div className="mt-5 flex items-baseline gap-2">
+                <span className="font-mono text-[30px] leading-none tracking-tight text-ink tabular">
+                  {plan.price}
+                </span>
+                <span className="text-sm text-ink-faint">per month</span>
+              </div>
+
+              <ul className="mt-6 space-y-2.5 border-t border-hair pt-5">
+                {plan.includes.map((item) => (
+                  <li
+                    key={item}
+                    className="flex gap-2.5 text-[14.5px] leading-relaxed text-ink-muted"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-viridian"
+                    />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-auto pt-7">
+                <SiteButton
+                  href="/sign-up"
+                  variant={plan.featured ? "primary" : "secondary"}
+                  className="w-full"
+                >
+                  Start with {plan.name}
+                </SiteButton>
+              </div>
+            </div>
+          ))}
         </div>
+
+        <p className="mt-8 text-[13.5px] text-ink-faint">
+          Excludes KRA eTIMS certification and provider charges.{" "}
+          <a
+            href="/pricing"
+            className="font-medium text-ink-muted underline underline-offset-2 hover:text-ink"
+          >
+            What is and is not included
+          </a>
+          .
+        </p>
       </Section>
 
       <ClosingCta

@@ -306,6 +306,54 @@ describe("login", () => {
     client.close();
   });
 
+  /**
+   * The same refusal, in the dialect a current router actually speaks.
+   *
+   * The test above covers RouterOS 6.0, which answered a refused login with
+   * `!done =failure=`. Everything since RouterOS 6.43 answers with
+   * `!trap =message=`, and the client only looked for `=failure=` — so the
+   * one shape it could not read was the shape real hardware sends.
+   *
+   * Observed on an RB941-2nD: `login()` resolved successfully in 79ms against
+   * a password the router had just rejected, and the next command came back
+   * `!fatal not logged in`. A rejected login that reports success is worse
+   * than no login at all, because every later failure is attributed to
+   * whatever happens to run next.
+   */
+  it("reports invalid credentials when the router refuses with a trap", async () => {
+    const router = await startRouter((words) => {
+      if (words[0] === "/login") {
+        return [["!trap", "=message=invalid user name or password (6)"]];
+      }
+      return [["!done"]];
+    });
+
+    const client = new RouterOsClient({
+      host: "127.0.0.1",
+      port: router.port,
+      username: "admin",
+      password: "wrong",
+    });
+    clients.push(client);
+
+    const error: unknown = await client.login().then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(String((error as Error).message)).toMatch(/invalid credentials/i);
+
+    // The router's own sentence is carried through, because
+    // "invalid user name or password (6)" is what an operator can search for
+    // and "unauthorised" is not.
+    expect(String((error as { detail?: string }).detail)).toMatch(
+      /invalid user name or password/i,
+    );
+
+    client.close();
+  });
+
   it("terminates the sentence it sends", async () => {
     const router = await startRouter(() => [["!done"]]);
 

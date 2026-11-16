@@ -159,7 +159,7 @@ export default function PlatformPage() {
           equipment, not an abstraction" without turning the page into a
           stock-photo montage. */}
       <div className="border-b border-hair bg-bone">
-        <div className="mx-auto max-w-site px-6 py-14 md:py-20">
+        <div className="mx-auto max-w-site px-gutter py-section">
           <div className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
             <div>
               <Eyebrow>The physical layer</Eyebrow>

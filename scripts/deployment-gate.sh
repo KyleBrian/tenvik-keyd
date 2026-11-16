@@ -178,7 +178,26 @@ code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -c /tmp/gate-good.cookies 
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
   --data-urlencode "email=gate@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" --max-time 45)
-if [ "$code" = "307" ]; then ok "signup creates an operator and signs them in"; else bad "signup returned $code"; fi
+
+# 303, NOT 307.
+#
+# The two differ in one way and it is the one that matters: 307 tells the
+# browser to repeat the POST at the new address, so the page the operator
+# lands on is a form submission. Reloading it raises "Confirm form
+# resubmission", and Forward after Back re-submits the form — which on this
+# endpoint means a second registration attempt.
+#
+# This gate checked for 307, so it was asserting the bug. The assertion is
+# also checked for the absence of 307 by name, because "the signup worked"
+# and "the signup left the operator on a page they can reload" are different
+# claims and the second one is the one users notice.
+if [ "$code" = "303" ]; then
+  ok "signup creates an operator and signs them in (303, so the landing page is a GET)"
+elif [ "$code" = "307" ]; then
+  bad "signup answered 307 — the browser will re-POST and Back/Forward will misbehave"
+else
+  bad "signup returned $code"
+fi
 
 # The dashboard has to actually render.
 #

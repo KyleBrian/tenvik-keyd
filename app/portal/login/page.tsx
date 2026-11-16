@@ -50,7 +50,7 @@ export default async function PortalLoginPage({
   return (
     <div className="flex min-h-screen flex-col bg-bone">
       <header className="border-b border-hair bg-paper">
-        <div className="mx-auto flex h-16 max-w-site items-center justify-between px-6">
+        <div className="mx-auto flex h-16 max-w-site items-center justify-between px-gutter">
           <Link href="/" className="flex items-center gap-2.5">
             <TenvikMark />
             <span className="text-[15px] font-semibold tracking-tight text-ink">
@@ -66,7 +66,7 @@ export default async function PortalLoginPage({
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-6 py-16">
+      <main className="flex flex-1 items-center justify-center px-gutter py-section">
         <div className="w-full max-w-sm">
           <p className="eyebrow">Customer portal</p>
           <h1 className="display mt-3 text-[34px] leading-[1.12] text-ink">
@@ -94,7 +94,7 @@ export default async function PortalLoginPage({
                 <input
                   name="tenantSlug"
                   placeholder="demo-isp"
-                  className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                  className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
                 />
               </label>
             ) : null}
@@ -105,7 +105,7 @@ export default async function PortalLoginPage({
                 name="accountNumber"
                 required
                 placeholder="ACC-0001"
-                className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />
             </label>
 
@@ -115,13 +115,13 @@ export default async function PortalLoginPage({
                 name="phone"
                 required
                 placeholder="254712345001"
-                className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />
             </label>
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-viridian px-4 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
+              className="focus-ring w-full min-h-control rounded-xl bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
             >
               Send me a PIN
             </button>

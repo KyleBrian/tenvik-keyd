@@ -579,7 +579,7 @@ function Field({
         inputMode={inputMode}
         autoCapitalize={autoCapitalize}
         autoComplete="off"
-        className="w-full rounded-xl border border-[#E3DED2] bg-white px-4 py-3.5 text-[16px] outline-none focus:border-[#A9B1B9]"
+        className="w-full rounded-xl border border-[#E3DED2] bg-white px-4 py-3.5 text-[16px] focus-visible:outline-[2px_solid_#5A6470] focus-visible:outline-offset-2 focus:border-[#A9B1B9]"
       />
     </label>
   );

@@ -176,8 +176,8 @@ export default async function PlatformAnalyticsPage({
                 system: d.bySystem,
               }))}
               series={[
-                { key: "people", color: "#2E9E82", label: "By people" },
-                { key: "system", color: "#D98B5A", label: "By the system" },
+                { key: "people", color: "var(--c-chart-1)", label: "By people" },
+                { key: "system", color: "var(--c-chart-2)", label: "By the system" },
               ]}
               formatValue={(v) => String(Math.round(v))}
               axisWidth={40}

@@ -121,6 +121,153 @@ export async function listSubscribers(session: StaffSession, limit = 100) {
   );
 }
 
+/**
+ * Everything the subscriber metrics need, in one tenant-scoped read.
+ *
+ * The metrics are asked for together and answered together: an operator
+ * opening the page wants the whole picture, and five round trips to the
+ * database is five chances for the numbers to be taken at different
+ * moments and disagree with each other.
+ */
+export async function subscriberFacts(session: StaffSession) {
+  return withTenant(session.tenantId, async (tx) => {
+    const now = new Date();
+    const liveSince = new Date(now.getTime() - 6 * 60 * 60 * 1000);
+
+    const [subs, sessions, live, payments] = await Promise.all([
+      tx.subscription.findMany({
+        include: { customer: true, plan: true },
+        orderBy: { radiusUsername: "asc" },
+      }),
+      // The session history, rolled up per subscriber.
+      tx.networkSessionLog.groupBy({
+        by: ["subscriberId"],
+        where: { subscriberId: { not: null } },
+        _count: { _all: true },
+        _max: { startedAt: true },
+        _sum: { bytesIn: true, bytesOut: true },
+      }),
+      // The sessions that are alive right now.
+      tx.networkSessionLog.findMany({
+        where: {
+          subscriberId: { not: null },
+          endedAt: null,
+          startedAt: { gte: liveSince },
+        },
+        select: {
+          subscriberId: true,
+          startedAt: true,
+          ipAddress: true,
+          macAddress: true,
+          bytesIn: true,
+        },
+        orderBy: { startedAt: "desc" },
+      }),
+      // The money, so a renewal can be recognised.
+      tx.paymentIntent.findMany({
+        where: { status: "success", subscriptionId: { not: null } },
+        select: {
+          subscriptionId: true,
+          amountMinor: true,
+          settledAt: true,
+          createdAt: true,
+        },
+        orderBy: { settledAt: "desc" },
+      }),
+    ]);
+
+    const rollup = new Map(
+      sessions.map((s) => [s.subscriberId as string, s]),
+    );
+    const liveBySubscriber = new Map<string, (typeof live)[number]>();
+    for (const session of live) {
+      if (!session.subscriberId) continue;
+      if (!liveBySubscriber.has(session.subscriberId)) {
+        liveBySubscriber.set(session.subscriberId, session);
+      }
+    }
+    const lastPayment = new Map<string, (typeof payments)[number]>();
+    for (const payment of payments) {
+      if (!payment.subscriptionId) continue;
+      if (!lastPayment.has(payment.subscriptionId)) {
+        lastPayment.set(payment.subscriptionId, payment);
+      }
+    }
+
+    return subs.map((s) => {
+      const summary = rollup.get(s.id);
+      const liveSession = liveBySubscriber.get(s.id) ?? null;
+      const payment = lastPayment.get(s.id);
+      const settledAt = payment?.settledAt ?? null;
+
+      return {
+        id: s.id,
+        accountNumber: s.customer.accountNumber,
+        name: s.customer.fullName,
+        status: s.status,
+        isTrial: s.isTrial,
+        createdAt: s.createdAt,
+        currentPeriodStart: s.currentPeriodStart,
+        currentPeriodEnd: s.currentPeriodEnd,
+        endedAt: s.endedAt,
+        lastSessionAt: summary?._max.startedAt ?? null,
+        liveSession: liveSession
+          ? {
+              startedAt: liveSession.startedAt,
+              ipAddress: liveSession.ipAddress,
+              macAddress: liveSession.macAddress,
+              bytesIn: liveSession.bytesIn,
+            }
+          : null,
+        bytesIn: summary?._sum.bytesIn ?? 0n,
+        bytesOut: summary?._sum.bytesOut ?? 0n,
+        sessionCount: summary?._count._all ?? 0,
+        lastPaymentAt: settledAt,
+        // A renewal paid before the period it covers is an advance
+        // renewal: the customer paid ahead, and the period has not
+        // started yet.
+        paidInAdvance:
+          settledAt !== null && settledAt < s.currentPeriodStart,
+        priceMinor: s.plan.priceMinor,
+      };
+    });
+  });
+}
+
+/**
+ * The sales, for the five windows the panel quotes them over.
+ *
+ * Two kinds: package sales (a subscription paid for) and hotspot sales (a
+ * voucher bought). They are money in different ways — one is a recurring
+ * relationship and the other is a walk-in — so they are never added
+ * together.
+ */
+export async function subscriberSales(session: StaffSession) {
+  return withTenant(session.tenantId, async (tx) => {
+    const [payments, vouchers] = await Promise.all([
+      tx.paymentIntent.findMany({
+        where: { status: "success" },
+        select: { amountMinor: true, settledAt: true, createdAt: true },
+      }),
+      tx.voucher.findMany({
+        where: { status: "active" },
+        select: { priceMinor: true, usedAt: true, createdAt: true },
+      }),
+    ]);
+
+    return {
+      packages: payments.map((p) => ({
+        at: p.settledAt ?? p.createdAt,
+        amountMinor: p.amountMinor,
+      })),
+      hotspot: vouchers.map((v) => ({
+        at: v.usedAt ?? v.createdAt,
+        amountMinor: v.priceMinor,
+      })),
+    };
+  });
+}
+
 export async function getSubscriber(session: StaffSession, id: string) {
   return withTenant(session.tenantId, (tx) =>
     tx.subscription.findFirst({
@@ -258,3 +405,85 @@ export async function listSubscriptions(session: StaffSession) {
 }
 
 export { getPrisma };
+
+/**
+ * Everything the dashboard's panels need, in one tenant-scoped read.
+ *
+ * WHY ONE FUNCTION AND NOT SEVEN
+ *
+ * The dashboard asks for the same rows from half a dozen panels — the
+ * subscriptions, the invoices, the payments, the metered traffic and the
+ * hotspot vouchers — and each panel wants them as plain snapshots, not as
+ * Prisma rows. Fetching them here and reducing them to snapshots keeps the
+ * analytics pure (they take plain data) and keeps the page free of Prisma.
+ *
+ * It is also one transaction, so the panels cannot disagree with each
+ * other: the cash position and the subscriber count are read from the same
+ * moment in time.
+ */
+export async function getDashboardAnalytics(session: StaffSession) {
+  return withTenant(session.tenantId, async (tx) => {
+    const [subscriptions, invoices, payments, usageRollups, vouchers] =
+      await Promise.all([
+        tx.subscription.findMany({
+          include: { plan: true },
+        }),
+        tx.invoice.findMany({
+          where: { status: { not: "void" } },
+        }),
+        tx.paymentIntent.findMany({
+          where: { status: { in: ["success", "reversed"] } },
+        }),
+        tx.usageRollup.findMany({
+          include: { subscription: { include: { plan: true } } },
+        }),
+        tx.voucher.findMany(),
+      ]);
+
+    return {
+      subscriptions: subscriptions.map((s) =>
+        toSubscriptionSnapshot({
+          id: s.id,
+          status: s.status,
+          priceMinor: s.plan.priceMinor,
+          cycleAnchor: s.cycleAnchor,
+          endedAt: s.endedAt,
+          isTrial: s.isTrial,
+          planName: s.plan.name,
+          accessType: s.accessType,
+          connectionType: s.connectionType,
+        }),
+      ),
+      invoices: invoices.map((i) => ({
+        amountMinor: i.totalMinor,
+        dueAt: i.dueAt,
+        paid: i.status === "paid",
+        // The day the invoice was raised, so "what was billed this month"
+        // can be asked of it. Without it an invoice only has a month when
+        // it falls due.
+        issuedAt: i.issuedAt,
+      })),
+      payments: payments.map((p) => ({
+        amountMinor: p.amountMinor,
+        paidAt: p.settledAt ?? p.createdAt,
+        reversed: p.status === "reversed",
+      })),
+      // The metered traffic, with the cap it is measured against. The cap
+      // belongs to the plan, so it comes across with the row — a usage
+      // figure without its cap is a number nobody can act on.
+      usage: usageRollups.map((u) => ({
+        subscriptionId: u.subscriptionId,
+        planName: u.subscription.plan.name,
+        usedBytes: u.inputOctets + u.outputOctets,
+        capBytes: u.subscription.plan.dataCapBytes,
+      })),
+      vouchers: vouchers.map((v) => ({
+        status: v.status,
+        priceMinor: v.priceMinor,
+        accessType: v.accessType,
+        createdAt: v.createdAt,
+        redeemedAt: v.usedAt,
+      })),
+    };
+  });
+}

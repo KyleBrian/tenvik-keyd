@@ -36,6 +36,30 @@ const PALETTE = {
 };
 
 /**
+ * A colour that follows the theme.
+ *
+ * The console's four scales — the surface greys, the brand green, the
+ * attention copper and the danger red — are the same four ramps in both
+ * themes, but their VALUES are not: a hairline that reads on white paper
+ * disappears on a near-black screen, and a text colour that is legible on
+ * one is a smear on the other.
+ *
+ * So each step points at a CSS variable, and the variables are set per
+ * theme. The class names in the markup never change — `bg-zinc-900` is
+ * still the card surface, in both themes — which means a page written
+ * against the console keeps working when the theme flips under it.
+ *
+ * The brightness rule: the light theme is the DEFAULT, because the people
+ * using this are people, in an office, in daylight, showing the screen to
+ * somebody else. Dark is there for the 2am shift, not as the house style.
+ */
+const themed = (scale: string, step: number) =>
+  `rgb(var(--c-${scale}-${step}) / <alpha-value>)`;
+
+const themedScale = (scale: string, steps: number[]) =>
+  Object.fromEntries(steps.map((step) => [step, themed(scale, step)]));
+
+/**
  * The Tenvik design tokens.
  *
  * There is one accent, and it is the same accent everywhere. Everything else
@@ -104,53 +128,48 @@ const config: Config = {
       // `zinc-600` is not a body-text colour. It is the brand's "text
       // faint", and it is only legible at that size when it is not
       // information the reader needs.
-      zinc: {
-        50: "#F7F9FB",
-        100: "#EEF2F5",
-        200: "#D5DDE5",
-        300: "#B4BECC",
-        400: "#8A97A6",
-        500: "#7A8797",
-        600: "#5D6875",
-        700: "#47525F",
-        800: "#232B36",
-        900: "#131820",
-        950: "#0B0E12",
-      },
+      // The console's surfaces, themed.
+      //
+      // The step numbers mean the same thing in both themes:
+      //
+      //   950  the page ground
+      //   900  a card or panel
+      //   800  a hairline
+      //   700  a stronger rule
+      //   600  faint text — eyebrows, axis labels
+      //   500  muted text
+      //   400  secondary text
+      //   100  headings
+      //
+      // In the light theme that ladder runs from paper to ink. In the dark
+      // theme it runs from near-black to near-white. The markup does not
+      // know which one it is in, and does not need to.
+      zinc: themedScale("zinc", [
+        50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950,
+      ]),
 
       // Viridian, at the lightness steps the console actually uses.
       // `emerald-400` is the brand's lifted accent — the one the console
       // uses for the accent on dark, so it reads at the contrast the dark
       // surface needs.
-      emerald: {
-        50: "#EEF8F4",
-        100: "#D5EEE3",
-        200: "#A9DCC7",
-        300: "#46B899",
-        400: "#2E9E82",
-        500: "#25936D",
-        600: "#187658",
-        700: "#155E48",
-        800: "#144B3A",
-        900: "#123E32",
-      },
+      // The brand green, themed. `emerald-400` is the accent that carries
+      // text, so it is the step that has to clear AA on the card surface in
+      // both themes: on paper it is the deep viridian, on the dark panel it
+      // is the lifted one.
+      emerald: themedScale("emerald", [
+        50, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+      ]),
 
       // The danger ramp. Tailwind's rose is a hot pink-red at 400 and 500,
       // which on a near-black surface reads as an alarm light rather than
       // a state. The brand has one danger colour, and it is quieter than
       // that: #E06865 on the console, #B0413E on the light pages.
-      rose: {
-        50: "#FBEEED",
-        100: "#F6D9D8",
-        200: "#EEB4B2",
-        300: "#E68E8B",
-        400: "#E06865",
-        500: "#C95050",
-        600: "#B0413E",
-        700: "#8E3230",
-        800: "#6E2725",
-        900: "#4E1B1A",
-      },
+      // The danger ramp, themed. Tailwind's rose at 400 and 500 is a hot
+      // pink-red, which reads as an alarm light rather than a state; the
+      // brand has one danger colour and it is quieter than that.
+      rose: themedScale("rose", [
+        50, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+      ]),
 
       // The attention ramp, which is copper.
       //
@@ -159,18 +178,14 @@ const config: Config = {
       // subscriber whose router is not wired yet. Tailwind's amber is a
       // bright yellow, which says "warning" in the way a hazard stripe
       // does. Copper says the same thing in the brand's voice.
-      amber: {
-        50: "#FAF1EA",
-        100: "#F4E0D1",
-        200: "#E9C0A1",
-        300: "#DDA37C",
-        400: "#D98B5A",
-        500: "#C4703F",
-        600: "#A85B31",
-        700: "#86472A",
-        800: "#653521",
-        900: "#452419",
-      },
+      // The attention ramp, which is copper, themed.
+      //
+      // Copper is what the product is about when something is about to cost
+      // the reader money: the dunning notice, the throttle, the subscriber
+      // whose router is not wired yet. It is never decoration.
+      amber: themedScale("amber", [
+        50, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+      ]),
 
       // Light surfaces.
       //
@@ -226,6 +241,45 @@ const config: Config = {
       },
     },
     extend: {
+      /**
+       * THE SPACING RHYTHM — the macOS model.
+       *
+       * The site used raw Tailwind padding utilities — `px-6`, `py-16`,
+       * `md:py-20` — chosen page by page. That is how a layout ends up with
+       * four different section paddings and nobody able to say which one is
+       * right.
+       *
+       * These are Apple's macOS spacing values, which are the best-tested
+       * model of "considered desktop software" available:
+       *
+       *   4px    the base grid — every value is a multiple of it
+       *   20px   the window margin
+       *   8px    between related controls
+       *   20px   between groups
+       *
+       * The section rhythm is `clamp()` rather than a fixed value because a
+       * fixed 112px reads as luxurious on a 1440px screen and as a waste on a
+       * phone. One token gives both ends of the range.
+       *
+       * `control` is 36px and `control-touch` is 44px: macOS controls are
+       * 22–28pt tall because a mouse is precise and a finger is not, so the
+       * size follows the input device rather than the other way round.
+       *
+       * See the tenvik-brand skill, references/spacing.md.
+       */
+      spacing: {
+        // The page's side margin. 20px on a phone, 32px on a desktop.
+        gutter: "clamp(1.25rem, 3.5vw, 2rem)",
+        // The vertical rhythm of a full section. 64px → 112px.
+        section: "clamp(4rem, 7vw, 7rem)",
+        // A hero block above the fold. 48px → 72px.
+        "section-tight": "clamp(3rem, 5vw, 4.5rem)",
+        // A compact control on a pointer device. macOS: 22–28pt.
+        control: "2.25rem",
+        // The same control under a finger. The 44px minimum.
+        "control-touch": "2.75rem",
+      },
+
       fontFamily: {
         // ARCHIVO, CONDENSED, FOR THE STATEMENTS.
         //
@@ -257,10 +311,13 @@ const config: Config = {
         card: "0 1px 2px rgba(18,24,21,.04), 0 8px 24px -12px rgba(18,24,21,.10)",
         lift: "0 2px 4px rgba(18,24,21,.05), 0 16px 40px -16px rgba(18,24,21,.18)",
 
-        // The console's own shadow: a lifted card against the near-black
-        // needs a glow at the edge, because a dark drop shadow on a dark
-        // surface disappears.
-        console: "0 1px 0 rgba(255,255,255,.03) inset, 0 12px 32px -18px rgba(0,0,0,.9)",
+        // The console's own shadow, themed with everything else.
+        //
+        // On paper a card is lifted by a soft drop shadow. On the dark
+        // panel it needs a glow at the edge instead, because a dark drop
+        // shadow on a dark surface disappears and the card stops being a
+        // card.
+        console: "var(--shadow-console)",
       },
 
       borderRadius: {

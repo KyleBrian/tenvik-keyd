@@ -631,6 +631,88 @@ async function main() {
       `  owing: KES ${(Number(month.outstandingMinor) / 100).toLocaleString("en-KE")}`,
   );
 
+  // --- Sessions -------------------------------------------------------------
+  //
+  // The sessions are what "online" and "seen" are made of.
+  //
+  // Without them the subscriber screen can only ever say "offline" and
+  // "dormant" for everybody, which is not a fact about the operator — it
+  // is a fact about an empty table. So the demo has sessions: a history
+  // over the past six months, and four live ones right now.
+  //
+  // One of the live ones has moved no bytes at all. That is the state an
+  // ISP gets most calls about — the line is up, the router is working,
+  // and the customer has no internet — and it is invisible in any list of
+  // active subscriptions.
+  await withTenant(tenant.id, async (tx) => {
+    const now = new Date();
+
+    // The demo's sessions are cleared first, so a second run replaces them
+    // instead of piling a second copy on top of the first.
+    await tx.networkSessionLog.deleteMany({ where: { tenantId: tenant.id } });
+
+    const subs = await tx.subscription.findMany({
+      where: { tenantId: tenant.id, isTrial: false },
+      orderBy: { radiusUsername: "asc" },
+    });
+
+    const liveCount = Math.min(4, subs.length);
+    let made = 0;
+
+    for (const [index, sub] of subs.entries()) {
+      const isLive = index < liveCount;
+      // The one live session with nothing on it.
+      const silent = isLive && index === liveCount - 1;
+
+      // A history: a session every few days over the last six months.
+      const sessions = 6 - (index % 4);
+      for (let n = 0; n < sessions; n++) {
+        const startedAt = new Date(
+          now.getTime() - (3 + index * 3 + n * 11) * 86400000,
+        );
+        const seconds = 1800 + ((index * 37 + n * 53) % 5400);
+        await tx.networkSessionLog.create({
+          data: {
+            tenantId: tenant.id,
+            subscriberId: sub.id,
+            accessType: "pppoe",
+            macAddress: `64:3F:58:${String(index).padStart(2, "0")}:${String(n).padStart(2, "0")}:1A`,
+            ipAddress: `10.255.${Math.floor(index / 250)}.${(index % 250) + 2}`,
+            username: sub.radiusUsername,
+            bytesIn: BigInt(120000000 + index * 9000000 + n * 3000000),
+            bytesOut: BigInt(40000000 + index * 4000000 + n * 1500000),
+            seconds: BigInt(seconds),
+            startedAt,
+            endedAt: new Date(startedAt.getTime() + seconds * 1000),
+          },
+        });
+        made++;
+      }
+
+      if (isLive) {
+        const startedAt = new Date(now.getTime() - (index + 1) * 7 * 60000);
+        await tx.networkSessionLog.create({
+          data: {
+            tenantId: tenant.id,
+            subscriberId: sub.id,
+            accessType: "pppoe",
+            macAddress: `64:3F:58:${String(index).padStart(2, "0")}:FF:2B`,
+            ipAddress: `10.255.9.${(index % 250) + 2}`,
+            username: sub.radiusUsername,
+            bytesIn: silent ? 0n : BigInt(24000000 + index * 1500000),
+            bytesOut: silent ? 0n : BigInt(9000000 + index * 700000),
+            seconds: silent ? 0n : BigInt(2400 + index * 300),
+            startedAt,
+            // No end: the session is still open.
+            endedAt: null,
+          },
+        });
+        made++;
+      }
+    }
+    console.log(`  network sessions: ${made}`);
+  });
+
   // --- Usage ----------------------------------------------------------------
   //
   // The usage screen reads from the rollups, and the rollups are built from

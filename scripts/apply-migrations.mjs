@@ -75,7 +75,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { loadEnv, databaseUrl } from "./load-env.mjs";
@@ -98,26 +98,118 @@ if (!databaseUrl()) {
   process.exit(1);
 }
 
-const prismaBinary = join(ROOT, "node_modules", ".bin", "prisma");
+/**
+ * How to run the Prisma CLI, resolved for the platform we are actually on.
+ *
+ * WHY THIS IS NOT JUST `join(ROOT, "node_modules", ".bin", "prisma")`
+ *
+ * Because on Windows that path is a POSIX shell script. `node_modules/.bin/`
+ * contains `prisma` (a `#!/bin/sh` shim), `prisma.cmd` (the Windows batch
+ * shim) and `prisma.ps1`. `spawnSync` on Windows has no shell and no
+ * shebang handling, so asking it to execute the extensionless file fails
+ * with ENOENT and `status: null`.
+ *
+ * The failure was invisible, which is what made it expensive. `existsSync`
+ * passed — the file IS there — and the code reported `ok: false` with an
+ * EMPTY output string, because `result.stdout` and `result.stderr` are both
+ * empty when the process never started, and `result.error` was never read.
+ * The symptom was a runner that printed
+ *
+ *     Could not create the base schema:
+ *
+ * and then nothing at all — on a Windows machine where the same file applied
+ * perfectly when the command was typed by hand. An error message with no
+ * error in it is worse than no message, because it sends the reader looking
+ * for a bug in their SQL.
+ *
+ * AND WHY IT DOES NOT SIMPLY RUN `prisma.cmd`
+ *
+ * Because Node will not. Since the fix for CVE-2024-27980, `spawnSync` of a
+ * `.cmd` file without `shell: true` fails with `EINVAL` — Node refuses to
+ * hand a batch file to CreateProcess because the argument escaping is not
+ * safe. Turning `shell: true` on would reintroduce exactly the injection
+ * hole that change closed.
+ *
+ * So the CLI is run the way npm's own shims run it: as `node build/index.js`.
+ * That is a real executable, it needs no shell, and it behaves identically
+ * on every platform. The entry point is read from the package's own `bin`
+ * field rather than hardcoded, so a Prisma release that moves it does not
+ * silently break the migration runner.
+ */
+function resolvePrismaCommand() {
+  const packageJson = join(ROOT, "node_modules", "prisma", "package.json");
+  if (existsSync(packageJson)) {
+    try {
+      const pkg = JSON.parse(readFileSync(packageJson, "utf8"));
+      const entry =
+        typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.prisma;
+      if (entry) {
+        const script = join(ROOT, "node_modules", "prisma", entry);
+        if (existsSync(script)) {
+          return { command: process.execPath, prefix: [script] };
+        }
+      }
+    } catch {
+      // A package.json that cannot be parsed falls through to the shims.
+    }
+  }
+
+  // Fallbacks, in order of preference: a real executable, then the batch
+  // shim which requires a shell.
+  const bin = join(ROOT, "node_modules", ".bin");
+  if (process.platform === "win32") {
+    const cmd = join(bin, "prisma.cmd");
+    if (existsSync(cmd)) return { command: cmd, prefix: [], shell: true };
+  } else {
+    const shim = join(bin, "prisma");
+    if (existsSync(shim)) return { command: shim, prefix: [] };
+  }
+
+  return null;
+}
+
+const prismaCommand = resolvePrismaCommand();
 
 /** Run the Prisma CLI. Returns { ok, output }. */
 function runPrisma(args) {
-  if (!existsSync(prismaBinary)) {
+  if (!prismaCommand) {
     return {
       ok: false,
       output:
-        "The Prisma CLI is not installed in this environment (node_modules/.bin/prisma is missing).\n" +
-        "The migrations cannot be applied without it.",
+        "The Prisma CLI is not installed in this environment (no prisma entry point under node_modules/prisma).\n" +
+        "The migrations cannot be applied without it. Install dependencies first:\n" +
+        "  pnpm install\n",
     };
   }
-  const result = spawnSync(prismaBinary, args, {
-    stdio: ["ignore", "pipe", "pipe"],
-    encoding: "utf8",
-    env: process.env,
-  });
+
+  const result = spawnSync(
+    prismaCommand.command,
+    [...prismaCommand.prefix, ...args],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+      encoding: "utf8",
+      env: process.env,
+      shell: prismaCommand.shell === true,
+    },
+  );
+
+  // `spawnSync` reports a process that never started through `error`, not
+  // through a non-zero status. Without this the reason is silently lost.
+  if (result.error) {
+    return {
+      ok: false,
+      output: `could not run ${prismaCommand.command}: ${result.error.message}`,
+    };
+  }
+
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
   return {
     ok: result.status === 0,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
+    output:
+      output ||
+      (result.status === 0
+        ? ""
+        : `the Prisma CLI exited with status ${result.status} and wrote nothing to stdout or stderr.`),
   };
 }
 

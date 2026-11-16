@@ -13,6 +13,7 @@ import {
 import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { emitEventInTx } from "@/lib/webhooks";
 import { limitForPlan } from "@/lib/network/accounts";
 
 const Body = z.object({
@@ -222,6 +223,28 @@ export async function POST(req: Request) {
         idempotencyKey: `provision:${subscription.id}`,
         tenantId: session.tenantId,
       },
+    });
+
+    /*
+     * Tell the operator's endpoints, in the same transaction.
+     *
+     * If this were emitted after the commit there would be a window where the
+     * subscriber exists and their signup webhook never fires — and the
+     * opposite window, where a webhook fires for a subscriber whose
+     * transaction then rolls back. Writing the delivery row here means the two
+     * cannot disagree.
+     *
+     * It cannot throw (see emitEventInTx): a webhook problem must never
+     * prevent a subscriber being created.
+     */
+    await emitEventInTx(tx, session.tenantId, "subscriber.created", {
+      customerId: customer.id,
+      subscriptionId: subscription.id,
+      accountNumber,
+      fullName: customer.fullName,
+      planName: plan.name,
+      isTrial,
+      status: subscription.status,
     });
 
     return { subscription, customer, plan };

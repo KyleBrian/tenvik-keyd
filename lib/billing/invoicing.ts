@@ -26,6 +26,7 @@
 import type { Prisma } from "@prisma/client";
 import { addUnit } from "@/lib/billing/proration";
 import { withTenant, type TenantClient } from "@/lib/db";
+import { emitEventInTx } from "@/lib/webhooks";
 import {
   assertBalanced,
   buildServiceDeliveryEntry,
@@ -786,6 +787,23 @@ async function generateInvoicesOnce(
         },
       });
     }
+
+    /*
+     * The invoice document and the webhook that announces it are written in
+     * the same transaction, so a billing run cannot produce an invoice that
+     * no integration ever hears about — and cannot announce one it then rolls
+     * back. See emitEventInTx for why that matters and why it cannot throw.
+     */
+    await emitEventInTx(tx, tenantId, "invoice.created", {
+      invoiceId: invoice.id,
+      number: draft.number,
+      customerId: draft.customerId,
+      subscriptionId: draft.subscriptionId,
+      totalMinor: draft.totalMinor.toString(),
+      vatMinor: draft.vatMinor.toString(),
+      currency: draft.currency,
+      dueAt: draft.dueAt.toISOString(),
+    });
 
     invoices.push({
       id: invoice.id,

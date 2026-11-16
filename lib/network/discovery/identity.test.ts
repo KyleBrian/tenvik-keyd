@@ -64,6 +64,28 @@ describe("normalising an address", () => {
     expect(normaliseIp("example.com")).toBeNull();
     expect(normaliseIp(null)).toBeNull();
   });
+
+  /**
+   * The unspecified address is the absence of an address.
+   *
+   * Observed on a real RB941-2nD straight out of the box: identity "mikrotik",
+   * two minutes of uptime, and 0.0.0.0 in the address column of everything
+   * that asked it. It has to normalise to null so the device is listed as
+   * unaddressed rather than as reachable — and so nothing ever opens a
+   * connection to 0.0.0.0, which on this machine and on Linux means "this
+   * host".
+   */
+  it("treats 0.0.0.0 as no address at all", () => {
+    expect(normaliseIp("0.0.0.0")).toBeNull();
+    expect(normaliseIp("  0.0.0.0  ")).toBeNull();
+    expect(normaliseIp("000.000.000.000")).toBeNull();
+  });
+
+  it("still accepts the addresses that only look similar", () => {
+    expect(normaliseIp("0.0.0.1")).toBe("0.0.0.1");
+    expect(normaliseIp("10.0.0.0")).toBe("10.0.0.0");
+    expect(normaliseIp("255.255.255.255")).toBe("255.255.255.255");
+  });
 });
 
 describe("the manufacturer table", () => {

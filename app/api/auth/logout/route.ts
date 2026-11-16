@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { revokeSession, SESSION_COOKIE_NAME, getSession } from "@/lib/auth";
+import { seeOther } from "@/lib/http";
 
 export async function POST(req: Request) {
   const session = await getSession();
@@ -13,5 +13,5 @@ export async function POST(req: Request) {
   const store = await cookies();
   store.delete(SESSION_COOKIE_NAME);
 
-  return NextResponse.redirect(new URL("/login", req.url));
+  return seeOther(new URL("/login", req.url));
 }

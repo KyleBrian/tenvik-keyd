@@ -122,11 +122,17 @@ export function StatStrip({
 
         return (
           <div key={stat.label} className="min-w-0 bg-zinc-900/70 px-5 py-4">
-            <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+            {/* The label is a word, so it is set in the sans face at a
+                size a person can read at arm's length. The old console set
+                its labels in a monospaced face at ten pixels, which is the
+                voice of a terminal rather than of a business — and the
+                people using this are people, in an office, showing the
+                screen to somebody else. */}
+            <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
               {stat.label}
             </div>
             <div
-              className={`mt-2 flex items-baseline gap-1.5 font-mono text-2xl leading-none tabular ${toneClass}`}
+              className={`mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tabular ${toneClass}`}
             >
               {splitCurrency(stat.value)}
             </div>
@@ -154,7 +160,7 @@ export function StatStrip({
  * number stands on its own. "KES 17K" becomes KES, small and grey, and
  * 17K, large — which is also how the figure is read out loud.
  */
-function splitCurrency(
+export function splitCurrency(
   value: string | number,
 ): React.ReactNode {
   if (typeof value !== "string") return value;
@@ -202,11 +208,11 @@ export function Stat({
 
   return (
     <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3">
-      <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+      <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
         {label}
       </div>
       <div className="mt-1.5 flex items-baseline gap-2">
-        <span className={`font-mono text-xl tabular ${toneClass}`}>{value}</span>
+        <span className={`text-[21px] font-semibold tabular ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
       {hint && <div className="mt-1 truncate text-[11px] text-zinc-500">{hint}</div>}
@@ -235,7 +241,7 @@ export function DeltaPill({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${
         isGood === null
           ? "bg-zinc-500/10 text-zinc-400"
           : isGood
@@ -295,13 +301,13 @@ export function Kpi({
                 : "bg-zinc-700"
         }`}
       />
-      <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+      <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
         {label}
       </div>
       <div className="mt-2 flex items-end justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
           <span
-            className={`font-mono leading-none tabular ${
+            className={`font-semibold leading-none tabular ${
               // The headline scales to the number rather than the number
               // being shortened to fit the tile. A money figure that
               // wraps across two lines in a four-up row is worse than one
@@ -445,7 +451,7 @@ export function Table({
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-zinc-800 text-left text-[11px] uppercase tracking-wide text-zinc-500">
+          <tr className="border-b border-zinc-800 text-left text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
             {headers.map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
                 {h}
@@ -498,7 +504,7 @@ export function Button({
   variant?: "primary" | "secondary" | "danger" | "ghost";
 }) {
   const variants = {
-    primary: "bg-emerald-600 text-white hover:bg-emerald-500",
+    primary: "brand-gradient text-white hover:brightness-110",
     secondary: "bg-zinc-800 text-zinc-200 hover:bg-zinc-700",
     danger: "bg-rose-600 text-white hover:bg-rose-500",
     ghost: "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800",
@@ -552,7 +558,7 @@ export function Input({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-emerald-600/60 ${className}`}
+        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60 ${className}`}
       />
       {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
     </label>
@@ -590,7 +596,7 @@ export function Select({
         value={value}
         onChange={onChange}
         required={required}
-        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-600/60 ${className}`}
+        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60 ${className}`}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

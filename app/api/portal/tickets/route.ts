@@ -37,11 +37,12 @@
  * ticket can only ever be raised against the account that is signed in.
  */
 
-import { NextResponse } from "next/server";
+
 import { z } from "zod";
 import { withTenant } from "@/lib/db";
 import { portalApiSession } from "@/lib/portal/session";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { seeOther } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,7 @@ async function nextReference(
 export async function POST(req: Request) {
   const session = await portalApiSession();
   if (!session) {
-    return NextResponse.redirect(new URL("/portal/login", req.url));
+    return seeOther(new URL("/portal/login", req.url));
   }
 
   // A subscriber can raise a ticket, but not a thousand. The limit is
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
     for (const [key, value] of Object.entries(params)) {
       url.searchParams.set(key, value);
     }
-    return NextResponse.redirect(url);
+    return seeOther(url);
   };
 
   if (!parsed.success) {

@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { resetPasswordWithToken } from "@/lib/auth/password-reset";
 import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
-import { databaseUnavailable, requestId } from "@/lib/http";
+import { databaseUnavailable, requestId, seeOther } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +30,7 @@ export async function POST(request: Request) {
     target.searchParams.set("token", token);
     target.searchParams.set("tenant", tenantSlug);
     target.searchParams.set("error", message);
-    return NextResponse.redirect(target);
+    return seeOther(target);
   };
 
   if (!token || !tenantSlug) {
@@ -63,5 +62,5 @@ export async function POST(request: Request) {
 
   const target = new URL("/login", request.url);
   target.searchParams.set("reset", "1");
-  return NextResponse.redirect(target);
+  return seeOther(target);
 }

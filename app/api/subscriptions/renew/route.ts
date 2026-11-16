@@ -25,6 +25,7 @@ import { apiStaff, apiPermission } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { renewSubscription } from "@/lib/billing/renewal";
 import { audit, auditContext } from "@/lib/audit";
+import { seeOther } from "@/lib/http";
 
 const Body = z.object({
   subscriptionId: z.string().uuid(),
@@ -107,7 +108,7 @@ export async function POST(request: Request) {
     if (!result.ok) {
       destination.searchParams.set("message", result.message);
     }
-    return NextResponse.redirect(destination);
+    return seeOther(destination);
   }
 
   return NextResponse.json(

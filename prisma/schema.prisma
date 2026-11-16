@@ -2243,6 +2243,20 @@ model WebhookEndpoint {
   // A hash of the signing secret. The secret itself is shown once.
   secretHash String @map("secret_hash")
 
+  // The signing secret itself, encrypted. It has to be recoverable.
+  //
+  // A webhook signature is an HMAC over the request body, and an HMAC needs
+  // the secret — you cannot compute one from a hash of it. With only
+  // `secret_hash` in the table this platform could never have signed a
+  // delivery, so the endpoint records would have been decorative.
+  //
+  // `secret_encrypted` uses the same envelope as router and RADIUS secrets
+  // (see lib/crypto.ts), bound to the tenant and to this column, so a value
+  // copied into another row fails to decrypt rather than being accepted.
+  // `secret_hash` stays as the value shown in the console for "is this the
+  // secret I was given" without exposing the key.
+  secretEncrypted String? @map("secret_encrypted")
+
   isActive Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")

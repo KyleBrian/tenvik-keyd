@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withTenant } from "@/lib/db";
 import { portalApiSession } from "@/lib/portal/session";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
+import { seeOther } from "@/lib/http";
 
 const Body = z.object({
   invoiceId: z.string().uuid(),
@@ -26,14 +26,14 @@ const Body = z.object({
 export async function POST(req: Request) {
   const session = await portalApiSession();
   if (!session) {
-    return NextResponse.redirect(new URL("/portal/login", req.url));
+    return seeOther(new URL("/portal/login", req.url));
   }
 
   const form = await req.formData();
   const parsed = Body.safeParse({ invoiceId: form.get("invoiceId") });
 
   if (!parsed.success) {
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?error=" +
           encodeURIComponent("That invoice could not be found."),
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
   if (!context) {
     // The invoice is not this customer's, or does not exist. Either way the
     // answer is the same, and neither reveals anything.
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?error=" +
           encodeURIComponent("That invoice could not be found."),
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
     );
   }
   if ("error" in context && typeof context.error === "string") {
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?error=" + encodeURIComponent(context.error),
         req.url,
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
   const tenant = invoice.tenant;
 
   if (!tenant.mpesaConsumerKey || !tenant.mpesaShortCode) {
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?error=" +
           encodeURIComponent("M-Pesa is not configured for this operator."),
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
       }),
     );
 
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?sent=1&invoice=" + encodeURIComponent(invoice.number),
         req.url,
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
       }),
     );
     const message = err instanceof Error ? err.message : "The payment prompt failed.";
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/pay?error=" + encodeURIComponent(message),
         req.url,

@@ -56,19 +56,19 @@ class FakeRouter extends RouterOsClient {
 /** A router that is already wired the way the platform wants it. */
 const WIRED: Replies = {
   "/radius/print": [{ ".id": "*1", address: "10.0.0.1", "use-radius": "yes" }],
-  "/ppp/aaa/get": [{ "use-radius": "yes" }],
+  "/ppp/aaa/print": [{ "use-radius": "yes" }],
   "/ip/hotspot/profile/print": [
     { ".id": "*2", name: "default", "use-radius": "yes" },
   ],
-  "/radius/incoming/get": [{ accept: "yes", port: "3799" }],
+  "/radius/incoming/print": [{ accept: "yes", port: "3799" }],
 };
 
 /** A router that has never heard of the platform's RADIUS server. */
 const UNWIRED: Replies = {
   "/radius/print": [],
-  "/ppp/aaa/get": [{ "use-radius": "no" }],
+  "/ppp/aaa/print": [{ "use-radius": "no" }],
   "/ip/hotspot/profile/print": [],
-  "/radius/incoming/get": [{ accept: "no", port: "1812" }],
+  "/radius/incoming/print": [{ accept: "no", port: "1812" }],
 };
 
 const TARGET = { serverIp: "10.0.0.1", secret: "s3cret" };
@@ -78,17 +78,17 @@ const TARGET = { serverIp: "10.0.0.1", secret: "s3cret" };
  *
  * RouterOS answers "yes" and "no", but some versions and some hand-written
  * scripts write "true". Both spellings mean the same thing, and the readers
- * and the writer have to agree on that — a router that the writer calls
+ * and the writer have to agree on that â€” a router that the writer calls
  * "unchanged" while a reader calls "not wired" is a contradiction the
  * operator cannot resolve.
  */
 const TRUTHY: Replies = {
   "/radius/print": [{ ".id": "*1", address: "10.0.0.1", "use-radius": "true" }],
-  "/ppp/aaa/get": [{ "use-radius": "true" }],
+  "/ppp/aaa/print": [{ "use-radius": "true" }],
   "/ip/hotspot/profile/print": [
     { ".id": "*2", name: "default", "use-radius": "true" },
   ],
-  "/radius/incoming/get": [{ accept: "yes", port: "3799" }],
+  "/radius/incoming/print": [{ accept: "yes", port: "3799" }],
 };
 
 describe("configureRadius", () => {
@@ -96,12 +96,16 @@ describe("configureRadius", () => {
     const router = new FakeRouter({ ...UNWIRED });
     const changes = await router.configureRadius(TARGET);
 
+    // Only two parameters, and that is the point.
+//
+// "use-radius" is not a /radius parameter on any RouterOS version, and
+// "radius-version" exists on v7 only. A 6.47 router rejects the whole
+// sentence with a trap saying "unknown parameter", so the RADIUS client was
+// never created at all - confirmed against an RB941-2nD.
     expect(router.sent).toContainEqual([
       "/radius/add",
       "=address=10.0.0.1",
       "=secret=s3cret",
-      "=use-radius=yes",
-      "=radius-version=2",
     ]);
     expect(changes[0]).toEqual({
       step: "radius client",
@@ -118,7 +122,6 @@ describe("configureRadius", () => {
       "/radius/set",
       "=.id=*1",
       "=secret=s3cret",
-      "=use-radius=yes",
     ]);
     // A second entry would leave the router authenticating against two
     // servers, and the operator would not know which one answers.
@@ -143,7 +146,6 @@ describe("configureRadius", () => {
       "/radius/set",
       "=.id=*8",
       "=secret=s3cret",
-      "=use-radius=yes",
     ]);
     expect(router.paths()).not.toContain("/radius/add");
   });
@@ -277,7 +279,7 @@ describe("configureRadius", () => {
   it("rewrites the CoA port when the router listens somewhere else", async () => {
     const router = new FakeRouter({
       ...WIRED,
-      "/radius/incoming/get": [{ accept: "yes", port: "1812" }],
+      "/radius/incoming/print": [{ accept: "yes", port: "1812" }],
     });
     const changes = await router.configureRadius(TARGET);
 
@@ -361,23 +363,36 @@ describe("verifyRadiusWiring", () => {
     expect(checks[0]?.detail).toContain("10.0.0.1");
   });
 
-  it("fails the radius-client check when the entry does not use RADIUS", async () => {
+  /**
+   * A /radius row carries `disabled`, not `use-radius`.
+   *
+   * This test used to assert that a /radius entry saying `use-radius: "no"`
+   * failed the check. That field does not exist on a /radius row on any
+   * RouterOS version - a real 6.47 row is `.id, service, address, secret,
+   * authentication-port, accounting-port, timeout, protocol, disabled, ...` -
+   * so the check failed on a router that had been wired perfectly, and the
+   * operator was told their RADIUS was broken when it was not.
+   *
+   * `disabled` is the field that actually decides whether the router talks to
+   * that server.
+   */
+  it("fails the radius-client check when the entry is disabled", async () => {
     const router = new FakeRouter({
       ...WIRED,
       "/radius/print": [
-        { ".id": "*1", address: "10.0.0.1", "use-radius": "no" },
+        { ".id": "*1", address: "10.0.0.1", disabled: "true" },
       ],
     });
     const checks = await router.verifyRadiusWiring({ serverIp: "10.0.0.1" });
 
     expect(checks[0]?.ok).toBe(false);
-    expect(checks[0]?.detail).toContain("use-radius");
+    expect(checks[0]?.detail).toContain("disabled");
   });
 
   it("explains the consequence when PPPoE authenticates locally", async () => {
     const router = new FakeRouter({
       ...WIRED,
-      "/ppp/aaa/get": [{ "use-radius": "no" }],
+      "/ppp/aaa/print": [{ "use-radius": "no" }],
     });
     const checks = await router.verifyRadiusWiring({ serverIp: "10.0.0.1" });
 
@@ -414,7 +429,7 @@ describe("verifyRadiusWiring", () => {
   it("fails the CoA check when the router does not accept CoA", async () => {
     const router = new FakeRouter({
       ...WIRED,
-      "/radius/incoming/get": [{ accept: "no", port: "3799" }],
+      "/radius/incoming/print": [{ accept: "no", port: "3799" }],
     });
     const checks = await router.verifyRadiusWiring({ serverIp: "10.0.0.1" });
 
@@ -425,7 +440,7 @@ describe("verifyRadiusWiring", () => {
   it("fails the CoA check when the router listens on a different port", async () => {
     const router = new FakeRouter({
       ...WIRED,
-      "/radius/incoming/get": [{ accept: "yes", port: "1812" }],
+      "/radius/incoming/print": [{ accept: "yes", port: "1812" }],
     });
     const checks = await router.verifyRadiusWiring({ serverIp: "10.0.0.1" });
 
@@ -458,9 +473,9 @@ describe("verifyRadiusWiring", () => {
     // changing the router the operator was checking.
     expect(router.paths()).toEqual([
       "/radius/print",
-      "/ppp/aaa/get",
+      "/ppp/aaa/print",
       "/ip/hotspot/profile/print",
-      "/radius/incoming/get",
+      "/radius/incoming/print",
     ]);
     expect(
       router.paths().some((p) => p.endsWith("/set") || p.endsWith("/add")),
