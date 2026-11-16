@@ -34,8 +34,8 @@
  * cannot tell them apart.
  */
 
-import { NextResponse } from "next/server";
-import { json } from "@/lib/http";
+
+import { json, seeOther } from "@/lib/http";
 import { apiPermission, apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
@@ -219,7 +219,7 @@ export async function POST(request: Request) {
   if (
     !(request.headers.get("content-type") ?? "").includes("application/json")
   ) {
-    return NextResponse.redirect(
+    return seeOther(
       new URL("/dashboard/sites/manage?saved=1", request.url),
     );
   }

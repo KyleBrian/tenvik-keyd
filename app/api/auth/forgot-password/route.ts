@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { requestPasswordReset } from "@/lib/auth/password-reset";
 import { sendMail, passwordResetEmail } from "@/lib/mailer";
 import { classifyDatabaseFailure } from "@/lib/db/diagnostics";
-import { databaseUnavailable, requestId } from "@/lib/http";
+import { databaseUnavailable, requestId, seeOther } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +41,7 @@ export async function POST(request: Request) {
 
   if (!tenantSlug || !email) {
     redirectTo.searchParams.set("error", "Enter your organisation and email.");
-    return NextResponse.redirect(redirectTo);
+    return seeOther(redirectTo);
   }
 
   let result;
@@ -108,5 +107,5 @@ export async function POST(request: Request) {
   }
 
   // Same redirect either way. No hint about whether the account exists.
-  return NextResponse.redirect(redirectTo);
+  return seeOther(redirectTo);
 }

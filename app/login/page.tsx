@@ -44,7 +44,7 @@ export default async function LoginPage({
 
   return (
     <SiteShell>
-      <main className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-5xl items-center justify-center px-6 py-16">
+      <main className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-5xl items-center justify-center px-gutter py-section">
         <section className="w-full max-w-xl">
           <p className="eyebrow">Operator console</p>
           <h1 className="display mt-3 text-[40px] leading-[1.08] text-ink">

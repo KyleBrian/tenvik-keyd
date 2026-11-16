@@ -99,7 +99,7 @@ export default async function ManageSitesPage({
                 name="name"
                 required
                 placeholder="Westlands"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -109,7 +109,7 @@ export default async function ManageSitesPage({
                 name="code"
                 required
                 placeholder="WDL"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm uppercase text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm uppercase text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -118,7 +118,7 @@ export default async function ManageSitesPage({
               <input
                 name="region"
                 placeholder="Nairobi"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -127,7 +127,7 @@ export default async function ManageSitesPage({
               <select
                 name="timezone"
                 defaultValue="Africa/Nairobi"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               >
                 <option value="Africa/Nairobi">Africa/Nairobi</option>
                 <option value="Africa/Kampala">Africa/Kampala</option>
@@ -214,7 +214,7 @@ export default async function ManageSitesPage({
                     <select
                       name="siteId"
                       defaultValue={router.siteId ?? ""}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300 outline-none focus:border-emerald-500/50"
+                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300 focus-ring-console focus:border-emerald-500/50"
                     >
                       <option value="">No site</option>
                       {sites.map((site) => (

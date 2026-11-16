@@ -33,7 +33,7 @@ export default function AboutPage() {
 
       {/* The desk the work happens at. */}
       <div className="border-b border-hair bg-paper">
-        <div className="mx-auto max-w-site px-6 py-12 md:py-16">
+        <div className="mx-auto max-w-site px-gutter py-section">
           <div className="overflow-hidden rounded-card border border-hair">
             <Image
               src="/images/about-desk.jpg"
@@ -117,7 +117,7 @@ export default function AboutPage() {
                   from the first day
                 </span>
               </div>
-              <div className="space-y-4 px-6 py-6">
+              <div className="space-y-4 px-gutter py-6">
                 {[
                   "A ledger that balances, or an entry that is refused.",
                   "Isolation enforced by the database, not by the screen.",

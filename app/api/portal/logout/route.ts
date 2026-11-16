@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { seeOther } from "@/lib/http";
 import {
   getPortalSession,
   PORTAL_SESSION_COOKIE,
@@ -22,5 +22,5 @@ export async function POST(req: Request) {
   const store = await cookies();
   store.delete(PORTAL_SESSION_COOKIE);
 
-  return NextResponse.redirect(new URL("/portal/login", req.url));
+  return seeOther(new URL("/portal/login", req.url));
 }

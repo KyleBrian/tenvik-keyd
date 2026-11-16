@@ -20,6 +20,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { seeOther } from "@/lib/http";
 import { apiStaff, apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
   );
 
   if ("error" in result) {
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         `/dashboard/sites/manage?error=${encodeURIComponent(result.error)}`,
         request.url,
@@ -128,7 +129,7 @@ export async function POST(request: Request) {
     { after: { siteId: siteId ? siteId : null } },
   );
 
-  return NextResponse.redirect(
+  return seeOther(
     new URL("/dashboard/sites/manage?saved=1", request.url),
   );
 }

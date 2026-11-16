@@ -38,6 +38,43 @@ export function json<T>(data: T, init?: ResponseInit): NextResponse {
 }
 
 /**
+ * Redirect after a form post. Always 303, never the 307 that
+ * `NextResponse.redirect()` defaults to.
+ *
+ * WHY 303 AND NOT 307
+ *
+ * The two differ in exactly one way, and it is the way that matters after a
+ * POST: 307 says "repeat this request at the new address, with the same
+ * method and the same body"; 303 says "the work is done, go and GET that
+ * address instead".
+ *
+ * Every redirect in this platform follows a `<form method="post">`: signing
+ * up, signing in, resetting a password, buying a voucher, renewing a
+ * subscription. With 307 the address the operator ends up on is a **POST
+ * navigation**. The page renders, so it looks correct — and then:
+ *
+ *   * Reloading it makes the browser ask "Confirm form resubmission", because
+ *     it is being asked to repeat a POST.
+ *   * Forward after Backing out re-submits the form, which for signup means
+ *     a second registration attempt, and for a payment means a second
+ *     payment attempt.
+ *   * Back and Forward stop behaving the way the reader expects, because the
+ *     history entry is a form submission rather than a page.
+ *
+ * That is the whole symptom: onboarding that will not let you go back and
+ * forth. It was never the routing — it was the redirect status.
+ *
+ * The server was doing the right thing and the browser was doing what it was
+ * told. 303 is what tells it to stop re-posting.
+ *
+ * 307 is still correct for the places this platform deliberately uses it:
+ * none. Where a GET must be preserved exactly, 303 preserves it too.
+ */
+export function seeOther(url: string | URL): NextResponse {
+  return NextResponse.redirect(url, 303);
+}
+
+/**
  * A short identifier that ties a response to a line in the server log.
  *
  * When something fails on a deployed server, the person fixing it has two
@@ -137,7 +174,10 @@ export function databaseUnavailable(
       "The service is temporarily unavailable. Please try again.",
     );
     formUrl.searchParams.set("rid", id);
-    return NextResponse.redirect(formUrl);
+    // 303 for the same reason as seeOther(): this answers a form post, and
+    // the operator has to be able to reload the form without the browser
+    // offering to resubmit it.
+    return NextResponse.redirect(formUrl, 303);
   }
 
   return serviceUnavailable(failure, id, {

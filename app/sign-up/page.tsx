@@ -33,7 +33,7 @@ export default async function SignUpPage({
   const params = await searchParams;
 
   return (
-    <div className="grid min-h-screen place-items-center bg-bone px-6 py-16">
+    <div className="grid min-h-screen place-items-center bg-bone px-gutter py-section">
       <div className="w-full max-w-md">
         <Link href="/" className="mb-8 flex items-center gap-2.5">
           <TenvikMark />
@@ -65,7 +65,7 @@ export default async function SignUpPage({
               required
               autoComplete="organization"
               placeholder="Kilimani Networks"
-              className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+              className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -76,7 +76,7 @@ export default async function SignUpPage({
               required
               autoComplete="name"
               placeholder="Grace Wanjiru"
-              className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+              className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -88,7 +88,7 @@ export default async function SignUpPage({
               required
               autoComplete="email"
               placeholder="you@yourisp.co.ke"
-              className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+              className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -100,7 +100,7 @@ export default async function SignUpPage({
               required
               minLength={8}
               autoComplete="new-password"
-              className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+              className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -112,7 +112,7 @@ export default async function SignUpPage({
               required
               autoComplete="tel"
               placeholder="254712345009"
-              className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+              className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
             />
             <span className="mt-2 block text-[13px] leading-relaxed text-ink-faint">
               Required. It is how M-Pesa payment confirmations reach you.
@@ -121,7 +121,7 @@ export default async function SignUpPage({
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-viridian px-4 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
+            className="focus-ring w-full min-h-control rounded-xl bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
           >
             Create the account
           </button>

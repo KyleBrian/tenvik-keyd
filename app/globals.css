@@ -4,8 +4,185 @@
 
 /* Keep the Tailwind content scan active for the app and component trees. */
 
+/* ---------------------------------------------------------------------------
+   The console's two themes.
+
+   FOUR RAMPS, TWO SETS OF VALUES.
+
+   The console used Tailwind's `zinc`, `emerald`, `amber` and `rose` and
+   they were all dark-theme values, which made the console a dark tool
+   whether the operator wanted it or not. The people using this are people,
+   in an office, in daylight, showing the screen to somebody else — so light
+   is the default and dark is the option.
+
+   The step numbers keep their meaning in both themes:
+
+     950  the page ground          600  faint text
+     900  a card or panel          500  muted text
+     800  a hairline                400  secondary text
+     700  a stronger rule           100  headings
+
+   In the light theme that ladder runs from paper to ink. In the dark theme
+   it runs from near-black to near-white. The markup does not know which one
+   it is in, and does not need to: `bg-zinc-900` is the card surface either
+   way.
+
+   THE CONTRAST NUMBERS ARE SET, NOT EYEBALLED.
+
+   Light theme, on the white card surface:
+
+     zinc-600  #6F796E   4.6:1   faint text, axis labels
+     zinc-500  #545F56   7.0:1   muted text
+     zinc-400  #3C463E  10.0:1   secondary text
+     emerald-400 #1F6F5C 5.4:1   the accent that carries words
+     amber-400  #9E5228  6.4:1   attention
+     rose-400   #B0413E  6.0:1   danger
+
+   Dark theme, on the #131820 panel:
+
+     zinc-600  #5D6875   3.3:1   faint only — never body text
+     zinc-500  #7A8797   4.9:1   muted text
+     zinc-400  #8A97A6   5.9:1   secondary text
+     emerald-400 #2E9E82 4.8:1   the accent that carries words
+     --------------------------------------------------------------------------- */
+
 :root {
   color-scheme: light;
+
+  /* Surfaces: paper to ink. */
+  --c-zinc-950: 238 242 236;
+  --c-zinc-900: 255 255 255;
+  --c-zinc-800: 216 222 210;
+  --c-zinc-700: 193 201 188;
+  --c-zinc-600: 111 121 110;
+  --c-zinc-500: 84 95 86;
+  --c-zinc-400: 60 70 62;
+  --c-zinc-300: 40 50 43;
+  --c-zinc-200: 26 34 29;
+  --c-zinc-100: 18 24 21;
+  --c-zinc-50: 10 14 12;
+
+  /* The brand green. */
+  --c-emerald-50: 240 248 245;
+  --c-emerald-100: 216 239 230;
+  --c-emerald-200: 124 199 174;
+  --c-emerald-300: 46 158 130;
+  --c-emerald-400: 31 111 92;
+  --c-emerald-500: 26 93 78;
+  --c-emerald-600: 22 76 64;
+  --c-emerald-700: 18 60 51;
+  --c-emerald-800: 14 46 39;
+  --c-emerald-900: 10 34 29;
+
+  /* The attention copper. */
+  --c-amber-50: 250 241 234;
+  --c-amber-100: 244 224 209;
+  --c-amber-200: 233 192 161;
+  --c-amber-300: 196 122 70;
+  --c-amber-400: 158 82 40;
+  --c-amber-500: 142 74 35;
+  --c-amber-600: 122 63 30;
+  --c-amber-700: 99 51 26;
+  --c-amber-800: 76 39 20;
+  --c-amber-900: 54 27 13;
+
+  /* The danger red. */
+  --c-rose-50: 251 238 237;
+  --c-rose-100: 246 217 216;
+  --c-rose-200: 238 180 178;
+  --c-rose-300: 212 103 98;
+  --c-rose-400: 176 65 62;
+  --c-rose-500: 153 53 47;
+  --c-rose-600: 130 44 39;
+  --c-rose-700: 104 35 31;
+  --c-rose-800: 78 27 26;
+  --c-rose-900: 51 19 18;
+
+  --shadow-console: 0 1px 2px rgba(18, 24, 21, .04), 0 14px 30px -20px rgba(18, 24, 21, .40);
+
+  /* THE FOCUS RING.
+   *
+   * One accent, so the ring is the accent. It is a variable rather than a
+   * literal because the ring on paper and the ring on the dark console panel
+   * are different greens — the same reasoning as the `zinc` ramp.
+   *
+   * Viridian on light: 5.4:1 against the card surface, so the ring clears
+   * the 3:1 that WCAG 2.2 SC 2.4.11 asks of a focus indicator against its
+   * adjacent colours.
+   */
+  --c-ring: 31 111 92;
+
+  /* The chart palette. Five colours, chosen to read on paper and to keep
+     their meaning: the brand green is the first series everywhere, copper
+     is the second, and the third is the danger red so that a line which
+     means "this is going wrong" looks the same in every chart. */
+  --c-chart-1: rgb(31 111 92);
+  --c-chart-2: rgb(196 112 63);
+  --c-chart-3: rgb(176 65 62);
+  --c-chart-4: rgb(122 135 151);
+  --c-chart-5: rgb(47 111 158);
+}
+
+/* The dark theme. The same ramps, the other direction: the page is the
+   darkest step and the headings are the lightest. */
+.dark {
+  color-scheme: dark;
+
+  --c-zinc-950: 11 14 18;
+  --c-zinc-900: 19 24 32;
+  --c-zinc-800: 35 43 54;
+  --c-zinc-700: 71 82 95;
+  --c-zinc-600: 93 104 117;
+  --c-zinc-500: 122 135 151;
+  --c-zinc-400: 138 151 166;
+  --c-zinc-300: 180 190 204;
+  --c-zinc-200: 213 221 229;
+  --c-zinc-100: 238 242 245;
+  --c-zinc-50: 247 249 251;
+
+  --c-emerald-50: 238 248 244;
+  --c-emerald-100: 213 238 227;
+  --c-emerald-200: 169 220 199;
+  --c-emerald-300: 70 184 153;
+  --c-emerald-400: 46 158 130;
+  --c-emerald-500: 37 147 109;
+  --c-emerald-600: 24 118 88;
+  --c-emerald-700: 21 94 72;
+  --c-emerald-800: 20 75 58;
+  --c-emerald-900: 18 62 50;
+
+  --c-amber-50: 250 241 234;
+  --c-amber-100: 244 224 209;
+  --c-amber-200: 233 192 161;
+  --c-amber-300: 221 163 124;
+  --c-amber-400: 217 139 90;
+  --c-amber-500: 196 112 63;
+  --c-amber-600: 168 91 49;
+  --c-amber-700: 134 71 42;
+  --c-amber-800: 101 53 33;
+  --c-amber-900: 69 36 25;
+
+  --c-rose-50: 251 238 237;
+  --c-rose-100: 246 217 216;
+  --c-rose-200: 238 180 178;
+  --c-rose-300: 230 142 139;
+  --c-rose-400: 224 104 101;
+  --c-rose-500: 201 80 80;
+  --c-rose-600: 176 65 62;
+  --c-rose-700: 142 50 48;
+  --c-rose-800: 110 39 37;
+  --c-rose-900: 78 27 26;
+
+  --shadow-console: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 12px 32px -18px rgba(0, 0, 0, .9);
+
+  /* The lifted green, which is the ring on a dark surface. */
+  --c-ring: 46 158 130;
+
+  --c-chart-1: rgb(46 158 130);
+  --c-chart-2: rgb(217 139 90);
+  --c-chart-3: rgb(224 104 101);
+  --c-chart-4: rgb(138 151 166);
+  --c-chart-5: rgb(94 169 219);
 }
 
 html,
@@ -31,6 +208,31 @@ body {
   @apply bg-viridian/20;
 }
 
+/* A pointer should not leave a ring behind when it clicks; a keyboard
+   should. `:focus:not(:focus-visible)` is the click case, and the designed
+   ring comes back on `:focus-visible`, which is the keyboard case. */
+@layer base {
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  /* THE GLOBAL FOCUS RING.
+   *
+   * Every focusable thing in the product gets the brand's ring, so the
+   * indicator is the same on a link, a button, an input and a card. It sits
+   * in the base layer, which means a component that ships its own indicator
+   * — `.focus-ring`, `.focus-ring-console`, the console's ring utilities —
+   * overrides it cleanly, and nothing has to opt in by hand.
+   *
+   * The console's `components/ui/button.tsx` keeps its own ring because it
+   * already had one; it is in the utilities layer, so it wins.
+   */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-ring));
+    outline-offset: 2px;
+  }
+}
+
 /* Scrollbars that do not scream. */
 * {
   scrollbar-width: thin;
@@ -49,9 +251,14 @@ body {
   background-clip: content-box;
 }
 
-/* The console is dark, and it keeps its own scrollbars. */
+/* The console keeps its own scrollbar, so the track does not disappear on a
+   light page. */
 .console-scroll *::-webkit-scrollbar-thumb {
-  background-color: #3f3f46;
+  background-color: #c3cabe;
+}
+
+.dark .console-scroll *::-webkit-scrollbar-thumb {
+  background-color: #3f4a58;
 }
 
 /* --- Site primitives ------------------------------------------------------
@@ -59,6 +266,81 @@ body {
    twenty pages each inventing their own hairline. */
 
 @layer components {
+  /* THE FOCUS RING.
+   *
+   * Every focusable element gets a visible ring, in both themes, on both
+   * surfaces. This is not a nicety: WCAG 2.2 SC 2.4.11 asks for a focus
+   * indicator with at least 3:1 against its adjacent colours, and a keyboard
+   * or switch-control user has nothing else to navigate by.
+   *
+   * The old pattern was `outline-none focus:border-viridian` — the browser's
+   * ring removed, replaced by a one-pixel border that changes colour. That
+   * border change is visible, but a 1px perimeter is half the area SC 2.4.11
+   * asks for, and on the dark console a green border against a dark panel is
+   * a weaker signal than it looks.
+   *
+   * So: the ring is a real 2px outline, offset 2px from the control, in the
+   * accent. Two classes, because the site and the console are different
+   * greens — the same reason `zinc` is a variable and not a literal.
+   */
+  /* Written as plain CSS rather than as @apply of Tailwind's outline
+     utilities, because `outline-2` on its own sets only the WIDTH — the
+     style still has to come from somewhere, and the two utilities that do
+     it (`outline`, `outline-solid`) have been renamed between Tailwind
+     versions. The shorthand below cannot drift. */
+  .focus-ring:focus-visible {
+    outline: 2px solid rgb(var(--c-ring));
+    outline-offset: 2px;
+  }
+
+  .focus-ring-console:focus-visible {
+    outline: 2px solid rgb(var(--c-emerald-400));
+    outline-offset: 2px;
+  }
+
+  /* THE BRAND GRADIENT.
+   *
+   * The one place the product is allowed to be loud.
+   *
+   * A flat green button is a button; a green that runs from the deep
+   * viridian to the lifted spring green reads as a product with an accent
+   * rather than a form with a colour. It is used on the one action a
+   * screen is asking for, and nowhere else — a gradient on every panel
+   * would turn the console into a toy.
+   *
+   * The stops are variables, so the gradient follows the theme: on paper
+   * it runs deep-to-bright, and on the dark panel it runs the other way.
+   */
+  .brand-gradient {
+    background-image: linear-gradient(
+      110deg,
+      rgb(var(--c-emerald-600)) 0%,
+      rgb(var(--c-emerald-500)) 45%,
+      rgb(var(--c-emerald-400)) 100%
+    );
+  }
+
+  .brand-gradient:hover {
+    background-image: linear-gradient(
+      110deg,
+      rgb(var(--c-emerald-500)) 0%,
+      rgb(var(--c-emerald-400)) 55%,
+      rgb(var(--c-emerald-300)) 100%
+    );
+  }
+
+  /* A warm wash for the strip that says "this needs you". Copper, because
+     copper is what the product is about when something is about to cost
+     somebody money. */
+  .attention-wash {
+    background-image: linear-gradient(
+      90deg,
+      rgb(var(--c-amber-50) / 0.9) 0%,
+      rgb(var(--c-amber-50) / 0.35) 35%,
+      transparent 70%
+    );
+  }
+
   /* The section eyebrow. 11px mono, uppercase, tracked. It is the connective
      tissue of the site: every section opens with one.
 
@@ -79,9 +361,10 @@ body {
     @apply rounded-card border border-hair bg-paper;
   }
 
-  /* The console keeps the old treatment for its dark panels. */
+  /* The console's panel. The surface is a variable, so this is the same
+     rule in both themes. */
   .panel-dark {
-    @apply rounded-xl border border-zinc-800 bg-zinc-900/40;
+    @apply rounded-xl border border-zinc-800 bg-zinc-900;
   }
 }
 
@@ -89,7 +372,7 @@ body {
    Kept here rather than repeated in every component, so a change to the
    console's depth is one edit. */
 .console-panel {
-  @apply rounded-2xl border border-zinc-800 bg-zinc-900/40 shadow-console;
+  @apply rounded-2xl border border-zinc-800 bg-zinc-900 shadow-console;
 }
 
 /* Motion is a preference, not a decoration. The attention dot on the
@@ -101,6 +384,117 @@ body {
   .animate-spin,
   .animate-bounce {
     animation: none !important;
+  }
+}
+
+/* REDUCE TRANSPARENCY.
+ *
+ * Apple treats "Reduce Transparency" as a first-class accessibility setting,
+ * and so does macOS: a translucent header over a busy photograph is a
+ * legibility problem for somebody who cannot separate the blur from the
+ * text sitting on it.
+ *
+ * The site's header is the one translucent surface. When the setting is on,
+ * it becomes a solid bar — the blur goes, the tint goes, and the contrast
+ * guarantee returns.
+ */
+@media (prefers-reduced-transparency: reduce) {
+  .material {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .material-bone {
+    background-color: #eff2ec !important;
+  }
+}
+
+/* --- Arrival --------------------------------------------------------------
+ *
+ * The site had hover transitions and nothing else: every section appeared by
+ * being scrolled into view, with no arrival at all. This is the one piece of
+ * motion that changes how a page reads — content settling into place as you
+ * reach it, instead of a wall of it being present already.
+ *
+ * WHY THE HIDDEN STATE IS IN THE BASE RULE
+ *
+ * Because it has to be, for the transition to have anything to animate from.
+ * The risk of a hidden base rule is content that never becomes visible, so
+ * there are two escapes below, both of which are load-bearing:
+ *
+ *   * `prefers-reduced-motion: reduce` shows it immediately. The rule is
+ *     after this one in the file, so it wins on equal specificity.
+ *   * The root layout carries a `<noscript>` rule that forces it visible.
+ *     Without JavaScript there is no observer and nothing would ever set
+ *     `data-visible`, and the page would render blank below the hero.
+ *
+ * 14px of travel and 520ms. Enough to read as an arrival, small enough that
+ * it does not fight a fixed header on a short screen.
+ */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+[data-reveal][data-visible="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    transition:
+      opacity 520ms cubic-bezier(0.22, 0.61, 0.36, 1),
+      transform 520ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    /* Hinted so the fade stays on the compositor rather than repainting the
+       section on every frame. */
+    will-change: opacity, transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Printing must not print the animation's starting state.
+ *
+ * A page captured as a PDF is not scrolled: the observer never fires for
+ * anything below the first screen, so every revealed block below the fold
+ * would print blank. The same is true of a screenshot tool and of a reader
+ * who saves the page. Paper has no scrollbar, so on paper everything is
+ * already "in view". */
+@media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* The site navigation panel, on a phone.
+ *
+ * It slides down from the header rather than appearing, because a panel that
+ * appears where the thumb already is reads as a pop-up. The reduced-motion
+ * query is inherited from the block above: a reader who asked for no motion
+ * gets the panel, instantly. */
+@keyframes site-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #site-mobile-menu {
+    animation: site-panel-in 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 }
 

@@ -1,34 +1,97 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { getOverview, getSubscriberCounts, getNetworkStatus } from "@/lib/data";
+import {
+  getSubscriberCounts,
+  getNetworkStatus,
+  getDashboardAnalytics,
+} from "@/lib/data";
 import {
   attentionSummary,
   prioritise,
   attentionCount,
   ATTENTION_LINKS,
   provisioningHealth,
-  voucherSales,
   PROVISION_LABELS,
-  VOUCHER_LABELS,
 } from "@/lib/console/insights";
-import { formatMoney, formatMoneyCompact, monthLabel } from "@/lib/analytics";
 import {
-  Card,
-  StatStrip,
-  Table,
-  PageHeader,
-  EmptyState,
-} from "@/components/ui";
-import { HorizontalBarChart, LineChart, MixStrip } from "@/components/charts";
+  calculateArrears,
+  calculateArpu,
+  calculateMrr,
+  capUsageDistribution,
+  cashPosition,
+  collectionsByMonth,
+  formatBytes,
+  formatMoney,
+  formatMoneyShort,
+  growthSeries,
+  monthLabel,
+  planMix,
+  accessMix,
+  revenueByPlan,
+  revenueSeries,
+  readAccessMix,
+  readArpuTrend,
+  readArrearsAgeing,
+  readCapUsage,
+  readCashPosition,
+  readCollectionsByMonth,
+  readHotspotRevenue,
+  readPlanMix,
+  readRevenueConcentration,
+  readRevenueTrend,
+  readStateMix,
+  readSubscriberGrowth,
+  readSubscriberSeries,
+  readTraffic,
+  readVouchers,
+  stateMix,
+  subscriberSeries,
+  voucherSummary,
+} from "@/lib/analytics";
+import { Card, PageHeader, EmptyState } from "@/components/ui";
+import { BarChart, HorizontalBarChart } from "@/components/charts";
+import {
+  CashMeter,
+  DayColumns,
+  DivergingBars,
+  Figure,
+  GroupedColumns,
+  MixBar,
+  ProportionTiles,
+  Reading,
+  SectionLabel,
+  SplitRows,
+  TrendChart,
+} from "@/components/analytics-panels";
 
 export const dynamic = "force-dynamic";
 
 /**
+ * The operator's front door.
+ *
+ * THE ORDER OF THE PAGE IS THE ORDER OF THE QUESTIONS
+ *
+ * An operator opening this screen is asking, in this order: did the money
+ * arrive, how big is the business, are the people staying, is the network
+ * healthy, and is the hotspot selling. So the page answers in that order,
+ * and the answer to the first question — the cash — is the one block at
+ * the top that everything else is smaller than.
+ *
+ * EVERY PANEL ENDS IN A SENTENCE
+ *
+ * The reading under each panel is computed from the same rows the chart is
+ * drawn from, so it cannot disagree with the chart. It is the highest
+ * value thing on the page: an operator who reads one line should know
+ * what happened, without reading a single bar.
+ */
+
+/**
  * The state of a subscriber's access on the network.
  *
- * The colours are the console's three: the accent for working, copper for
+ * The colours are the console's: the accent for working, copper for
  * waiting, the danger colour for broken. There is no purple and no blue —
- * a state the reader has to decode is a state the reader has to think about.
+ * a state the reader has to decode is a state the reader has to think
+ * about.
  */
 const PROVISION_TONE: Record<string, string> = {
   applied: "text-emerald-400",
@@ -46,6 +109,70 @@ const PROVISION_TONE: Record<string, string> = {
  */
 const PROVISION_STATES = ["applied", "pending", "failed", "drifted"];
 
+/**
+ * The screens that answer a question this page can only summarise.
+ *
+ * The dashboard is the front door, not the whole house. Each of these is
+ * where the operator goes when the reading under a panel says "go and
+ * look at this".
+ */
+const DEEPER_LINKS = [
+  {
+    href: "/dashboard/reports",
+    title: "Reports",
+    description: "Revenue, subscriber movement and collections in full",
+  },
+  {
+    href: "/dashboard/profitability",
+    title: "Plan economics",
+    description: "What each package is worth, and what it is not collecting",
+  },
+  {
+    href: "/dashboard/arrears",
+    title: "Arrears",
+    description: "The invoices behind the money that has not landed",
+  },
+  {
+    href: "/dashboard/usage",
+    title: "Usage and FUP",
+    description: "Every metered subscriber and how much they used",
+  },
+  {
+    href: "/dashboard/attention",
+    title: "Action centre",
+    description: "Everything that needs a decision, worst first",
+  },
+];
+
+/**
+ * The colour of a band of data use.
+ *
+ * The bands have an order: a quarter of the cap is fine, the cap itself is
+ * a phone call. So the colour walks from the brand green to the danger
+ * red, and the reader finds the important band without reading a label.
+ */
+function bandColour(label: string): string {
+  if (label === "Under 25%") return "bg-emerald-300";
+  if (label === "25-50%") return "bg-emerald-400";
+  if (label === "50-75%") return "bg-emerald-500";
+  if (label === "75-100%") return "bg-amber-500";
+  return "bg-rose-500";
+}
+
+/** The colour of a connection, from the console's own badge palette. */
+function accessColour(label: string): string {
+  if (label === "PPPoE") return "bg-emerald-500";
+  if (label === "Hotspot") return "bg-amber-500";
+  return "bg-zinc-400";
+}
+
+function connectionColour(label: string): string {
+  if (label === "Fibre") return "bg-emerald-500";
+  if (label === "Wireless") return "bg-zinc-400";
+  if (label === "Fixed wireless") return "bg-amber-500";
+  return "bg-zinc-600";
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -53,51 +180,63 @@ export default async function DashboardPage({
 }) {
   const { denied } = await searchParams;
   const session = await requireStaff("/dashboard");
+  const now = new Date();
 
-  const [overview, counts, network, attention, provisioning, vouchers] =
-    await Promise.all([
-      getOverview(session),
-      getSubscriberCounts(session),
-      getNetworkStatus(session),
-      attentionSummary(session.tenantId),
-      provisioningHealth(session.tenantId),
-      voucherSales(session.tenantId),
-    ]);
+  // One read of the operator's book, and every panel is computed from it.
+  //
+  // The panels cannot disagree with each other, because they are all
+  // looking at the same rows from the same moment in time.
+  const [data, counts, network, attention, provisioning] = await Promise.all([
+    getDashboardAnalytics(session),
+    getSubscriberCounts(session),
+    getNetworkStatus(session),
+    attentionSummary(session.tenantId),
+    provisioningHealth(session.tenantId),
+  ]);
 
   // Worst first, so the band under the header is the one thing an operator
   // reads before anything else.
   const attentionItems = prioritise(attention);
+
+  // The money.
+  const cash = cashPosition(data.invoices, data.payments, now);
+  const mrrMinor = calculateMrr(data.subscriptions);
+  const arpuMinor = calculateArpu(data.subscriptions);
+  const arrears = calculateArrears(data.invoices, now).buckets;
+
+  // The series.
+  const revenue = revenueSeries(data.subscriptions, 6, now);
+  const book = subscriberSeries(data.subscriptions, 6, now);
+  const collections = collectionsByMonth(data.invoices, data.payments, 6, now);
+  const growth = growthSeries(data.subscriptions, 6, now);
+
+  // The book, as it stands.
+  const states = stateMix(data.subscriptions);
+  const plans = planMix(data.subscriptions);
+  const byPlan = revenueByPlan(data.subscriptions);
+  const access = accessMix(data.subscriptions);
+
+  // The network and the hotspot.
+  const usage = capUsageDistribution(data.usage);
+  const vouchers = voucherSummary(data.vouchers, now);
 
   // A new operator has nothing set up yet, and the setup guide is the most
   // useful thing the dashboard can offer them. An operator with six
   // subscribers and a wired router does not need it, and the space is
   // better spent on the network.
   const isNewOperator =
-    network.routers.length === 0 && overview.activeSubscribers === 0;
+    network.routers.length === 0 && states.active === 0;
 
-  const voucherBucket = (bucket: string) =>
-    vouchers.find((v) => v.bucket === bucket);
-  const shelfValue =
-    voucherBucket("unused")?.amountMinor ?? 0n;
-  const soldValue = voucherBucket("active")?.amountMinor ?? 0n;
-
-  const statusBreakdown = [
-    {
-      label: "Active",
-      value: overview.activeSubscribers,
-      color: "#2E9E82",
-    },
-    {
-      label: "Trial",
-      value: overview.trialSubscribers,
-      color: "#8A97A6",
-    },
-    {
-      label: "Suspended",
-      value: overview.suspendedSubscribers,
-      color: "#E06865",
-    },
+  const stateSegments = [
+    { label: "Paying", value: states.active, className: "bg-emerald-500" },
+    { label: "On trial", value: states.trial, className: "bg-zinc-400" },
+    { label: "Suspended", value: states.suspended, className: "bg-amber-500" },
+    { label: "Expired", value: states.expired, className: "bg-rose-500" },
+    { label: "Cancelled", value: states.cancelled, className: "bg-zinc-600" },
+    { label: "Other", value: states.other, className: "bg-zinc-700" },
   ];
+
+  const totalMrr = plans.reduce((s, p) => s + p.mrrMinor, 0n);
 
   return (
     <>
@@ -176,154 +315,514 @@ export default async function DashboardPage({
         </section>
       )}
 
-      {/* The four figures, on one band.
-          They were four separate cards, which made four unrelated widgets
-          out of one statement. They are the same statement now, with the
-          rules between them drawn as hairlines. */}
-      <StatStrip
-        className="mb-5"
-        stats={[
-          {
-            label: "Active subscribers",
-            value: overview.activeSubscribers,
-            hint: `${counts.expiringSoon} expiring within 7 days`,
-          },
-          {
-            label: "MRR",
-            value: formatMoneyCompact(overview.mrrMinor),
-            hint: `ARPU ${formatMoney(overview.arpuMinor)}`,
-            tone: "good",
-          },
-          {
-            label: "Outstanding",
-            value: formatMoneyCompact(overview.outstandingMinor),
-            hint: `${overview.collectionRatePercent.toFixed(0)}% collected`,
-            tone: overview.outstandingMinor > 0n ? "warn" : "good",
-          },
-          {
-            label: "Net growth (30d)",
-            value: `${overview.netGrowthLast30 >= 0 ? "+" : ""}${overview.netGrowthLast30}`,
-            hint: `${overview.newLast30} new · ${overview.churnedLast30} churned`,
-            tone: overview.netGrowthLast30 >= 0 ? "good" : "bad",
-          },
-        ]}
-      />
+      {/* THE STATE OF THE BUSINESS.
+          One block, bigger than everything below it, because the money is
+          the question the page is really about. The cash is on the left
+          because it is the answer; the supporting figures sit to its right
+          like the rest of a statement. */}
+      <section className="mb-8 overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/70 to-zinc-900/40 shadow-console">
+        <div className="px-5 py-5 sm:px-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-[17px] font-semibold tracking-tight text-zinc-100">
+              The state of the business
+            </h2>
+            <span className="text-[12px] text-zinc-500">
+              {now.toISOString().slice(0, 10)} · {session.tenantName}
+            </span>
+          </div>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-3">
+          <div className="mt-5 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+            <div className="min-w-0">
+              <Figure
+                label="Cash collected"
+                value={formatMoney(cash.collectedMinor)}
+                size="lg"
+                tone="good"
+                hint={`${cash.collectionRatePercent.toFixed(0)}% of the ${formatMoney(
+                  cash.billedMinor,
+                )} billed has landed`}
+              />
+              <div className="mt-5">
+                <CashMeter
+                  collected={Number(cash.collectedMinor / 100n)}
+                  outstanding={Number(cash.outstandingMinor / 100n)}
+                  labels={["Collected", "Still owing"]}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+              <Figure
+                label="Still owing"
+                value={formatMoney(cash.outstandingMinor)}
+                tone={cash.outstandingMinor > 0n ? "warn" : "good"}
+                hint={
+                  cash.unpaidInvoiceCount === 0
+                    ? "Nothing outstanding"
+                    : `${cash.unpaidInvoiceCount} unpaid invoice${
+                        cash.unpaidInvoiceCount === 1 ? "" : "s"
+                      }`
+                }
+              />
+              <Figure
+                label="MRR"
+                value={formatMoney(mrrMinor)}
+                hint={`ARPU ${formatMoney(arpuMinor)}`}
+              />
+              <Figure
+                label="Paying subscribers"
+                value={states.active}
+                hint={`${states.total} subscriptions in the book`}
+              />
+              <Figure
+                label="Collection rate"
+                value={`${cash.collectionRatePercent.toFixed(0)}%`}
+                hint={`${cash.paidInvoiceCount} of ${cash.invoiceCount} invoices settled`}
+              />
+            </div>
+          </div>
+
+          <Reading>{readCashPosition(cash)}</Reading>
+        </div>
+      </section>
+
+      {/* ----------------------------------------------------------------
+          MONEY
+          ---------------------------------------------------------------- */}
+      <SectionLabel>Money</SectionLabel>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Card
-          title="Subscriber growth"
-          description="Added versus churned, last 6 months"
+          title="Revenue earned"
+          description="What the book was worth at the end of each month"
           className="lg:col-span-2"
         >
-          <LineChart
-            data={overview.growthSeries.map((g) => ({
-              label: monthLabel(g.month),
-              added: g.added,
-              churned: -g.churned,
+          <TrendChart
+            data={revenue.map((point) => ({
+              label: monthLabel(point.month),
+              revenue: Number(point.mrrMinor / 100n),
             }))}
             series={[
-              { key: "added", color: "#2E9E82", label: "Added" },
-              { key: "churned", color: "#E06865", label: "Churned" },
+              {
+                key: "revenue",
+                label: "Recurring revenue",
+                stroke: "stroke-emerald-500",
+                fill: "fill-emerald-500/10",
+                dot: "bg-emerald-500",
+              },
             ]}
-            formatValue={(v) => String(v)}
+            formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
           />
+          <Reading>{readRevenueTrend(revenue)}</Reading>
         </Card>
 
-        <Card title="Subscriber mix">
-          {statusBreakdown.every((s) => s.value === 0) ? (
-            <EmptyState message="No subscribers yet." />
-          ) : (
-            <MixStrip data={statusBreakdown} />
-          )}
+        <Card
+          title="Average revenue per subscriber"
+          description="What one subscriber is worth a month"
+        >
+          <TrendChart
+            data={revenue.map((point) => ({
+              label: monthLabel(point.month),
+              arpu: Number(point.arpuMinor / 100n),
+            }))}
+            series={[
+              {
+                key: "arpu",
+                label: "ARPU",
+                stroke: "stroke-amber-500",
+                dot: "bg-amber-500",
+              },
+            ]}
+            formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
+            height={170}
+          />
+          <Reading>{readArpuTrend(revenue)}</Reading>
         </Card>
       </div>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Card
-          title="Arrears ageing"
-          description="Unpaid invoices by how overdue they are"
+          title="Billed against collected"
+          description="What was raised each month, and how much of it landed"
+          className="lg:col-span-2"
           action={
             <Link
-              href="/dashboard/invoices"
-              className="text-xs text-zinc-400 hover:text-emerald-400"
+              href="/dashboard/payments"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
             >
-              View invoices
+              Payments →
             </Link>
           }
         >
-          {overview.arrears.every((b) => b.count === 0) ? (
+          <GroupedColumns
+            columns={collections.map((month) => ({
+              label: monthLabel(month.month),
+              values: [
+                {
+                  value: Number(month.billedMinor / 100n),
+                  className: "bg-zinc-500",
+                },
+                {
+                  value: Number(month.collectedMinor / 100n),
+                  className: "bg-emerald-500",
+                },
+              ],
+            }))}
+            legend={[
+              { label: "Billed", className: "bg-zinc-500" },
+              { label: "Collected", className: "bg-emerald-500" },
+            ]}
+            formatValue={(v) => v.toLocaleString("en-KE")}
+          />
+          <Reading>{readCollectionsByMonth(collections)}</Reading>
+        </Card>
+
+        <Card
+          title="Arrears by age"
+          description="Unpaid invoices by how late they are"
+          action={
+            <Link
+              href="/dashboard/arrears"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
+            >
+              Arrears →
+            </Link>
+          }
+        >
+          {arrears.every((bucket) => bucket.count === 0) ? (
             <EmptyState message="Nothing outstanding. Every invoice is settled." />
           ) : (
-            <Table headers={["Bucket", "Invoices", "Amount"]}>
-              {overview.arrears.map((b) => (
-                <tr key={b.label}>
-                  <td className="px-3 py-2 text-zinc-300">{b.label}</td>
-                  <td className="px-3 py-2 font-mono text-zinc-400">{b.count}</td>
-                  <td className="px-3 py-2 font-mono text-zinc-200">
-                    {formatMoney(b.amountMinor)}
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-
-        <Card
-          title="Revenue by plan"
-          description="MRR contribution per package"
-        >
-          {overview.revenueByPlan.length === 0 ? (
-            <EmptyState message="No revenue-bearing subscriptions." />
-          ) : (
-            <HorizontalBarChart
-              data={overview.revenueByPlan.map((p) => ({
-                label: p.plan,
-                value: Number(p.mrrMinor / 100n),
-              }))}
-              formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
-            />
-          )}
-        </Card>
-
-        <Card
-          title="Hotspot vouchers"
-          description="Codes on the shelf and codes sold"
-          action={
-            <Link
-              href="/dashboard/vouchers"
-              className="text-xs text-zinc-400 hover:text-emerald-400"
-            >
-              Open
-            </Link>
-          }
-        >
-          {vouchers.length === 0 ? (
-            <EmptyState message="No vouchers generated yet." />
-          ) : (
             <>
-              <dl className="space-y-2 text-sm">
-                <Row
-                  label={VOUCHER_LABELS.unused}
-                  value={voucherBucket("unused")?.itemCount ?? 0}
-                />
-                <Row
-                  label={VOUCHER_LABELS.active}
-                  value={voucherBucket("active")?.itemCount ?? 0}
-                />
-                <Row
-                  label={VOUCHER_LABELS.expired}
-                  value={voucherBucket("expired")?.itemCount ?? 0}
-                />
-              </dl>
-              <dl className="mt-3 space-y-2 border-t border-zinc-800 pt-3 text-sm">
-                <Row label="Value on the shelf" value={formatMoney(shelfValue)} />
-                <Row label="Value sold" value={formatMoney(soldValue)} />
-              </dl>
+              <BarChart
+                data={arrears.map((bucket) => ({
+                  label: bucket.label,
+                  value: Number(bucket.amountMinor / 100n),
+                }))}
+                formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
+                colour="copper"
+                height={150}
+              />
+              <Reading>
+                {readArrearsAgeing(arrears, cash.oldestUnpaidDays)}
+              </Reading>
             </>
           )}
         </Card>
       </div>
 
+      <Card
+        title="Revenue by plan"
+        description="What each package brings in every month"
+        className="mb-8"
+        action={
+          <Link
+            href="/dashboard/profitability"
+            className="text-xs text-zinc-400 transition hover:text-emerald-400"
+          >
+            Plan economics →
+          </Link>
+        }
+      >
+        {byPlan.length === 0 ? (
+          <EmptyState message="No revenue-bearing subscriptions." />
+        ) : (
+          <>
+            <HorizontalBarChart
+              data={byPlan.map((plan) => ({
+                label: plan.plan,
+                value: Number(plan.mrrMinor / 100n),
+              }))}
+              formatValue={(v) => `KES ${v.toLocaleString("en-KE")}`}
+              labelWidth={170}
+            />
+            <Reading>{readRevenueConcentration(plans)}</Reading>
+          </>
+        )}
+      </Card>
+
+      {/* ----------------------------------------------------------------
+          PEOPLE
+          ---------------------------------------------------------------- */}
+      <SectionLabel>People</SectionLabel>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <Card
+          title="Subscribers over time"
+          description="The book, and the paying part of it"
+          className="lg:col-span-2"
+        >
+          <TrendChart
+            data={book.map((point) => ({
+              label: monthLabel(point.month),
+              total: point.total,
+              paying: point.paying,
+            }))}
+            series={[
+              {
+                key: "total",
+                label: "Subscriptions",
+                stroke: "stroke-zinc-400",
+                dot: "bg-zinc-400",
+              },
+              {
+                key: "paying",
+                label: "Paying",
+                stroke: "stroke-emerald-500",
+                fill: "fill-emerald-500/10",
+                dot: "bg-emerald-500",
+              },
+            ]}
+            formatValue={(v) => String(v)}
+          />
+          <Reading>{readSubscriberSeries(book)}</Reading>
+        </Card>
+
+        <Card title="State of the book" description="Where every subscription stands">
+          <MixBar segments={stateSegments} />
+          <Reading>{readStateMix(states)}</Reading>
+        </Card>
+      </div>
+
+      <div className="mb-8 grid gap-4 lg:grid-cols-3">
+        <Card
+          title="Added against churned"
+          description="Who joined, and who left"
+          className="lg:col-span-2"
+        >
+          <DivergingBars
+            data={growth.map((month) => ({
+              label: monthLabel(month.month),
+              added: month.added,
+              churned: month.churned,
+            }))}
+          />
+          <Reading>{readSubscriberGrowth(growth)}</Reading>
+        </Card>
+
+        <Card title="Plan mix" description="Who is on which package">
+          {plans.length === 0 ? (
+            <EmptyState message="No paying subscriptions yet." />
+          ) : (
+            <>
+              <ProportionTiles
+                tiles={plans.map((plan) => ({
+                  label: plan.plan,
+                  value: plan.subscribers,
+                  detail: `${formatMoneyShort(plan.mrrMinor)} a month`,
+                  share:
+                    totalMrr === 0n
+                      ? 0
+                      : Number((plan.mrrMinor * 100n) / totalMrr),
+                  className: "bg-emerald-500",
+                }))}
+              />
+              <Reading>{readPlanMix(plans)}</Reading>
+            </>
+          )}
+        </Card>
+      </div>
+
+      {/* ----------------------------------------------------------------
+          NETWORK AND USAGE
+          ---------------------------------------------------------------- */}
+      <SectionLabel>Network and usage</SectionLabel>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <Card
+          title="Data used per subscriber"
+          description="How much of their cap each subscriber has used"
+          className="lg:col-span-2"
+          action={
+            <Link
+              href="/dashboard/usage"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
+            >
+              Usage →
+            </Link>
+          }
+        >
+          <GroupedColumns
+            columns={usage.buckets.map((bucket) => ({
+              label: bucket.label,
+              values: [
+                { value: bucket.count, className: bandColour(bucket.label) },
+              ],
+            }))}
+            formatValue={(v) => String(v)}
+            height={150}
+          />
+          <Reading>{readCapUsage(usage)}</Reading>
+        </Card>
+
+        <Card
+          title="Traffic this period"
+          description="What the network carried, and who is near their cap"
+        >
+          <Figure
+            label="Total traffic"
+            value={formatBytes(usage.totalBytes)}
+            size="md"
+          />
+          <dl className="mt-4 space-y-3 border-t border-zinc-800 pt-4">
+            <Row
+              label="Per metered subscriber"
+              value={formatBytes(usage.averageBytes)}
+            />
+            <Row
+              label="Over their cap"
+              value={String(usage.overCap)}
+              tone={usage.overCap > 0 ? "text-amber-400" : "text-emerald-400"}
+            />
+            <Row
+              label="Within a quarter of the cap"
+              value={String(usage.nearCap)}
+            />
+            <Row label="Subscribers metered" value={String(usage.subscribers)} />
+          </dl>
+          <Reading>{readTraffic(usage)}</Reading>
+        </Card>
+      </div>
+
+      <Card
+        title="How subscribers connect"
+        description="How they get on the network, and what they are plugged into"
+        className="mb-8"
+      >
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <div className="text-[12px] font-medium uppercase tracking-[0.1em] text-zinc-500">
+              How they get on
+            </div>
+            <div className="mt-3">
+              <SplitRows
+                rows={access.accessTypes.map((row) => ({
+                  label: row.label,
+                  value: row.count,
+                  className: accessColour(row.label),
+                }))}
+                total={access.live}
+              />
+            </div>
+          </div>
+          <div>
+            <div className="text-[12px] font-medium uppercase tracking-[0.1em] text-zinc-500">
+              What they are on
+            </div>
+            <div className="mt-3">
+              <SplitRows
+                rows={access.connectionTypes.map((row) => ({
+                  label: row.label,
+                  value: row.count,
+                  className: connectionColour(row.label),
+                }))}
+                total={access.live}
+              />
+            </div>
+          </div>
+        </div>
+        <Reading>{readAccessMix(access)}</Reading>
+      </Card>
+
+      {/* ----------------------------------------------------------------
+          HOTSPOT
+          ---------------------------------------------------------------- */}
+      <SectionLabel>Hotspot</SectionLabel>
+
+      <div className="mb-8 grid gap-4 lg:grid-cols-3">
+        <Card
+          title="Voucher shelf"
+          description="Codes made, sold and expired"
+          className="lg:col-span-2"
+          action={
+            <Link
+              href="/dashboard/vouchers"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
+            >
+              Vouchers →
+            </Link>
+          }
+        >
+          {vouchers.total === 0 ? (
+            <EmptyState message="No vouchers generated yet." />
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <Figure
+                  label="On the shelf"
+                  value={vouchers.onShelfCount}
+                  size="md"
+                  hint={formatMoneyShort(vouchers.onShelfValue)}
+                />
+                <Figure
+                  label="Redeemed"
+                  value={vouchers.redeemedCount}
+                  size="md"
+                  tone="good"
+                  hint={formatMoneyShort(vouchers.redeemedValue)}
+                />
+                <Figure
+                  label="Expired"
+                  value={vouchers.expiredCount}
+                  size="md"
+                  tone={vouchers.expiredCount > 0 ? "warn" : "neutral"}
+                  hint={formatMoneyShort(vouchers.expiredValue)}
+                />
+                <Figure
+                  label="Disabled"
+                  value={vouchers.disabledCount}
+                  size="md"
+                  hint={formatMoneyShort(vouchers.disabledValue)}
+                />
+              </div>
+              <Reading>{readVouchers(vouchers)}</Reading>
+            </>
+          )}
+        </Card>
+
+        <Card
+          title="Hotspot revenue"
+          description="Redemptions, day by day"
+          action={
+            <Link
+              href="/dashboard/hotspot"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
+            >
+              Portal →
+            </Link>
+          }
+        >
+          <DayColumns
+            days={vouchers.byDay.map((day) => ({
+              day: day.day,
+              label: day.day.slice(8),
+              count: day.count,
+            }))}
+          />
+          <div className="mt-4 grid grid-cols-2 gap-4 border-t border-zinc-800 pt-4">
+            <Figure
+              label="Last 7 days"
+              value={formatMoneyShort(vouchers.soldLast7Value)}
+              size="sm"
+              hint={`${vouchers.soldLast7Count} redemption${
+                vouchers.soldLast7Count === 1 ? "" : "s"
+              }`}
+            />
+            <Figure
+              label="Last 30 days"
+              value={formatMoneyShort(vouchers.soldLast30Value)}
+              size="sm"
+              hint={`${vouchers.soldLast30Count} redemption${
+                vouchers.soldLast30Count === 1 ? "" : "s"
+              }`}
+            />
+          </div>
+          <Reading>{readHotspotRevenue(vouchers)}</Reading>
+        </Card>
+      </div>
+
+      {/* ----------------------------------------------------------------
+          THE NETWORK, AND THE REST OF THE CONSOLE
+          ---------------------------------------------------------------- */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card
           title="Network & access"
@@ -332,7 +831,7 @@ export default async function DashboardPage({
           action={
             <Link
               href="/dashboard/network"
-              className="text-xs text-zinc-400 hover:text-emerald-400"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
             >
               Open
             </Link>
@@ -356,7 +855,7 @@ export default async function DashboardPage({
                       {r.wiringStatus === "wired" ? "wired" : "not wired"}
                     </span>
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                  <div className="mt-0.5 font-mono text-[11.5px] text-zinc-500">
                     {[r.ipAddress, r.lastVerifiedAt
                       ? `checked ${r.lastVerifiedAt
                           .toISOString()
@@ -370,7 +869,7 @@ export default async function DashboardPage({
           )}
 
           <div className="mt-4 border-t border-zinc-800 pt-3">
-            <div className="text-[11px] uppercase tracking-wide text-zinc-500">
+            <div className="text-[12px] font-medium uppercase tracking-[0.1em] text-zinc-500">
               Subscriber access
             </div>
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
@@ -393,7 +892,7 @@ export default async function DashboardPage({
             action={
               <Link
                 href="/dashboard/setup"
-                className="text-xs text-emerald-400 hover:text-emerald-300"
+                className="text-xs text-emerald-400 transition hover:text-emerald-300"
               >
                 Open setup guide
               </Link>
@@ -409,40 +908,65 @@ export default async function DashboardPage({
           </Card>
         ) : (
           <Card
-            title="Trials"
-            description="14-day free trials on the platform"
+            title="Trials and tickets"
+            description="What is still running on the platform"
             action={
               <Link
                 href="/dashboard/subscriptions"
-                className="text-xs text-zinc-400 hover:text-emerald-400"
+                className="text-xs text-zinc-400 transition hover:text-emerald-400"
               >
                 Open
               </Link>
             }
           >
-            <dl className="space-y-2 text-sm">
-              <Row label="In trial" value={overview.trialSubscribers} />
+            <dl className="space-y-2.5 text-sm">
+              <Row label="In trial" value={String(states.trial)} />
+              <Row label="Usage records" value={String(network.liveSessions)} />
+              <Row label="Open tickets" value={String(network.openTickets)} />
               <Row
-                label="Auto-convert enabled"
-                value="per subscription"
+                label="Expiring within 7 days"
+                value={String(counts.expiringSoon)}
               />
-            </dl>
-            <dl className="mt-3 space-y-2 border-t border-zinc-800 pt-3 text-sm">
-              <Row label="Usage records" value={network.liveSessions} />
-              <Row label="Open tickets" value={network.openTickets} />
             </dl>
           </Card>
         )}
+      </div>
+
+      {/* The screens that answer a question this page can only summarise. */}
+      <SectionLabel>Go deeper</SectionLabel>
+      <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {DEEPER_LINKS.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="group rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 transition hover:border-emerald-500/40 hover:bg-zinc-900/80"
+          >
+            <div className="text-[13px] font-medium text-zinc-200">
+              {link.title}
+            </div>
+            <div className="mt-1 text-[12px] leading-snug text-zinc-500">
+              {link.description}
+            </div>
+          </Link>
+        ))}
       </div>
     </>
   );
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function Row({
+  label,
+  value,
+  tone = "text-zinc-200",
+}: {
+  label: string;
+  value: React.ReactNode;
+  tone?: string;
+}) {
   return (
-    <div className="flex items-center justify-between">
-      <dt className="text-zinc-500">{label}</dt>
-      <dd className="font-mono text-zinc-200">{value}</dd>
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-[12.5px] text-zinc-500">{label}</dt>
+      <dd className={`font-mono text-[12.5px] tabular ${tone}`}>{value}</dd>
     </div>
   );
 }

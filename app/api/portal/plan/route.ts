@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withTenant } from "@/lib/db";
 import { portalApiSession } from "@/lib/portal/session";
 import { applyPlanChange } from "@/lib/billing/proration";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
+import { seeOther } from "@/lib/http";
 
 const Body = z.object({
   planId: z.string().uuid(),
@@ -41,7 +41,7 @@ type PlanChangeResult =
 
 export async function POST(req: Request) {
   const session = await portalApiSession();
-  if (!session) return NextResponse.redirect(new URL("/portal/login", req.url));
+  if (!session) return seeOther(new URL("/portal/login", req.url));
 
   const limited = await limit(req, BUDGETS.general, { tenantId: session.tenantId });
   if (limited) return limited;
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     strategy: form.get("strategy"),
   });
   if (!parsed.success) {
-    return NextResponse.redirect(new URL("/portal/plan?error=invalid", req.url));
+    return seeOther(new URL("/portal/plan?error=invalid", req.url));
   }
 
   const result = await withTenant<PlanChangeResult>(
@@ -203,5 +203,5 @@ export async function POST(req: Request) {
       destination.searchParams.set("amount", result.netMinor);
     }
   }
-  return NextResponse.redirect(destination);
+  return seeOther(destination);
 }

@@ -114,6 +114,12 @@ const NOT_FORCED_TABLES = new Set([
   // session and a password-reset token, which are exempt for the same
   // reason.
   "site_collectors",
+  // An API key is looked up by the hash of the bearer token, before the
+  // tenant is known — the tenant is a property of the row being looked up,
+  // so a policy requiring app.tenant_id can never be satisfied by that
+  // query. Found the first time a key was actually verified: every valid
+  // key was rejected as unrecognised. Same circularity as sessions.
+  "api_keys",
 ]);
 
 async function main() {

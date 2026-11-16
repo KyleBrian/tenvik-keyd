@@ -62,6 +62,14 @@ async function main() {
   } catch (err) {
     check("login", false, err instanceof Error ? err.message : String(err));
     console.log("\nCannot continue without a session.");
+
+    // The socket is already open — login() connects before it authenticates —
+    // so returning here without closing it leaves a live TCP handle holding
+    // the Node event loop open. The process then does not exit: it sits there
+    // after printing its verdict, and in CI that is a timeout rather than the
+    // failure that actually happened. Close it and let the exit code speak.
+    client.close();
+    process.exitCode = 1;
     return;
   }
 
@@ -129,7 +137,7 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  section("6. idempotency — apply again, nothing should change");
+  section("6. idempotency — apply again, nothing new is created");
   // -------------------------------------------------------------------------
   const second = await client.configureRadius({
     serverIp: radiusIp,
@@ -141,18 +149,61 @@ async function main() {
       `  ${change.action.toUpperCase().padEnd(9)} ${change.step} ${change.detail ?? ""}`,
     );
   }
+
+  // The radius-client step ALWAYS reports "updated", and that is correct
+  // behaviour, not a bug: RouterOS never returns a shared secret in print
+  // output, so the client cannot tell whether the stored secret is the one it
+  // wants, and rewrites it every time (see configureRadius in
+  // lib/network/routeros.ts).
+  //
+  // This check used to assert that every step said "unchanged". That can
+  // never be true against any router, real or simulated, so the proof could
+  // never pass — and a proof that can never pass is not a proof, it is a
+  // script nobody runs. The property that actually matters is the one below:
+  // a second run creates nothing and breaks nothing.
+  const radiusAfter = await client.command(["/radius/print"]);
+  const matching = radiusAfter.filter((row) => row["address"] === radiusIp);
+
   check(
-    "second apply is a no-op",
-    second.every((c) => c.action === "unchanged"),
+    "second apply creates nothing and fails nothing",
+    second.every((c) => c.action !== "created" && c.action !== "failed"),
     second.map((c) => `${c.step}=${c.action}`).join(", "),
+  );
+
+  check(
+    "still exactly one RADIUS client for that server",
+    matching.length === 1,
+    `${matching.length} entr${matching.length === 1 ? "y" : "ies"}`,
+  );
+
+  const wiringAgain = await client.verifyRadiusWiring({ serverIp: radiusIp, coaPort });
+  check(
+    "the wiring still verifies after a second apply",
+    wiringAgain.every((item) => item.ok),
+    wiringAgain.filter((item) => !item.ok).map((item) => item.step).join("; ") ||
+      "all checks pass",
   );
 
   // -------------------------------------------------------------------------
   section("7. write path — create a hotspot user and a PPPoE secret");
   // -------------------------------------------------------------------------
+  //
+  // The names carry the run's timestamp, and the rows are removed again at the
+  // end of the section.
+  //
+  // The first version used fixed names ("tenvik-probe-user") and left them
+  // behind. The second run against the same router then failed with
+  // `failure: already have user with this name for this server` — so the
+  // script could only ever be run once per router, and the failure it produced
+  // on every later run had nothing to do with the client it was testing. A
+  // proof that dirties the thing it is proving is a proof you stop running.
+  const suffix = Date.now().toString(36).slice(-6);
+  const hotspotName = `tenvik-probe-${suffix}`;
+  const pppName = `tenvik-pppoe-${suffix}`;
+
   try {
     const user = await client.addHotspotUser({
-      name: "tenvik-probe-user",
+      name: hotspotName,
       password: "probe-secret",
     });
     check("addHotspotUser", Boolean(user[".id"]), `.id=${user[".id"]}`);
@@ -166,7 +217,7 @@ async function main() {
 
   try {
     const secretRow = await client.addPppSecret({
-      name: "tenvik-probe-pppoe",
+      name: pppName,
       password: "probe-secret",
     });
     check("addPppSecret", Boolean(secretRow[".id"]), `.id=${secretRow[".id"]}`);
@@ -185,10 +236,30 @@ async function main() {
   console.log(`  ppp secrets after write  : ${pppAfter.length}`);
   check(
     "written rows are visible",
-    hotspotAfter.some((r) => r["name"] === "tenvik-probe-user") &&
-      pppAfter.some((r) => r["name"] === "tenvik-probe-pppoe"),
+    hotspotAfter.some((r) => r["name"] === hotspotName) &&
+      pppAfter.some((r) => r["name"] === pppName),
     "read-back found the rows we just wrote",
   );
+
+  // Leave the router as it was found.
+  try {
+    await client.removeHotspotUser(hotspotName);
+    await client.removePppSecret(pppName);
+    const cleanHotspot = await client.command(["/ip/hotspot/user/print"]);
+    const cleanPpp = await client.command(["/ppp/secret/print"]);
+    check(
+      "the probe rows were removed again",
+      !cleanHotspot.some((r) => r["name"] === hotspotName) &&
+        !cleanPpp.some((r) => r["name"] === pppName),
+      "the router is back as it was",
+    );
+  } catch (err) {
+    check(
+      "the probe rows were removed again",
+      false,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
 
   // -------------------------------------------------------------------------
   section("8. live sessions");
@@ -226,5 +297,9 @@ async function main() {
 
 main().catch((err) => {
   console.error("\nScript crashed:", err);
-  process.exitCode = 1;
+  // Exit rather than set a code. A crash can happen with the socket still
+  // open — an unhandled `!trap` in one of the reads, for instance — and an
+  // open socket keeps the event loop alive. The script would then print its
+  // crash and refuse to die, which in CI is a timeout that hides the crash.
+  process.exit(1);
 });

@@ -44,7 +44,7 @@ export default async function HotspotIndexPage({
 
   if (!tenant) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F4F2EC] px-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F2EC] px-gutter">
         <div className="max-w-sm text-center">
           <h1 className="text-[20px] font-semibold text-[#14181B]">
             This portal is not set up

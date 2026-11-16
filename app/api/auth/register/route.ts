@@ -1,7 +1,13 @@
-import { NextResponse } from "next/server";
+import { landingFor } from "@/lib/landing";
 import { z } from "zod";
+import {
+  createSession,
+  sessionCookieOptions,
+  SESSION_COOKIE_NAME,
+  requestContext,
+} from "@/lib/auth";
 import { registerOperator } from "@/lib/auth/register";
-import { databaseUnavailable, requestId } from "@/lib/http";
+import { databaseUnavailable, requestId, seeOther } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +43,7 @@ export async function POST(req: Request) {
   const id = requestId();
 
   const fail = (msg: string) =>
-    NextResponse.redirect(
+    seeOther(
       new URL(`/sign-up?error=${encodeURIComponent(msg)}`, req.url),
     );
 
@@ -134,11 +140,21 @@ export async function POST(req: Request) {
     console.error("[register] could not record the lead", error);
   }
 
-  return NextResponse.redirect(
-    new URL(
-      "/login?error=" +
-        encodeURIComponent("Check your email to verify your account, then sign in."),
-      req.url,
-    ),
+  const ctx = await requestContext();
+  const { token, expiresAt } = await createSession({
+    staffUserId: result.staffUserId,
+    tenantId: result.tenantId,
+    ...ctx,
+  });
+
+  // The first thing a new operator needs is the router connected, not an
+  // empty dashboard. Once a router is registered, the dashboard is where
+  // they land.
+  const target = new URL(
+    (await landingFor(result.tenantId)) + "?welcome=1",
+    req.url,
   );
+  const res = seeOther(target);
+  res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
+  return res;
 }

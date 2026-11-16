@@ -109,15 +109,25 @@ Tenvik ──writes──> FreeRADIUS <──asks── MikroTik ──> Subscri
 
 ## Quick start
 
-### With Docker (recommended)
+### What is actually required
 
-```bash
-git clone <your-repo> tenvik && cd tenvik
+**Node 20.9+ and PostgreSQL 15+.** That is the whole list.
 
-cp .env.example .env
-```
+**Docker is not required. WSL is not required. Kubernetes is not required.**
+They are three ways to *operate* a deployment that you already know how to
+run, and every one of them is optional. The platform is a Next.js application
+and a Postgres database; if you have those, you have the platform.
 
-Fill in `.env`. Three values are mandatory:
+This matters for the operators this is built for. A Kenyan ISP running one
+server in an office, or a VPS in Nairobi, should not have to install a
+container runtime to bill its customers — and on Windows, Docker Desktop
+needs WSL2, which is a second install, a reboot, and a class of problem
+nobody signed up for.
+
+So: `pnpm install`, point `POSTGRES_PRISMA_URL` at a Postgres, run
+`pnpm db:setup`, run `pnpm dev`. Done.
+
+### The three values that are mandatory
 
 ```bash
 # Generate each with:
@@ -126,6 +136,57 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 APP_ENCRYPTION_KEY=<64 hex characters>   # encrypts credentials at rest
 CRON_SECRET=<32+ random characters>      # the worker's bearer token
 POSTGRES_PASSWORD=<something long>       # the database
+```
+
+### On one machine, without Docker (the default)
+
+```bash
+pnpm install
+cp .env.example .env      # fill it in
+pnpm db:setup             # migrate, verify isolation, check schema
+pnpm dev
+```
+
+You need Postgres 15 or later on the machine. The `db:setup` script applies
+every migration in order, runs the tenant-isolation check and compares the
+database against the schema — so if it finishes, the database is correct.
+
+If you do not already have a Postgres, you do not need Docker to get one:
+
+```powershell
+# Windows — unpacks the binaries into a private folder; no service, no
+# administrator prompt, nothing installed system-wide.
+npm install --prefix "$env:LOCALAPPDATA\tenvik-pgtools" `
+    @embedded-postgres/windows-x64@17.11.0-beta.19
+
+pwsh scripts/pg-bootstrap.ps1
+```
+
+```bash
+# Linux — the stock packages
+sudo apt-get install -y postgresql-15
+bash scripts/pg-bootstrap.sh
+```
+
+Both scripts create the `app_user` role, the database and the FreeRADIUS
+schema, and neither touches the application. Delete the folder and every
+trace is gone.
+
+> **A note on Windows and `prisma generate`.** Prisma checks for updates on
+> startup, and on a network where that check cannot complete it hangs
+> indefinitely — which means `pnpm install`, `pnpm build` and CI all appear
+> to freeze. Set `CHECKPOINT_DISABLE=1` in the environment to skip it. If a
+> Prisma command ever seems to do nothing at all, that is the reason.
+
+### With Docker (optional)
+
+Use this when you want the whole stack — Postgres, Redis, the app, the
+worker, nginx — brought up together. It is a convenience, not a requirement.
+
+```bash
+git clone <your-repo> tenvik && cd tenvik
+
+cp .env.example .env
 ```
 
 Then:
@@ -138,20 +199,9 @@ docker compose exec web pnpm db:setup     # migrate, verify isolation, check sch
 The platform is on `http://localhost:8080`. nginx terminates TLS in front of
 it; point a certificate at `deploy/nginx/certs/` when you have one.
 
-### Without Docker
+### The demo operator, if you want one
 
-```bash
-pnpm install
-cp .env.example .env      # fill it in
-pnpm db:setup             # migrate, verify isolation, check schema
-pnpm dev
-```
-
-You need Postgres 15 or later. The `db:setup` script applies every migration
-in order, runs the tenant-isolation check and compares the database against
-the schema — so if it finishes, the database is correct.
-
-It does not seed a demo operator. The database comes up empty, and the chart
+The platform does not seed a demo operator. The database comes up empty, and the chart
 of accounts and the starter packages are made for each operator when they
 sign up. If you want the demo operator to look at screens with content in
 them, run `pnpm db:seed:demo` — and remove it afterwards with

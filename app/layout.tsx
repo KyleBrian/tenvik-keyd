@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { clerkEnabled } from "@/lib/clerk-config";
 import "./globals.css";
+import { themeScript } from "@/components/theme-toggle";
 
 /**
  * The document shell.
@@ -109,6 +110,32 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
+        {/*
+          The theme is settled before the first paint.
+
+          A dark-theme operator would otherwise see a white flash on every
+          page load: the document paints in the light theme, and only then
+          does React read the stored preference and flip it. One line of
+          script in the head is the whole fix.
+        */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/*
+          The no-JavaScript escape for the site's arrival animation.
+
+          `[data-reveal]` starts at opacity 0 and is revealed by an
+          IntersectionObserver. With scripting off there is no observer, so
+          nothing would ever set `data-visible` and every section below the
+          hero would render blank. A page that looks broken without JavaScript
+          is a worse outcome than a page with no animation.
+
+          It goes in <head> rather than at the end of <body> so the rule is
+          in place before the first paint — otherwise the un-revealed content
+          flashes into view and then disappears again, which is the one thing
+          worse than not animating.
+        */}
+        <noscript>
+          <style>{`[data-reveal]{opacity:1!important;transform:none!important}`}</style>
+        </noscript>
       </head>
       <body className="min-h-screen bg-bone text-ink">
         {clerkConfigured ? (

@@ -170,6 +170,18 @@ export type AuditAction =
   | "subscription.resumed"
   | "subscription.cancelled"
   | "subscription.trial_converted"
+  // Access accounts: the username and password a subscriber dials in with.
+  // They are kept apart from the subscriber's own record because they are
+  // a different thing: a subscriber can be a customer without having an
+  // account, and an account can be switched off without the subscription
+  // changing.
+  | "subscription.password_set"
+  | "subscription.password_reset"
+  | "subscription.password_revealed"
+  | "subscription.access_disabled"
+  | "subscription.access_enabled"
+  | "subscription.access_deleted"
+  | "subscription.reprovisioned"
   // Plans and pricing
   | "plan.created"
   | "plan.updated"

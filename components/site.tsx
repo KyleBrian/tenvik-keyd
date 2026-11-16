@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { SiteAuth } from "./site-auth";
+import { SiteNav } from "./site-nav";
+import { Reveal } from "./reveal";
 import { clerkEnabled as clerkIsEnabled } from "@/lib/clerk-config";
 
 /**
@@ -35,30 +36,27 @@ export function SiteHeader() {
   const clerkEnabled = clerkIsEnabled();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-hair bg-bone/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-site items-center justify-between gap-6 px-6">
-        <Link href="/" className="flex items-center gap-2.5">
+    // The header is a MATERIAL, not a solid bar: the page scrolls under a
+    // blurred, tinted strip, which is how macOS separates a window's chrome
+    // from its content. `material-bone` is what it becomes when the reader
+    // has asked for reduced transparency — see globals.css.
+    <header className="material material-bone sticky top-0 z-50 border-b border-hair bg-bone/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-site items-center justify-between gap-6 px-gutter">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5">
           <TenvikMark />
           <span className="text-[15px] font-semibold tracking-tight text-ink">
             Tenvik
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex">
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <SiteAuth enabled={clerkEnabled} />
-        </div>
+        {/*
+          The navigation owns the desktop links, the account controls and the
+          phone's menu. It used to be a `<nav>` that was simply hidden below
+          768px, which meant a phone had no navigation at all — the three
+          pages the site is built around were unreachable from the header.
+          See components/site-nav.tsx.
+        */}
+        <SiteNav clerkEnabled={clerkEnabled} items={NAV} />
       </div>
     </header>
   );
@@ -92,7 +90,7 @@ export function SiteShell({
 export function SiteFooter() {
   return (
     <footer className="border-t border-hair bg-paper">
-      <div className="mx-auto max-w-site px-6 py-14">
+      <div className="mx-auto max-w-site px-gutter py-section-tight">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" className="flex items-center gap-2.5">
@@ -229,24 +227,31 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section className={`py-20 md:py-28 ${className}`}>
-      <div className="mx-auto max-w-site px-6">
-        {(eyebrow || title || lead) && (
-          <div className="max-w-2xl">
-            {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-            {title && (
-              <h2 className="display mt-3 text-[32px] leading-[1.15] text-ink md:text-[40px]">
-                {title}
-              </h2>
-            )}
-            {lead && (
-              <p className="mt-4 text-[17px] leading-relaxed text-ink-muted">
-                {lead}
-              </p>
-            )}
-          </div>
-        )}
-        {children}
+    <section className={`py-section ${className}`}>
+      <div className="mx-auto max-w-site px-gutter">
+        {/*
+          The whole section arrives as one block rather than each child
+          animating separately. A section is a thought; three staggered
+          paragraphs inside it would read as three separate arrivals.
+        */}
+        <Reveal>
+          {(eyebrow || title || lead) && (
+            <div className="max-w-2xl">
+              {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+              {title && (
+                <h2 className="display mt-3 text-[32px] leading-[1.15] text-ink md:text-[40px]">
+                  {title}
+                </h2>
+              )}
+              {lead && (
+                <p className="mt-4 text-[17px] leading-relaxed text-ink-muted">
+                  {lead}
+                </p>
+              )}
+            </div>
+          )}
+          {children}
+        </Reveal>
       </div>
     </section>
   );
@@ -274,9 +279,9 @@ export function PageHero({
 }) {
   return (
     <section className="border-b border-hair bg-paper">
-      <div className="mx-auto max-w-site px-6 pb-16 pt-20 md:pb-20 md:pt-28">
+      <div className="mx-auto max-w-site px-gutter pb-section-tight pt-section">
         <div className="grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-          <div>
+          <Reveal>
             <Eyebrow>{eyebrow}</Eyebrow>
             <h1 className="display mt-4 max-w-[16ch] text-[42px] leading-[1.08] text-ink md:text-[58px]">
               {title}
@@ -285,10 +290,12 @@ export function PageHero({
               {lead}
             </p>
             {children && <div className="mt-9">{children}</div>}
-          </div>
+          </Reveal>
 
           {index && index.length > 0 && (
-            <div className="lg:pt-3">
+            // The index follows the headline by a beat, so the eye lands on
+            // the claim before the list of evidence for it.
+            <Reveal delay={90} className="lg:pt-3">
               <Eyebrow>On this page</Eyebrow>
               <ol className="mt-5 divide-y divide-hair border-t border-hair">
                 {index.map((entry, entryIndex) => (
@@ -311,7 +318,7 @@ export function PageHero({
                   </li>
                 ))}
               </ol>
-            </div>
+            </Reveal>
           )}
         </div>
       </div>
@@ -347,7 +354,17 @@ export function SiteButton({
   disabled?: boolean;
   onClick?: () => void;
 }) {
-  const classes = `inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-all duration-150 ${
+  // THE CONTROL SIZE.
+  //
+  // A macOS control is 22–28pt tall, because a mouse is precise and a
+  // finger is not. The same button therefore needs two heights: a compact
+  // one on a pointer device, and the full 44px touch target on a coarse
+  // pointer. `min-h` rather than `h`, so a long label grows the button
+  // instead of being clipped by it.
+  //
+  // `focus-ring` is the visible keyboard focus indicator. Without it a
+  // keyboard user has nothing to follow.
+  const classes = `focus-ring inline-flex min-h-control items-center justify-center gap-2 rounded-xl px-5 text-sm font-medium transition-all duration-150 [@media(pointer:coarse)]:min-h-control-touch ${
     VARIANTS[variant]
   } ${disabled ? "cursor-not-allowed opacity-50" : ""} ${className}`;
 
@@ -540,7 +557,7 @@ export function ClosingCta({
 }) {
   return (
     <section className="border-t border-hair bg-paper">
-      <div className="mx-auto max-w-site px-6 py-20 md:py-24">
+      <div className="mx-auto max-w-site px-gutter py-section">
         <div className="max-w-2xl">
           <h2 className="display text-[30px] leading-[1.15] text-ink md:text-[38px]">
             {title}

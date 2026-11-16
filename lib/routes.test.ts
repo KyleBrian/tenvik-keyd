@@ -45,14 +45,64 @@ function fileToRoute(file: string): string {
   return route.replace(/\/\*$/, "") || "/";
 }
 
+/**
+ * Paths on disk are compared as POSIX paths, always.
+ *
+ * WHY THIS EXISTS
+ *
+ * `join()` and `readdirSync()` return the platform's separator, so on
+ * Windows `walk()` produced `C:\...\app\api\health\route.ts`. The filters
+ * below then asked for `/route.ts` — with a forward slash — and matched
+ * nothing, because there is no forward slash anywhere in that string.
+ *
+ * One missing `.replace()` therefore did two very different things:
+ *
+ *   * "every registered API endpoint has a route handler" FAILED and named
+ *     all sixty endpoints as missing, which reads as a catalogue of
+ *     unimplemented work and sent the reader looking at `app/api` rather
+ *     than at the regex.
+ *   * "no page file exists that is absent from the registry" PASSED. It
+ *     compares against a set that was empty, and an empty set contains no
+ *     unregistered pages. It asserted nothing at all — the failure mode
+ *     that matters, because a green test is the one nobody re-reads.
+ *
+ * Normalising once, here, fixes both. The guard at the end of the block
+ * makes the second failure impossible to reintroduce silently: a test that
+ * walks no files is now a failed test, not a passing one.
+ */
+function toPosix(file: string): string {
+  return file.replace(/\\/g, "/");
+}
+
 const allFiles = walk(APP_DIR);
-const pageFiles = allFiles.filter((f) => /\/page\.(tsx|ts)$/.test(f));
-const routeFiles = allFiles.filter((f) => /\/route\.(ts|js)$/.test(f));
+const pageFiles = allFiles.filter((f) => /\/page\.(tsx|ts)$/.test(toPosix(f)));
+const routeFiles = allFiles.filter((f) => /\/route\.(ts|js)$/.test(toPosix(f)));
 
 const existingPageRoutes = new Set(pageFiles.map(fileToRoute));
 const existingApiRoutes = new Set(routeFiles.map(fileToRoute));
 
+/**
+ * The counts, asserted before anything trusts the sets they produce.
+ *
+ * A structural test is only as good as the list it walks. If `walk()` or a
+ * filter changes and starts returning nothing, every downstream assertion
+ * passes vacuously — which is exactly how the Windows bug above hid. These
+ * numbers are a floor, not a target: they only have to be small enough not
+ * to break when files are merged and large enough to prove the walk ran.
+ */
+const discovered = { pages: pageFiles.length, handlers: routeFiles.length };
+
 describe("route registry integrity", () => {
+  it("found the application tree before asserting anything about it", () => {
+    // The guard. Every other test in this file is an assertion over one of
+    // these sets, so an empty set turns the whole file into a no-op that
+    // reports success.
+    expect(discovered.pages).toBeGreaterThan(20);
+    expect(discovered.handlers).toBeGreaterThan(20);
+    expect(existingApiRoutes.size).toBe(routeFiles.length);
+    expect(existingPageRoutes.size).toBe(pageFiles.length);
+  });
+
   it("has no duplicate paths", () => {
     const seen = new Set<string>();
     const dupes: string[] = [];

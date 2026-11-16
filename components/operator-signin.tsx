@@ -57,7 +57,7 @@ export function OperatorSignIn({
       <button
         type="button"
         onClick={() => setShow(true)}
-        className="w-full rounded-xl border border-hair bg-paper px-4 py-3 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint"
+        className="focus-ring w-full min-h-control rounded-xl border border-hair bg-paper px-4 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint [@media(pointer:coarse)]:min-h-control-touch"
       >
         Sign in with your password instead
       </button>
@@ -88,7 +88,7 @@ export function OperatorSignIn({
           required
           autoComplete="email"
           placeholder="you@yourisp.co.ke"
-          className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
         />
       </label>
 
@@ -99,13 +99,13 @@ export function OperatorSignIn({
           name="password"
           required
           autoComplete="current-password"
-          className="mt-2.5 w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
         />
       </label>
 
       <button
         type="submit"
-        className="w-full rounded-xl bg-viridian px-4 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
+        className="focus-ring w-full min-h-control rounded-xl bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
       >
         Sign in to the console
       </button>

@@ -108,7 +108,7 @@ export default async function PortalTicketsPage({
                 minLength={3}
                 maxLength={160}
                 placeholder="No internet since this morning"
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
+                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
               />
             </div>
 
@@ -123,7 +123,7 @@ export default async function PortalTicketsPage({
                 id="category"
                 name="category"
                 defaultValue="general"
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-viridian"
+                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring focus:border-viridian"
               >
                 {[
                   { value: "general", label: "Something else" },
@@ -153,7 +153,7 @@ export default async function PortalTicketsPage({
                 rows={4}
                 maxLength={4000}
                 placeholder="The light on the router is red. It was working yesterday."
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-viridian"
+                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
               />
             </div>
 

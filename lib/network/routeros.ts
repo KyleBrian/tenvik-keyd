@@ -118,6 +118,47 @@ function isEnabled(value: string | undefined): boolean {
 }
 
 /**
+ * Expand a `/get` reply that came back packed into one `=ret=` word.
+ *
+ * WHY THIS EXISTS
+ *
+ * RouterOS has two ways of answering a read, and they do not produce the same
+ * shape for the same menu.
+ *
+ *   /system/resource/print   !re  =uptime=17m5s  =version=6.47.9  =board-name=hAP lite
+ *   /system/resource/get     !done  =ret=uptime=00:17:05;version=6.47.9;board-name=hAP lite
+ *
+ * The second packs every field into a single `ret` word, semicolon-separated,
+ * with a DIFFERENT value format for some of them (`uptime` is a clock in one
+ * and a duration in the other). The client read `/get` and then looked for
+ * `row["version"]`, which is not a key that exists — the only key is `ret`.
+ *
+ * The consequence was not a crash. `systemResource()` returned
+ * `{ ret: "..." }`, so `version` and `board-name` were `undefined`, and the
+ * connectivity test on the dashboard happily reported success while reading
+ * nothing at all. Found on a real RB941-2nD running RouterOS 6.47.9.
+ *
+ * The client now asks for `/print`, which is the shape that carries real
+ * attributes. This function is the belt-and-braces for the routers that
+ * answer `/print` with a packed ret anyway, so a version difference degrades
+ * into "still works" rather than "silently empty".
+ */
+function expandPacked(row: RouterOsReply): RouterOsReply {
+  const packed = row["ret"];
+  if (!packed || !packed.includes("=")) return row;
+
+  const expanded: RouterOsReply = { ...row };
+  for (const pair of packed.split(";")) {
+    const index = pair.indexOf("=");
+    if (index <= 0) continue;
+    const key = pair.slice(0, index);
+    // A real attribute always wins over one recovered from the packed form.
+    if (expanded[key] === undefined) expanded[key] = pair.slice(index + 1);
+  }
+  return expanded;
+}
+
+/**
  * The words that open a reply sentence.
  *
  * A tag at the start of a sentence opens it. A tag anywhere else means the
@@ -415,11 +456,52 @@ export class RouterOsClient {
       "=password=" + this.opts.password,
     ]);
 
-    const failure = reply.find((w) => w.startsWith("=failure="));
-    if (failure) {
+    /*
+     * A REJECTED LOGIN ARRIVES AS A TRAP, AND IT USED TO BE READ AS SUCCESS.
+     *
+     * There are two shapes of "no" from RouterOS and this only knew one of
+     * them:
+     *
+     *   RouterOS 6.0.x   !done  =failure=invalid user name or password
+     *   RouterOS 6.4x+   !trap  =message=invalid user name or password (6)
+     *
+     * The check below looked only for a word beginning `=failure=`. A current
+     * router does not send one — it sends `!trap` — so the search found
+     * nothing, `login()` returned normally, and the caller was told it had
+     * authenticated when it had not.
+     *
+     * Found against a real RB941-2nD: `login` reported success in 79ms with a
+     * password the router had just refused, and every command after it failed
+     * with `!fatal not logged in`. The platform's own README promises the
+     * opposite of what this did — that "the password is wrong" is recorded as
+     * its own state, distinct from "the router is down", because the two have
+     * completely different fixes. A login that cannot fail destroys that:
+     * a wrong password became an unexplained read error on the next call, and
+     * the operator was sent looking at the wrong thing.
+     *
+     * So the tag is checked as well as the word. `!trap` and `!fatal` both
+     * mean the session is not usable, and both carry the router's own
+     * sentence in `=message=`, which is more useful than anything this file
+     * could invent.
+     */
+    const refused =
+      reply[0] === "!trap" ||
+      reply[0] === "!fatal" ||
+      reply.some((w) => w.startsWith("=failure="));
+
+    if (refused) {
+      const reason =
+        reply
+          .find((w) => w.startsWith("=message="))
+          ?.slice("=message=".length) ??
+        reply
+          .find((w) => w.startsWith("=failure="))
+          ?.slice("=failure=".length) ??
+        "the router refused the login";
+
       throw new RouterOsError(
         "RouterOS login failed: invalid credentials",
-        failure.slice("=failure=".length),
+        reason,
       );
     }
 
@@ -521,12 +603,38 @@ export class RouterOsClient {
       const clients = await this.command(["/radius/print"]);
       const existing = clients.find((c) => c["address"] === options.serverIp);
 
+      /*
+       * ONLY `address` AND `secret`. NOTHING ELSE.
+       *
+       * This used to send `=use-radius=yes` and `=radius-version=2` as well,
+       * and a RouterOS 6.47 router answered
+       *
+       *     !trap =message=unknown parameter
+       *
+       * so the RADIUS client was never created at all. The platform reported
+       * the step as failed, `/radius/print` stayed empty, and every later
+       * check said "no /radius entry for that server" — on a router the
+       * platform was supposed to have just wired.
+       *
+       * Both of those parameters were wrong, and neither of them is a
+       * `/radius` parameter on any version:
+       *
+       *   `use-radius`     belongs to `/ppp/aaa` and to a hotspot profile.
+       *                    It is what turns RADIUS authentication ON. It is
+       *                    not a property of a RADIUS server entry.
+       *   `radius-version` exists on RouterOS 7 only, and a v6 router rejects
+       *                    the whole sentence rather than ignoring it.
+       *
+       * `address` and `secret` are the two parameters every version accepts,
+       * and the router fills in the rest — `authentication-port=1812`,
+       * `accounting-port=1813`, `protocol=udp`, `disabled=false` — which is
+       * exactly what the platform wants and what it was never getting.
+       */
       if (existing?.[".id"]) {
         await this.command([
           "/radius/set",
           `=.id=${existing[".id"]}`,
           `=secret=${options.secret}`,
-          "=use-radius=yes",
         ]);
         return {
           step: "radius client",
@@ -539,8 +647,6 @@ export class RouterOsClient {
         "/radius/add",
         `=address=${options.serverIp}`,
         `=secret=${options.secret}`,
-        "=use-radius=yes",
-        "=radius-version=2",
       ]);
       return {
         step: "radius client",
@@ -550,7 +656,7 @@ export class RouterOsClient {
     });
 
     await step("ppp use-radius", async () => {
-      const before = await this.command(["/ppp/aaa/get"]);
+      const before = await this.readMenu("/ppp/aaa");
       const already = isEnabled(before[0]?.["use-radius"]);
       await this.command(["/ppp/aaa/set", "=use-radius=yes"]);
       return {
@@ -591,10 +697,11 @@ export class RouterOsClient {
     });
 
     await step("coa incoming", async () => {
-      const before = await this.command(["/radius/incoming/get"]);
+      const before = await this.readMenu("/radius/incoming");
       const row = before[0];
       const already =
-        row?.["accept"] === "yes" && String(row?.["port"] ?? "") === String(coaPort);
+        isEnabled(row?.["accept"]) &&
+        String(row?.["port"] ?? "") === String(coaPort);
       await this.command([
         "/radius/incoming/set",
         "=accept=yes",
@@ -651,17 +758,34 @@ export class RouterOsClient {
           detail: `no /radius entry for ${options.serverIp}`,
         };
       }
-      const useRadius = isEnabled(client["use-radius"]);
+      /*
+       * A /radius ENTRY HAS NO `use-radius` FIELD.
+       *
+       * This used to require one, and the check could therefore never pass
+       * on real hardware — the platform wired the router correctly, read the
+       * entry back, found no `use-radius` key on it, and reported the wiring
+       * as broken. Confirmed on RouterOS 6.47: a /radius row is
+       * `.id, service, called-id, domain, address, secret,
+       * authentication-port, accounting-port, timeout, protocol, ...` and
+       * there is no `use-radius` anywhere in it, because that is not a
+       * property a RADIUS server has. `use-radius` lives on `/ppp/aaa` and on
+       * a hotspot profile, and those are checked by the two checks below.
+       *
+       * What is actually being asked here is "is this router configured to
+       * talk to that RADIUS server", and on a /radius row the answer is:
+       * the entry exists and it is not disabled.
+       */
+      const disabled = isEnabled(client["disabled"]);
       return {
-        ok: useRadius,
-        detail: useRadius
-          ? options.serverIp
-          : `${options.serverIp} exists but use-radius is not yes`,
+        ok: !disabled,
+        detail: disabled
+          ? `${options.serverIp} exists but the entry is disabled`
+          : options.serverIp,
       };
     });
 
     await check("ppp authenticates against RADIUS", async () => {
-      const res = await this.command(["/ppp/aaa/get"]);
+      const res = await this.readMenu("/ppp/aaa");
       const ok = isEnabled(res[0]?.["use-radius"]);
       return {
         ok,
@@ -686,9 +810,9 @@ export class RouterOsClient {
     });
 
     await check("the router accepts CoA from the platform", async () => {
-      const res = await this.command(["/radius/incoming/get"]);
+      const res = await this.readMenu("/radius/incoming");
       const row = res[0];
-      const accept = row?.["accept"] === "yes";
+      const accept = isEnabled(row?.["accept"]);
       const port = String(row?.["port"] ?? "");
       return {
         ok: accept && port === String(coaPort),
@@ -730,6 +854,25 @@ export class RouterOsClient {
     // through it. The cost is that two reads take as long as the two of
     // them in sequence, which is what the router was doing anyway.
     return this.serialise(() => this.readCommand(words));
+  }
+
+  /**
+   * Read a menu's rows, with any packed `=ret=` reply expanded.
+   *
+   * It reads with `/print`, not `/get`. On RouterOS 6.47 a `/get` on these
+   * menus answers with every field packed into one semicolon-separated `ret`
+   * string, so a caller looking for `row["use-radius"]` finds nothing and
+   * concludes the setting is off. `/print` answers with ordinary attributes
+   * on both the 6.x and 7.x routers this was tested against, and
+   * `expandPacked` covers the case where one of them decides otherwise.
+   *
+   * It returns EVERY row, because several of these menus are not singletons
+   * however they used to be read: `/ip/hotspot/profile/print` returns every
+   * hotspot profile, and the caller wants the one called "default".
+   */
+  private async readMenu(menu: string): Promise<RouterOsReply[]> {
+    const rows = await this.command([`${menu}/print`]);
+    return rows.map(expandPacked);
   }
 
   /**
@@ -815,13 +958,13 @@ export class RouterOsClient {
 
   /** Router identity and resource snapshot. Used by the connectivity test. */
   async systemResource(): Promise<RouterOsReply> {
-    const res = await this.command(["/system/resource/get"]);
+    const res = await this.readMenu("/system/resource");
     return res[0] ?? {};
   }
 
   /** RouterOS version string. */
   async systemVersion(): Promise<string | undefined> {
-    const res = await this.command(["/system/resource/get"]);
+    const res = await this.readMenu("/system/resource");
     return res[0]?.["version"];
   }
 
@@ -849,7 +992,7 @@ export class RouterOsClient {
    */
   async pppRadiusEnabled(): Promise<boolean> {
     try {
-      const res = await this.command(["/ppp/aaa/get"]);
+      const res = await this.readMenu("/ppp/aaa");
       return isEnabled(res[0]?.["use-radius"]);
     } catch {
       return false;
@@ -859,7 +1002,7 @@ export class RouterOsClient {
   /** Is RADIUS enabled for hotspot users? */
   async hotspotRadiusEnabled(): Promise<boolean> {
     try {
-      const res = await this.command(["/ip/hotspot/profile/get"]);
+      const res = await this.readMenu("/ip/hotspot/profile");
       return res.some(
         (r) =>
           r["name"] === "default" &&
@@ -873,7 +1016,7 @@ export class RouterOsClient {
   /** Accept unsolicited CoA/Disconnect messages from the RADIUS server. */
   async coaIncomingEnabled(): Promise<boolean> {
     try {
-      const res = await this.command(["/radius/incoming/get"]);
+      const res = await this.readMenu("/radius/incoming");
       return res.some(
         (r) =>
           r["accept"] === "yes" || r["accept"] === "true",
@@ -902,7 +1045,26 @@ export class RouterOsClient {
       words.push("=remote-address=" + params.remoteAddress);
 
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
+  }
+
+  /**
+   * The row for something just created.
+   *
+   * RouterOS answers `/add` with `!done =ret=*3` — the new item's id in a
+   * field called `ret`, not in a field called `.id`. A caller that read
+   * `row[".id"]` therefore got `undefined` for a write that had succeeded,
+   * and reported it as a failure. Confirmed on RouterOS 6.47 for both
+   * `/ppp/secret/add` and `/ip/hotspot/user/add`.
+   *
+   * Both names are returned. `ret` is what the router said; `.id` is what
+   * every caller and every later `/set` or `/remove` needs.
+   */
+  private createdRow(row: RouterOsReply | undefined): RouterOsReply {
+    if (!row) return {};
+    const id = row["ret"] ?? row[".id"];
+    if (!id) return row;
+    return { ...row, ".id": row[".id"] ?? id, ret: row["ret"] ?? id };
   }
 
   /**
@@ -940,7 +1102,7 @@ export class RouterOsClient {
     if (params.limitDown) words.push("=limit-down=" + params.limitDown);
 
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /**
@@ -968,8 +1130,19 @@ export class RouterOsClient {
   }
 
   /** List active hotspot sessions. */
+  /**
+   * The hotspot sessions that are up right now.
+   *
+   * The menu is `/ip/hotspot/active`, not `/ip/hotspot/user/active`. The
+   * second path does not exist on any RouterOS version, and a router answers
+   * it with `!trap =message=no such command prefix` — so this call threw, and
+   * every screen that counted live hotspot sessions came back empty or with
+   * an error instead of with the sessions. Confirmed on RouterOS 6.47; the
+   * `/ip/hotspot/active` menu is present on 7 as well, where `/ip/hotspot`
+   * lives inside `/ip/hotspot`.
+   */
   async activeHotspotUsers(): Promise<RouterOsReply[]> {
-    return this.command(["/ip/hotspot/user/active/print"]);
+    return this.command(["/ip/hotspot/active/print"]);
   }
 
   /** List active PPPoE sessions. */
@@ -1024,7 +1197,7 @@ export class RouterOsClient {
     if (params.comment) words.push("=comment=" + params.comment);
 
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /**
@@ -1107,7 +1280,7 @@ export class RouterOsClient {
     if (params.comment) words.push("=comment=" + params.comment);
 
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /** Remove a hotspot user profile by name. */
@@ -1348,7 +1521,7 @@ export class RouterOsClient {
     const words = ["/ip/pool/add", "=name=" + params.name, "=ranges=" + params.ranges];
     if (params.comment) words.push("=comment=" + params.comment);
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /** Remove an IP pool by name. */
@@ -1390,7 +1563,7 @@ export class RouterOsClient {
       words.push("=disabled=" + (params.disabled ? "yes" : "no"));
 
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /** Remove a DHCP server by name. */
@@ -1423,7 +1596,7 @@ export class RouterOsClient {
     ];
     if (params.comment) words.push("=comment=" + params.comment);
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /** List the router's static DNS entries. */
@@ -1444,7 +1617,7 @@ export class RouterOsClient {
     ];
     if (params.ttl) words.push("=ttl=" + params.ttl);
     const res = await this.command(words);
-    return res[0] ?? {};
+    return this.createdRow(res[0]);
   }
 
   /** Remove a static DNS entry by name. */
@@ -1568,6 +1741,31 @@ export async function testRouterConnection(
     await client.login();
     const resource = await client.systemResource();
 
+    /*
+     * A PASS HAS TO CARRY EVIDENCE.
+     *
+     * This used to return `ok: true` for anything that got past login, and
+     * then report whatever it had read — which, on RouterOS 6.47 asking the
+     * question the old way, was nothing. The dashboard showed a green
+     * connectivity test next to an empty model and an empty version, and the
+     * operator was told the router was fine on the strength of a login alone.
+     *
+     * A router that will not say what it is has not been verified, whatever
+     * its login said. If neither the version nor the board came back, that is
+     * the finding, and it is reported as one.
+     */
+    const version = resource["version"];
+    const model = resource["board-name"] ?? resource["model"];
+
+    if (!version && !model) {
+      return {
+        ok: false,
+        error:
+          "the router accepted the login but did not identify itself: no version or board name came back",
+        durationMs: Date.now() - started,
+      };
+    }
+
     const [radiusConfigured, pppRadiusEnabled, hotspotRadiusEnabled, coaIncomingEnabled] =
       await Promise.all([
         opts.radiusIp
@@ -1580,8 +1778,8 @@ export async function testRouterConnection(
 
     return {
       ok: true,
-      version: resource["version"],
-      model: resource["board-name"] ?? resource["model"],
+      version,
+      model,
       uptime: resource["uptime"],
       radiusConfigured,
       pppRadiusEnabled,

@@ -423,7 +423,7 @@ export function DeviceDiscovery() {
                   value={range}
                   onChange={(event) => setRange(event.target.value)}
                   placeholder="192.168.1.0/24"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </label>
               <p className="mt-1 text-[11px] text-zinc-500">

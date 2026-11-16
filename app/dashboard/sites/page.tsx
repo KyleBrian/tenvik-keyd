@@ -158,8 +158,8 @@ export default async function SitesPage({
               mrr: Number(bucket.mrrMinor) / 100,
             }))}
             series={[
-              { key: "mrr", color: "#34d399", label: "Recurring revenue" },
-              { key: "collected", color: "#60a5fa", label: "Collected" },
+              { key: "mrr", color: "var(--c-chart-1)", label: "Recurring revenue" },
+              { key: "collected", color: "var(--c-chart-5)", label: "Collected" },
             ]}
             formatValue={(value) => formatMoney(BigInt(Math.round(value * 100)))}
             height={180}

@@ -34,7 +34,7 @@ export default async function ReportsPage() {
               label: monthLabel(g.month),
               net: g.net,
             }))}
-            series={[{ key: "net", color: "#2E9E82", label: "Net change" }]}
+            series={[{ key: "net", color: "var(--c-chart-1)", label: "Net change" }]}
             formatValue={(v) => String(v)}
           />
         </Card>

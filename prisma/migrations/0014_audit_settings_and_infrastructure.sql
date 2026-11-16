@@ -74,13 +74,13 @@ ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 -- a platform-level event. It is readable by the owner role only.
 DROP POLICY IF EXISTS audit_logs_tenant_isolation ON audit_logs;
 CREATE POLICY audit_logs_tenant_isolation ON audit_logs
-  FOR SELECT TO PUBLIC
+  FOR SELECT TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid
          OR tenant_id IS NULL);
 
 DROP POLICY IF EXISTS audit_logs_tenant_insert ON audit_logs;
 CREATE POLICY audit_logs_tenant_insert ON audit_logs
-  FOR INSERT TO PUBLIC
+  FOR INSERT TO app_user
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid
               OR tenant_id IS NULL);
 
@@ -123,13 +123,13 @@ ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS login_attempts_tenant_isolation ON login_attempts;
 CREATE POLICY login_attempts_tenant_isolation ON login_attempts
-  FOR SELECT TO PUBLIC
+  FOR SELECT TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid
          OR tenant_id IS NULL);
 
 DROP POLICY IF EXISTS login_attempts_tenant_insert ON login_attempts;
 CREATE POLICY login_attempts_tenant_insert ON login_attempts
-  FOR INSERT TO PUBLIC
+  FOR INSERT TO app_user
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid
               OR tenant_id IS NULL);
 
@@ -165,7 +165,7 @@ ALTER TABLE tenant_settings FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS tenant_settings_tenant_isolation ON tenant_settings;
 CREATE POLICY tenant_settings_tenant_isolation ON tenant_settings
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -212,7 +212,7 @@ ALTER TABLE refunds FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS refunds_tenant_isolation ON refunds;
 CREATE POLICY refunds_tenant_isolation ON refunds
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -247,7 +247,7 @@ ALTER TABLE credit_notes FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS credit_notes_tenant_isolation ON credit_notes;
 CREATE POLICY credit_notes_tenant_isolation ON credit_notes
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -285,7 +285,7 @@ ALTER TABLE tax_rates FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS tax_rates_tenant_isolation ON tax_rates;
 CREATE POLICY tax_rates_tenant_isolation ON tax_rates
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -316,7 +316,7 @@ ALTER TABLE price_list_versions FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS price_list_versions_tenant_isolation ON price_list_versions;
 CREATE POLICY price_list_versions_tenant_isolation ON price_list_versions
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -355,7 +355,7 @@ ALTER TABLE router_health FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS router_health_tenant_isolation ON router_health;
 CREATE POLICY router_health_tenant_isolation ON router_health
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -405,7 +405,7 @@ ALTER TABLE ip_allocations FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS ip_allocations_tenant_isolation ON ip_allocations;
 CREATE POLICY ip_allocations_tenant_isolation ON ip_allocations
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -442,7 +442,7 @@ ALTER TABLE equipment_movements FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS equipment_movements_tenant_isolation ON equipment_movements;
 CREATE POLICY equipment_movements_tenant_isolation ON equipment_movements
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -474,7 +474,7 @@ ALTER TABLE sites FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS sites_tenant_isolation ON sites;
 CREATE POLICY sites_tenant_isolation ON sites
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -507,7 +507,7 @@ ALTER TABLE agents FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS agents_tenant_isolation ON agents;
 CREATE POLICY agents_tenant_isolation ON agents
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -533,7 +533,7 @@ ALTER TABLE agent_sales FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS agent_sales_tenant_isolation ON agent_sales;
 CREATE POLICY agent_sales_tenant_isolation ON agent_sales
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -570,7 +570,7 @@ ALTER TABLE usage_alerts FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS usage_alerts_tenant_isolation ON usage_alerts;
 CREATE POLICY usage_alerts_tenant_isolation ON usage_alerts
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -609,7 +609,7 @@ ALTER TABLE notification_templates FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS notification_templates_tenant_isolation ON notification_templates;
 CREATE POLICY notification_templates_tenant_isolation ON notification_templates
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -661,7 +661,7 @@ ALTER TABLE technician_jobs FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS technician_jobs_tenant_isolation ON technician_jobs;
 CREATE POLICY technician_jobs_tenant_isolation ON technician_jobs
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -696,7 +696,7 @@ ALTER TABLE api_keys FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS api_keys_tenant_isolation ON api_keys;
 CREATE POLICY api_keys_tenant_isolation ON api_keys
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -721,7 +721,7 @@ ALTER TABLE webhook_endpoints FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS webhook_endpoints_tenant_isolation ON webhook_endpoints;
 CREATE POLICY webhook_endpoints_tenant_isolation ON webhook_endpoints
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -757,7 +757,7 @@ ALTER TABLE webhook_deliveries FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS webhook_deliveries_tenant_isolation ON webhook_deliveries;
 CREATE POLICY webhook_deliveries_tenant_isolation ON webhook_deliveries
-  FOR ALL TO PUBLIC
+  FOR ALL TO app_user
   USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 
@@ -838,8 +838,8 @@ ALTER TABLE webhook_deliveries ALTER COLUMN id SET DEFAULT gen_random_uuid();
 
 CREATE INDEX IF NOT EXISTS cache_entries_stored_idx ON cache_entries (stored_at);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limit_counters TO CURRENT_USER;
-GRANT SELECT, INSERT, UPDATE, DELETE ON cache_entries TO CURRENT_USER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limit_counters TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cache_entries TO app_user;
 
 -- ---------------------------------------------------------------------------
 -- Schema-level hardening

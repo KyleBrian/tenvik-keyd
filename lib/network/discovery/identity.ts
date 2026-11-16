@@ -192,6 +192,39 @@ export function normaliseMac(value: string | null | undefined): string | null {
  * A leading zero in an octet is dropped rather than rejected, because
  * RouterOS writes "10.0.0.1" but some gear writes "010.000.000.001" and
  * the two are the same host.
+ *
+ * 0.0.0.0 IS NOT AN ADDRESS, AND IT IS REJECTED HERE
+ *
+ * A MikroTik that has no address on an interface still appears in a
+ * neighbour table, and it fills the address column with 0.0.0.0. That is not
+ * a host: it is the router saying "nobody has given me one yet", and it is
+ * precisely the state a brand-new RB941-2nD arrives in — identity "mikrotik",
+ * uptime two minutes, board in the model column and 0.0.0.0 where the address
+ * should be.
+ *
+ * Accepting it was wrong in three ways, and the third one is the serious one.
+ *
+ *   1. The console listed a device at 0.0.0.0, which reads as an address the
+ *      operator can act on. It is not, so the first thing they tried was
+ *      something that could not work.
+ *
+ *   2. It hid the real answer. A device with no address is not a failed
+ *      device; it is an unconfigured one, and it needs a different thing
+ *      done to it — plugged into a network that will give it a lease, or
+ *      configured over MAC through Winbox. Collapsing that into an address
+ *      threw the distinction away, which is the same mistake this codebase
+ *      already refuses to make for a router that is merely offline.
+ *
+ *   3. **Connecting to 0.0.0.0 succeeds.** On Linux and on Windows it is
+ *      shorthand for "this host", so an adoption attempt against a discovered
+ *      device carrying 0.0.0.0 would open a TCP session to the platform's
+ *      own machine — or to whatever else was listening there. The API probes
+ *      refuse it, but adoption takes the address from the discovered row, so
+ *      the guard has to be here, at the point the address is first believed.
+ *
+ * Returning null makes every caller agree without any of them needing to know
+ * why: the device is listed without an address, nothing tries to reach it,
+ * and the screen can say "no address yet" instead of printing a lie.
  */
 export function normaliseIp(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -202,7 +235,14 @@ export function normaliseIp(value: string | null | undefined): string | null {
   const numbers = parts.map((p) => Number.parseInt(p, 10));
   if (numbers.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
 
-  return numbers.join(".");
+  const normalised = numbers.join(".");
+
+  // The unspecified address. See above: this is the absence of an address,
+  // not an address, and treating it as one is how a platform ends up
+  // talking to itself.
+  if (normalised === "0.0.0.0") return null;
+
+  return normalised;
 }
 
 /**

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withTenant } from "@/lib/db";
 import { findCustomerForSignIn } from "@/lib/portal/data";
@@ -10,6 +9,7 @@ import {
 } from "@/lib/portal/otp";
 import { resolvePortalTenant } from "@/lib/portal/tenant";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { seeOther } from "@/lib/http";
 
 const Body = z.object({
   accountNumber: z.string().min(1),
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   });
 
   if (!parsed.success) {
-    return NextResponse.redirect(
+    return seeOther(
       new URL(
         "/portal/login?error=" +
           encodeURIComponent("Enter your account number and phone number."),
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     const url = new URL("/portal/verify", req.url);
     url.searchParams.set("account", account);
     if (devCode) url.searchParams.set("dev", devCode);
-    return NextResponse.redirect(url);
+    return seeOther(url);
   };
 
   const tenant = await resolvePortalTenant(tenantSlug);

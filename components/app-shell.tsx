@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
 import { NavLink } from "@/components/ui";
 import { OrganisationSwitcher } from "@/components/organisation-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function AppShell({
   children,
@@ -66,7 +67,7 @@ export function AppShell({
                   sections. It is the reader's only clue about where they
                   are in the console, so it is made to look like a label
                   rather than a heading. */}
-              <div className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-600">
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
                 {g.group}
               </div>
               <div className="space-y-0.5">
@@ -90,13 +91,16 @@ export function AppShell({
 
         <div className="border-t border-zinc-800 px-4 py-3">
           <div className="truncate text-xs text-zinc-300">{fullName}</div>
-          <div className="mt-0.5 flex items-center justify-between">
+          <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-[11px] capitalize text-zinc-500">{role}</span>
-            <form action="/api/auth/logout" method="post">
-              <button className="text-[11px] text-zinc-500 hover:text-rose-400">
-                Sign out
-              </button>
-            </form>
+            <div className="flex items-center gap-3">
+              <ThemeToggle />
+              <form action="/api/auth/logout" method="post">
+                <button className="text-[11px] text-zinc-500 hover:text-rose-400">
+                  Sign out
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       </aside>
@@ -109,9 +113,10 @@ export function AppShell({
               currentRole={role}
             />
           </div>
-          <span className="shrink-0 text-[11px] capitalize text-zinc-500">
-            {role}
-          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-[11px] capitalize text-zinc-500">{role}</span>
+            <ThemeToggle />
+          </div>
         </header>
         <main className="px-5 py-6 lg:px-8">{children}</main>
       </div>

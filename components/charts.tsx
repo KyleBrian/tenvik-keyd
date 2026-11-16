@@ -231,7 +231,7 @@ function ValueAxis({
       {ticks.map((tick) => (
         <span
           key={tick}
-          className="absolute right-0 -translate-y-1/2 whitespace-nowrap font-mono text-[10px] leading-none text-zinc-500"
+          className="absolute right-0 -translate-y-1/2 whitespace-nowrap text-[11px] leading-none text-zinc-500"
           style={{ top: positionOf(tick) }}
         >
           {formatValue(tick)}
@@ -335,7 +335,7 @@ export function BarChart({
                 >
                   {showValues && (
                     <span
-                      className="absolute inset-x-0 text-center font-mono text-[10px] tabular text-zinc-400"
+                      className="absolute inset-x-0 text-center text-[11px] text-zinc-400"
                       style={{ bottom: h + 4 }}
                     >
                       {formatValue(v)}
@@ -362,7 +362,7 @@ export function BarChart({
               return (
                 <div
                   key={i}
-                  className="flex-1 truncate text-center text-[10px] text-zinc-500"
+                  className="flex-1 truncate text-center text-[11px] text-zinc-500"
                 >
                   {show ? String(d[labelKey] ?? "") : ""}
                 </div>
@@ -440,7 +440,7 @@ export function HorizontalBarChart({
                     style={{ width: `${Math.max(pct, v > 0 ? 1.5 : 0)}%` }}
                   />
                 </div>
-                <span className="w-20 shrink-0 text-right font-mono text-[11.5px] tabular text-zinc-300">
+                <span className="w-20 shrink-0 text-right text-[12.5px] font-semibold tabular text-zinc-300">
                   {formatValue(v)}
                 </span>
               </div>
@@ -544,7 +544,8 @@ export function LineChart({
                   y1={yFor(0)}
                   x2={600}
                   y2={yFor(0)}
-                  stroke="#39424F"
+                  stroke="currentColor"
+                  className="text-zinc-600"
                   strokeWidth={1}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -558,7 +559,8 @@ export function LineChart({
                   y1={yFor(tick)}
                   x2={600}
                   y2={yFor(tick)}
-                  stroke="#1B222C"
+                  stroke="currentColor"
+                  className="text-zinc-700"
                   strokeWidth={1}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -625,7 +627,7 @@ export function LineChart({
                   return (
                     <span
                       key={`${s.key}-${i}`}
-                      className="absolute rounded-full ring-2 ring-zinc-950"
+                      className="absolute rounded-full ring-2 ring-zinc-900"
                       style={{
                         left: `${xFor(i)}%`,
                         top: yFor(v),
@@ -738,8 +740,8 @@ export function MixStrip({
               style={{ backgroundColor: d.color }}
             />
             <dt className="min-w-0 flex-1 truncate text-zinc-400">{d.label}</dt>
-            <dd className="shrink-0 font-mono tabular text-zinc-200">{d.value}</dd>
-            <dd className="w-12 shrink-0 text-right font-mono tabular text-zinc-500">
+            <dd className="shrink-0 text-[13px] font-semibold tabular text-zinc-200">{d.value}</dd>
+            <dd className="w-12 shrink-0 text-right text-[12px] tabular text-zinc-500">
               {total > 0 ? Math.round((d.value / total) * 100) : 0}%
             </dd>
           </div>
@@ -773,7 +775,13 @@ export function DonutChart({
     <div className="flex items-center gap-5">
       <svg width={size} height={size} role="img" aria-label="Distribution chart">
         <g transform={`translate(${size / 2},${size / 2}) rotate(-90)`}>
-          <circle r={radius} fill="none" stroke="#131820" strokeWidth={14} />
+          <circle
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            className="text-zinc-800"
+            strokeWidth={14}
+          />
           {data.map((d) => {
             const fraction = d.value / total;
             const dash = fraction * circumference;
@@ -803,7 +811,7 @@ export function DonutChart({
               style={{ backgroundColor: d.color }}
             />
             <span className="text-zinc-400">{d.label}</span>
-            <span className="font-mono text-zinc-300">{d.value}</span>
+            <span className="text-[12.5px] font-semibold tabular text-zinc-300">{d.value}</span>
           </div>
         ))}
       </div>

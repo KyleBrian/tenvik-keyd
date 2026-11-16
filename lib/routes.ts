@@ -483,11 +483,20 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/access",
+    label: "Router accounts",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "What is on the routers, compared with the platform",
+  },
+  {
+    path: "/dashboard/accounts",
     label: "Access accounts",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    description: "Hotspot users and PPPoE secrets on the routers",
+    description:
+      "The username and password every subscriber dials in with, and what each one has been doing",
   },
   {
     path: "/dashboard/usage",
@@ -620,6 +629,8 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/vouchers/stats", label: "Voucher sales", access: "authenticated" },
   { path: "/api/vouchers/print", label: "Voucher sheet", access: "authenticated" },
   { path: "/api/network/accounts", label: "Router access accounts", access: "authenticated" },
+  { path: "/api/access-accounts", label: "Create an access account", access: "authenticated" },
+  { path: "/api/access-accounts/[id]", label: "Access account actions", access: "authenticated", dynamic: true },
   { path: "/api/portal/request-otp", label: "Portal PIN request", access: "public" },
   { path: "/api/portal/verify", label: "Portal PIN verification", access: "public" },
   { path: "/api/portal/pay", label: "Portal M-Pesa payment", access: "public" },
@@ -628,6 +639,23 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/portal/receipt", label: "Portal receipt", access: "public" },
   { path: "/api/portal/logout", label: "Portal sign out", access: "public" },
   { path: "/api/analytics/advanced", label: "Board analytics", access: "authenticated" },
+
+  /*
+   * The published API.
+   *
+   * These are "public" in the registry's vocabulary, which means only that
+   * they do not require a console session. They are not open: every one of
+   * them checks an API key itself, before it reads anything. The alternative —
+   * registering them as authenticated — would make the middleware demand an
+   * `isp_session` cookie for a request that arrives from a script, and no
+   * API key would ever work.
+   */
+  { path: "/api/v1/me", label: "API: who am I", access: "public" },
+  { path: "/api/v1/subscribers", label: "API: subscribers", access: "public" },
+  { path: "/api/v1/invoices", label: "API: invoices", access: "public" },
+
+  { path: "/api/settings/api-keys", label: "API keys", access: "authenticated" },
+  { path: "/api/settings/webhooks", label: "Webhook endpoints", access: "authenticated" },
 ];
 
 export const ALL_ROUTES = [...ROUTES, ...API_ROUTES];
