@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -38,12 +37,36 @@ export default function OperatorOnboardingPage() {
       setSaving(false);
     }
   }
+  function handleBack() {
+    const previousUrl = document.referrer;
+    if (previousUrl) {
+      try {
+        const previous = new URL(previousUrl);
+        const canReturnToPreviousPage =
+          previous.origin === window.location.origin &&
+          previous.pathname !== "/login" &&
+          previous.pathname !== "/operator/onboarding";
+        if (canReturnToPreviousPage && window.history.length > 1) {
+          router.back();
+          return;
+        }
+      } catch {
+        // Fall through to the stable public destination.
+      }
+    }
+    router.push("/");
+  }
+
   return (
     <main className="grid min-h-screen place-items-center bg-bone px-gutter py-section">
       <div className="w-full max-w-md rounded-2xl border border-hair bg-paper p-8 shadow-sm">
-        <Link href="/" className="focus-ring text-sm font-medium text-ink-muted underline underline-offset-4 hover:text-ink">
-          Back to Tenvik
-        </Link>
+        <button
+          type="button"
+          onClick={handleBack}
+          className="focus-ring text-sm font-medium text-ink-muted underline underline-offset-4 hover:text-ink"
+        >
+          Back
+        </button>
         <p className="eyebrow mt-6">One last step</p>
         <h1 className="display mt-3 text-[32px] text-ink">Set up your ISP</h1>
         <p className="mt-2 text-[15px] text-ink-muted">
