@@ -1,7 +1,7 @@
 /**
  * Outbound email.
  *
- * Tenvik sends two kinds of email today: the password reset link, and
+ * Tenvik sends operator welcome and password-reset email, and supports
  * anything the notification dispatcher is later asked to send by email. It
  * uses the Resend HTTP API directly — no SDK, no dependency, one fetch.
  *
@@ -98,6 +98,26 @@ export async function sendMail(message: Mail): Promise<MailResult> {
  * slug, so the link carries that too — which is what makes it tenant-scoped
  * and not replayable against another operator.
  */
+export function operatorAccountCreatedEmail(params: {
+  to: string;
+  fullName: string;
+  organisation: string;
+}): Mail {
+  return {
+    to: params.to,
+    subject: `Your ${params.organisation} operator account is ready`,
+    text: [
+      `Hello ${params.fullName},`,
+      "",
+      `Your Tenvik operator account for ${params.organisation} is ready.`,
+      "Your organisation, administrator access, ledger and starter plans have been set up.",
+      "You can now sign in to the Tenvik operator console.",
+      "",
+      `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
+    ].join("\n"),
+  };
+}
+
 export function passwordResetEmail(params: {
   to: string;
   fullName?: string;
