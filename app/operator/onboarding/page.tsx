@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -40,7 +41,10 @@ export default function OperatorOnboardingPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-bone px-gutter py-section">
       <div className="w-full max-w-md rounded-2xl border border-hair bg-paper p-8 shadow-sm">
-        <p className="eyebrow">One last step</p>
+        <Link href="/" className="focus-ring text-sm font-medium text-ink-muted underline underline-offset-4 hover:text-ink">
+          Back to Tenvik
+        </Link>
+        <p className="eyebrow mt-6">One last step</p>
         <h1 className="display mt-3 text-[32px] text-ink">Set up your ISP</h1>
         <p className="mt-2 text-[15px] text-ink-muted">
           We will create your tenant, administrator role, ledger and starter plans.
