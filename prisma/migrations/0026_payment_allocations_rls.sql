@@ -16,33 +16,6 @@ CREATE POLICY payment_allocations_tenant_isolation ON payment_allocations
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON payment_allocations TO app_user;
 
--- These discovery tables were also reported unprotected in the latest clean
--- CI database, despite 0017 defining their policies. Reassert their intended
--- policy state here so a fresh production migration set has an explicit
--- final state for each table.
-ALTER TABLE discovered_devices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE discovered_devices FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS tenant_isolation ON discovered_devices;
-CREATE POLICY tenant_isolation ON discovered_devices
-  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
-
-ALTER TABLE discovery_jobs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE discovery_jobs FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS tenant_isolation ON discovery_jobs;
-CREATE POLICY tenant_isolation ON discovery_jobs
-  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
-
--- A collector token is resolved before its tenant is known. Keep its policy
--- enabled but not forced, as recorded in scripts/verify-rls.mjs.
-ALTER TABLE site_collectors ENABLE ROW LEVEL SECURITY;
-ALTER TABLE site_collectors NO FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS tenant_isolation ON site_collectors;
-CREATE POLICY tenant_isolation ON site_collectors
-  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
-
 -- Membership lookup is deliberately allowed before the request has selected
 -- a tenant. Keep RLS enabled and the read/write policies explicit, but do not
 -- force them against the table owner; see 0019_memberships_signin_exemption.
