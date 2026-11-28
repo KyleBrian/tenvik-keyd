@@ -5,7 +5,7 @@
   "description": "Multi-tenant ISP management platform: subscribers, plans, double-entry billing, M-Pesa Daraja payments, and FreeRADIUS/MikroTik provisioning.",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=20.9.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",
