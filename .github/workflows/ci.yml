@@ -194,6 +194,7 @@ jobs:
         id: cache_key
         run: |
           echo "key=$(git rev-parse HEAD)-$(sha256sum pnpm-lock.yaml | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -201,8 +202,8 @@ jobs:
           context: .
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: |
-            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository }}:latest
+            ${{ steps.cache_key.outputs.image }}:sha-${{ github.sha }}
+            ${{ steps.cache_key.outputs.image }}:latest
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
@@ -258,10 +259,9 @@ jobs:
       # same NetworkPolicy as the web and worker pods and can reach the
       # database.
       - name: Apply the migrations
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
         run: |
           set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA}"
 
           # The job from the last deploy, if it has not expired yet.
           kubectl -n tenvik delete job tenvik-migrate --ignore-not-found
@@ -333,7 +333,7 @@ jobs:
         run: |
           kubectl -n tenvik set image \
             deployment/tenvik-web \
-            web=ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
+            web=ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA} \
             --record
 
           # The worker is patched here too. It used to be left alone, which
@@ -346,7 +346,7 @@ jobs:
           # left on a version that the web service has stopped speaking to.
           kubectl -n tenvik set image \
             deployment/tenvik-worker \
-            worker=ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
+            worker=ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA} \
             --record
 
       - name: Wait for the rollout
