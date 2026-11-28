@@ -45,11 +45,11 @@ FROM node:22-bookworm-slim AS deps
 
 WORKDIR /app
 
-# The manifest is copied on its own so that this layer is only rebuilt
-# when a dependency changes. Copying the whole source tree first would
-# invalidate the install on every single code change, and `npm ci` is the
-# slowest step in the build.
+# The manifest and Prisma schema are copied before install. Prisma's
+# postinstall hook runs `prisma generate`, which requires the schema to be
+# present even though the application source is not needed yet.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY prisma/schema.prisma ./prisma/schema.prisma
 
 RUN corepack enable \
     && corepack prepare pnpm@10.34.9 --activate \
