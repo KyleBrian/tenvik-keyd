@@ -58,19 +58,19 @@ export default async function IpamPage({
       />
 
       {params.error ? (
-        <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <div className="mb-4 rounded-panel border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">
           {params.error}
         </div>
       ) : null}
 
       {params.added ? (
-        <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+        <div className="mb-4 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
           The pool was saved.
         </div>
       ) : null}
 
       {params.allocated ? (
-        <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+        <div className="mb-4 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
           {params.allocated} was allocated.
         </div>
       ) : null}
@@ -146,9 +146,9 @@ export default async function IpamPage({
                         <span
                           className={
                             pool.available === 0
-                              ? "text-rose-400"
+                              ? "text-rose-500"
                               : pool.available < pool.capacity * 0.1
-                                ? "text-amber-400"
+                                ? "text-amber-500"
                                 : "text-zinc-300"
                           }
                         >
@@ -183,7 +183,7 @@ export default async function IpamPage({
                   name="name"
                   required
                   placeholder="pppoe-core"
-                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </div>
 
@@ -199,7 +199,7 @@ export default async function IpamPage({
                   name="cidr"
                   required
                   placeholder="10.10.0.1/24"
-                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </div>
 
@@ -214,7 +214,7 @@ export default async function IpamPage({
                   id="gateway"
                   name="gateway"
                   placeholder="10.10.0.1"
-                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </div>
 
@@ -229,7 +229,7 @@ export default async function IpamPage({
                   id="dns"
                   name="dns"
                   placeholder="1.1.1.1, 8.8.8.8"
-                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </div>
 
@@ -244,7 +244,7 @@ export default async function IpamPage({
                   id="purpose"
                   name="purpose"
                   defaultValue="pppoe"
-                  className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
+                  className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
                 >
                   {["pppoe", "hotspot", "static", "management"].map(
                     (purpose) => (
@@ -259,7 +259,7 @@ export default async function IpamPage({
               <div className="flex items-end">
                 <button
                   type="submit"
-                  className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
+                  className="rounded-panel bg-emerald-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
                 >
                   Save the pool
                 </button>
@@ -338,13 +338,13 @@ export default async function IpamPage({
                       id="description"
                       name="description"
                       placeholder="Static assignment"
-                      className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                      className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
+                    className="rounded-panel bg-emerald-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
                   >
                     Allocate the next address
                   </button>

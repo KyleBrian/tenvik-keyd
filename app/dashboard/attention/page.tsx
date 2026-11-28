@@ -65,7 +65,7 @@ export default async function AttentionPage() {
                   <span className={`h-2 w-2 shrink-0 rounded-full ${accent}`} />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm text-zinc-200">{item.label}</div>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-[12px] text-zinc-500">
                       {item.itemCount} {item.itemCount === 1 ? "item" : "items"}
                       {item.amountMinor > 0n
                         ? ` · ${formatMoney(item.amountMinor)}`
@@ -75,7 +75,7 @@ export default async function AttentionPage() {
                   {link && (
                     <Link
                       href={link.href}
-                      className="shrink-0 rounded-lg border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-300"
+                      className="shrink-0 rounded-panel border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-400"
                     >
                       {link.label}
                     </Link>

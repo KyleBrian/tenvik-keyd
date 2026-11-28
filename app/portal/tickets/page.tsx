@@ -52,13 +52,13 @@ export default async function PortalTicketsPage({
       />
 
       {params.error ? (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="mb-4 rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {params.error}
         </div>
       ) : null}
 
       {params.sent ? (
-        <div className="mb-4 rounded-xl border border-viridian/30 bg-viridian-wash px-4 py-3 text-sm text-viridian-dark">
+        <div className="mb-4 rounded-panel border border-viridian/30 bg-viridian-wash px-4 py-3 text-sm text-viridian-dark">
           Your request has been raised.
           {params.reference ? (
             <span className="block text-ink-muted">
@@ -108,7 +108,7 @@ export default async function PortalTicketsPage({
                 minLength={3}
                 maxLength={160}
                 placeholder="No internet since this morning"
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
+                className="mt-1.5 w-full rounded-panel border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
               />
             </div>
 
@@ -123,7 +123,7 @@ export default async function PortalTicketsPage({
                 id="category"
                 name="category"
                 defaultValue="general"
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring focus:border-viridian"
+                className="mt-1.5 w-full rounded-panel border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring focus:border-viridian"
               >
                 {[
                   { value: "general", label: "Something else" },
@@ -153,13 +153,13 @@ export default async function PortalTicketsPage({
                 rows={4}
                 maxLength={4000}
                 placeholder="The light on the router is red. It was working yesterday."
-                className="mt-1.5 w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
+                className="mt-1.5 w-full rounded-panel border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
               />
             </div>
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center rounded-lg bg-viridian px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
+              className="inline-flex items-center justify-center rounded-panel bg-viridian px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
             >
               Raise the request
             </button>

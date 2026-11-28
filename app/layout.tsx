@@ -88,7 +88,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // `suppressHydrationWarning` is on the `<html>` element because the
+    // theme script above puts a class on it before React ever runs. The
+    // server renders `<html lang="en">`; a dark-theme operator's browser
+    // arrives with `<html lang="en" class="dark">`.
+    //
+    // Without this, React compares the two and finds them different — which
+    // is a hydration mismatch, and React's answer to one is to throw the
+    // server's HTML away and rebuild the tree on the client. That is a
+    // wasted render on every page load, for every operator who chose the
+    // dark theme, and it is the kind of failure that shows up in the console
+    // as an unexplained error and nowhere else.
+    //
+    // The attribute is deliberately limited to this one element: the rest of
+    // the document is still checked, so a real mismatch anywhere else is
+    // still reported.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -100,14 +115,24 @@ export default function RootLayout({
           this is about the Pages Router and does not apply, so it is
           turned off for this line.
 
-          Archivo, IBM Plex Sans and IBM Plex Mono.
+          THE THREE FACES.
+
           Archivo is asked for with its width axis (wdth 62.5–125) so the
           display face can be set at 87.5% — condensed, the way a heading on
-          an equipment label or an invoice is set.
+          an equipment label or an invoice is set. It is the marketing
+          site's statement face.
+
+          Figtree is the product's interface sans: names, labels, buttons,
+          body copy. It is quiet at 12px, which is the size the console
+          runs its labels at.
+
+          IBM Plex Mono is for the figures — account numbers, RADIUS
+          attributes, amounts, anything that has to be scanned down a
+          column.
         */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,400..800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
         {/*

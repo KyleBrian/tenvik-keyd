@@ -53,3 +53,6 @@ yarn-error.log*
 # "incremental" is on, and the deployment gate runs tsc — so it appears
 # every time the checks run, and it is not source.
 *.tsbuildinfo
+
+# Local redesign workspace
+.gitignore.local

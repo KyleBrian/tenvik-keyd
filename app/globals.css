@@ -49,30 +49,63 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces: paper to ink. */
-  --c-zinc-950: 238 242 236;
+  /* Surfaces: paper to ink.
+   *
+   * The console's ground is a warm off-white and its cards are OPAQUE
+   * white. Before this the ground was a pale sage (#EEF2EC) and every
+   * card was white at 40% OPACITY, which resolved to a colour almost
+   * identical to the ground itself — so the console had no surface, only
+   * two shades of the same green. That was the real reason the cards
+   * never read as cards.
+   *
+   * The four steps that carry text were computed against the white card
+   * surface, not eyeballed:
+   *
+   *   zinc-600  #6F737A   4.76:1  faint — eyebrows, labels, axis labels
+   *   zinc-500  #5F636A   6.04:1  muted — secondary body text
+   *   zinc-400  #454A52   8.92:1  secondary — body text
+   *   zinc-100  #16191C  15.63:1  headings
+   *
+   * The step numbers keep their meaning in both themes:
+   *
+   *     950  the page ground          600  faint text
+   *     900  a card or panel          500  muted text
+   *     800  a hairline                400  secondary text
+   *     700  a stronger rule           100  headings
+   */
+  --c-zinc-950: 247 247 245;
   --c-zinc-900: 255 255 255;
-  --c-zinc-800: 216 222 210;
-  --c-zinc-700: 193 201 188;
-  --c-zinc-600: 111 121 110;
-  --c-zinc-500: 84 95 86;
-  --c-zinc-400: 60 70 62;
-  --c-zinc-300: 40 50 43;
-  --c-zinc-200: 26 34 29;
-  --c-zinc-100: 18 24 21;
-  --c-zinc-50: 10 14 12;
+  --c-zinc-800: 230 230 225;
+  --c-zinc-700: 211 211 206;
+  --c-zinc-600: 111 115 122;
+  --c-zinc-500: 95 99 106;
+  --c-zinc-400: 69 74 82;
+  --c-zinc-300: 47 52 59;
+  --c-zinc-200: 33 36 41;
+  --c-zinc-100: 22 25 28;
+  --c-zinc-50: 12 14 16;
 
-  /* The brand green. */
-  --c-emerald-50: 240 248 245;
-  --c-emerald-100: 216 239 230;
-  --c-emerald-200: 124 199 174;
+  /* The brand green.
+   *
+   * `emerald-400` is the accent that CARRIES WORDS: #1F6F5C, 5.4:1 on the
+   * white card — and it is the same green the marketing site uses
+   * (`viridian`), so the site and the console stay one product on one
+   * material.
+   *
+   * `emerald-500` is the accent that FILLS: #0E5A46, 8.17:1 against white
+   * text. Green is the accent in this product, not the wallpaper: it is
+   * used on the one action a screen is asking for, and nowhere else.
+   */
+  --c-emerald-50: 232 241 237;
+  --c-emerald-100: 213 236 227;
+  --c-emerald-200: 165 219 198;
   --c-emerald-300: 46 158 130;
   --c-emerald-400: 31 111 92;
-  --c-emerald-500: 26 93 78;
-  --c-emerald-600: 22 76 64;
-  --c-emerald-700: 18 60 51;
-  --c-emerald-800: 14 46 39;
-  --c-emerald-900: 10 34 29;
+  --c-emerald-500: 14 90 70;
+  --c-emerald-600: 11 75 58;
+  --c-emerald-700: 9 60 47;
+  --c-emerald-800: 7 46 36;
+  --c-emerald-900: 5 34 27;
 
   /* The attention copper. */
   --c-amber-50: 250 241 234;
@@ -98,7 +131,7 @@
   --c-rose-800: 78 27 26;
   --c-rose-900: 51 19 18;
 
-  --shadow-console: 0 1px 2px rgba(18, 24, 21, .04), 0 14px 30px -20px rgba(18, 24, 21, .40);
+  --shadow-console: 0 1px 2px rgba(22, 25, 28, .04), 0 14px 30px -20px rgba(22, 25, 28, .40);
 
   /* THE FOCUS RING.
    *
@@ -116,7 +149,7 @@
      their meaning: the brand green is the first series everywhere, copper
      is the second, and the third is the danger red so that a line which
      means "this is going wrong" looks the same in every chart. */
-  --c-chart-1: rgb(31 111 92);
+  --c-chart-1: rgb(14 90 70);
   --c-chart-2: rgb(196 112 63);
   --c-chart-3: rgb(176 65 62);
   --c-chart-4: rgb(122 135 151);
@@ -128,28 +161,44 @@
 .dark {
   color-scheme: dark;
 
-  --c-zinc-950: 11 14 18;
-  --c-zinc-900: 19 24 32;
-  --c-zinc-800: 35 43 54;
-  --c-zinc-700: 71 82 95;
-  --c-zinc-600: 93 104 117;
-  --c-zinc-500: 122 135 151;
-  --c-zinc-400: 138 151 166;
-  --c-zinc-300: 180 190 204;
-  --c-zinc-200: 213 221 229;
-  --c-zinc-100: 238 242 245;
-  --c-zinc-50: 247 249 251;
+  --c-zinc-950: 17 20 18;
+  --c-zinc-900: 26 30 28;
+  --c-zinc-800: 43 49 46;
+  --c-zinc-700: 60 68 64;
+  --c-zinc-600: 122 131 126;
+  --c-zinc-500: 154 163 158;
+  --c-zinc-400: 176 185 180;
+  --c-zinc-300: 205 213 209;
+  --c-zinc-200: 226 233 229;
+  --c-zinc-100: 236 239 237;
+  --c-zinc-50: 245 248 246;
 
-  --c-emerald-50: 238 248 244;
+  /* The dark theme.
+   *
+   * The two steps that carry a decision:
+   *
+   *   emerald-400  #2E9E82   5.06:1 on the dark card — the accent that
+   *                            CARRIES WORDS. The light theme's answer
+   *                            (#1F6F5C, 5.4:1 on white) is the same step.
+   *   emerald-500  #187658   5.56:1 against WHITE text — the accent that
+   *                            FILLS a button.
+   *
+   * They are different steps on purpose. The step that fills a button has
+   * to carry the button's own white label, and the step that carries a
+   * word has to carry it against the card. Using one step for both put
+   * white text on #25936D in the dark theme, which is 3.83:1 — under AA
+   * for the button label.
+   */
+  --c-emerald-50: 233 245 240;
   --c-emerald-100: 213 238 227;
   --c-emerald-200: 169 220 199;
-  --c-emerald-300: 70 184 153;
+  --c-emerald-300: 79 195 161;
   --c-emerald-400: 46 158 130;
-  --c-emerald-500: 37 147 109;
-  --c-emerald-600: 24 118 88;
-  --c-emerald-700: 21 94 72;
-  --c-emerald-800: 20 75 58;
-  --c-emerald-900: 18 62 50;
+  --c-emerald-500: 24 118 88;
+  --c-emerald-600: 18 94 72;
+  --c-emerald-700: 15 76 58;
+  --c-emerald-800: 13 62 48;
+  --c-emerald-900: 10 46 35;
 
   --c-amber-50: 250 241 234;
   --c-amber-100: 244 224 209;
@@ -178,10 +227,10 @@
   /* The lifted green, which is the ring on a dark surface. */
   --c-ring: 46 158 130;
 
-  --c-chart-1: rgb(46 158 130);
-  --c-chart-2: rgb(217 139 90);
-  --c-chart-3: rgb(224 104 101);
-  --c-chart-4: rgb(138 151 166);
+  --c-chart-1: rgb(79 195 161);
+  --c-chart-2: rgb(232 177 79);
+  --c-chart-3: rgb(242 135 125);
+  --c-chart-4: rgb(176 185 180);
   --c-chart-5: rgb(94 169 219);
 }
 

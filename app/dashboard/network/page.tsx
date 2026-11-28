@@ -79,7 +79,7 @@ export default async function NetworkPage() {
         action={
           <Link
             href="/dashboard/settings"
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
           >
             RADIUS server settings
           </Link>

@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { listPlans, listNasDevices, listSites } from "@/lib/data";
 import { withTenant } from "@/lib/db";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { SubscriberForm } from "@/components/subscriber-form";
 import { TRIAL_DAYS } from "@/lib/billing/trial";
 
@@ -43,27 +43,25 @@ export default async function NewSubscriberPage() {
         description="Create a customer and put them on service"
       />
 
-      <div className="max-w-2xl">
-        <Card>
-          <SubscriberForm
-            trialDays={TRIAL_DAYS}
-            nextAccountNumber={nextAccountNumber}
-            plans={plans.map((p) => ({
-              id: p.id,
-              name: p.name,
-              priceMinor: Number(p.priceMinor),
-            }))}
-            sites={sites.map((site) => ({
-              id: site.id,
-              name: site.name,
-              region: site.region,
-            }))}
-            routers={devices.map((device) => ({
-              id: device.id,
-              name: device.name,
-            }))}
-          />
-        </Card>
+      <div className="max-w-3xl">
+        <SubscriberForm
+          trialDays={TRIAL_DAYS}
+          nextAccountNumber={nextAccountNumber}
+          plans={plans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            priceMinor: Number(p.priceMinor),
+          }))}
+          sites={sites.map((site) => ({
+            id: site.id,
+            name: site.name,
+            region: site.region,
+          }))}
+          routers={devices.map((device) => ({
+            id: device.id,
+            name: device.name,
+          }))}
+        />
       </div>
     </>
   );

@@ -180,7 +180,7 @@ export function AccessAccountCreateForm({
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">
           {error}
         </p>
       ) : null}
@@ -199,11 +199,11 @@ export function AccessAccountCreateForm({
               onClick={() => {
                 void navigator.clipboard?.writeText(created.password);
               }}
-              className="text-[11px] text-amber-300/90 underline-offset-2 hover:underline"
+              className="text-[11px] text-amber-400/90 underline-offset-2 hover:underline"
             >
               Copy the password
             </button>
-            <span className="text-[11px] text-amber-300/70">
+            <span className="text-[11px] text-amber-400/70">
               shown once — write it down or send it to the subscriber
             </span>
           </div>

@@ -25,7 +25,7 @@ export default async function SubscriptionsPage({
 
       {params.renewed ? (
         <p
-          className={`mb-4 rounded-xl border px-4 py-3 text-sm ${
+          className={`mb-4 rounded-panel border px-4 py-3 text-sm ${
             params.renewed === "1"
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
               : "border-rose-500/30 bg-rose-500/10 text-rose-200"
@@ -80,7 +80,7 @@ export default async function SubscriptionsPage({
                   <td className="px-3 py-2 font-mono text-zinc-400">
                     {s.currentPeriodEnd.toISOString().slice(0, 10)}
                     {days >= 0 && days <= 7 && (
-                      <span className="ml-1.5 text-[10px] text-amber-400">
+                      <span className="ml-1.5 text-[10px] text-amber-500">
                         {days}d
                       </span>
                     )}
@@ -92,7 +92,7 @@ export default async function SubscriptionsPage({
                     {trialDays !== null && (
                       <span
                         className={`ml-1.5 text-[10px] ${
-                          trialDays < 0 ? "text-rose-400" : "text-emerald-400"
+                          trialDays < 0 ? "text-rose-500" : "text-emerald-400"
                         }`}
                       >
                         {trialDays < 0 ? "ended" : `${trialDays}d`}
@@ -122,7 +122,7 @@ export default async function SubscriptionsPage({
                         />
                         <button
                           type="submit"
-                          className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                          className="rounded-panel border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-400"
                         >
                           Renew
                         </button>

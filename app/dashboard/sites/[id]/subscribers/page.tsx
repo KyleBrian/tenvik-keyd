@@ -107,9 +107,9 @@ export default async function SiteSubscribersPage({
       <div className="mb-4 flex flex-wrap gap-1.5">
         <a
           href={`/dashboard/sites/${site.id}/subscribers`}
-          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-panel border px-3 py-1.5 text-xs font-medium transition-colors ${
             !accessType
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
               : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
           }`}
         >
@@ -117,9 +117,9 @@ export default async function SiteSubscribersPage({
         </a>
         <a
           href={`/dashboard/sites/${site.id}/subscribers?accessType=pppoe`}
-          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-panel border px-3 py-1.5 text-xs font-medium transition-colors ${
             accessType === "pppoe"
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
               : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
           }`}
         >
@@ -127,9 +127,9 @@ export default async function SiteSubscribersPage({
         </a>
         <a
           href={`/dashboard/sites/${site.id}/subscribers?accessType=hotspot`}
-          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-panel border px-3 py-1.5 text-xs font-medium transition-colors ${
             accessType === "hotspot"
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
               : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
           }`}
         >
@@ -195,11 +195,11 @@ export default async function SiteSubscribersPage({
                       .toISOString()
                       .slice(0, 10)}
                     {days < 0 ? (
-                      <span className="ml-1.5 text-[10px] text-rose-400">
+                      <span className="ml-1.5 text-[10px] text-rose-500">
                         overdue
                       </span>
                     ) : days <= 7 ? (
-                      <span className="ml-1.5 text-[10px] text-amber-400">
+                      <span className="ml-1.5 text-[10px] text-amber-500">
                         {days}d
                       </span>
                     ) : null}
@@ -214,7 +214,7 @@ export default async function SiteSubscribersPage({
         )}
       </Card>
 
-      <p className="mt-4 text-[11px] text-zinc-500">
+      <p className="mt-4 text-[12px] text-zinc-500">
         Showing up to 500 subscribers. The full list, with the usage for each
         one, is in the reports.
       </p>

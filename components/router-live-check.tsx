@@ -109,7 +109,7 @@ export function RouterLiveCheck({ routerId }: { routerId: string }) {
 
       {result.kind === "done" && (
         <div
-          className={`mt-3 rounded-lg border px-4 py-3 text-sm ${
+          className={`mt-3 rounded-panel border px-4 py-3 text-sm ${
             result.reachable
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
               : "border-amber-500/30 bg-amber-500/10 text-amber-200"
@@ -133,7 +133,7 @@ export function RouterLiveCheck({ routerId }: { routerId: string }) {
       )}
 
       {result.kind === "failed" && (
-        <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        <div className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
           {result.message}
         </div>
       )}

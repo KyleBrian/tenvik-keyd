@@ -29,6 +29,12 @@ import type { JobContext, JobResult } from "@/lib/worker/types";
 import { withTenant } from "@/lib/db";
 import { postPayment } from "@/lib/ledger/posting";
 import { generateInvoices } from "@/lib/billing/invoicing";
+import { applyPaymentToAccount } from "@/lib/billing/allocation";
+import { paymentClearsSuspension } from "@/lib/subscriptions/lifecycle";
+import {
+  airtelProvider,
+  tenantProviderFields,
+} from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
 import { renewDueSubscriptions } from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
@@ -519,6 +525,302 @@ export async function withdrawAccess(params: {
 // ---------------------------------------------------------------------------
 
 /**
+ * Apply a settled payment to the customer's account.
+ *
+ * This is the step that turns "a payment arrived" into "these bills are
+ * settled and this much is left on the account as credit".
+ *
+ * It runs after `post_ledger_entry`, because the money has to be in the
+ * books before the documents move. It is a separate job rather than part
+ * of the ledger posting for exactly that reason: the two have different
+ * failure modes. If the ledger posting fails the money is not recorded and
+ * the payment is still unapplied; if this fails the money IS recorded and
+ * the bills are still open. Retrying the second is harmless.
+ *
+ * IDEMPOTENCY
+ * -----------
+ * The worker delivers at-least-once, so this handler can run twice for the
+ * same payment. An allocation row for that payment is the marker: if one
+ * exists, the payment has already been applied and this is a no-op. That
+ * check happens inside the tenant transaction, so two concurrent runs
+ * cannot both get past it.
+ */
+export async function handleApplyPayment(
+  ctx: JobContext,
+): Promise<JobResult> {
+  const intentId = requireString(ctx.payload.intentId, "intentId");
+
+  const outcome = await withTenant(ctx.tenantId, async (tx) => {
+    const intent = await tx.paymentIntent.findFirst({
+      where: { id: intentId, tenantId: ctx.tenantId },
+    });
+
+    if (!intent) {
+      throw new Error(
+        `Payment intent ${intentId} was not found for tenant ${ctx.tenantId}`,
+      );
+    }
+
+    if (intent.status !== "success") {
+      throw new Error(
+        `Payment intent ${intentId} is "${intent.status}"; only a settled payment may be applied to an account`,
+      );
+    }
+
+    // Already applied. The worker is at-least-once and this is not a
+    // repeat of the money — it is a repeat of the work.
+    const existing = await tx.paymentAllocation.findFirst({
+      where: { paymentIntentId: intent.id },
+      select: { id: true },
+    });
+    if (existing) {
+      return {
+        applied: false,
+        detail: `Payment ${intentId} was already applied to the account`,
+      };
+    }
+
+    const result = await applyPaymentToAccount(tx, {
+      tenantId: ctx.tenantId,
+      customerId: intent.customerId,
+      paymentIntentId: intent.id,
+      amountMinor: intent.amountMinor,
+      settledAt: intent.settledAt ?? new Date(),
+    });
+
+    return {
+      applied: true,
+      detail:
+        `Applied KES ${Number(result.appliedMinor / 100n).toLocaleString("en-KE")} ` +
+        `to ${result.slices.filter((s) => s.kind === "invoice").length} invoice(s)` +
+        (result.creditMinor > 0n
+          ? `; KES ${Number(result.creditMinor / 100n).toLocaleString("en-KE")} held as credit`
+          : ""),
+    };
+  });
+
+  return { ok: true, detail: outcome.detail };
+}
+
+/**
+ * Confirm an Airtel Money payment, and settle it if it really happened.
+ *
+ * WHY THIS IS A SEPARATE JOB
+ * --------------------------
+ * Airtel's callback is a notification, not a verdict: its status code
+ * comes from a narrow vocabulary, and a "failed" callback is not proof that
+ * a payment failed for good. So the callback only records what Airtel said
+ * and queues this job, and THIS job asks Airtel what actually happened.
+ *
+ * The enquiry is the only thing that credits an Airtel payment. It runs
+ * through the queue so a slow or unreachable Airtel is retried rather than
+ * lost, and it is idempotent: the payment's status transition is
+ * conditional, so two runs cannot both win.
+ *
+ * THE THREE OUTCOMES
+ * ------------------
+ *   success — the money moved. It is settled like any other payment:
+ *            posted to the ledger, applied to the bills, and the service
+ *            released.
+ *   failed  — Airtel says the payment did not happen. The service is NOT
+ *            released; a subscription that was suspended for non-payment
+ *            stays suspended.
+ *   pending — the customer has not answered yet. Nothing is credited and
+ *            the job asks again later.
+ */
+export async function handleVerifyAirtelPayment(
+  ctx: JobContext,
+): Promise<JobResult> {
+  const intentId = requireString(ctx.payload.intentId, "intentId");
+  const transactionId = requireString(ctx.payload.transactionId, "transactionId");
+
+  const outcome = await withTenant(ctx.tenantId, async (tx) => {
+    const intent = await tx.paymentIntent.findFirst({
+      where: { id: intentId, tenantId: ctx.tenantId },
+      select: {
+        id: true,
+        status: true,
+        customerId: true,
+        subscriptionId: true,
+        amountMinor: true,
+        settledAt: true,
+        tenant: {
+          select: {
+            mpesaEnvironment: true,
+            mpesaShortCode: true,
+            mpesaConsumerKey: true,
+            mpesaConsumerSecret: true,
+            mpesaPasskey: true,
+            airtelEnvironment: true,
+            airtelClientId: true,
+            airtelClientSecret: true,
+            airtelCallbackSecret: true,
+          },
+        },
+      },
+    });
+
+    if (!intent) {
+      throw new Error(
+        `Payment intent ${intentId} was not found for tenant ${ctx.tenantId}`,
+      );
+    }
+
+    // Already settled. The worker is at-least-once.
+    if (intent.status === "success") {
+      return {
+        status: "already" as const,
+        detail: `Payment ${intentId} was already settled`,
+      };
+    }
+
+    const provider = tenantProviderFields(ctx.tenantId, intent.tenant);
+    if (!airtelProvider.isConfigured(provider)) {
+      throw new Error(
+        "This operator has no Airtel Money credentials, so the payment cannot be confirmed.",
+      );
+    }
+
+    const confirmed = await airtelProvider.confirmTransaction(
+      provider,
+      transactionId,
+    );
+
+    if (confirmed.status === "pending" || confirmed.status === "unknown") {
+      // Ask again. The job's own retry does it, and the queue's backoff
+      // gives the customer time to answer the prompt.
+      return {
+        status: "pending" as const,
+        detail: `Airtel says the payment is ${confirmed.status}: ${confirmed.message}`,
+      };
+    }
+
+    if (confirmed.status === "failed") {
+      // Airtel says the money did not move. The payment is recorded as
+      // failed and the service is NOT released — a customer who owes money
+      // stays off the network.
+      const moved = await tx.paymentIntent.updateMany({
+        where: { id: intent.id, status: { in: ["initiated", "pending"] } },
+        data: {
+          status: "failed",
+          failureReason: confirmed.message || "Airtel Money reported a failure",
+          failedAt: new Date(),
+        },
+      });
+
+      if (moved.count === 1) {
+        if (intent.subscriptionId) {
+          await tx.jobQueue.create({
+            data: {
+              id: crypto.randomUUID(),
+              tenantId: ctx.tenantId,
+              kind: "suspend_subscription",
+              payload: {
+                subscriptionId: intent.subscriptionId,
+                reason: "payment failed",
+              },
+              idempotencyKey: `suspend:${intent.id}`,
+            },
+          });
+        }
+        await emitEventInTx(tx, ctx.tenantId, "payment.failed", {
+          paymentIntentId: intent.id,
+          customerId: intent.customerId,
+          provider: "airtel",
+          reason: confirmed.message,
+        });
+      }
+
+      return {
+        status: "failed" as const,
+        detail: `Airtel Money confirmed the payment did not happen: ${confirmed.message}`,
+      };
+    }
+
+    // Success, confirmed by Airtel.
+    //
+    // The transition is conditional, so two concurrent runs cannot both
+    // win, and everything after it happens through the queue so a failure
+    // is retried rather than silently dropping the money.
+    const moved = await tx.paymentIntent.updateMany({
+      where: { id: intent.id, status: { in: ["initiated", "pending"] } },
+      data: {
+        status: "success",
+        settledAt: intent.settledAt ?? new Date(),
+        ...(confirmed.receipt
+          ? { mpesaReceiptNumber: confirmed.receipt }
+          : {}),
+      },
+    });
+
+    if (moved.count !== 1) {
+      return {
+        status: "already" as const,
+        detail: `Payment ${intentId} was already settled by another run`,
+      };
+    }
+
+    await tx.jobQueue.create({
+      data: {
+        id: crypto.randomUUID(),
+        tenantId: ctx.tenantId,
+        kind: "post_ledger_entry",
+        payload: {
+          intentId: intent.id,
+          amountMinor: intent.amountMinor.toString(),
+          customerId: intent.customerId,
+        },
+        idempotencyKey: `ledger:${intent.id}`,
+      },
+    });
+
+    await tx.jobQueue.create({
+      data: {
+        id: crypto.randomUUID(),
+        tenantId: ctx.tenantId,
+        kind: "apply_payment",
+        payload: { intentId: intent.id },
+        idempotencyKey: `apply:${intent.id}`,
+      },
+    });
+
+    if (intent.subscriptionId) {
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          tenantId: ctx.tenantId,
+          kind: "release_service",
+          payload: { intentId: intent.id },
+          idempotencyKey: `release:${intent.id}`,
+        },
+      });
+    }
+
+    await emitEventInTx(tx, ctx.tenantId, "payment.settled", {
+      paymentIntentId: intent.id,
+      customerId: intent.customerId,
+      provider: "airtel",
+      amountMinor: intent.amountMinor.toString(),
+      receipt: confirmed.receipt,
+    });
+
+    return {
+      status: "settled" as const,
+      detail: `Airtel Money confirmed KES ${Number(
+        intent.amountMinor / 100n,
+      ).toLocaleString("en-KE")} for customer ${intent.customerId}`,
+    };
+  });
+
+  if (outcome.status === "pending") {
+    // The job is retried, and the retry is what asks again.
+    return { ok: true, detail: outcome.detail };
+  }
+
+  return { ok: true, detail: outcome.detail };
+}
+
+/**
  * Post a settled payment to the ledger.
  *
  * Cash up, receivables down. The payment was already settled by the M-Pesa
@@ -612,6 +914,28 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       throw new Error(
         `Subscription ${subscriptionId} was not found for tenant ${ctx.tenantId}`,
       );
+    }
+
+    /*
+     * An operator's pause outranks the money.
+     *
+     * A customer who is paused for a holiday stays paused when they pay
+     * their bill early. The pause is a decision somebody made by hand, and
+     * a payment is not a decision — it is a fact about money. Only the
+     * operator can undo an operator's pause.
+     *
+     * This check is HERE rather than in each caller because there are
+     * three callers — the STK callback, the paybill confirmation and the
+     * portal — and the one that forgot it would be the one that let a
+     * paying customer's holiday end early.
+     */
+    if (!paymentClearsSuspension(subscription.suspendReason)) {
+      return {
+        released: false,
+        subscriptionId: null,
+        attributes: 0,
+        detail: `Subscription ${subscription.id} is paused by the operator (${subscription.suspendReason ?? "paused"}); a payment does not release it`,
+      };
     }
 
     const data: Prisma.SubscriptionUpdateInput = { status: "active" };
@@ -1322,6 +1646,8 @@ function optionalNumber(value: unknown): number | undefined {
 }
 
 registerJobHandler("post_ledger_entry", handlePostLedgerEntry);
+registerJobHandler("apply_payment", handleApplyPayment);
+registerJobHandler("verify_airtel_payment", handleVerifyAirtelPayment);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
 registerJobHandler("provision_subscription", handleProvisionSubscription);

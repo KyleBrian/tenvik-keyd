@@ -90,7 +90,7 @@ export default async function ProvisioningPage() {
                   <td className="px-3 py-2 font-mono text-zinc-400 tabular">
                     {issue.attempts}
                   </td>
-                  <td className="px-3 py-2 text-[11px] text-zinc-500">
+                  <td className="px-3 py-2 text-[12px] text-zinc-500">
                     {issue.lastError ?? "—"}
                   </td>
                 </tr>

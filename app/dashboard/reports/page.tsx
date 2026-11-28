@@ -63,7 +63,7 @@ export default async function ReportsPage() {
                 <td className="px-3 py-2 font-mono text-emerald-400">
                   +{g.added}
                 </td>
-                <td className="px-3 py-2 font-mono text-rose-400">
+                <td className="px-3 py-2 font-mono text-rose-500">
                   -{g.churned}
                 </td>
                 <td className="px-3 py-2 font-mono text-zinc-200">

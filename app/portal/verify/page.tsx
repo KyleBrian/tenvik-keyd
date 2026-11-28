@@ -35,13 +35,13 @@ export default async function PortalVerifyPage({
         </div>
 
         {params.error ? (
-          <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
+          <p className="mb-4 rounded-panel border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
             {params.error}
           </p>
         ) : null}
 
         {params.dev ? (
-          <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
+          <p className="mb-4 rounded-panel border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
             Development mode — your PIN is{" "}
             <span className="font-mono font-semibold">{params.dev}</span>
           </p>
@@ -50,7 +50,7 @@ export default async function PortalVerifyPage({
         <form
           action="/api/portal/verify"
           method="post"
-          className="space-y-4 rounded-xl border border-hair bg-paper p-6"
+          className="space-y-4 rounded-panel border border-hair bg-paper p-6"
         >
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-ink-muted">
@@ -61,7 +61,7 @@ export default async function PortalVerifyPage({
               required
               defaultValue={account}
               placeholder="ACC-0001"
-              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
+              className="w-full rounded-panel border border-hair bg-paper px-3 py-2 text-sm text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
@@ -76,13 +76,13 @@ export default async function PortalVerifyPage({
               autoComplete="one-time-code"
               maxLength={8}
               placeholder="123456"
-              className="w-full rounded-lg border border-hair bg-paper px-3 py-2 font-mono text-lg tracking-[0.3em] text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
+              className="w-full rounded-panel border border-hair bg-paper px-3 py-2 font-mono text-lg tracking-[0.3em] text-ink focus-ring placeholder:text-ink-faint focus:border-viridian"
             />
           </label>
 
           <button
             type="submit"
-            className="w-full rounded-lg bg-viridian px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
+            className="w-full rounded-panel bg-viridian px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
           >
             Sign in
           </button>

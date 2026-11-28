@@ -74,7 +74,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
         theme === "dark" ? "Use the light theme" : "Use the dark theme"
       }
       title={theme === "dark" ? "Light theme" : "Dark theme"}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition-colors hover:border-emerald-500/60 hover:text-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-panel border border-zinc-800 bg-zinc-900 text-zinc-400 transition-colors hover:border-emerald-500/60 hover:text-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${className}`}
     >
       {/* The sun is what you get, the moon is what you switch to. The icon
           shows the choice, not the current state, so it never has to be

@@ -95,20 +95,20 @@ export default async function PortalPlanPage({
       </div>
 
       {params.error ? (
-        <p className="mb-4 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
+        <p className="mb-4 rounded-panel border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
           {params.error === "same-plan"
             ? "That is already your current plan."
             : "We could not change your plan. Please try again or contact your provider."}
         </p>
       ) : params.payment === "required" ? (
-        <p className="mb-4 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
+        <p className="mb-4 rounded-panel border border-copper/30 bg-copper-wash px-4 py-3 text-sm text-ink">
           To move to {params.plan ?? "the new plan"} straight away we need to
           charge {formatMoney(BigInt(params.amount ?? "0"))} for the days
           you have already used this period. Pay it from the Pay tab and the
           change will be applied automatically.
         </p>
       ) : params.result ? (
-        <p className="mb-4 rounded-xl border border-viridian/20 bg-viridian/10 px-4 py-3 text-sm text-ink">
+        <p className="mb-4 rounded-panel border border-viridian/20 bg-viridian/10 px-4 py-3 text-sm text-ink">
           Your plan change to {params.plan ?? "the selected plan"} has been recorded. The connection update will follow automatically.
         </p>
       ) : null}
@@ -171,7 +171,7 @@ export default async function PortalPlanPage({
             {availablePlans.map((option) => {
               const isCurrent = option.id === subscription.plan.id;
               return (
-                <div key={option.id} className="rounded-xl border border-hair bg-paper p-4">
+                <div key={option.id} className="rounded-panel border border-hair bg-paper p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-medium text-ink">{option.name}</h2>
@@ -185,12 +185,12 @@ export default async function PortalPlanPage({
                       <form action="/api/portal/plan" method="post">
                         <input type="hidden" name="planId" value={option.id} />
                         <input type="hidden" name="strategy" value="period_end" />
-                        <button type="submit" className="rounded-lg border border-hair px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-viridian hover:text-viridian">At renewal</button>
+                        <button type="submit" className="rounded-panel border border-hair px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-viridian hover:text-viridian">At renewal</button>
                       </form>
                       <form action="/api/portal/plan" method="post">
                         <input type="hidden" name="planId" value={option.id} />
                         <input type="hidden" name="strategy" value="immediate" />
-                        <button type="submit" className="rounded-lg bg-viridian px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-viridian-dark">Change now</button>
+                        <button type="submit" className="rounded-panel bg-viridian px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-viridian-dark">Change now</button>
                       </form>
                       <p className="w-full text-[11px] leading-relaxed text-ink-muted">
                         {option.priceMinor > plan.priceMinor

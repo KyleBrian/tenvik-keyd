@@ -55,7 +55,7 @@ export default async function SetupPage() {
         description="One clear path from an empty account to a working MikroTik-backed ISP."
       />
 
-      <div className="mb-6 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5 sm:p-6">
+      <div className="mb-6 rounded-panel border border-emerald-500/20 bg-emerald-500/5 p-5 sm:p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-400">
           Start here
         </p>
@@ -75,7 +75,7 @@ export default async function SetupPage() {
             <p className="text-sm leading-6 text-zinc-400">{step.description}</p>
             <Link
               href={step.href}
-              className="mt-5 inline-flex rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-zinc-950 transition hover:bg-emerald-400"
+              className="mt-5 inline-flex rounded-panel bg-emerald-500 px-3 py-2 text-sm font-medium text-zinc-950 transition hover:bg-emerald-400"
             >
               {step.label}
             </Link>
@@ -92,7 +92,7 @@ export default async function SetupPage() {
           </ul>
           <Link
             href="/dashboard/network"
-            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-300"
+            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-400"
           >
             Open MikroTik setup →
           </Link>
@@ -106,7 +106,7 @@ export default async function SetupPage() {
           </ul>
           <Link
             href="/dashboard/network"
-            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-300"
+            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-400"
           >
             Open network checks →
           </Link>

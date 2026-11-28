@@ -58,13 +58,13 @@ export default async function PortalTopUpPage({
       />
 
       {params.error ? (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="mb-4 rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {params.error}
         </div>
       ) : null}
 
       {params.sent ? (
-        <div className="mb-4 rounded-xl border border-viridian/30 bg-viridian-wash px-4 py-3 text-sm text-viridian-dark">
+        <div className="mb-4 rounded-panel border border-viridian/30 bg-viridian-wash px-4 py-3 text-sm text-viridian-dark">
           Check your phone for the M-Pesa prompt. Your top-up is applied as
           soon as the payment lands.
           {params.plan ? (
@@ -135,7 +135,7 @@ export default async function PortalTopUpPage({
                   <input type="hidden" name="kind" value="bundle" />
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center rounded-lg bg-viridian px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
+                    className="inline-flex items-center justify-center rounded-panel bg-viridian px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-viridian-dark"
                   >
                     Buy this bundle
                   </button>
@@ -146,7 +146,7 @@ export default async function PortalTopUpPage({
                   <input type="hidden" name="kind" value="credit" />
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center rounded-lg border border-hair bg-paper px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-bone"
+                    className="inline-flex items-center justify-center rounded-panel border border-hair bg-paper px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-bone"
                   >
                     Pay down my bill
                   </button>

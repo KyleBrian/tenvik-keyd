@@ -83,8 +83,8 @@ export function Figure({
   const toneClass = {
     neutral: "text-zinc-100",
     good: "text-emerald-400",
-    warn: "text-amber-400",
-    bad: "text-rose-400",
+    warn: "text-amber-500",
+    bad: "text-rose-500",
   }[tone];
 
   const valueClass = {
@@ -425,7 +425,7 @@ export function DivergingBars({
                 style={{ height: `${(d.churned / max) * 100}%` }}
               />
             </div>
-            <span className="font-mono text-[11px] tabular text-rose-400">
+            <span className="font-mono text-[11px] tabular text-rose-500">
               {d.churned > 0 ? d.churned : ""}
             </span>
           </div>
@@ -574,7 +574,7 @@ export function ProportionTiles({
       {tiles.map((tile) => (
         <div
           key={tile.label}
-          className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3.5 py-3"
+          className="min-w-0 rounded-panel border border-zinc-800 bg-zinc-900 px-3.5 py-3"
         >
           <div className="truncate text-[12.5px] text-zinc-500">{tile.label}</div>
           <div className="mt-1.5 font-mono text-xl leading-none tabular text-zinc-100">

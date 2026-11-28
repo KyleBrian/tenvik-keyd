@@ -96,12 +96,11 @@ export function loadEnv(options = {}) {
 /**
  * The database connection string, under whichever name it was configured.
  *
- * Migration scripts prefer POSTGRES_URL_NON_POOLING. The migration runner
- * keeps a Prisma transaction open while it launches Prisma CLI subprocesses;
- * routing those subprocesses through a small transaction pool can exhaust the
- * pool and leave the production build waiting indefinitely. Other scripts can
- * still fall back to the Prisma pooled URL or DATABASE_URL. The selected URL
- * is exported under both names so child processes use the same connection.
+ * The Prisma schema reads POSTGRES_PRISMA_URL. The scripts in this folder
+ * have always spoken about DATABASE_URL, and a deployment may set either
+ * one — so both are accepted here, POSTGRES_PRISMA_URL wins when both are
+ * present, and the result is exported under BOTH names so that a child
+ * process finds it whichever one it looks for.
  *
  * Without this, `npm run db:migrate` fails with "Environment variable not
  * found: POSTGRES_PRISMA_URL" on a machine whose .env is perfectly correct,
@@ -110,10 +109,7 @@ export function loadEnv(options = {}) {
  * @returns {string | undefined} the connection string, if there is one
  */
 export function databaseUrl() {
-  const url =
-    process.env.POSTGRES_URL_NON_POOLING ||
-    process.env.POSTGRES_PRISMA_URL ||
-    process.env.DATABASE_URL;
+  const url = process.env.POSTGRES_PRISMA_URL || process.env.DATABASE_URL;
   if (url) {
     process.env.POSTGRES_PRISMA_URL = url;
     process.env.DATABASE_URL = url;

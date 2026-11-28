@@ -127,6 +127,76 @@ if (Array.isArray(allowed) && needed.every((name) => allowed.includes(name))) {
   );
 }
 
+// 8. The settings that are read from the environment but are not in the
+//    repository must actually reach the container.
+//
+//    The compose file passes an explicit list of variables, so a setting the
+//    operator puts in .env but the compose file does not name is silently
+//    dropped at the container boundary. The invoice then raises at zero
+//    VAT and every customer is under-billed by a sixth, with nothing in the
+//    logs to say so.
+//
+//    This checks that every variable the platform reads from the
+//    environment is either passed through by the compose file or listed in
+//    .env.example — so a setting cannot be quietly lost between the
+//    operator's file and the running container.
+const envUsed = new Set();
+const walk = (dir) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else if (/\.(ts|tsx|mjs)$/.test(entry.name)) {
+      const body = fs.readFileSync(full, "utf8");
+      for (const match of body.matchAll(/env\.([A-Z][A-Z0-9_]+)/g)) {
+        envUsed.add(match[1]);
+      }
+    }
+  }
+};
+for (const dir of ["lib", "app", "scripts"]) {
+  const full = path.join(root, dir);
+  if (fs.existsSync(full)) walk(full);
+}
+
+const compose = read("docker-compose.yml") ?? "";
+const example = read(".env.example") ?? "";
+const missing = [...envUsed]
+  // Runtime-owned values and CONSOLE_* values used only by local screenshot
+  // scripts have safe defaults and are not deployment configuration.
+  .filter((name) => !["NODE_ENV", "VERCEL_REGION", "VERCEL_ENV", "CONSOLE_URL", "CONSOLE_EMAIL", "CONSOLE_PASSWORD"].includes(name))
+  .filter((name) => !compose.includes(name) && !example.includes(name))
+  .sort();
+
+if (missing.length === 0) {
+  ok(
+    `every environment variable the platform reads (${envUsed.size}) is either passed through by the compose file or documented in .env.example`,
+  );
+} else {
+  bad(
+    `${missing.length} environment variable(s) are read by the platform but reach neither the container nor the operator's file: ${missing.join(", ")}`,
+  );
+}
+
+// 9. The tax rate has to be a number, and it has to be a FRACTION.
+//
+//    A rate of "16" is sixteen hundred percent. A rate of "0.16" is Kenya's
+//    VAT. Both parse as numbers, so only a check catches the mistake, and
+//    the mistake under-bills every invoice.
+const rawVat = (process.env.DEFAULT_VAT_RATE ?? "").trim();
+if (rawVat === "") {
+  ok("no DEFAULT_VAT_RATE is set, so invoices will be raised at zero VAT (a decision, if it is one)");
+} else {
+  const parsed = Number.parseFloat(rawVat);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    bad(
+      `DEFAULT_VAT_RATE is '${rawVat}'; it must be a fraction between 0 and 1 (Kenya's VAT is 0.16, not 16)`,
+    );
+  } else {
+    ok(`DEFAULT_VAT_RATE is ${parsed}, which is a fraction between 0 and 1`);
+  }
+}
+
 // 7. Nothing in the repository is a build artefact.
 for (const artefact of ["tsconfig.tsbuildinfo", "s2.mjs"]) {
   if (fs.existsSync(path.join(root, artefact))) {

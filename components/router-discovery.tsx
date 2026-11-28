@@ -138,21 +138,21 @@ export function RouterDiscovery() {
   return (
     <div className="space-y-4">
       {/* Step one — find them. */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[220px] flex-1">
             <label className="block">
-              <span className="mb-1 block text-xs font-medium text-zinc-400">
+              <span className="mb-1 block text-[13px] text-zinc-500">
                 Your network
               </span>
               <input
                 value={range}
                 onChange={(event) => setRange(event.target.value)}
                 placeholder="192.168.1.0/24"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
               />
             </label>
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-[12px] text-zinc-500">
               A private range on your own network. Nothing outside it is
               scanned, and nothing is changed.
             </p>
@@ -163,7 +163,7 @@ export function RouterDiscovery() {
         </div>
 
         {scanError && (
-          <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
             {scanError}
           </p>
         )}
@@ -192,7 +192,7 @@ export function RouterDiscovery() {
                   return (
                     <li
                       key={router.host}
-                      className={`rounded-lg border p-3 transition-colors ${
+                      className={`rounded-panel border p-3 transition-colors ${
                         active
                           ? "border-emerald-600/50 bg-emerald-500/10"
                           : "border-zinc-800 bg-zinc-900"
@@ -206,7 +206,7 @@ export function RouterDiscovery() {
                               {router.host}
                             </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-zinc-500">
                             {router.version && <span>{router.version}</span>}
                             <span>API on :{router.port}</span>
                             {router.openPorts
@@ -240,7 +240,7 @@ export function RouterDiscovery() {
 
       {/* Step two — connect it. */}
       {chosen && (
-        <div className="rounded-lg border border-emerald-600/40 bg-emerald-500/5 p-4">
+        <div className="rounded-panel border border-emerald-600/40 bg-emerald-500/5 p-4">
           <p className="text-sm font-medium text-zinc-100">
             Connect {chosen.model ?? "the router"} at {chosen.host}
           </p>
@@ -278,19 +278,19 @@ export function RouterDiscovery() {
           </div>
 
           {connectError && (
-            <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
               {connectError}
             </p>
           )}
 
           {result && (
-            <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
+            <div className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`rounded-md px-2 py-0.5 text-xs font-medium ${
                     result.ok
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-rose-500/15 text-rose-300"
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-rose-500/15 text-rose-400"
                   }`}
                 >
                   {result.ok ? "Connected and wired" : "Not finished"}
@@ -304,14 +304,14 @@ export function RouterDiscovery() {
               </div>
 
               {result.error && (
-                <p className="mt-2 text-xs text-rose-300">{result.error}</p>
+                <p className="mt-2 text-xs text-rose-400">{result.error}</p>
               )}
 
               <ul className="mt-3 space-y-1.5">
                 {result.checks.map((check) => (
                   <li key={check.step} className="flex gap-2 text-xs">
                     <span
-                      className={check.ok ? "text-emerald-400" : "text-rose-400"}
+                      className={check.ok ? "text-emerald-400" : "text-rose-500"}
                     >
                       {check.ok ? "✓" : "✕"}
                     </span>
@@ -321,7 +321,7 @@ export function RouterDiscovery() {
                 ))}
               </ul>
 
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 pt-3 font-mono text-[11px] text-zinc-500">
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 pt-3 font-mono text-[12px] text-zinc-500">
                 {Object.entries(result.timings).map(([key, value]) => (
                   <span key={key}>
                     {key} {value}ms

@@ -4,7 +4,15 @@ import {
   getSubscriberCounts,
   getNetworkStatus,
   getDashboardAnalytics,
+  subscriberFacts,
+  subscriberSales,
 } from "@/lib/data";
+import {
+  SALES_WINDOWS,
+  registrationsInWindow,
+  salesInWindow,
+  topLoginRequests,
+} from "@/lib/subscriber-metrics";
 import {
   attentionSummary,
   prioritise,
@@ -48,7 +56,7 @@ import {
   subscriberSeries,
   voucherSummary,
 } from "@/lib/analytics";
-import { Card, PageHeader, EmptyState } from "@/components/ui";
+import { Card, PageHeader, EmptyState, splitCurrency } from "@/components/ui";
 import { BarChart, HorizontalBarChart } from "@/components/charts";
 import {
   CashMeter,
@@ -95,8 +103,8 @@ export const dynamic = "force-dynamic";
  */
 const PROVISION_TONE: Record<string, string> = {
   applied: "text-emerald-400",
-  pending: "text-amber-400",
-  failed: "text-rose-400",
+  pending: "text-amber-500",
+  failed: "text-rose-500",
   drifted: "text-zinc-400",
 };
 
@@ -186,13 +194,16 @@ export default async function DashboardPage({
   //
   // The panels cannot disagree with each other, because they are all
   // looking at the same rows from the same moment in time.
-  const [data, counts, network, attention, provisioning] = await Promise.all([
-    getDashboardAnalytics(session),
-    getSubscriberCounts(session),
-    getNetworkStatus(session),
-    attentionSummary(session.tenantId),
-    provisioningHealth(session.tenantId),
-  ]);
+  const [data, counts, network, attention, provisioning, facts, sales] =
+    await Promise.all([
+      getDashboardAnalytics(session),
+      getSubscriberCounts(session),
+      getNetworkStatus(session),
+      attentionSummary(session.tenantId),
+      provisioningHealth(session.tenantId),
+      subscriberFacts(session),
+      subscriberSales(session),
+    ]);
 
   // Worst first, so the band under the header is the one thing an operator
   // reads before anything else.
@@ -246,7 +257,7 @@ export default async function DashboardPage({
         action={
           <Link
             href="/dashboard/reports"
-            className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-700"
+            className="rounded-panel bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-700"
           >
             Full reports
           </Link>
@@ -254,13 +265,13 @@ export default async function DashboardPage({
       />
 
       {denied && (
-        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+        <div className="mb-4 rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
           Your role does not have permission to open that page.
         </div>
       )}
 
       {attentionItems.length > 0 && (
-        <section className="mb-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 shadow-console">
+        <section className="mb-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-console">
           <div className="flex items-center justify-between border-b border-zinc-800/70 px-5 py-3">
             <div className="flex items-center gap-2.5">
               <span className="relative flex h-2 w-2">
@@ -285,7 +296,7 @@ export default async function DashboardPage({
                 <li key={item.kind}>
                   <Link
                     href={link?.href ?? "/dashboard/attention"}
-                    className="flex items-center gap-3 px-5 py-2.5 transition hover:bg-zinc-900/80"
+                    className="flex items-center gap-3 px-5 py-2.5 transition hover:bg-zinc-900"
                   >
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -320,10 +331,13 @@ export default async function DashboardPage({
           the question the page is really about. The cash is on the left
           because it is the answer; the supporting figures sit to its right
           like the rest of a statement. */}
-      <section className="mb-8 overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/70 to-zinc-900/40 shadow-console">
+      {/* THE HERO. Opaque, with the accent on the rule rather than on a
+          wash across the whole panel. Green is the accent in this product,
+          not the wallpaper. */}
+      <section className="mb-8 overflow-hidden rounded-panel border border-emerald-500/25 bg-zinc-900 shadow-console">
         <div className="px-5 py-5 sm:px-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display text-[17px] font-semibold tracking-tight text-zinc-100">
+            <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
               The state of the business
             </h2>
             <span className="text-[12px] text-zinc-500">
@@ -385,6 +399,103 @@ export default async function DashboardPage({
           <Reading>{readCashPosition(cash)}</Reading>
         </div>
       </section>
+
+      {/* ----------------------------------------------------------------
+          THE BOOK
+
+          Registrations, package sales, hotspot sales and the accounts that
+          ask the platform to prove who they are most often. These used to
+          sit on the subscribers list, as four panels above the table the
+          operator came for — three screens of scrolling above the work.
+          They belong here, with the rest of the business.
+          ---------------------------------------------------------------- */}
+      <SectionLabel>The book</SectionLabel>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <Card title="Registrations" description="New accounts, by window">
+          <dl className="divide-y divide-zinc-800">
+            {SALES_WINDOWS.map((window) => (
+              <div
+                key={window.key}
+                className="flex items-baseline justify-between gap-3 py-2"
+              >
+                <dt className="text-[13px] text-zinc-500">{window.label}</dt>
+                <dd className="text-[15px] font-medium tabular text-zinc-100">
+                  {registrationsInWindow(facts, window.key, now).toLocaleString(
+                    "en-KE",
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card title="Package sales" description="Paid for, by window">
+          <dl className="divide-y divide-zinc-800">
+            {SALES_WINDOWS.map((window) => {
+              const sold = salesInWindow(sales.packages, window.key, now);
+              return (
+                <div
+                  key={window.key}
+                  className="flex items-baseline justify-between gap-3 py-2"
+                >
+                  <dt className="text-[13px] text-zinc-500">{window.label}</dt>
+                  <dd className="text-[13px] tabular text-zinc-300">
+                    {sold.count.toLocaleString("en-KE")} ·{" "}
+                    {splitCurrency(formatMoney(sold.amountMinor))}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </Card>
+
+        <Card title="Hotspot sales" description="Vouchers used, by window">
+          <dl className="divide-y divide-zinc-800">
+            {SALES_WINDOWS.map((window) => {
+              const sold = salesInWindow(sales.hotspot, window.key, now);
+              return (
+                <div
+                  key={window.key}
+                  className="flex items-baseline justify-between gap-3 py-2"
+                >
+                  <dt className="text-[13px] text-zinc-500">{window.label}</dt>
+                  <dd className="text-[13px] tabular text-zinc-300">
+                    {sold.count.toLocaleString("en-KE")} ·{" "}
+                    {splitCurrency(formatMoney(sold.amountMinor))}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </Card>
+      </div>
+
+      <div className="mb-4">
+        <Card
+          title="Max login requests"
+          description="The accounts that have asked the platform to prove who they are most often"
+        >
+          <ol className="divide-y divide-zinc-800">
+            {topLoginRequests(facts, 5).map(({ facts: subscriber, requests }) => (
+              <li
+                key={subscriber.id}
+                className="flex items-center justify-between gap-3 py-2"
+              >
+                <span className="min-w-0 truncate text-[13px] text-zinc-200">
+                  {subscriber.name}
+                  <span className="ml-2 font-mono text-[12px] text-zinc-500">
+                    {subscriber.accountNumber}
+                  </span>
+                </span>
+                <span className="text-[15px] font-medium tabular text-zinc-100">
+                  {requests.toLocaleString("en-KE")}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      </div>
 
       {/* ----------------------------------------------------------------
           MONEY
@@ -671,7 +782,7 @@ export default async function DashboardPage({
             <Row
               label="Over their cap"
               value={String(usage.overCap)}
-              tone={usage.overCap > 0 ? "text-amber-400" : "text-emerald-400"}
+              tone={usage.overCap > 0 ? "text-amber-500" : "text-emerald-400"}
             />
             <Row
               label="Within a quarter of the cap"
@@ -849,7 +960,7 @@ export default async function DashboardPage({
                       className={
                         r.wiringStatus === "wired"
                           ? "text-emerald-400"
-                          : "text-amber-400"
+                          : "text-amber-500"
                       }
                     >
                       {r.wiringStatus === "wired" ? "wired" : "not wired"}
@@ -892,7 +1003,7 @@ export default async function DashboardPage({
             action={
               <Link
                 href="/dashboard/setup"
-                className="text-xs text-emerald-400 transition hover:text-emerald-300"
+                className="text-xs text-emerald-400 transition hover:text-emerald-400"
               >
                 Open setup guide
               </Link>
@@ -939,7 +1050,7 @@ export default async function DashboardPage({
           <Link
             key={link.href}
             href={link.href}
-            className="group rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 transition hover:border-emerald-500/40 hover:bg-zinc-900/80"
+            className="group rounded-panel border border-zinc-800 bg-zinc-900 px-4 py-3 transition hover:border-emerald-500/40 hover:bg-zinc-900"
           >
             <div className="text-[13px] font-medium text-zinc-200">
               {link.title}

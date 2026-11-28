@@ -204,11 +204,11 @@ export function AccessAccountActions({
               onClick={() => {
                 void navigator.clipboard?.writeText(password);
               }}
-              className="text-[10px] text-amber-300/80 underline-offset-2 hover:underline"
+              className="text-[10px] text-amber-400/80 underline-offset-2 hover:underline"
             >
               Copy it
             </button>
-            <span className="text-[10px] text-amber-300/60">
+            <span className="text-[10px] text-amber-400/60">
               shown once — write it down
             </span>
           </div>

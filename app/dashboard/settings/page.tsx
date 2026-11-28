@@ -3,7 +3,11 @@ import { withTenant } from "@/lib/db";
 import { STAFF_ROLES } from "@/lib/routes";
 import { isLegacyPlaintext } from "@/lib/credentials";
 import { Card, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
-import { MpesaSettings, RadiusServerSettings } from "@/components/settings-forms";
+import {
+  AirtelSettings,
+  MpesaSettings,
+  RadiusServerSettings,
+} from "@/components/settings-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +65,7 @@ export default async function SettingsPage() {
               className={`rounded-full border px-2 py-0.5 text-[11px] ${
                 mpesaConfigured
                   ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
-                  : "border-rose-500/20 bg-rose-500/10 text-rose-400"
+                  : "border-rose-500/20 bg-rose-500/10 text-rose-500"
               }`}
             >
               {mpesaConfigured ? "configured" : "not configured"}
@@ -120,7 +124,7 @@ export default async function SettingsPage() {
         </Card>
       </div>
 
-      <div className="mb-4">
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card
           title="M-Pesa credentials"
           description="Set or replace the Daraja credentials"
@@ -133,6 +137,18 @@ export default async function SettingsPage() {
             hasPasskey={Boolean(tenant?.mpesaPasskey)}
             consumerSecretInTheClear={secretInTheClear}
             passkeyInTheClear={passkeyInTheClear}
+          />
+        </Card>
+
+        <Card
+          title="Airtel Money credentials"
+          description="Take money from Airtel wallets as well"
+        >
+          <AirtelSettings
+            environment={tenant?.airtelEnvironment ?? "sandbox"}
+            clientId={tenant?.airtelClientId ?? null}
+            hasClientSecret={Boolean(tenant?.airtelClientSecret)}
+            hasCallbackSecret={Boolean(tenant?.airtelCallbackSecret)}
           />
         </Card>
       </div>

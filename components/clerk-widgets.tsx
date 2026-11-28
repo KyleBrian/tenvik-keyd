@@ -21,7 +21,7 @@ function PrimaryLink({ href, children }: { href: string; children: React.ReactNo
   return (
     <Link
       href={href}
-      className="focus-ring min-h-control rounded-xl bg-viridian px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
+      className="focus-ring min-h-control rounded-panel bg-viridian px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
     >
       {children}
     </Link>
@@ -32,7 +32,7 @@ function SecondaryLink({ href, children }: { href: string; children: React.React
   return (
     <Link
       href={href}
-      className="focus-ring min-h-control rounded-xl border border-hair bg-paper px-5 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint [@media(pointer:coarse)]:min-h-control-touch"
+      className="focus-ring min-h-control rounded-panel border border-hair bg-paper px-5 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint [@media(pointer:coarse)]:min-h-control-touch"
     >
       {children}
     </Link>
@@ -111,7 +111,7 @@ export function AccountWidget({ enabled }: { enabled: boolean }) {
             </p>
             <Link
               href="/sign-in"
-              className="mt-5 inline-flex focus-ring min-h-control rounded-xl bg-viridian px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
+              className="mt-5 inline-flex focus-ring min-h-control rounded-panel bg-viridian px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
             >
               Sign in
             </Link>

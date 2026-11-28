@@ -147,13 +147,9 @@ export async function POST(req: Request) {
 
   // Brute-force protection.
   //
-  // TWO LIMITS, because one is not enough. The per-address limit stops a
-  // single host working through a list of stolen passwords. The per-email
-  // limit stops one account being attacked from many addresses — which is
-  // what a botnet looks like from the platform's side.
-  //
-  // The limit is applied BEFORE the password is checked, so the cost of
-  // every attempt is paid by the attacker, not by the operator's server.
+  // The two limits — one per address, one per email — are applied BEFORE the
+  // password is checked, so the cost of every attempt is paid by the
+  // attacker, not by the operator's server.
   const limited = await limit(req, BUDGETS.login, { email });
   if (limited) {
     await recordLoginAttempt({
@@ -163,7 +159,32 @@ export async function POST(req: Request) {
       ok: false,
       reason: "rate_limited",
     });
-    return limited;
+
+    // A BROWSER GETS A PAGE BACK.
+    //
+    // The limit is a 429 with a JSON body, which is right for an API. But
+    // this endpoint is also a plain form POST, and a browser that is sent a
+    // 429 document lands on a wall of JSON: "Too many requests", no form,
+    // no way back. An operator who mistyped their password a few times was
+    // thrown out of the sign-in page into a debugging artefact.
+    //
+    // So a browser is sent back to the login page with the reason spelled
+    // out, exactly like every other failure on this route. A client that
+    // asked for JSON still gets its JSON.
+    const wantsJson = (req.headers.get("accept") ?? "").includes(
+      "application/json",
+    );
+    const askedForHtml = (req.headers.get("accept") ?? "").includes(
+      "text/html",
+    );
+    if (wantsJson && !askedForHtml) return limited;
+
+    const retryAfter = limited.headers.get("retry-after");
+    return fail(
+      retryAfter
+        ? `Too many sign-in attempts. Try again in ${retryAfter} seconds.`
+        : "Too many sign-in attempts. Wait a moment and try again.",
+    );
   }
 
   // Resolve the person across every organisation.

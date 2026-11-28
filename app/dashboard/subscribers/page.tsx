@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { listSubscribers, subscriberFacts, subscriberSales } from "@/lib/data";
+import { listSubscribers, subscriberFacts } from "@/lib/data";
 import {
   METRICS,
   selectMetric,
   type SubscriberMetric,
 } from "@/lib/subscriber-metrics";
 import { SubscriberHealth } from "@/components/subscriber-health";
+import { SubscriberRowActions } from "@/components/subscriber-row-actions";
 import { formatMoney } from "@/lib/analytics";
+import { formatExpiry } from "@/lib/console/format";
 import { trialDaysRemaining } from "@/lib/billing/trial";
 import {
   Card,
@@ -19,25 +21,31 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** One row of the subscriber list, as the data layer returns it. */
+type SubscriberRow = Awaited<ReturnType<typeof listSubscribers>>[number];
+
 export default async function SubscribersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; metric?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    status?: string;
+    metric?: string;
+    site?: string;
+    billing?: string;
+  }>;
 }) {
-  const { q, status, metric } = await searchParams;
+  const { q, status, metric, site, billing } = await searchParams;
   const session = await requireStaff("/dashboard/subscribers");
   const all = await listSubscribers(session);
 
   // The facts behind the panel: the sessions, the money and the periods.
   //
-  // They are read once, and both the panel and the table below it are
-  // answered from them — so the number on the panel and the rows in the
+  // They are read once, and both the strip and the table below it are
+  // answered from them — so the number on the strip and the rows in the
   // table are the same question asked twice, at the same moment.
   const now = new Date();
-  const [facts, sales] = await Promise.all([
-    subscriberFacts(session),
-    subscriberSales(session),
-  ]);
+  const facts = await subscriberFacts(session);
 
   // The metric the operator pressed. An unknown metric is not an error;
   // it is the whole list, because a link from somewhere else may carry a
@@ -51,20 +59,43 @@ export default async function SubscribersPage({
     selectMetric(facts, activeMetric, now).map((f) => f.id),
   );
 
+  // The sites, for the filter. Taken from the subscribers themselves so a
+  // site with nobody on it does not clutter the list — an operator is
+  // filtering by a place they know has customers.
+  const sites = Array.from(
+    new Map(
+      all
+        .filter((s) => s.site)
+        .map((s) => [s.site!.id, { id: s.site!.id, name: s.site!.name }]),
+    ).values(),
+  ).sort((a, b) => a.name.localeCompare(b.name));
+
   const filtered = all.filter((s) => {
     if (activeMetric !== "all" && !inMetric.has(s.id)) return false;
     if (status && status !== "all" && s.status !== status) return false;
+    if (site && site !== "all" && s.siteId !== site) return false;
+    if (billing === "staff" && !s.customer.isStaff) return false;
+    if (billing === "billable" && s.customer.isStaff) return false;
     if (!q) return true;
     const needle = q.toLowerCase();
     return (
       s.customer.fullName.toLowerCase().includes(needle) ||
+      (s.customer.firstName ?? "").toLowerCase().includes(needle) ||
+      (s.customer.lastName ?? "").toLowerCase().includes(needle) ||
       s.customer.accountNumber.toLowerCase().includes(needle) ||
       (s.customer.phone ?? "").includes(needle) ||
-      s.radiusUsername.toLowerCase().includes(needle)
+      (s.customer.location ?? "").toLowerCase().includes(needle) ||
+      s.radiusUsername.toLowerCase().includes(needle) ||
+      (s.site?.name ?? "").toLowerCase().includes(needle)
     );
   });
 
   const metricLabel = METRICS.find((m) => m.key === activeMetric)?.label;
+
+  const filterCount =
+    (status && status !== "all" ? 1 : 0) +
+    (site && site !== "all" ? 1 : 0) +
+    (billing && billing !== "all" ? 1 : 0);
 
   return (
     <>
@@ -78,18 +109,17 @@ export default async function SubscribersPage({
         action={
           <Link
             href="/dashboard/subscribers/new"
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500"
+            className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Add subscriber
           </Link>
         }
       />
 
-      {/* The panel. Every figure in it is a link into the table below. */}
-      <div className="mb-8 rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+      {/* The strip. Every figure in it is a link into the table below. */}
+      <div className="mb-4">
         <SubscriberHealth
           facts={facts}
-          sales={sales}
           activeMetric={activeMetric}
           now={now}
         />
@@ -103,13 +133,13 @@ export default async function SubscribersPage({
           <input
             name="q"
             defaultValue={q ?? ""}
-            placeholder="Search name, account, phone, RADIUS user"
-            className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+            placeholder="Search name, account, phone, site, RADIUS user"
+            className="flex-1 rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus-ring-console focus:border-emerald-500/60"
           />
           <select
             name="status"
             defaultValue={status ?? "all"}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100"
+            className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
           >
             {["all", "active", "trial", "suspended", "expired", "pending"].map(
               (s) => (
@@ -119,15 +149,38 @@ export default async function SubscribersPage({
               ),
             )}
           </select>
-          <button className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-700">
+          {sites.length > 0 ? (
+            <select
+              name="site"
+              defaultValue={site ?? "all"}
+              className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            >
+              <option value="all">All sites</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <select
+            name="billing"
+            defaultValue={billing ?? "all"}
+            className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          >
+            <option value="all">All accounts</option>
+            <option value="billable">Billable</option>
+            <option value="staff">Staff (not billed)</option>
+          </select>
+          <button className="rounded-panel border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm font-medium text-zinc-200 hover:border-zinc-700">
             Filter
           </button>
-          {activeMetric !== "all" ? (
+          {activeMetric !== "all" || filterCount > 0 ? (
             <Link
               href="/dashboard/subscribers"
-              className="rounded-lg border border-zinc-800 px-3 py-1.5 text-sm text-zinc-400 hover:border-emerald-500/60 hover:text-emerald-600"
+              className="rounded-panel border border-zinc-800 px-3.5 py-2 text-sm text-zinc-500 hover:border-emerald-500/60 hover:text-emerald-400"
             >
-              Clear the filter
+              Clear the filters
             </Link>
           ) : null}
         </form>
@@ -143,7 +196,7 @@ export default async function SubscribersPage({
               all.length === 0 ? (
                 <Link
                   href="/dashboard/subscribers/new"
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm text-white"
+                  className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
                   Add subscriber
                 </Link>
@@ -151,70 +204,208 @@ export default async function SubscribersPage({
             }
           />
         ) : (
-          <Table
-            headers={[
-              "Account",
-              "Name",
-              "Phone",
-              "Plan",
-              "Status",
-              "Period ends",
-              "Price",
-            ]}
-          >
-            {filtered.map((s) => {
-              const daysLeft = Math.ceil(
-                (s.currentPeriodEnd.getTime() - Date.now()) / 86400000,
-              );
-              const trialDays = s.trialEndsAt
-                ? trialDaysRemaining(s.trialEndsAt)
-                : null;
+          <>
+            {/* ON A PHONE A ROW BECOMES A CARD. The table has nine
+                columns and a 390px screen cannot hold them, so below
+                the medium breakpoint the row is not a row. */}
+            <ul className="space-y-2 md:hidden">
+              {filtered.map((s) => (
+                <SubscriberCard key={s.id} subscriber={s} />
+              ))}
+            </ul>
 
-              return (
-                <tr key={s.id}>
-                  <td className="px-3 py-2">
-                    <Link
-                      href={`/dashboard/subscribers/${s.id}`}
-                      className="font-mono text-emerald-400 hover:underline"
-                    >
-                      {s.customer.accountNumber}
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2 text-zinc-200">
-                    {s.customer.fullName}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-zinc-400">
-                    {s.customer.phone ?? "—"}
-                  </td>
-                  <td className="px-3 py-2 text-zinc-400">{s.plan.name}</td>
-                  <td className="px-3 py-2">
-                    <Badge
-                      value={s.isTrial ? "trial" : s.status}
-                    >
-                      {s.isTrial
-                        ? `Trial${trialDays !== null && trialDays < 0 ? " (ended)" : ""}`
-                        : s.status}
-                    </Badge>
-                  </td>
-                  <td className="px-3 py-2 text-zinc-400">
-                    {s.currentPeriodEnd.toISOString().slice(0, 10)}
-                    {daysLeft >= 0 && daysLeft <= 7 && (
-                      <span className="ml-1.5 text-[10px] text-amber-400">
-                        {daysLeft}d
+            {/* FROM A TABLET UP: the table. */}
+            <div className="hidden md:block">
+            <Table
+              headers={[
+                "Account",
+                "Name",
+                "Phone",
+                "Site",
+                "Plan",
+                "Status",
+                "Period ends",
+                "Price",
+                "",
+              ]}
+              columns={[
+                {},
+                {},
+                { hideBelow: "xl" },
+                { hideBelow: "xl" },
+                { hideBelow: "lg" },
+                {},
+                { align: "right" },
+                { align: "right", numeric: true },
+                {},
+              ]}
+            >
+              {filtered.map((s) => {
+                const trialDays = s.trialEndsAt
+                  ? trialDaysRemaining(s.trialEndsAt)
+                  : null;
+                const expiry = formatExpiry(s.currentPeriodEnd);
+
+                return (
+                  <tr key={s.id} className="transition-colors hover:bg-zinc-800/25">
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <Link
+                        href={`/dashboard/subscribers/${s.id}`}
+                        className="font-mono text-[12.5px] text-emerald-400 hover:underline"
+                      >
+                        {s.customer.accountNumber}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-zinc-200">
+                      {s.customer.fullName}
+                      {s.customer.isStaff ? (
+                        <span className="ml-1.5 text-[12px] text-zinc-500">
+                          staff
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
+                      {s.customer.phone ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
+                      {s.site?.name ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
+                      {s.plan.name}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Badge
+                        value={
+                          s.isTrial
+                            ? "trial"
+                            : s.suspendReason === "operator_pause"
+                              ? "suspended"
+                              : s.status
+                        }
+                      >
+                        {s.isTrial
+                          ? `Trial${trialDays !== null && trialDays < 0 ? " (ended)" : ""}`
+                          : s.suspendReason === "operator_pause"
+                            ? "paused"
+                            : s.status}
+                      </Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div className="flex items-baseline justify-end gap-2">
+                        <span className="text-zinc-500">
+                          {s.currentPeriodEnd.toISOString().slice(0, 10)}
+                        </span>
+                        {expiry.tone !== "neutral" ? (
+                          <span
+                            className={`text-[12px] ${
+                              expiry.tone === "bad"
+                                ? "text-rose-500"
+                                : "text-amber-500"
+                            }`}
+                          >
+                            {expiry.label}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <span className="tabular text-zinc-300">
+                        {s.plan.priceMinor === 0n
+                          ? "Free"
+                          : formatMoney(s.plan.priceMinor)}
                       </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-zinc-300">
-                    {s.plan.priceMinor === 0n
-                      ? "Free"
-                      : formatMoney(s.plan.priceMinor)}
-                  </td>
-                </tr>
-              );
-            })}
-          </Table>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <SubscriberRowActions
+                        subscriptionId={s.id}
+                        status={s.status}
+                        suspendReason={s.suspendReason}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </Table>
+            </div>
+          </>
         )}
       </Card>
     </>
+  );
+}
+
+/**
+ * A subscriber, as a card.
+ *
+ * ON A PHONE A ROW BECOMES A CARD
+ *
+ * The table has nine columns. On a 390px screen they cannot all fit, and
+ * the old answer was to clip the headers — "STATU" and "RECEI" — which is
+ * worse than not having the column at all.
+ *
+ * So below the medium breakpoint the row is not a row. It is a card:
+ * name and status on the top line, the plan and what they pay on the
+ * next, the period and the countdown under that. Every figure is still
+ * there, and none of it is cut off.
+ */
+function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
+  const expiry = formatExpiry(s.currentPeriodEnd);
+  const trialDays = s.trialEndsAt ? trialDaysRemaining(s.trialEndsAt) : null;
+
+  return (
+    <li className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link
+            href={`/dashboard/subscribers/${s.id}`}
+            className="block truncate text-[14px] font-medium text-zinc-100"
+          >
+            {s.customer.fullName}
+          </Link>
+          <span className="mt-0.5 block font-mono text-[12px] text-zinc-500">
+            {s.customer.accountNumber}
+          </span>
+        </div>
+        <Badge
+          value={
+            s.isTrial
+              ? "trial"
+              : s.suspendReason === "operator_pause"
+                ? "suspended"
+                : s.status
+          }
+        >
+          {s.isTrial
+            ? `Trial${trialDays !== null && trialDays < 0 ? " (ended)" : ""}`
+            : s.suspendReason === "operator_pause"
+              ? "paused"
+              : s.status}
+        </Badge>
+      </div>
+
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-[13px] text-zinc-400">
+          {s.plan.name}
+        </span>
+        <span className="shrink-0 tabular text-[13px] text-zinc-200">
+          {s.plan.priceMinor === 0n ? "Free" : formatMoney(s.plan.priceMinor)}
+        </span>
+      </div>
+
+      <div className="mt-1.5 flex items-baseline justify-between gap-3">
+        <span className="text-[12.5px] text-zinc-500">
+          Paid until {s.currentPeriodEnd.toISOString().slice(0, 10)}
+        </span>
+        {expiry.tone !== "neutral" ? (
+          <span
+            className={`text-[12.5px] ${
+              expiry.tone === "bad" ? "text-rose-500" : "text-amber-500"
+            }`}
+          >
+            {expiry.label}
+          </span>
+        ) : null}
+      </div>
+    </li>
   );
 }

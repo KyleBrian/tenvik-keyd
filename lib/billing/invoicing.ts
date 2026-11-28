@@ -28,7 +28,7 @@ import { addUnit } from "@/lib/billing/proration";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { emitEventInTx } from "@/lib/webhooks";
 import {
-  assertBalanced,
+  buildInvoiceIssuedEntry,
   buildServiceDeliveryEntry,
   type LedgerEntryDraft,
 } from "@/lib/ledger/ledger";
@@ -37,6 +37,7 @@ import {
   postLedgerEntry,
   resolveAccounts,
 } from "@/lib/ledger/posting";
+import { applyCreditToInvoices } from "@/lib/billing/allocation";
 
 // ---------------------------------------------------------------------------
 // Invoice numbers
@@ -199,6 +200,15 @@ export function proratePeriod(input: {
 // ---------------------------------------------------------------------------
 
 export interface RevenueAccounts {
+  /**
+   * What customers owe.
+   *
+   * The invoice's entry debits this, which is what makes the account mean
+   * what its name says. Before, nothing debited it: payments credited it
+   * and nothing else touched it, so it carried a permanent credit balance
+   * that said the customers owed the operator nothing.
+   */
+  accountsReceivable: string;
   deferredRevenue: string;
   subscriptionRevenue: string;
   /** Only needed when VAT is charged. */
@@ -206,14 +216,64 @@ export interface RevenueAccounts {
 }
 
 /**
- * Move money from deferred revenue to earned revenue.
+ * Recognise the service an invoice was for.
  *
- * Without VAT the entry is the two-line one from the shared ledger module.
- * With VAT it is three lines: the whole amount leaves deferred revenue, the
- * net is revenue and the tax is output VAT. Either way it balances, and the
+ * This is the second of the two entries an invoice posts:
+ *
+ *   1. `buildInvoiceIssuedEntry` — the customer now owes us the money, and
+ *      the tax is recognised. Debit receivable, credit deferred revenue and
+ *      output VAT.
+ *   2. this one — the service behind the invoice has been delivered, so
+ *      the deferred part becomes revenue. Debit deferred revenue, credit
+ *      subscription revenue.
+ *
+ * There is no VAT line here. The tax point is the invoice, so the tax was
+ * recognised when the invoice was raised, and it is not revenue.
+ *
+ * Together the two entries net deferred revenue back to zero — which is
+ * what a platform that recognises revenue when it bills should show. If the
+ * platform ever bills a period BEFORE it is delivered, the second entry
+ * moves to the end of the period and deferred revenue becomes the
+ * unearned balance it is meant to be. Nothing else has to change when that
+ * happens.
+ */
+export function buildServiceRecognitionEntry(params: {
+  tenantId: string;
+  entryDate: Date;
+  subscriptionId: string;
+  customerId: string;
+  subtotalMinor: bigint;
+  accounts: RevenueAccounts;
+  reference?: string | null;
+  memo?: string;
+}): LedgerEntryDraft {
+  const entry = buildServiceDeliveryEntry({
+    tenantId: params.tenantId,
+    entryDate: params.entryDate,
+    subscriptionId: params.subscriptionId,
+    customerId: params.customerId,
+    amountMinor: params.subtotalMinor,
+    accounts: {
+      deferredRevenue: params.accounts.deferredRevenue,
+      subscriptionRevenue: params.accounts.subscriptionRevenue,
+    },
+  });
+
+  return {
+    ...entry,
+    memo: params.memo ?? entry.memo,
+    reference: params.reference ?? null,
+  };
+}
+
+/**
+ * The entry that raises the invoice.
+ *
+ * Debit accounts receivable with the whole of the invoice, credit deferred
+ * revenue with the net and output VAT with the tax. It balances, and the
  * balance is checked before the entry is handed back.
  */
-export function buildRevenueRecognitionEntry(params: {
+export function buildInvoiceRaisedEntry(params: {
   tenantId: string;
   entryDate: Date;
   subscriptionId: string;
@@ -224,61 +284,21 @@ export function buildRevenueRecognitionEntry(params: {
   reference?: string | null;
   memo?: string;
 }): LedgerEntryDraft {
-  const vatMinor = params.vatMinor ?? 0n;
-
-  if (vatMinor <= 0n) {
-    const entry = buildServiceDeliveryEntry({
-      tenantId: params.tenantId,
-      entryDate: params.entryDate,
-      subscriptionId: params.subscriptionId,
-      customerId: params.customerId,
-      amountMinor: params.subtotalMinor,
-      accounts: {
-        deferredRevenue: params.accounts.deferredRevenue,
-        subscriptionRevenue: params.accounts.subscriptionRevenue,
-      },
-    });
-
-    return {
-      ...entry,
-      memo: params.memo ?? entry.memo,
-      reference: params.reference ?? null,
-    };
-  }
-
-  if (!params.accounts.vatOutput) {
-    throw new Error(
-      "VAT was charged but no VAT output account was resolved for the tenant",
-    );
-  }
-
-  const total = params.subtotalMinor + vatMinor;
-
-  const entry: LedgerEntryDraft = {
+  return buildInvoiceIssuedEntry({
     tenantId: params.tenantId,
     entryDate: params.entryDate,
-    memo:
-      params.memo ??
-      `Service delivered for subscription ${params.subscriptionId}`,
+    subscriptionId: params.subscriptionId,
+    customerId: params.customerId,
+    subtotalMinor: params.subtotalMinor,
+    vatMinor: params.vatMinor ?? 0n,
+    accounts: {
+      accountsReceivable: params.accounts.accountsReceivable,
+      deferredRevenue: params.accounts.deferredRevenue,
+      vatOutput: params.accounts.vatOutput ?? null,
+    },
     reference: params.reference ?? null,
-    lines: [
-      {
-        accountId: params.accounts.deferredRevenue,
-        debitMinor: total,
-      },
-      {
-        accountId: params.accounts.subscriptionRevenue,
-        creditMinor: params.subtotalMinor,
-      },
-      {
-        accountId: params.accounts.vatOutput,
-        creditMinor: vatMinor,
-      },
-    ],
-  };
-
-  assertBalanced(entry.lines);
-  return entry;
+    memo: params.memo,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -359,8 +379,18 @@ export interface InvoiceDraft {
   totalMinor: bigint;
   currency: string;
   lines: InvoiceLineJson[];
-  /** The revenue recognition this invoice posts. */
-  entry: LedgerEntryDraft;
+  /**
+   * The first of the two entries this invoice posts: the receivable.
+   *
+   * Debit accounts receivable with the whole invoice, credit deferred
+   * revenue with the net and output VAT with the tax.
+   */
+  invoiceEntry: LedgerEntryDraft;
+  /**
+   * The second: the service behind the invoice is delivered, so the
+   * deferred part becomes revenue.
+   */
+  serviceEntry: LedgerEntryDraft;
 }
 
 export interface PlanInvoicesInput {
@@ -524,13 +554,29 @@ export function planInvoices(input: PlanInvoicesInput): PlanInvoicesResult {
       },
     ];
 
-    const entry = buildRevenueRecognitionEntry({
+    // Two entries, and they say two different things.
+    //
+    // The first says the customer owes us the money. The second says the
+    // service behind the invoice has been delivered. They carry different
+    // references, because they are different facts and each has to be
+    // idempotent on its own.
+    const invoiceEntry = buildInvoiceRaisedEntry({
       tenantId: input.tenantId,
       entryDate,
       subscriptionId: subscription.id,
       customerId: subscription.customerId,
       subtotalMinor,
       vatMinor,
+      accounts: input.accounts,
+      reference: `invoice:${periodKey}`,
+    });
+
+    const serviceEntry = buildServiceRecognitionEntry({
+      tenantId: input.tenantId,
+      entryDate,
+      subscriptionId: subscription.id,
+      customerId: subscription.customerId,
+      subtotalMinor,
       accounts: input.accounts,
       reference: periodKey,
     });
@@ -551,7 +597,8 @@ export function planInvoices(input: PlanInvoicesInput): PlanInvoicesResult {
       totalMinor: subtotalMinor + vatMinor,
       currency: subscription.currency ?? "KES",
       lines,
-      entry,
+      invoiceEntry,
+      serviceEntry,
     });
   }
 
@@ -690,6 +737,13 @@ async function generateInvoicesOnce(
     where: {
       tenantId,
       currentPeriodStart: { gte: periodStart, lt: periodEnd },
+      // A staff account is on the network and not on the invoice.
+      //
+      // The flag lives on the customer because it is a fact about the
+      // person — a staff member with a second line at home is still staff.
+      // They still consume bandwidth, still appear on every network report
+      // and still count as a subscriber; they are simply never billed.
+      customer: { isStaff: false },
     },
     include: { plan: true },
   });
@@ -754,10 +808,14 @@ async function generateInvoicesOnce(
   const invoices: GeneratedInvoice[] = [];
 
   for (const draft of drafts) {
-    // The revenue is recognised first: the invoice is the document, the
-    // entry is the money. Both are in this transaction, so either both
-    // happen or neither does.
-    await postLedgerEntry(tx, draft.entry);
+    // The two entries, then the invoice itself — all in one transaction,
+    // so either the customer owes the money and the service is recognised,
+    // or none of it happened.
+    //
+    // The order matters: the receivable comes first, because it is the
+    // fact the invoice is about. The service recognition follows.
+    await postLedgerEntry(tx, draft.invoiceEntry);
+    await postLedgerEntry(tx, draft.serviceEntry);
 
     const invoice = await tx.invoice.create({
       data: {
@@ -776,6 +834,31 @@ async function generateInvoicesOnce(
       },
       select: { id: true },
     });
+
+    /*
+     * Spend the credit the customer is holding.
+     *
+     * An overpayment is not a rounding error that vanishes — it is the
+     * customer's money, and the next bill is what it should be spent on.
+     * The credit came in earlier and the receivable was credited then, so
+     * applying it here settles the document without moving money twice.
+     *
+     * A customer who paid for two months and has one month left on their
+     * bill should receive a bill that is already settled, not a bill and a
+     * credit balance they have to reconcile with the operator by hand.
+     */
+    const creditApplied = await applyCreditToInvoices(tx, {
+      tenantId,
+      customerId: draft.customerId,
+      invoiceId: invoice.id,
+      amountOwedMinor: draft.totalMinor,
+    });
+
+    // The credit has already been taken off the customer's balance and
+    // added to the invoice's paid figure. What is left to say is that this
+    // bill was settled by credit rather than by cash, and that belongs in
+    // the one invoice.created event below — not in a second one.
+    const settledByCreditMinor = creditApplied;
 
     if (options.rollPeriod) {
       const next = addUnit(draft.periodStart, "month", 1);
@@ -803,6 +886,9 @@ async function generateInvoicesOnce(
       vatMinor: draft.vatMinor.toString(),
       currency: draft.currency,
       dueAt: draft.dueAt.toISOString(),
+      ...(settledByCreditMinor > 0n
+        ? { settledByCreditMinor: settledByCreditMinor.toString() }
+        : {}),
     });
 
     invoices.push({
@@ -828,6 +914,9 @@ async function resolveInvoiceAccounts(
   withVat: boolean,
 ): Promise<RevenueAccounts> {
   const codes: string[] = [
+    // The receivable, because an invoice that does not debit it does not
+    // say the customer owes anything.
+    CHART_CODES.accountsReceivable,
     CHART_CODES.deferredRevenue,
     CHART_CODES.subscriptionRevenue,
   ];
@@ -836,6 +925,7 @@ async function resolveInvoiceAccounts(
   const resolved = await resolveAccounts(tx, tenantId, codes);
 
   return {
+    accountsReceivable: resolved.get(CHART_CODES.accountsReceivable)!,
     deferredRevenue: resolved.get(CHART_CODES.deferredRevenue)!,
     subscriptionRevenue: resolved.get(CHART_CODES.subscriptionRevenue)!,
     vatOutput: withVat ? resolved.get(CHART_CODES.vatOutput)! : null,

@@ -158,7 +158,7 @@ export function HotspotSettings({
   return (
     <div className="space-y-4">
       {error && (
-        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <p className="rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
           {error}
         </p>
       )}
@@ -166,7 +166,7 @@ export function HotspotSettings({
       {/* The address. */}
       <Card title="The portal's address">
         <div className="flex flex-wrap items-center gap-3">
-          <code className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200">
+          <code className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200">
             {portalUrl}
           </code>
           <Button
@@ -179,7 +179,7 @@ export function HotspotSettings({
             href={portalUrl}
             target="_blank"
             rel="noreferrer"
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
           >
             Open it →
           </a>
@@ -255,14 +255,14 @@ export function HotspotSettings({
 
         {/* A preview, because a colour on a form is not a colour on a
             phone. */}
-        <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+        <div className="mt-5 rounded-panel border border-zinc-800 bg-zinc-950 p-4">
           <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-zinc-600">
             What the customer sees
           </p>
-          <div className="mx-auto max-w-[280px] overflow-hidden rounded-2xl border border-zinc-800 bg-[#F4F2EC]">
+          <div className="mx-auto max-w-[280px] overflow-hidden rounded-panel border border-zinc-800 bg-[#F4F2EC]">
             <div className="flex items-center gap-2.5 border-b border-[#E3DED2] bg-[#FBFAF7] px-4 py-3">
               <span
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-[12px] font-bold text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-panel text-[12px] font-bold text-white"
                 style={{ background: form.accent || "#2E9E82" }}
               >
                 {(form.portalTitle || operatorName || "W").slice(0, 1).toUpperCase()}
@@ -284,7 +284,7 @@ export function HotspotSettings({
               ].map((label, index) => (
                 <div
                   key={label}
-                  className="flex items-center justify-between rounded-xl border border-[#E3DED2] bg-white px-4 py-3"
+                  className="flex items-center justify-between rounded-panel border border-[#E3DED2] bg-white px-4 py-3"
                 >
                   <span
                     className="text-[13px] font-semibold"
@@ -309,11 +309,11 @@ export function HotspotSettings({
           {plans.map((plan) => (
             <li
               key={plan.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2.5"
+              className="flex items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2.5"
             >
               <div>
                 <div className="text-sm text-zinc-200">{plan.name}</div>
-                <div className="font-mono text-[11px] text-zinc-500">
+                <div className="font-mono text-[12px] text-zinc-500">
                   KES {Number(plan.priceMinor) / 100}
                 </div>
               </div>
@@ -342,11 +342,11 @@ export function HotspotSettings({
             {routers.map((device) => (
               <li
                 key={device.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2.5"
               >
                 <div>
                   <div className="text-sm text-zinc-200">{device.name}</div>
-                  <div className="font-mono text-[11px] text-zinc-500">
+                  <div className="font-mono text-[12px] text-zinc-500">
                     {device.host}
                     {device.hotspotPortal ? " · portal on" : ""}
                   </div>
@@ -367,7 +367,7 @@ export function HotspotSettings({
         )}
 
         {report && (
-          <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+          <div className="mt-4 rounded-panel border border-zinc-800 bg-zinc-950 p-3">
             <p className="text-xs font-medium text-zinc-200">
               {report.router} — {report.ok ? "done" : "not finished"}
             </p>
@@ -404,12 +404,12 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
+      <span className="mb-1 block text-[13px] text-zinc-500">{label}</span>
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+        className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
       />
     </label>
   );

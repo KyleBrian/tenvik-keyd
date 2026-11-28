@@ -295,12 +295,17 @@ const config: Config = {
         // the line breaks turning ragged.
         display: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
 
-        // IBM Plex Sans for the words, IBM Plex Mono for the figures.
+        // FIGTREE FOR THE WORDS, IBM PLEX MONO FOR THE FIGURES.
         //
         // One family in two voices, and the figures are the part that
         // matters: this product talks about money, so the numbers are set in
         // a mono with tabular figures, down to the ledger.
-        sans: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+        //
+        // Figtree is a UI sans — open, humanist and quiet at 12px, which is
+        // the size this console runs its labels at. It replaced IBM Plex
+        // Sans, which read as a document face rather than an interface
+        // face. Archivo stays the statement face on the marketing site.
+        sans: ['"Figtree"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ['"IBM Plex Mono"', "ui-monospace", "Menlo", "monospace"],
       },
 
@@ -321,7 +326,18 @@ const config: Config = {
       },
 
       borderRadius: {
+        // The marketing site's panel — a bigger, softer corner, because the
+        // site is a set of large photographs and the console is a sheet of
+        // figures.
         card: "16px",
+
+        // THE CONSOLE'S ONE RADIUS.
+        //
+        // Every console surface — panel, card, button, input, tile — is
+        // 10px. One radius is most of what makes a product look deliberate:
+        // a page where a panel is 16px, a button is 8px and a field is 10px
+        // reads as three products assembled from three templates.
+        panel: "10px",
       },
 
       maxWidth: {

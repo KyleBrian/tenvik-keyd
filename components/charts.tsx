@@ -362,7 +362,7 @@ export function BarChart({
               return (
                 <div
                   key={i}
-                  className="flex-1 truncate text-center text-[11px] text-zinc-500"
+                  className="flex-1 truncate text-center text-[12px] text-zinc-500"
                 >
                   {show ? String(d[labelKey] ?? "") : ""}
                 </div>
@@ -455,6 +455,78 @@ export function HorizontalBarChart({
 // ---------------------------------------------------------------------------
 // The line chart
 // ---------------------------------------------------------------------------
+
+/**
+ * A SMOOTH path through the points.
+ *
+ * The straight-line polyline this chart used to draw is honest but it reads
+ * as a sawtooth: network traffic does not step, it breathes, and a chart that
+ * draws traffic as a staircase makes the reader see a step that is not in the
+ * data.
+ *
+ * So the line is drawn as a monotone cubic — a Catmull-Rom spline whose
+ * control points are pulled back so the curve cannot overshoot. That matters
+ * here more than it would in a drawing: an overshooting spline through a
+ * throughput series can dip BELOW zero between two positive samples, and a
+ * chart that shows negative traffic is a chart that is lying. The monotone
+ * construction makes that impossible.
+ *
+ * The control points are computed in the SVG's own coordinate space (0..600),
+ * so the curve is the same shape whatever the panel is stretched to.
+ */
+export function smoothPath(points: Array<{ x: number; y: number }>): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M${points[0]!.x.toFixed(1)},${points[0]!.y.toFixed(1)}`;
+  if (points.length === 2) {
+    return `M${points[0]!.x.toFixed(1)},${points[0]!.y.toFixed(1)} L${points[1]!.x.toFixed(1)},${points[1]!.y.toFixed(1)}`;
+  }
+
+  // Tangents, per the monotone construction: a tangent is the average of the
+  // neighbouring secants, and is set to zero where the slope changes sign.
+  // Zeroing it there is what stops the curve from overshooting a peak.
+  const tangents: number[] = new Array(points.length).fill(0);
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const dx = points[i + 1]!.x - points[i]!.x;
+    const dy = points[i + 1]!.y - points[i]!.y;
+    const slope = dx === 0 ? 0 : dy / dx;
+
+    if (i === 0) {
+      tangents[i] = slope;
+    } else {
+      const prevDx = points[i]!.x - points[i - 1]!.x;
+      const prevDy = points[i]!.y - points[i - 1]!.y;
+      const prevSlope = prevDx === 0 ? 0 : prevDy / prevDx;
+
+      if (prevSlope === 0 || slope === 0 || prevSlope * slope < 0) {
+        tangents[i] = 0;
+      } else {
+        // The harmonic mean of the two slopes: it keeps the curve from
+        // bulging at a change of direction, which is the same property the
+        // monotone construction is there to guarantee.
+        tangents[i] =
+          (2 * prevSlope * slope) / (prevSlope + slope);
+      }
+    }
+  }
+  tangents[points.length - 1] =
+    points.length > 1
+      ? (points[points.length - 1]!.y - points[points.length - 2]!.y) /
+        (points[points.length - 1]!.x - points[points.length - 2]!.x)
+      : 0;
+
+  let d = `M${points[0]!.x.toFixed(1)},${points[0]!.y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i]!;
+    const p1 = points[i + 1]!;
+    const dx = (p1.x - p0.x) / 3;
+    d +=
+      ` C${(p0.x + dx).toFixed(1)},${(p0.y + tangents[i]! * dx).toFixed(1)}` +
+      ` ${(p1.x - dx).toFixed(1)},${(p1.y - tangents[i + 1]! * dx).toFixed(1)}` +
+      ` ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
 
 export function LineChart({
   data,
@@ -572,10 +644,10 @@ export function LineChart({
                 const points = data.map((d, i) => {
                   const v = Number(d[s.key] ?? 0);
                   const x = data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
-                  return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
+                  return { x, y: yFor(v) };
                 });
                 if (points.length === 0) return null;
-                const area = `M0,${baseline} L${points.join(" L")} L600,${baseline} Z`;
+                const area = `${smoothPath(points)} L600,${baseline} L0,${baseline} Z`;
                 const id = `fill-${s.key}`;
                 return (
                   <g key={`area-${s.key}`}>
@@ -591,18 +663,16 @@ export function LineChart({
               })}
 
               {series.map((s) => {
-                const points = data
-                  .map((d, i) => {
-                    const v = Number(d[s.key] ?? 0);
-                    const x =
-                      data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
-                    return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
-                  })
-                  .join(" ");
+                const points = data.map((d, i) => {
+                  const v = Number(d[s.key] ?? 0);
+                  const x = data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
+                  return { x, y: yFor(v) };
+                });
+                if (points.length === 0) return null;
                 return (
-                  <polyline
+                  <path
                     key={s.key}
-                    points={points}
+                    d={smoothPath(points)}
                     fill="none"
                     stroke={s.color}
                     strokeWidth={2}
