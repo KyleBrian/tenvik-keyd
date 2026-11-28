@@ -124,8 +124,26 @@ jobs:
       # run against the real schema — including the row-level security
       # policies, which are the whole point of testing against a real
       # database.
+      #
+      # The command creates the base schema itself when the database has
+      # none, which is the case here: the Postgres service is a fresh
+      # container. It used to need a `prisma db push` before it, and without
+      # one this step failed on the very first migration with
+      #
+      #     The underlying table for model `journal_lines` does not exist.
+      #
+      # because `prisma db execute` validates the SQL against the live
+      # database before running it.
       - name: Apply the migrations
         run: pnpm db:migrate
+
+      # The migrations are recorded as they are applied, so this step can say
+      # whether anything was left behind. It is a second opinion on the step
+      # above: a migration that was skipped as "already applied" when it had
+      # never actually run is exactly the failure this platform is worst at
+      # explaining.
+      - name: Check the migration ledger
+        run: pnpm db:status
 
       - name: Typecheck
         run: pnpm typecheck
@@ -181,7 +199,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: |
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
             ghcr.io/${{ github.repository }}:latest
@@ -195,6 +213,7 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     # The environment is protected, so a pull request cannot deploy. The
     # protection is configured in the repository settings; this is the
@@ -214,6 +233,99 @@ jobs:
       - name: Set the context
         run: kubectl config use-context ${{ secrets.KUBE_CONTEXT }}
 
+      # The migrations run BEFORE the new image is rolled out.
+      #
+      # The container's entrypoint also applies them, and that stays: it is
+      # the backstop for a pod that starts on its own, or for a deployment
+      # that was rolled out by hand. But the backstop is too late to be the
+      # plan, for two reasons:
+      #
+      #   * A rolling update brings the new pod up while the old pod is
+      #     still serving. A migration that is not backward compatible
+      #     breaks the version that is working, before the version that
+      #     needs it is up.
+      #   * The worker container does not migrate at all. During the
+      #     rollout it would be running the new code against the old
+      #     schema.
+      #
+      # Migrating first means a failure leaves the running version exactly
+      # as it was, which is the only safe failure mode. The job runs the
+      # same runner, from the same image, that the container would have
+      # run, so the ledger, the advisory lock and the "every .sql file"
+      # guarantee are the same ones.
+      #
+      # The job's pod carries the `tenvik` label, so it is covered by the
+      # same NetworkPolicy as the web and worker pods and can reach the
+      # database.
+      - name: Apply the migrations
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # The job from the last deploy, if it has not expired yet.
+          kubectl -n tenvik delete job tenvik-migrate --ignore-not-found
+
+          cat <<'YAML' | kubectl -n tenvik apply -f -
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: tenvik-migrate
+            namespace: tenvik
+            labels:
+              app.kubernetes.io/name: tenvik
+              app.kubernetes.io/component: migrate
+          spec:
+            # One attempt. A migration that fails once will fail again, and
+            # retrying it in a loop turns a clear failure into a slow one.
+            backoffLimit: 0
+            ttlSecondsAfterFinished: 3600
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: tenvik
+                  app.kubernetes.io/component: migrate
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: migrate
+                    image: ${IMAGE}
+                    command: ["node", "scripts/apply-migrations.mjs"]
+                    envFrom:
+                      - configMapRef:
+                          name: tenvik-config
+                      - secretRef:
+                          name: tenvik-secrets
+                    env:
+                      - name: POSTGRES_PRISMA_URL
+                        valueFrom:
+                          secretKeyRef:
+                            name: tenvik-secrets
+                            key: DATABASE_URL
+          YAML
+
+          # Wait for the job, and fail fast if it fails. The image is not
+          # rolled out until this succeeds.
+          for _ in $(seq 1 60); do
+            if [ "$(kubectl -n tenvik get job tenvik-migrate -o jsonpath='{.status.succeeded}')" = "1" ]; then
+              echo "The migrations applied."
+              kubectl -n tenvik logs job/tenvik-migrate --tail=60
+              break
+            fi
+            if [ "$(kubectl -n tenvik get job tenvik-migrate -o jsonpath='{.status.failed}')" = "1" ]; then
+              echo "The migration job failed. The running version has not been touched." >&2
+              kubectl -n tenvik logs job/tenvik-migrate --tail=120 >&2 || true
+              exit 1
+            fi
+            sleep 5
+          done
+
+          if [ "$(kubectl -n tenvik get job tenvik-migrate -o jsonpath='{.status.succeeded}')" != "1" ]; then
+            echo "The migration job did not finish in time." >&2
+            kubectl -n tenvik logs job/tenvik-migrate --tail=120 >&2 || true
+            exit 1
+          fi
+
       # The image is pulled by digest rather than by tag. A tag can be
       # moved between the deploy and the pull, and a digest cannot — so
       # the running pod is always the image the pipeline built.
@@ -222,6 +334,19 @@ jobs:
           kubectl -n tenvik set image \
             deployment/tenvik-web \
             web=ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
+            --record
+
+          # The worker is patched here too. It used to be left alone, which
+          # meant the worker kept running whatever image it was first given
+          # while the web deployment rolled forward underneath it — the
+          # rollout status below waited for a worker that was never going
+          # to change.
+          #
+          # The worker signs in against the web service, so it must not be
+          # left on a version that the web service has stopped speaking to.
+          kubectl -n tenvik set image \
+            deployment/tenvik-worker \
+            worker=ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
             --record
 
       - name: Wait for the rollout

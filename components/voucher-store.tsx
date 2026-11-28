@@ -196,12 +196,12 @@ export function VoucherStore({
           </Button>
 
           {batchError && (
-            <p className="text-sm text-rose-400">{batchError}</p>
+            <p className="text-sm text-rose-500">{batchError}</p>
           )}
 
           {codes.length > 0 && (
-            <div className="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3">
-              <p className="mb-2 text-xs text-emerald-300">
+            <div className="rounded-panel border border-emerald-900/40 bg-emerald-950/20 p-3">
+              <p className="mb-2 text-xs text-emerald-400">
                 {codes.length} code{codes.length === 1 ? "" : "s"}. They are not
                 shown again.
               </p>
@@ -264,12 +264,12 @@ export function VoucherStore({
           </Button>
 
           {redeemError && (
-            <p className="text-sm text-rose-400">{redeemError}</p>
+            <p className="text-sm text-rose-500">{redeemError}</p>
           )}
 
           {redeemed && (
-            <div className="rounded-lg border border-emerald-900/40 bg-emerald-950/20 p-3 text-sm">
-              <p className="text-emerald-300">Redeemed.</p>
+            <div className="rounded-panel border border-emerald-900/40 bg-emerald-950/20 p-3 text-sm">
+              <p className="text-emerald-400">Redeemed.</p>
               <p className="mt-2 font-mono text-xs text-zinc-300">
                 account {redeemed.radiusUsername}
               </p>
@@ -286,7 +286,7 @@ export function VoucherStore({
                   </p>
                 )
               ) : (
-                <p className="mt-2 text-xs text-amber-400">
+                <p className="mt-2 text-xs text-amber-500">
                   The account was not created on the router:{" "}
                   {redeemed.router.error}. The subscriber exists and is billed;
                   create the account from the access accounts page.

@@ -78,7 +78,7 @@ export default async function PortalLoginPage({
           </p>
 
           {params.error ? (
-            <p className="mt-6 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-[14px] text-ink">
+            <p className="mt-6 rounded-panel border border-copper/30 bg-copper-wash px-4 py-3 text-[14px] text-ink">
               {params.error}
             </p>
           ) : null}
@@ -94,7 +94,7 @@ export default async function PortalLoginPage({
                 <input
                   name="tenantSlug"
                   placeholder="demo-isp"
-                  className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                  className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
                 />
               </label>
             ) : null}
@@ -105,7 +105,7 @@ export default async function PortalLoginPage({
                 name="accountNumber"
                 required
                 placeholder="ACC-0001"
-                className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />
             </label>
 
@@ -115,13 +115,13 @@ export default async function PortalLoginPage({
                 name="phone"
                 required
                 placeholder="254712345001"
-                className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+                className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />
             </label>
 
             <button
               type="submit"
-              className="focus-ring w-full min-h-control rounded-xl bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
+              className="focus-ring w-full min-h-control rounded-panel bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
             >
               Send me a PIN
             </button>

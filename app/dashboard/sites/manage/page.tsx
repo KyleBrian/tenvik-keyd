@@ -75,7 +75,7 @@ export default async function ManageSitesPage({
       />
 
       {params.error ? (
-        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        <p className="mb-4 rounded-panel border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
           {params.error === "duplicate"
             ? "A site with that code already exists."
             : "That could not be saved. Check the values and try again."}
@@ -83,7 +83,7 @@ export default async function ManageSitesPage({
       ) : null}
 
       {params.saved ? (
-        <p className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+        <p className="mb-4 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
           Saved.
         </p>
       ) : null}
@@ -99,7 +99,7 @@ export default async function ManageSitesPage({
                 name="name"
                 required
                 placeholder="Westlands"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -109,7 +109,7 @@ export default async function ManageSitesPage({
                 name="code"
                 required
                 placeholder="WDL"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm uppercase text-zinc-200 focus-ring-console focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm uppercase text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -118,7 +118,7 @@ export default async function ManageSitesPage({
               <input
                 name="region"
                 placeholder="Nairobi"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               />
             </label>
 
@@ -127,7 +127,7 @@ export default async function ManageSitesPage({
               <select
                 name="timezone"
                 defaultValue="Africa/Nairobi"
-                className="mt-1 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
+                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
               >
                 <option value="Africa/Nairobi">Africa/Nairobi</option>
                 <option value="Africa/Kampala">Africa/Kampala</option>
@@ -139,7 +139,7 @@ export default async function ManageSitesPage({
 
             <button
               type="submit"
-              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
+              className="rounded-panel bg-emerald-500 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
             >
               Add site
             </button>
@@ -194,7 +194,7 @@ export default async function ManageSitesPage({
                       </span>
                       <Badge value={router.healthStatus} />
                     </div>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-[12px] text-zinc-500">
                       <span className="font-mono">
                         {router.ipAddress ?? router.nasName}
                       </span>
@@ -214,7 +214,7 @@ export default async function ManageSitesPage({
                     <select
                       name="siteId"
                       defaultValue={router.siteId ?? ""}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300 focus-ring-console focus:border-emerald-500/50"
+                      className="rounded-panel border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300 focus-ring-console focus:border-emerald-500/50"
                     >
                       <option value="">No site</option>
                       {sites.map((site) => (
@@ -225,7 +225,7 @@ export default async function ManageSitesPage({
                     </select>
                     <button
                       type="submit"
-                      className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                      className="rounded-panel border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-400"
                     >
                       Save
                     </button>

@@ -82,7 +82,6 @@ async function processCallback(body: StkCallbackBody) {
             idempotencyKey: `ledger:${intent.id}`,
           },
         });
-
         /*
          * The money has arrived, so tell the operator's endpoints.
          *
@@ -106,6 +105,25 @@ async function processCallback(body: StkCallbackBody) {
           customerId: intent.customerId,
           amountMinor: intent.amountMinor.toString(),
           currency: "KES",
+        });
+      },
+      /**
+       * The money onto the account.
+       *
+       * The ledger says the money is in the bank. This says which bills it
+       * settled and what is left over as credit — the same step the
+       * paybill does, so a customer who pays from the portal and a customer
+       * who pays by paybill end up in the same state.
+       */
+      async applyPayment(intent) {
+        await prisma.jobQueue.create({
+          data: {
+            id: crypto.randomUUID(),
+            tenantId: intent.tenantId,
+            kind: "apply_payment",
+            payload: { intentId: intent.id },
+            idempotencyKey: `apply:${intent.id}`,
+          },
         });
       },
       async enqueue(kind, payload, key) {

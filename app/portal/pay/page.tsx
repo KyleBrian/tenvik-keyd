@@ -36,14 +36,14 @@ export default async function PortalPayPage({
       />
 
       {params.sent ? (
-        <p className="mb-4 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-700">
+        <p className="mb-4 rounded-panel border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-700">
           Check your phone for the M-Pesa prompt
           {params.invoice ? ` for invoice ${params.invoice}` : ""}.
         </p>
       ) : null}
 
       {params.error ? (
-        <p className="mb-4 rounded-lg border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
+        <p className="mb-4 rounded-panel border border-copper/30 bg-copper-wash px-3 py-2 text-xs text-ink">
           {params.error}
         </p>
       ) : null}
@@ -77,7 +77,7 @@ export default async function PortalPayPage({
                     <input type="hidden" name="invoiceId" value={invoice.id} />
                     <button
                       type="submit"
-                      className="rounded-lg bg-viridian px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-viridian-dark"
+                      className="rounded-panel bg-viridian px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-viridian-dark"
                     >
                       Pay {formatMoney(invoice.totalMinor)}
                     </button>

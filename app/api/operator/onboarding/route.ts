@@ -3,7 +3,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { getPrisma } from "@/lib/db";
 import { normalisePhone } from "@/lib/phone";
-import { sendMail, operatorAccountCreatedEmail } from "@/lib/mailer";
+import { sendMail } from "@/lib/mailer";
 import { bootstrapTenant } from "@/lib/tenant/bootstrap";
 import { slugifyOrganisation } from "@/lib/auth/register";
 
@@ -201,9 +201,11 @@ export async function POST(req: Request) {
 
     let emailSent = false;
     try {
-      const delivery = await sendMail(
-        operatorAccountCreatedEmail({ to: email, fullName, organisation: parsed.data.organisation }),
-      );
+      const delivery = await sendMail({
+        to: email,
+        subject: `${parsed.data.organisation} is ready on Tenvik`,
+        text: `Hello ${fullName},\n\nYour organisation ${parsed.data.organisation} is ready. Sign in to the Tenvik operator console to continue.\n\n— Tenvik support`,
+      });
       emailSent = delivery.status === "sent";
     } catch (error) {
       console.error("[operator/onboarding] account email could not be delivered", error);

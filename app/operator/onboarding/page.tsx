@@ -10,6 +10,7 @@ export default function OperatorOnboardingPage() {
   const [error, setError] = useState("");
   const [emailWarning, setEmailWarning] = useState(false);
   const [saving, setSaving] = useState(false);
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -37,6 +38,7 @@ export default function OperatorOnboardingPage() {
       setSaving(false);
     }
   }
+
   function handleBack() {
     const previousUrl = document.referrer;
     if (previousUrl) {

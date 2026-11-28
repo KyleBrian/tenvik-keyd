@@ -36,7 +36,7 @@ function WiringBadge({ status }: { status: string }) {
     },
     broken: {
       label: "not wired",
-      tone: "border-rose-500/20 bg-rose-500/10 text-rose-400",
+      tone: "border-rose-500/20 bg-rose-500/10 text-rose-500",
     },
     unknown: {
       label: "not checked",
@@ -76,7 +76,7 @@ function LastChecked({ router }: { router: TreeRouter }) {
     date ? date.toISOString().slice(0, 16).replace("T", " ") : null;
 
   return (
-    <div className="font-mono text-[11px] text-zinc-500">
+    <div className="font-mono text-[12px] text-zinc-500">
       {wiring ? <div>wiring {stamp(wiring)}</div> : null}
       {reach ? <div>reachable {stamp(reach)}</div> : null}
     </div>
@@ -115,7 +115,7 @@ function RouterRow({
         <div className="font-mono text-xs text-zinc-300">
           {router.ipAddress ?? router.nasName}
         </div>
-        <div className="text-[11px] text-zinc-500">
+        <div className="text-[12px] text-zinc-500">
           {router.siteName ? (
             <span className="text-zinc-400">{router.siteName}</span>
           ) : (
@@ -168,7 +168,7 @@ function RouterRow({
           <select
             name="siteId"
             defaultValue={router.siteId ?? ""}
-            className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 focus-ring-console focus:border-emerald-500/50"
+            className="rounded-panel border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 focus-ring-console focus:border-emerald-500/50"
           >
             <option value="">No place</option>
             {places.map((place) => (
@@ -179,7 +179,7 @@ function RouterRow({
           </select>
           <button
             type="submit"
-            className="rounded-lg border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+            className="rounded-panel border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-400"
           >
             Move
           </button>
@@ -284,7 +284,7 @@ function SiteGroup({
           value={`${site.routersOnline}/${site.routers.length}`}
           tone={
             site.routersOffline > 0
-              ? "text-rose-400"
+              ? "text-rose-500"
               : site.routersOnline > 0
                 ? "text-emerald-400"
                 : "text-zinc-400"
@@ -334,7 +334,7 @@ function Figure({
   tone?: string;
 }) {
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+    <div className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2">
       <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
         {label}
       </div>

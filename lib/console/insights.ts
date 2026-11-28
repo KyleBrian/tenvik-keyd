@@ -282,6 +282,20 @@ export interface OverdueInvoice {
   lastDunning: string | null;
 }
 
+/**
+ * What is still owed on an invoice.
+ *
+ * The total less what has been paid, never below zero: a bill that has
+ * been overpaid is settled, not a negative debt.
+ */
+function outstandingMinor(invoice: {
+  totalMinor: bigint;
+  amountPaidMinor: bigint;
+}): bigint {
+  const outstanding = invoice.totalMinor - invoice.amountPaidMinor;
+  return outstanding > 0n ? outstanding : 0n;
+}
+
 export async function overdueInvoices(
   tenantId: string,
   limit = 50,
@@ -310,7 +324,13 @@ export async function overdueInvoices(
       customerName: invoice.customer.fullName,
       accountNumber: invoice.customer.accountNumber,
       phone: invoice.customer.phone,
-      totalMinor: invoice.totalMinor,
+      // What is still owed, not what the bill said when it was issued.
+      //
+      // A customer who has paid part of a bill owes the rest of it. Showing
+      // the full invoice here makes the arrears page ask someone who has
+      // already paid to pay again, and it makes the total disagree with the
+      // ageing buckets.
+      totalMinor: outstandingMinor(invoice),
       dueAt: invoice.dueAt,
       daysLate: Math.floor((now - invoice.dueAt.getTime()) / 86_400_000),
       lastDunning: invoice.dunningActions[0]?.action ?? null,

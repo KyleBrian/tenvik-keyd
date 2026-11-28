@@ -25,20 +25,20 @@ export const clerkAppearance = {
   elements: {
     cardBox: "rounded-card border border-hair shadow-card",
     card: "p-0",
-    headerTitle: "font-display text-[28px] text-ink",
+    headerTitle: "font-sans text-[28px] text-ink",
     headerSubtitle: "text-ink-muted",
     formButtonPrimary:
-      "bg-viridian text-white hover:bg-viridian-dark rounded-xl h-10 text-sm font-medium",
+      "bg-viridian text-white hover:bg-viridian-dark rounded-panel h-10 text-sm font-medium",
     formButtonSecondary:
-      "border border-hair text-ink hover:bg-bone rounded-xl h-10 text-sm font-medium",
+      "border border-hair text-ink hover:bg-bone rounded-panel h-10 text-sm font-medium",
     socialButtonsBlockButton:
-      "border border-hair text-ink hover:bg-bone rounded-xl h-10 text-sm font-medium",
+      "border border-hair text-ink hover:bg-bone rounded-panel h-10 text-sm font-medium",
     formFieldInput:
-      "border-hair bg-bone rounded-xl h-10 text-ink focus:border-viridian",
+      "border-hair bg-bone rounded-panel h-10 text-ink focus:border-viridian",
     formFieldLabel: "text-ink-muted",
     identityPreviewText: "text-ink",
     profileSectionPrimaryButton:
-      "bg-viridian text-white hover:bg-viridian-dark rounded-xl text-sm font-medium",
+      "bg-viridian text-white hover:bg-viridian-dark rounded-panel text-sm font-medium",
     badge: "bg-viridian-wash text-viridian",
     footer: "hidden",
     footerPages: "hidden",

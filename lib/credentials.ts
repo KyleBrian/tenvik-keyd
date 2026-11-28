@@ -40,6 +40,8 @@ import {
 export type CredentialField =
   | "mpesa_consumer_secret"
   | "mpesa_passkey"
+  | "airtel_client_secret"
+  | "airtel_callback_secret"
   | "router_password"
   | "radius_secret"
   | "radius_password"

@@ -13,14 +13,19 @@
  * figures scannable. Shadows are for things that float above the page;
  * panels do not float, they sit on it.
  *
- * THE PANEL TITLE IS SET IN THE PRODUCT'S OWN FACE
+ * THE PANEL TITLE IS A LABEL, NOT A STATEMENT
  *
- * The headings are Archivo, condensed — the same face as the marketing
- * site, on the same product. A prospect who has read the website and then
- * opens the console should feel the same company, not two.
+ * The headings used to be Archivo, condensed — the display face of the
+ * marketing site, on a screen of figures. A condensed face at 15px reads
+ * as an equipment label, and a label competes with the numbers it is
+ * supposed to introduce. They are Figtree at 16/600 now: a section title,
+ * at the weight a section title carries.
+ *
+ * The display face still has a job, and it is on the marketing site.
  */
 
 import Link from "next/link";
+import { Children, cloneElement, isValidElement } from "react";
 
 export function Card({
   title,
@@ -46,7 +51,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/40 ${className}`}
+      className={`relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 ${className}`}
     >
       {tone !== "plain" && (
         <span
@@ -57,15 +62,15 @@ export function Card({
         />
       )}
       {(title || action) && (
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-800/70 px-5 py-3">
+        <header className="flex items-start justify-between gap-4 border-b border-zinc-800 px-5 py-3">
           <div className="min-w-0">
             {title && (
-              <h2 className="font-display text-[15px] font-semibold leading-tight tracking-tight text-zinc-100">
+              <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
                 {title}
               </h2>
             )}
             {description && (
-              <p className="mt-1 text-[12px] leading-snug text-zinc-500">
+              <p className="mt-1 text-[13px] leading-snug text-zinc-500">
                 {description}
               </p>
             )}
@@ -110,36 +115,36 @@ export function StatStrip({
 }) {
   return (
     <div
-      className={`grid gap-px overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-800/70 sm:grid-cols-2 lg:grid-cols-4 ${className}`}
+      className={`grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 lg:grid-cols-4 ${className}`}
     >
       {stats.map((stat) => {
         const toneClass = {
-          neutral: "text-zinc-50",
+          neutral: "text-zinc-100",
           good: "text-emerald-400",
-          bad: "text-rose-400",
-          warn: "text-amber-400",
+          bad: "text-rose-500",
+          warn: "text-amber-500",
         }[stat.tone ?? "neutral"];
 
         return (
-          <div key={stat.label} className="min-w-0 bg-zinc-900/70 px-5 py-4">
-            {/* The label is a word, so it is set in the sans face at a
-                size a person can read at arm's length. The old console set
-                its labels in a monospaced face at ten pixels, which is the
-                voice of a terminal rather than of a business — and the
-                people using this are people, in an office, showing the
-                screen to somebody else. */}
-            <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
-              {stat.label}
-            </div>
+          <div key={stat.label} className="min-w-0 bg-zinc-900 px-5 py-4">
+            {/* THE LABEL IS QUIET AND THE FIGURE IS THE HERO.
+                The label is a word, so it is set in the sans at a size a
+                person can read at arm's length. The figure below it is the
+                thing the screen is about, and it is set at 30/500 so the
+                eye lands on it first.
+
+                The old console had these the other way round: the number
+                in a small uppercase face and the label below it in a
+                LARGER one, so the figure was smaller than the word
+                describing it. */}
+            <div className="truncate text-[13px] text-zinc-500">{stat.label}</div>
             <div
-              className={`mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tabular ${toneClass}`}
+              className={`mt-1.5 flex items-baseline gap-1.5 text-[30px] font-medium leading-none tabular ${toneClass}`}
             >
               {splitCurrency(stat.value)}
             </div>
             {stat.hint && (
-              <div className="mt-2 truncate text-[11.5px] text-zinc-500">
-                {stat.hint}
-              </div>
+              <div className="mt-2 truncate text-[12px] text-zinc-500">{stat.hint}</div>
             )}
           </div>
         );
@@ -202,20 +207,18 @@ export function Stat({
   const toneClass = {
     neutral: "text-zinc-100",
     good: "text-emerald-400",
-    bad: "text-rose-400",
-    warn: "text-amber-400",
+    bad: "text-rose-500",
+    warn: "text-amber-500",
   }[tone];
 
   return (
-    <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3">
-      <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
-        {label}
-      </div>
+    <div className="min-w-0 rounded-panel border border-zinc-800 bg-zinc-900 px-4 py-3">
+      <div className="truncate text-[13px] text-zinc-500">{label}</div>
       <div className="mt-1.5 flex items-baseline gap-2">
-        <span className={`text-[21px] font-semibold tabular ${toneClass}`}>{value}</span>
+        <span className={`text-[30px] font-medium leading-none tabular ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
-      {hint && <div className="mt-1 truncate text-[11px] text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-1.5 truncate text-[12px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
@@ -246,7 +249,7 @@ export function DeltaPill({
           ? "bg-zinc-500/10 text-zinc-400"
           : isGood
             ? "bg-emerald-500/10 text-emerald-400"
-            : "bg-rose-500/10 text-rose-400"
+            : "bg-rose-500/10 text-rose-500"
       }`}
     >
       <span aria-hidden>{arrow}</span>
@@ -281,33 +284,31 @@ export function Kpi({
   trend?: number[];
 }) {
   const toneClass = {
-    neutral: "text-zinc-50",
+    neutral: "text-zinc-100",
     good: "text-emerald-400",
-    bad: "text-rose-400",
-    warn: "text-amber-400",
+    bad: "text-rose-500",
+    warn: "text-amber-500",
   }[tone];
 
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-5 py-4">
+    <div className="relative min-w-0 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 px-5 py-4">
       <span
         aria-hidden
         className={`absolute inset-x-0 top-0 h-px ${
           tone === "bad"
-            ? "bg-rose-400/60"
+            ? "bg-rose-500/60"
             : tone === "warn"
-              ? "bg-amber-400/60"
+              ? "bg-amber-500/60"
               : tone === "good"
-                ? "bg-emerald-400/60"
+                ? "bg-emerald-500/60"
                 : "bg-zinc-700"
         }`}
       />
-      <div className="truncate text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
-        {label}
-      </div>
-      <div className="mt-2 flex items-end justify-between gap-3">
+      <div className="truncate text-[13px] text-zinc-500">{label}</div>
+      <div className="mt-1.5 flex items-end justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
           <span
-            className={`font-semibold leading-none tabular ${
+            className={`font-medium leading-none tabular ${
               // The headline scales to the number rather than the number
               // being shortened to fit the tile. A money figure that
               // wraps across two lines in a four-up row is worse than one
@@ -315,8 +316,8 @@ export function Kpi({
               // would hide the difference between two numbers the
               // operator is comparing.
               typeof value === "string" && value.length > 11
-                ? "text-2xl"
-                : "text-3xl"
+                ? "text-[26px]"
+                : "text-[30px]"
             } ${toneClass}`}
           >
             {value}
@@ -325,7 +326,7 @@ export function Kpi({
         </div>
         {trend && trend.length > 1 && <Sparkline points={trend} />}
       </div>
-      {hint && <div className="mt-2 text-[11px] text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-2 text-[12px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
@@ -346,10 +347,10 @@ export function Sparkline({
   tone?: "emerald" | "amber" | "rose" | "zinc";
 }) {
   const stroke = {
-    emerald: "#2E9E82",
-    amber: "#D98B5A",
-    rose: "#E06865",
-    zinc: "#8A97A6",
+    emerald: "#0E5A46",
+    amber: "#C4703F",
+    rose: "#B0413E",
+    zinc: "#7A8797",
   }[tone];
 
   if (points.length < 2) return null;
@@ -389,29 +390,29 @@ const BADGE_TONES: Record<string, string> = {
   applied: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   working: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   unused: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
-  pending: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  reminder: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  escalate: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  pending: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  reminder: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  escalate: "bg-amber-500/10 text-amber-500 border-amber-500/20",
   drifted: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
-  grace: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  open: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  in_progress: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  grace: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  open: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  in_progress: "bg-amber-500/10 text-amber-500 border-amber-500/20",
   trial: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-  suspended: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  failed: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  expired: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  terminated: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  overdue: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+  suspended: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  failed: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  expired: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  terminated: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  overdue: "bg-rose-500/10 text-rose-500 border-rose-500/20",
   cancelled: "bg-zinc-500/10 text-zinc-500 border-zinc-500/20",
-  reversed: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+  reversed: "bg-rose-500/10 text-rose-500 border-rose-500/20",
   write_off: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   waived: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
-  suspend: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+  suspend: "bg-rose-500/10 text-rose-500 border-rose-500/20",
   unknown: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   admin: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   manager: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
   technician: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-  accountant: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  accountant: "bg-amber-500/10 text-amber-500 border-amber-500/20",
   viewer: "bg-zinc-500/10 text-zinc-400 border-zinc-500/20",
 
   // The router states. Offline is deliberately loud: an unreachable
@@ -422,9 +423,9 @@ const BADGE_TONES: Record<string, string> = {
   // The two ways a customer connects. They are different products with
   // different money behind them, so they are told apart at a glance.
   pppoe: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-  hotspot: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  offline: "bg-rose-500/10 text-rose-400 border-rose-500/20",
-  degraded: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  hotspot: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  offline: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  degraded: "bg-amber-500/10 text-amber-500 border-amber-500/20",
 };
 
 export function Badge({ value, children }: { value: string; children?: React.ReactNode }) {
@@ -438,28 +439,115 @@ export function Badge({ value, children }: { value: string; children?: React.Rea
   );
 }
 
+/**
+ * The breakpoint below which a column is hidden.
+ *
+ * "md" means: hidden on a phone, shown from the medium breakpoint up.
+ */
+export type HideBelow = "sm" | "md" | "lg" | "xl";
+
+const HIDE_BELOW: Record<HideBelow, string> = {
+  sm: "hidden sm:table-cell",
+  md: "hidden md:table-cell",
+  lg: "hidden lg:table-cell",
+  xl: "hidden xl:table-cell",
+};
+
 export function Table({
   headers,
+  columns,
   children,
   empty,
 }: {
   headers: string[];
+  /**
+   * Optional per-column rules.
+   *
+   * `align: "right"` and `numeric: true` are what make a column of
+   * amounts scannable DOWN rather than across, and putting the rule in
+   * the kit means no page can forget it.
+   *
+   * `hideBelow` takes a column away on a narrow screen.
+   */
+  columns?: Array<{
+    align?: "left" | "right";
+    numeric?: boolean;
+    hideBelow?: HideBelow;
+  }>;
   children: React.ReactNode;
   empty?: string;
 }) {
+  const alignOf = (index: number) => columns?.[index]?.align ?? "left";
+  const hideOf = (index: number) => {
+    const below = columns?.[index]?.hideBelow;
+    return below ? HIDE_BELOW[below] : "";
+  };
+
+  /**
+   * THE HEADER AND THE BODY HAVE TO AGREE.
+   *
+   * A column that is hidden on a phone used to be hidden by a class on
+   * the CELL only. The table still printed its heading, so the reader
+   * got a row of headings that did not line up with the row underneath —
+   * "Phone" and "Site" printed over a body that had neither.
+   *
+   * So the rule is applied here, once, to the heading AND to the cell.
+   * A page cannot get it half right, because the page no longer holds
+   * the rule.
+   *
+   * A row whose cell count does not match the header count is left
+   * alone: that is a table with a conditional column, and guessing which
+   * cell is which would hide the wrong one.
+   */
+  const rows = Children.map(children, (row) => {
+    if (!isValidElement(row)) return row;
+
+    const rowChildren = (row.props as { children?: React.ReactNode }).children;
+    if (Children.count(rowChildren) !== headers.length) return row;
+
+    const cells = Children.map(rowChildren, (cell, index) => {
+      if (!isValidElement(cell)) return cell;
+
+      const props = cell.props as { className?: string };
+      const extra = [
+        hideOf(index),
+        alignOf(index) === "right" ? "text-right" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (!extra) return cell;
+
+      return cloneElement(
+        cell as React.ReactElement<{ className?: string }>,
+        { className: [props.className, extra].filter(Boolean).join(" ") },
+      );
+    });
+
+    return cloneElement(
+      row as React.ReactElement<{ children?: React.ReactNode }>,
+      { children: cells },
+    );
+  });
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-zinc-800 text-left text-[11.5px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
-            {headers.map((h) => (
-              <th key={h} className="px-3 py-2 font-medium">
+          <tr className="border-b border-zinc-800 text-left">
+            {headers.map((h, i) => (
+              <th
+                key={h}
+                scope="col"
+                className={`px-3 py-2 text-[12px] font-medium text-zinc-500 ${
+                  alignOf(i) === "right" ? "text-right" : "text-left"
+                } ${hideOf(i)}`}
+              >
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-800/70">{children}</tbody>
+        <tbody className="divide-y divide-zinc-800/70">{rows}</tbody>
       </table>
       {empty ? <EmptyState message={empty} /> : null}
     </div>
@@ -504,14 +592,27 @@ export function Button({
   variant?: "primary" | "secondary" | "danger" | "ghost";
 }) {
   const variants = {
-    primary: "brand-gradient text-white hover:brightness-110",
-    secondary: "bg-zinc-800 text-zinc-200 hover:bg-zinc-700",
-    danger: "bg-rose-600 text-white hover:bg-rose-500",
-    ghost: "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800",
+    // FLAT, NOT A GRADIENT.
+    //
+    // The gradient was the marketing site's one loud moment. In the
+    // console green is the accent on the action a screen is asking for,
+    // and a gradient on every primary button turns the product into a
+    // toy.
+    primary: "bg-emerald-500 text-white hover:bg-emerald-600",
+    // A secondary button is a white surface with a hairline. It used to
+    // be a grey fill, which on a white card read as a disabled control.
+    secondary:
+      "bg-zinc-900 text-zinc-200 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/40",
+    // Danger is an OUTLINE, not a red fill. The destructive action is
+    // rare and it must not shout until the reader has decided to press
+    // it.
+    danger:
+      "bg-transparent text-rose-600 border border-rose-500/40 hover:bg-rose-500/10 hover:border-rose-500/70",
+    ghost: "text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800/50",
   };
   return (
     <button
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-panel px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
       {...props}
     >
       {children}
@@ -549,7 +650,7 @@ export function Input({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
+      <span className="mb-1.5 block text-[13px] text-zinc-500">{label}</span>
       <input
         name={name}
         type={type}
@@ -558,9 +659,9 @@ export function Input({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60 ${className}`}
+        className={`w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus-ring-console focus:border-emerald-500/60 ${className}`}
       />
-      {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-[12px] text-zinc-500">{hint}</span>}
     </label>
   );
 }
@@ -589,14 +690,14 @@ export function Select({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
+      <span className="mb-1.5 block text-[13px] text-zinc-500">{label}</span>
       <select
         name={name}
         defaultValue={value === undefined ? defaultValue : undefined}
         value={value}
         onChange={onChange}
         required={required}
-        className={`w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60 ${className}`}
+        className={`w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-500/60 ${className}`}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -604,7 +705,7 @@ export function Select({
           </option>
         ))}
       </select>
-      {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-[12px] text-zinc-500">{hint}</span>}
     </label>
   );
 }
@@ -613,20 +714,22 @@ export function PageHeader({
   title,
   description,
   action,
+  eyebrow,
 }: {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  /** A quiet line above the title — the section, or the breadcrumb. */
+  eyebrow?: React.ReactNode;
 }) {
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 className="font-display text-[26px] font-semibold leading-none tracking-tight text-zinc-50">
+      <div className="min-w-0">
+        {eyebrow && <div className="mb-1.5 text-[12px] text-zinc-500">{eyebrow}</div>}
+        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50">
           {title}
         </h1>
-        {description && (
-          <p className="mt-1 text-sm text-zinc-500">{description}</p>
-        )}
+        {description && <p className="mt-1.5 text-[13px] text-zinc-500">{description}</p>}
       </div>
       {action}
     </header>
@@ -646,10 +749,10 @@ export function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`relative block rounded-lg px-3 py-1 text-sm transition-colors ${
+      className={`relative block rounded-lg px-3 py-1.5 text-[13.5px] transition-colors ${
         active
-          ? "bg-zinc-800/70 font-medium text-zinc-50"
-          : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100"
+          ? "bg-emerald-500/10 font-semibold text-emerald-400"
+          : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-100"
       }`}
     >
       {children}

@@ -82,6 +82,15 @@ export interface InvoiceSnapshot {
   dueAt: Date;
   paid: boolean;
   /**
+   * How much of the invoice has already been paid.
+   *
+   * Optional, because the callers that only care about "was it paid" do
+   * not need it. But a part-paid invoice is neither paid nor unpaid, and
+   * treating it as wholly owed makes the arrears page ask a customer who
+   * has already paid to pay again.
+   */
+  amountPaidMinor?: bigint;
+  /**
    * When the invoice was raised.
    *
    * Optional, because the older callers do not need it — but "what was
@@ -201,6 +210,10 @@ export function calculateArrears(
   for (const inv of invoices) {
     if (inv.paid) continue;
 
+    // What is still owed, not what the bill said when it was issued.
+    const owed = inv.amountMinor - (inv.amountPaidMinor ?? 0n);
+    if (owed <= 0n) continue; // settled, or overpaid and held as credit
+
     const daysOverdue = Math.floor(
       (now.getTime() - inv.dueAt.getTime()) / DAY,
     );
@@ -212,9 +225,9 @@ export function calculateArrears(
     if (!bucket) continue;
 
     const idx = definitions.indexOf(bucket);
-    buckets[idx]!.amountMinor += inv.amountMinor;
+    buckets[idx]!.amountMinor += owed;
     buckets[idx]!.count += 1;
-    totalMinor += inv.amountMinor;
+    totalMinor += owed;
   }
 
   return { buckets, totalMinor };

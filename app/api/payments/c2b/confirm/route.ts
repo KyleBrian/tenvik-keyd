@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { withTenant } from "@/lib/db";
 import { readShortCode, resolveC2bCustomer, parseAmountMinor } from "@/lib/payments/c2b";
+import { primarySubscription } from "@/lib/billing/amount-due";
+import { paymentClearsSuspension } from "@/lib/subscriptions/lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -76,11 +78,26 @@ export async function POST(req: Request) {
       // through the minor-unit integer, never a float.
       const amountMinor = parseAmountMinor(body.TransAmount);
 
-      const intent = await withTenant(customer.tenantId, async (tx) => {
+      await withTenant(customer.tenantId, async (tx) => {
+        /*
+         * Which service this payment is for.
+         *
+         * The customer paid a bill by typing their account number, so the
+         * platform has to work out whose service this was. The live
+         * PPPoE subscription is the answer — and finding it here is what
+         * makes the paybill equivalent to paying from the portal.
+         */
+        const subscription = await primarySubscription(
+          tx,
+          customer.tenantId,
+          customer.customerId,
+        );
+
         const created = await tx.paymentIntent.create({
           data: {
             tenantId: customer.tenantId,
             customerId: customer.customerId,
+            subscriptionId: subscription?.id ?? null,
             amountMinor,
             currency: "KES",
             phone: body.MSISDN ?? null,
@@ -90,6 +107,7 @@ export async function POST(req: Request) {
             metadata: {
               source: "c2b",
               accountNumber: customer.accountNumber,
+              ...(subscription ? { subscriptionId: subscription.id } : {}),
             },
           },
         });
@@ -105,6 +123,7 @@ export async function POST(req: Request) {
           },
         });
 
+        // The money into the books.
         await tx.jobQueue.create({
           data: {
             id: crypto.randomUUID(),
@@ -119,10 +138,55 @@ export async function POST(req: Request) {
           },
         });
 
+        /*
+         * The money onto the account.
+         *
+         * Without this job the paybill records that the money arrived and
+         * nothing else: the bills stay open, the arrears page goes on
+         * chasing a customer who has paid, and an overpayment has nowhere
+         * to sit. This is the step that splits the payment across the
+         * bills it settles and holds the remainder as credit.
+         */
+        await tx.jobQueue.create({
+          data: {
+            id: crypto.randomUUID(),
+            tenantId: customer.tenantId,
+            kind: "apply_payment",
+            payload: { intentId: created.id },
+            idempotencyKey: `apply:${created.id}`,
+          },
+        });
+
+        /*
+         * The account back in service.
+         *
+         * This is the moment the customer has been waiting for: they typed
+         * their account number into the paybill, they paid, and now they
+         * can log in. The STK path has always done this; the paybill path
+         * did not, so a customer who paid by paybill stayed suspended.
+         *
+         * A subscription the OPERATOR paused is left paused. Money does not
+         * undo a decision the operator made by hand — see
+         * lib/subscriptions/lifecycle.ts.
+         */
+        if (
+          subscription &&
+          subscription.status !== "active" &&
+          paymentClearsSuspension(subscription.suspendReason)
+        ) {
+          await tx.jobQueue.create({
+            data: {
+              id: crypto.randomUUID(),
+              tenantId: customer.tenantId,
+              kind: "release_service",
+              payload: { intentId: created.id },
+              idempotencyKey: `release:${created.id}`,
+            },
+          });
+        }
+
         return created;
       });
-
-      void intent;
     }
 
     return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });

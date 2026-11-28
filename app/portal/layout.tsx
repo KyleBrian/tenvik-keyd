@@ -64,7 +64,7 @@ export default async function PortalLayout({
               <form action="/api/portal/logout" method="post">
                 <button
                   type="submit"
-                  className="rounded-lg border border-hair px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-hair hover:text-ink"
+                  className="rounded-panel border border-hair px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-hair hover:text-ink"
                 >
                   Sign out
                 </button>
@@ -80,7 +80,7 @@ export default async function PortalLayout({
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="inline-block rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bone hover:text-ink"
+                    className="inline-block rounded-panel px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bone hover:text-ink"
                   >
                     {item.label}
                   </Link>

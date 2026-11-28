@@ -3,6 +3,13 @@ import {
   ACTIVITY_WINDOWS,
   platformAnalytics,
 } from "@/lib/analytics/platform";
+import {
+  networkAnalytics,
+  formatBytes,
+  ACCESS_LABELS,
+  ACCESS_ORDER,
+  CHART_COLOURS,
+} from "@/lib/analytics/network";
 import { formatMoney } from "@/lib/analytics";
 import {
   Card,
@@ -57,6 +64,16 @@ export default async function PlatformAnalyticsPage({
   const params = await searchParams;
 
   const a = await platformAnalytics(session.tenantId, params.window);
+  const net = await networkAnalytics(session.tenantId, a.window.days);
+
+  // The access types that actually carry traffic in this window. A series
+  // with no traffic at all is not drawn — an empty line on a chart is a
+  // line the reader has to work out the meaning of.
+  const activeAccess = ACCESS_ORDER.filter((key) =>
+    net.days.some((day) => (day.bytesIn[key] ?? 0) + (day.bytesOut[key] ?? 0) > 0),
+  );
+
+  const totalBytes = net.byAccess.reduce((s, a) => s + a.value, 0);
 
   // The share of a site's subscribers is a share of the subscribers that
   // were added to a SITE. A subscriber with no site is not in the
@@ -83,8 +100,8 @@ export default async function PlatformAnalyticsPage({
               href={`/dashboard/analytics?window=${w.key}`}
               className={
                 active
-                  ? "rounded-lg bg-emerald-600/15 px-3 py-1.5 text-[13px] font-medium text-emerald-300"
-                  : "rounded-lg border border-zinc-800 px-3 py-1.5 text-[13px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
+                  ? "rounded-panel bg-emerald-500/15 px-3 py-1.5 text-[13px] font-medium text-emerald-400"
+                  : "rounded-panel border border-zinc-800 px-3 py-1.5 text-[13px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
               }
             >
               Last {w.label}
@@ -134,7 +151,7 @@ export default async function PlatformAnalyticsPage({
           ].map((item) => (
             <div
               key={item.label}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+              className="rounded-panel border border-zinc-800 bg-zinc-900 p-4"
             >
               <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
                 {item.label}
@@ -144,9 +161,9 @@ export default async function PlatformAnalyticsPage({
                   item.value.rate === null
                     ? "mt-2 font-mono text-[19px] leading-none text-zinc-500"
                     : rateTone(item.value.rate) === "bad"
-                      ? "mt-2 font-mono text-[26px] leading-none text-rose-400 tabular"
+                      ? "mt-2 font-mono text-[26px] leading-none text-rose-500 tabular"
                       : rateTone(item.value.rate) === "warn"
-                        ? "mt-2 font-mono text-[26px] leading-none text-amber-400 tabular"
+                        ? "mt-2 font-mono text-[26px] leading-none text-amber-500 tabular"
                         : "mt-2 font-mono text-[26px] leading-none text-emerald-400 tabular"
                 }
               >
@@ -160,7 +177,144 @@ export default async function PlatformAnalyticsPage({
         </div>
       </Card>
 
+      {/* THE NETWORK.
+          *
+          * This is the section the page was missing. Everything above it
+          * describes the platform; this describes the product. An ISP is a
+          * pipe, and the operator's first question about a pipe is how much is
+          * going through it and who is pushing it.
+          *
+          * The lines are smooth, because traffic breathes and a staircase
+          * makes the reader see a step that is not in the data — and because a
+          * spline that overshoots can draw negative traffic, which would be a
+          * chart lying. The monotone curve cannot.
+          */}
+      <Card
+        className="mt-4"
+        title="Traffic on the network"
+        description={`Bytes carried, day by day — last ${a.window.label}`}
+      >
+        {totalBytes === 0 ? (
+          <EmptyState message="No traffic has crossed the network in this window." />
+        ) : (
+          <>
+            <LineChart
+              data={net.days.map((day) => ({
+                label: day.label,
+                ...Object.fromEntries(
+                  activeAccess.map((key) => [
+                    key,
+                    (day.bytesIn[key] ?? 0) + (day.bytesOut[key] ?? 0),
+                  ]),
+                ),
+              }))}
+              series={activeAccess.map((key) => ({
+                key,
+                color:
+                  key === "pppoe"
+                    ? CHART_COLOURS.viridian
+                    : key === "hotspot"
+                      ? CHART_COLOURS.copper
+                      : CHART_COLOURS.neutral,
+                label: ACCESS_LABELS[key] ?? key,
+              }))}
+              formatValue={(v) => formatBytes(v)}
+              axisWidth={54}
+              height={190}
+            />
+
+            <div className="mt-5 grid gap-4 border-t border-zinc-800 pt-4 sm:grid-cols-4">
+              {[
+                {
+                  label: "Total carried",
+                  value: formatBytes(totalBytes),
+                  hint: `across ${net.window.label}`,
+                },
+                {
+                  label: "Busiest access",
+                  value: net.busiest?.label ?? "—",
+                  hint: net.busiest ? formatBytes(net.busiest.bytes) : "no traffic",
+                },
+                {
+                  label: "Sessions",
+                  value: String(net.totalSessions),
+                  hint: "connections opened",
+                },
+                {
+                  label: "Connected time",
+                  value:
+                    net.totalSeconds > 3600
+                      ? `${Math.round(net.totalSeconds / 3600)} h`
+                      : `${Math.round(net.totalSeconds / 60)} min`,
+                  hint: "across every session",
+                },
+              ].map((item) => (
+                <div key={item.label}>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+                    {item.label}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[18px] leading-none text-zinc-200 tabular">
+                    {item.value}
+                  </p>
+                  <p className="mt-1.5 text-[12px] text-zinc-500">{item.hint}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Card>
+
       <div className="my-4 grid gap-4 lg:grid-cols-2">
+        <Card
+          title="Sessions on the network"
+          description={`Connections opened, day by day — last ${a.window.label}`}
+        >
+          {net.totalSessions === 0 ? (
+            <EmptyState message="No sessions were opened in this window." />
+          ) : (
+            <LineChart
+              data={net.days.map((day) => ({
+                label: day.label,
+                ...Object.fromEntries(
+                  activeAccess.map((key) => [key, day.sessions[key] ?? 0]),
+                ),
+              }))}
+              series={activeAccess.map((key) => ({
+                key,
+                color:
+                  key === "pppoe"
+                    ? CHART_COLOURS.viridian
+                    : key === "hotspot"
+                      ? CHART_COLOURS.copper
+                      : CHART_COLOURS.neutral,
+                label: ACCESS_LABELS[key] ?? key,
+              }))}
+              formatValue={(v) => String(Math.round(v))}
+              axisWidth={40}
+              height={170}
+            />
+          )}
+        </Card>
+
+        <Card
+          title="What was done"
+          description="Most frequent actions"
+        >
+          {a.actions.length === 0 ? (
+            <EmptyState message="No actions recorded in this window yet." />
+          ) : (
+            <HorizontalBarChart
+              data={a.actions.map((action) => ({
+                label: action.label,
+                value: action.count,
+              }))}
+              formatValue={(v) => String(v)}
+            />
+          )}
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="Activity"
           description={`Everything that happened, day by day — last ${a.window.label}`}
@@ -185,22 +339,6 @@ export default async function PlatformAnalyticsPage({
           )}
         </Card>
 
-        <Card title="What was done" description="Most frequent actions">
-          {a.actions.length === 0 ? (
-            <EmptyState message="No actions recorded in this window yet." />
-          ) : (
-            <HorizontalBarChart
-              data={a.actions.map((action) => ({
-                label: action.label,
-                value: action.count,
-              }))}
-              formatValue={(v) => String(v)}
-            />
-          )}
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="The new town"
           description="Subscribers added per site in this window — for a pilot in a place you have just started"
@@ -225,6 +363,49 @@ export default async function PlatformAnalyticsPage({
                 </tr>
               ))}
             </Table>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          title="Where the traffic came from"
+          description="Bytes by the kind of access that carried them"
+        >
+          {net.byAccess.length === 0 ? (
+            <EmptyState message="No traffic to divide up." />
+          ) : (
+            <div className="space-y-4">
+              {net.byAccess.map((entry) => (
+                <div key={entry.label}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-[13px] text-zinc-300">
+                      {entry.label}
+                    </span>
+                    <span className="font-mono text-[13px] text-zinc-400 tabular">
+                      {formatBytes(entry.value)}
+                      <span className="ml-2 text-zinc-500">
+                        {Math.round((entry.value / (totalBytes || 1)) * 100)}%
+                      </span>
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-800/70">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max((entry.value / (totalBytes || 1)) * 100, 1.5)}%`,
+                        backgroundColor: entry.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <p className="border-t border-zinc-800 pt-3 text-[12.5px] leading-relaxed text-zinc-500">
+                PPPoE is a contracted subscriber on a wired link. Hotspot is
+                somebody on the wifi with a code. An operator who cannot tell
+                them apart cannot price them apart either.
+              </p>
+            </div>
           )}
         </Card>
 

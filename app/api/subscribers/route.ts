@@ -15,17 +15,37 @@ import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { emitEventInTx } from "@/lib/webhooks";
 import { limitForPlan } from "@/lib/network/accounts";
+import { normaliseAccessUsername } from "@/lib/access-accounts";
 
 const Body = z.object({
   fullName: z.string().min(1),
+  // The parts of the name. Optional: a name typed into one box is still a
+  // name, and the parts are what a letter or a search needs.
+  firstName: z.string().trim().max(120).optional(),
+  lastName: z.string().trim().max(120).optional(),
   // Optional now: one is generated when the operator leaves it blank.
   accountNumber: z.string().optional(),
-  phone: z.string().regex(/^254\d{9}$/, "Phone must be E.164, e.g. 254712345009"),
+  // Optional, and validated when it is there. A customer with no phone is
+  // a customer who pays by paybill and is reached by email.
+  phone: z
+    .string()
+    .regex(/^254\d{9}$/, "Phone must be E.164, e.g. 254712345009")
+    .optional()
+    .or(z.literal("")),
   email: z.string().email().optional().or(z.literal("")),
   planId: z.string().uuid(),
   location: z.string().optional(),
+  // Where they are, for the map and the technician's visit. Optional.
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  // Staff: on the network, not on the invoice.
+  isStaff: z.boolean().optional(),
   startTrial: z.boolean().optional(),
   trialAutoConvert: z.boolean().optional(),
+  // The PPPoE username. Optional — one is derived from the account number
+  // when it is left blank, but an operator who already told the customer
+  // what their username is must be able to type it.
+  radiusUsername: z.string().trim().max(64).optional(),
   // The PPPoE password. Optional — one is generated when it is left blank.
   radiusPassword: z.string().optional(),
   // Which site serves this subscriber. The site is the town, the estate or
@@ -75,13 +95,19 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const parsed = Body.safeParse({
     fullName: form.get("fullName"),
+    firstName: (form.get("firstName") as string) || undefined,
+    lastName: (form.get("lastName") as string) || undefined,
     accountNumber: (form.get("accountNumber") as string) || undefined,
-    phone: form.get("phone"),
+    phone: (form.get("phone") as string) || undefined,
     email: form.get("email") || undefined,
     planId: form.get("planId"),
     location: form.get("location") || undefined,
+    latitude: (form.get("latitude") as string) || undefined,
+    longitude: (form.get("longitude") as string) || undefined,
+    isStaff: form.get("isStaff") === "1",
     startTrial: form.get("startTrial") === "1",
     trialAutoConvert: form.get("trialAutoConvert") === "1",
+    radiusUsername: (form.get("radiusUsername") as string) || undefined,
     radiusPassword: (form.get("radiusPassword") as string) || undefined,
     siteId: (form.get("siteId") as string) || undefined,
     connectionType: (form.get("connectionType") as string) || undefined,
@@ -170,14 +196,51 @@ export async function POST(req: Request) {
 
     const isTrial = Boolean(input.startTrial);
 
+    /*
+     * The PPPoE username.
+     *
+     * Derived from the account number when the operator leaves it blank,
+     * because an account number is already unique and already on the bill.
+     * When the operator types one, that is what the customer dials with —
+     * some operators hand out a username from their own series, and the
+     * platform does not argue.
+     */
+    const derivedUsername = accountNumber
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 32);
+    const radiusUsername = input.radiusUsername
+      ? normaliseAccessUsername(input.radiusUsername)
+      : derivedUsername;
+
+    if (radiusUsername.length < 3) {
+      return {
+        error:
+          "That PPPoE username is too short. Use at least three letters or digits.",
+      };
+    }
+
+    const usernameClash = await tx.subscription.findFirst({
+      where: { tenantId: session.tenantId, radiusUsername },
+      select: { id: true },
+    });
+    if (usernameClash) {
+      return { error: "That PPPoE username is already in use." };
+    }
+
     const customer = await tx.customer.create({
       data: {
         tenantId: session.tenantId,
         accountNumber,
         fullName: input.fullName,
-        phone: input.phone,
+        firstName: input.firstName ?? null,
+        lastName: input.lastName ?? null,
+        phone: input.phone || null,
         email: input.email || null,
         location: input.location || null,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
+        isStaff: Boolean(input.isStaff),
         status: "active",
       },
     });
@@ -193,10 +256,7 @@ export async function POST(req: Request) {
         cycleAnchor: now,
         currentPeriodStart: start,
         currentPeriodEnd: end,
-        radiusUsername: accountNumber
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "")
-          .slice(0, 32),
+        radiusUsername,
         accessType: input.accessType ?? "pppoe",
         connectionType: input.connectionType ?? null,
         siteId: input.siteId ?? null,

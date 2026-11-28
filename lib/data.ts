@@ -40,6 +40,7 @@ export async function getOverview(session: StaffSession) {
       ),
       invoices: invoices.map((i) => ({
         amountMinor: i.totalMinor,
+        amountPaidMinor: i.amountPaidMinor,
         dueAt: i.dueAt,
         paid: i.status === "paid",
       })),
@@ -116,6 +117,9 @@ export async function listSubscribers(session: StaffSession, limit = 100) {
       include: {
         customer: true,
         plan: true,
+        // The site, so the list can say which town each subscriber is in
+        // without the operator joining it up themselves.
+        site: { select: { id: true, name: true, code: true, region: true } },
       },
     }),
   );
@@ -456,6 +460,10 @@ export async function getDashboardAnalytics(session: StaffSession) {
       ),
       invoices: invoices.map((i) => ({
         amountMinor: i.totalMinor,
+        // How much of it has been paid. Without it a part-paid invoice
+        // reads as wholly owed, and the arrears total disagrees with the
+        // ageing buckets.
+        amountPaidMinor: i.amountPaidMinor,
         dueAt: i.dueAt,
         paid: i.status === "paid",
         // The day the invoice was raised, so "what was billed this month"

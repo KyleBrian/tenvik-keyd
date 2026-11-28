@@ -150,9 +150,9 @@ const SOURCE_NAMES: Record<string, string> = {
 };
 
 const STATUS_TONES: Record<string, string> = {
-  discovered: "bg-emerald-500/15 text-emerald-300",
-  adopted: "bg-sky-500/15 text-sky-300",
-  unsupported: "bg-amber-500/15 text-amber-300",
+  discovered: "bg-emerald-500/15 text-emerald-400",
+  adopted: "bg-emerald-500/15 text-emerald-400",
+  unsupported: "bg-amber-500/15 text-amber-400",
   unreachable: "bg-zinc-500/15 text-zinc-400",
   ignored: "bg-zinc-500/15 text-zinc-500",
 };
@@ -353,7 +353,7 @@ export function DeviceDiscovery() {
   return (
     <div className="space-y-4">
       {/* Step one — find them. */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
         {loading ? (
           <p className="text-xs text-zinc-500">Looking at your network…</p>
         ) : (
@@ -416,24 +416,24 @@ export function DeviceDiscovery() {
           {scope === "subnet" && (
             <div className="min-w-[220px] flex-1">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-zinc-400">
+                <span className="mb-1 block text-[13px] text-zinc-500">
                   Your range
                 </span>
                 <input
                   value={range}
                   onChange={(event) => setRange(event.target.value)}
                   placeholder="192.168.1.0/24"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
+                  className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </label>
-              <p className="mt-1 text-[11px] text-zinc-500">
+              <p className="mt-1 text-[12px] text-zinc-500">
                 A private range on your own network. Nothing outside it is
                 scanned.
               </p>
 
               {(data?.localNetworks.length ?? 0) > 0 && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-[12px] text-zinc-500">
                     Networks this platform can see:
                   </span>
                   {data!.localNetworks.map((network) => (
@@ -443,7 +443,7 @@ export function DeviceDiscovery() {
                       onClick={() => setRange(network.cidr)}
                       className={`rounded-md border px-2 py-0.5 font-mono text-[11px] ${
                         range === network.cidr
-                          ? "border-emerald-600/60 bg-emerald-500/10 text-emerald-300"
+                          ? "border-emerald-600/60 bg-emerald-500/10 text-emerald-400"
                           : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700"
                       }`}
                     >
@@ -463,20 +463,20 @@ export function DeviceDiscovery() {
           </div>
         )}
 
-        <p className="mt-3 text-[11px] text-zinc-500">
+        <p className="mt-3 text-[12px] text-zinc-500">
           The platform asks the routers it already manages what is around
           them. No address to type, no MAC to type, nothing changed on the
           network.
         </p>
 
         {error && (
-          <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
             {error}
           </p>
         )}
 
         {report && (
-          <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
+          <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-900 p-3">
             <p className="text-xs text-zinc-300">
               Found {report.found} device{report.found === 1 ? "" : "s"}
               {report.newDevices > 0
@@ -489,7 +489,7 @@ export function DeviceDiscovery() {
               <ul className="mt-2 space-y-1">
                 {report.collectors.map((c, index) => (
                   <li key={`${c.source}-${index}`} className="flex gap-2 text-[11px]">
-                    <span className={c.ok ? "text-emerald-400" : "text-amber-400"}>
+                    <span className={c.ok ? "text-emerald-400" : "text-amber-500"}>
                       {c.ok ? "✓" : "!"}
                     </span>
                     <span className="text-zinc-500">{c.source}</span>
@@ -500,7 +500,7 @@ export function DeviceDiscovery() {
             )}
 
             {report.error && (
-              <p className="mt-2 text-[11px] text-rose-300">{report.error}</p>
+              <p className="mt-2 text-[11px] text-rose-400">{report.error}</p>
             )}
           </div>
         )}
@@ -508,7 +508,7 @@ export function DeviceDiscovery() {
 
       {/* Step two — what was found. */}
       {devices.length > 0 && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+        <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-zinc-300">
               {pending.length > 0
@@ -518,7 +518,7 @@ export function DeviceDiscovery() {
             <button
               type="button"
               onClick={() => void load()}
-              className="text-[11px] text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline"
+              className="text-[12px] text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline"
             >
               Refresh
             </button>
@@ -532,7 +532,7 @@ export function DeviceDiscovery() {
               return (
                 <li
                   key={device.id}
-                  className={`rounded-lg border p-3 transition-colors ${
+                  className={`rounded-panel border p-3 transition-colors ${
                     active
                       ? "border-emerald-600/50 bg-emerald-500/10"
                       : "border-zinc-800 bg-zinc-900"
@@ -562,14 +562,14 @@ export function DeviceDiscovery() {
                         )}
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-zinc-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-zinc-500">
                         {device.ipAddress && <span>{device.ipAddress}</span>}
                         {device.macAddress && <span>{device.macAddress}</span>}
                         {device.model && <span>{device.model}</span>}
                         {device.osVersion && <span>v{device.osVersion}</span>}
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-zinc-500">
                         {device.discoverySources.map((source) => (
                           <span key={source} className="rounded bg-zinc-800/80 px-1.5 py-0.5">
                             {SOURCE_NAMES[source] ?? source}
@@ -583,14 +583,14 @@ export function DeviceDiscovery() {
                             </span>
                           ))}
                         {device.capabilities.includes("none") && (
-                          <span className="text-amber-400/80">
+                          <span className="text-amber-500/80">
                             no management service
                           </span>
                         )}
                       </div>
 
                       {device.statusReason && (
-                        <p className="mt-1.5 text-[11px] text-zinc-500">
+                        <p className="mt-1.5 text-[12px] text-zinc-500">
                           {device.statusReason}
                         </p>
                       )}
@@ -618,7 +618,7 @@ export function DeviceDiscovery() {
 
       {/* Step three — adopt it. */}
       {chosen && (
-        <div className="rounded-lg border border-emerald-600/40 bg-emerald-500/5 p-4">
+        <div className="rounded-panel border border-emerald-600/40 bg-emerald-500/5 p-4">
           <p className="text-sm font-medium text-zinc-100">
             Adopt {chosen.hostname ?? chosen.model ?? "the device"} at{" "}
             {chosen.ipAddress ?? "an unknown address"}
@@ -658,7 +658,7 @@ export function DeviceDiscovery() {
             />
             <span>
               Also point this router at my RADIUS server now.
-              <span className="mt-0.5 block text-[11px] text-zinc-500">
+              <span className="mt-0.5 block text-[12px] text-zinc-500">
                 This changes how every subscriber on this router signs in,
                 so it is left alone until you ask for it.
               </span>
@@ -673,28 +673,28 @@ export function DeviceDiscovery() {
               {adopting ? "Adopting…" : "Adopt it"}
             </Button>
             {chosen.siteId && (
-              <span className="text-[11px] text-zinc-500">
+              <span className="text-[12px] text-zinc-500">
                 It will be attached to the site it was found at.
               </span>
             )}
           </div>
 
           {adoptError && (
-            <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
               {adoptError}
             </p>
           )}
 
           {adopted && (
-            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-              <p className="text-xs text-emerald-300">
+            <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-900 p-3">
+              <p className="text-xs text-emerald-400">
                 {adopted.outcome === "updated"
                   ? "The existing router was updated."
                   : "The router is registered."}{" "}
                 {adopted.detail}
               </p>
               {adopted.radiusReason && (
-                <p className="mt-1.5 text-[11px] text-zinc-500">
+                <p className="mt-1.5 text-[12px] text-zinc-500">
                   {adopted.radiusReason}
                 </p>
               )}
@@ -704,7 +704,7 @@ export function DeviceDiscovery() {
       )}
 
       {/* The old way, still here, for the cases the new way cannot reach. */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40">
+      <div className="rounded-panel border border-zinc-800 bg-zinc-900">
         <button
           type="button"
           onClick={() => setShowManual((value) => !value)}
@@ -714,7 +714,7 @@ export function DeviceDiscovery() {
             <span className="block text-xs font-medium text-zinc-300">
               Register a router by hand
             </span>
-            <span className="mt-0.5 block text-[11px] text-zinc-500">
+            <span className="mt-0.5 block text-[12px] text-zinc-500">
               For a router the platform cannot find — behind a firewall it
               does not control, or on a network it cannot reach. Everything
               else should use the discovery above.
@@ -817,7 +817,7 @@ function ManualRegistration() {
           {busy ? "Registering…" : "Register it"}
         </Button>
         {message && <span className="text-xs text-emerald-400">{message}</span>}
-        {error && <span className="text-xs text-rose-400">{error}</span>}
+        {error && <span className="text-xs text-rose-500">{error}</span>}
       </div>
     </form>
   );

@@ -229,6 +229,11 @@ export function HotspotPortal({
       month: "short",
       hour: "2-digit",
       minute: "2-digit",
+      // The timezone is explicit because this is rendered on the server as
+      // well as in the browser. Left to the machine, the server writes the
+      // expiry in the server's timezone and the browser rewrites it in the
+      // reader's — and the two disagree, and React rebuilds the tree.
+      timeZone: "UTC",
     });
   }, [access]);
 
@@ -247,11 +252,11 @@ export function HotspotPortal({
             <img
               src={branding.logoUrl}
               alt=""
-              className="h-9 w-9 rounded-xl object-cover"
+              className="h-9 w-9 rounded-panel object-cover"
             />
           ) : (
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-panel text-sm font-bold text-white"
               style={{ background: accent }}
             >
               {branding.portalTitle.slice(0, 1).toUpperCase()}
@@ -271,7 +276,7 @@ export function HotspotPortal({
       <main className="mx-auto max-w-md px-5 pb-16 pt-6">
         {error && (
           <div
-            className="mb-4 rounded-xl px-4 py-3 text-[14px]"
+            className="mb-4 rounded-panel px-4 py-3 text-[14px]"
             style={{ background: "#FBE9E6", color: "#8C2F26" }}
           >
             {error}
@@ -279,7 +284,7 @@ export function HotspotPortal({
         )}
         {notice && (
           <div
-            className="mb-4 rounded-xl px-4 py-3 text-[14px]"
+            className="mb-4 rounded-panel px-4 py-3 text-[14px]"
             style={{ background: "#E4F2EC", color: "#1D6B54" }}
           >
             {notice}
@@ -364,7 +369,7 @@ export function HotspotPortal({
                   <button
                     type="button"
                     onClick={() => setChosen(pack)}
-                    className={`w-full rounded-2xl border p-4 text-left transition-colors ${
+                    className={`w-full rounded-panel border p-4 text-left transition-colors ${
                       chosen?.id === pack.id
                         ? "border-transparent"
                         : "border-[#E3DED2] bg-white"
@@ -416,7 +421,7 @@ export function HotspotPortal({
 
         {/* ---- Waiting for the payment ---- */}
         {step === "paying" && (
-          <div className="rounded-2xl border border-[#E3DED2] bg-white p-6 text-center">
+          <div className="rounded-panel border border-[#E3DED2] bg-white p-6 text-center">
             <span
               className="mx-auto mb-4 block h-10 w-10 animate-spin rounded-full border-4 border-[#E3DED2]"
               style={{ borderTopColor: accent }}
@@ -505,7 +510,7 @@ function Choice({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-between rounded-2xl border border-[#E3DED2] bg-white p-5 text-left transition-transform active:scale-[0.99]"
+      className="flex w-full items-center justify-between rounded-panel border border-[#E3DED2] bg-white p-5 text-left transition-transform active:scale-[0.99]"
     >
       <span>
         <span
@@ -579,7 +584,7 @@ function Field({
         inputMode={inputMode}
         autoCapitalize={autoCapitalize}
         autoComplete="off"
-        className="w-full rounded-xl border border-[#E3DED2] bg-white px-4 py-3.5 text-[16px] focus-visible:outline-[2px_solid_#5A6470] focus-visible:outline-offset-2 focus:border-[#A9B1B9]"
+        className="w-full rounded-panel border border-[#E3DED2] bg-white px-4 py-3.5 text-[16px] focus-visible:outline-[2px_solid_#5A6470] focus-visible:outline-offset-2 focus:border-[#A9B1B9]"
       />
     </label>
   );
@@ -603,7 +608,7 @@ function Button({
       type="button"
       onClick={onClick}
       disabled={disabled || busy}
-      className="w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40"
+      className="w-full rounded-panel px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40"
       style={{ background: accent }}
     >
       {busy ? "Working…" : children}
@@ -638,7 +643,7 @@ function Connected({
   return (
     <div>
       <div
-        className="rounded-2xl p-6 text-center"
+        className="rounded-panel p-6 text-center"
         style={{ background: "#E4F2EC" }}
       >
         <span
@@ -673,7 +678,7 @@ function Connected({
           <input type="hidden" name="popup" value="false" />
           <button
             type="submit"
-            className="w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white"
+            className="w-full rounded-panel px-5 py-4 text-[16px] font-semibold text-white"
             style={{ background: accent }}
           >
             {handedOff ? "Connecting you…" : "Connect me to the wifi"}
@@ -684,7 +689,7 @@ function Connected({
           </p>
         </form>
       ) : (
-        <div className="mt-5 rounded-2xl border border-[#E3DED2] bg-white p-5">
+        <div className="mt-5 rounded-panel border border-[#E3DED2] bg-white p-5">
           <p className="text-[14px] font-semibold">Your wifi login</p>
           <p className="mt-1 text-[13px] leading-relaxed text-[#6C7580]">
             Open the wifi network on your phone and enter these.
@@ -710,7 +715,7 @@ function Connected({
         </div>
       )}
 
-      <div className="mt-5 rounded-2xl border border-[#E3DED2] bg-white p-5">
+      <div className="mt-5 rounded-panel border border-[#E3DED2] bg-white p-5">
         <p className="text-[14px] font-semibold">If you get dropped</p>
         <p className="mt-1 text-[13.5px] leading-relaxed text-[#6C7580]">
           Come back to this page and choose &ldquo;I paid before&rdquo;. Your
@@ -721,7 +726,7 @@ function Connected({
       <button
         type="button"
         onClick={onRestart}
-        className="mt-5 w-full rounded-xl border border-[#E3DED2] bg-white px-5 py-3.5 text-[15px] font-medium"
+        className="mt-5 w-full rounded-panel border border-[#E3DED2] bg-white px-5 py-3.5 text-[15px] font-medium"
       >
         Start again
       </button>

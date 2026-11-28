@@ -25,9 +25,9 @@ export default async function InvoicesPage() {
         title="Invoices"
         description="Bills raised against subscriptions"
         action={
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm">
+          <div className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm">
             <span className="text-zinc-500">Outstanding </span>
-            <span className="font-mono text-amber-400">
+            <span className="font-mono text-amber-500">
               {formatMoney(outstanding)}
             </span>
           </div>

@@ -111,7 +111,7 @@ export function OrganisationSwitcher({
         <div className="truncate text-sm font-semibold text-zinc-50">
           {currentName}
         </div>
-        <div className="text-[11px] text-zinc-500">ISP Billing Platform</div>
+        <div className="text-[12px] text-zinc-500">ISP Billing Platform</div>
       </div>
     );
   }
@@ -157,7 +157,7 @@ export function OrganisationSwitcher({
           <span className="block truncate text-sm font-semibold text-zinc-50">
             {current.name}
           </span>
-          <span className="block text-[11px] text-zinc-500">
+          <span className="block text-[12px] text-zinc-500">
             {organisations.length} organisation
             {organisations.length === 1 ? "" : "s"} ·{" "}
             {(current.role ?? currentRole).replace(/_/g, " ")}
@@ -171,7 +171,7 @@ export function OrganisationSwitcher({
       {open ? (
         <div
           role="listbox"
-          className="absolute left-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60"
+          className="absolute left-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60"
         >
           {organisations.map((organisation) => (
             <button
@@ -195,12 +195,26 @@ export function OrganisationSwitcher({
                 <span className="block truncate text-[13px] text-zinc-100">
                   {organisation.name}
                 </span>
-                <span className="block truncate text-[11px] text-zinc-500">
+                <span className="block truncate text-[12px] text-zinc-500">
                   {organisation.role.replace(/_/g, " ")}
+                  {/* The date is written with an explicit locale AND an
+                      explicit timezone, because this component is rendered on
+                      the server as well as in the browser. Without them the
+                      server writes the date in the server's locale and
+                      timezone and the browser rewrites it in the reader's —
+                      "11/16/2026" against "16 Nov 2026", or the same date on
+                      two different days when the two are on opposite sides
+                      of midnight. React then finds that the server's HTML
+                      and the client's disagree, and throws the server's
+                      copy away and rebuilds the tree. */}
                   {organisation.lastUsedAt
                     ? ` · used ${new Date(
                         organisation.lastUsedAt,
-                      ).toLocaleDateString()}`
+                      ).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        timeZone: "UTC",
+                      })}`
                     : ""}
                 </span>
               </span>

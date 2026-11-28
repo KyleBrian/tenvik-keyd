@@ -46,6 +46,19 @@ function key(): string {
   if (typeof fallback === "string" && fallback.trim().length > 0) {
     return fallback.trim();
   }
+  // In production the platform refuses the development key rather than
+  // signing with it. That key is published in the source, so anybody who
+  // has read the repository can mint a valid session cookie — and a forged
+  // captive-portal session is free internet. Failing loudly is the right
+  // answer: a deployment that cannot encrypt a password is already broken,
+  // and this is where it says so.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Neither APP_ENCRYPTION_KEY nor HOTSPOT_SESSION_SECRET is set, so a " +
+        "hotspot session would have to be signed with the development key " +
+        "that is published in the source. Set one of them.",
+    );
+  }
   return "tenvik-hotspot-development-key";
 }
 

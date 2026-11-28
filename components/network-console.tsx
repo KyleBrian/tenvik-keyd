@@ -223,7 +223,7 @@ export function NetworkConsole({
       </div>
 
       {showForm && (
-        <div className="mb-5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+        <div className="mb-5 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
           <RegisterRouterForm
             tenantRadiusServerIp={tenantRadiusServerIp}
             onRegistered={() => {
@@ -235,7 +235,7 @@ export function NetworkConsole({
       )}
 
       {report.kind === "done" && (
-        <div className="mb-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+        <div className="mb-4 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-zinc-100">
               {report.mode === "apply"
@@ -258,7 +258,7 @@ export function NetworkConsole({
             <div className="mt-3 space-y-1 text-xs">
               <p className="text-zinc-400">
                 <span
-                  className={report.test.routeros.ok ? "text-emerald-400" : "text-rose-400"}
+                  className={report.test.routeros.ok ? "text-emerald-400" : "text-rose-500"}
                 >
                   {report.test.routeros.ok ? "ok" : "failed"}
                 </span>{" "}
@@ -272,7 +272,7 @@ export function NetworkConsole({
               {report.test.radius ? (
                 <p className="text-zinc-400">
                   <span
-                    className={report.test.radius.ok ? "text-emerald-400" : "text-rose-400"}
+                    className={report.test.radius.ok ? "text-emerald-400" : "text-rose-500"}
                   >
                     {report.test.radius.ok ? "ok" : report.test.radius.outcome}
                   </span>{" "}
@@ -299,7 +299,7 @@ export function NetworkConsole({
                   <span
                     className={
                       c.action === "failed"
-                        ? "text-rose-400"
+                        ? "text-rose-500"
                         : c.action === "unchanged"
                           ? "text-zinc-500"
                           : "text-emerald-400"
@@ -317,7 +317,7 @@ export function NetworkConsole({
           <ul className="mt-3 space-y-1 text-xs">
             {report.checks.map((c, i) => (
               <li key={i} className="flex gap-2">
-                <span className={c.ok ? "text-emerald-400" : "text-rose-400"}>
+                <span className={c.ok ? "text-emerald-400" : "text-rose-500"}>
                   {c.ok ? "ok" : "not set"}
                 </span>
                 <span className="text-zinc-400">{c.step}</span>
@@ -335,7 +335,7 @@ export function NetworkConsole({
               </p>
               <Link
                 href="/dashboard"
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                className="rounded-panel bg-emerald-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
               >
                 Continue to the dashboard
               </Link>
@@ -345,9 +345,9 @@ export function NetworkConsole({
       )}
 
       {report.kind === "failed" && (
-        <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-4">
+        <div className="mb-4 rounded-panel border border-rose-500/30 bg-rose-500/10 p-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-rose-300">{report.message}</p>
+            <p className="text-sm text-rose-400">{report.message}</p>
             <button
               type="button"
               onClick={() => setReport({ kind: "idle" })}
@@ -359,9 +359,9 @@ export function NetworkConsole({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-zinc-800">
+      <div className="overflow-hidden rounded-panel border border-zinc-800">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-800 bg-zinc-900/60 text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="border-b border-zinc-800 bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
             <tr>
               <th className="px-3 py-2 font-medium">Router</th>
               <th className="px-3 py-2 font-medium">Address</th>
@@ -375,7 +375,7 @@ export function NetworkConsole({
               <tr key={d.id}>
                 <td className="px-3 py-2">
                   <div className="text-zinc-200">{d.name}</div>
-                  <div className="font-mono text-[11px] text-zinc-500">
+                  <div className="font-mono text-[12px] text-zinc-500">
                     {d.nasName}
                   </div>
                 </td>
@@ -397,7 +397,7 @@ export function NetworkConsole({
                 <td className="px-3 py-2">
                   <WiringStatus status={d.wiringStatus} />
                   {d.lastVerifiedAt && (
-                    <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                    <div className="mt-0.5 font-mono text-[12px] text-zinc-500">
                       {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
                     </div>
                   )}
@@ -452,7 +452,7 @@ export function NetworkConsole({
 function WiringStatus({ status }: { status: string }) {
   const map: Record<string, { label: string; className: string }> = {
     wired: { label: "wired", className: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" },
-    broken: { label: "not wired", className: "border-rose-500/20 bg-rose-500/10 text-rose-400" },
+    broken: { label: "not wired", className: "border-rose-500/20 bg-rose-500/10 text-rose-500" },
     unknown: { label: "not checked", className: "border-zinc-700 bg-zinc-800/60 text-zinc-400" },
   };
   const s = map[status] ?? map.unknown!;
@@ -657,7 +657,7 @@ function RegisterRouterForm({
       {scan.kind === "done" && <ScanReport result={scan.result} />}
 
       {state.kind === "error" && (
-        <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
           {state.message}
         </p>
       )}
@@ -677,7 +677,7 @@ function RegisterRouterForm({
         <Button type="submit" disabled={state.kind === "saving"}>
           {state.kind === "saving" ? "Registering…" : "Register router"}
         </Button>
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[12px] text-zinc-500">
           Scanning reads the router and changes nothing. Registering saves it
           against your organisation; use Apply to push the RADIUS settings to
           it.
@@ -691,8 +691,8 @@ function RegisterRouterForm({
 function ScanReport({ result }: { result: ScanResult }) {
   if (!result.ok) {
     return (
-      <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs">
-        <p className="text-rose-300">
+      <div className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 p-3 text-xs">
+        <p className="text-rose-400">
           The router was not reached, so it has not been registered.
         </p>
         <p className="mt-1 text-zinc-400">{result.error}</p>
@@ -704,7 +704,7 @@ function ScanReport({ result }: { result: ScanResult }) {
   const live = result.sessions.length;
 
   return (
-    <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+    <div className="mt-3 rounded-panel border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
       <p className="text-emerald-400">
         {result.identity?.model ?? "Router"} on{" "}
         {result.identity?.version ?? "an unknown version"} — reached in{" "}
@@ -723,19 +723,19 @@ function ScanReport({ result }: { result: ScanResult }) {
           <span className="text-zinc-400">RADIUS client points at the server</span>
         </li>
         <li>
-          <span className={wiring?.pppRadius ? "text-emerald-400" : "text-rose-400"}>
+          <span className={wiring?.pppRadius ? "text-emerald-400" : "text-rose-500"}>
             {wiring?.pppRadius ? "ok" : "not set"}
           </span>{" "}
           <span className="text-zinc-400">PPPoE authenticates against RADIUS</span>
         </li>
         <li>
-          <span className={wiring?.hotspotRadius ? "text-emerald-400" : "text-rose-400"}>
+          <span className={wiring?.hotspotRadius ? "text-emerald-400" : "text-rose-500"}>
             {wiring?.hotspotRadius ? "ok" : "not set"}
           </span>{" "}
           <span className="text-zinc-400">Hotspot authenticates against RADIUS</span>
         </li>
         <li>
-          <span className={wiring?.coaIncoming ? "text-emerald-400" : "text-rose-400"}>
+          <span className={wiring?.coaIncoming ? "text-emerald-400" : "text-rose-500"}>
             {wiring?.coaIncoming ? "ok" : "not set"}
           </span>{" "}
           <span className="text-zinc-400">The router accepts CoA from the platform</span>
@@ -829,7 +829,7 @@ function LiveSessions() {
   }
 
   return (
-    <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-zinc-100">Live sessions</h3>
@@ -848,7 +848,7 @@ function LiveSessions() {
       </div>
 
       {state.kind === "error" && (
-        <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
           {state.message}
         </p>
       )}
@@ -869,7 +869,7 @@ function LiveSessions() {
                 )}
               </p>
               {!router.ok ? (
-                <p className="mt-1 text-xs text-rose-400">
+                <p className="mt-1 text-xs text-rose-500">
                   {router.error ?? "The router could not be reached."}
                 </p>
               ) : router.sessions.length === 0 ? (
@@ -998,7 +998,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
   if (devices.length === 0) return null;
 
   return (
-    <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
       <h3 className="text-sm font-semibold text-zinc-100">
         Test a subscriber&apos;s access
       </h3>
@@ -1011,12 +1011,12 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
       <form onSubmit={onSubmit} className="mt-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-zinc-400">
+            <span className="mb-1 block text-[13px] text-zinc-500">
               Router
             </span>
             <select
               name="nasDeviceId"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
+              className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
             >
               {devices.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -1035,16 +1035,16 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
         </div>
 
         {state.kind === "error" && (
-          <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
             {state.message}
           </p>
         )}
 
         {state.kind === "done" && state.result.radius && (
-          <div className="mt-3 space-y-1 rounded-lg border border-zinc-800 p-3 text-xs">
+          <div className="mt-3 space-y-1 rounded-panel border border-zinc-800 p-3 text-xs">
             <p>
               <span
-                className={state.result.radius.ok ? "text-emerald-400" : "text-rose-400"}
+                className={state.result.radius.ok ? "text-emerald-400" : "text-rose-500"}
               >
                 {state.result.radius.ok
                   ? "accepted"
@@ -1059,7 +1059,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
             </p>
             <p>
               <span
-                className={state.result.routeros.ok ? "text-emerald-400" : "text-rose-400"}
+                className={state.result.routeros.ok ? "text-emerald-400" : "text-rose-500"}
               >
                 {state.result.routeros.ok ? "ok" : "failed"}
               </span>{" "}
@@ -1077,7 +1077,7 @@ function RadiusAccessTest({ devices }: { devices: NetworkDevice[] }) {
           <Button type="submit" disabled={state.kind === "running"}>
             {state.kind === "running" ? "Testing…" : "Send the request"}
           </Button>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[12px] text-zinc-500">
             The password is used for one request and dropped. It is never
             stored.
           </p>

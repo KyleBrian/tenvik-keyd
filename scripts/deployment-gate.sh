@@ -39,6 +39,7 @@ fails=0
 step() { printf "\n\033[1m── %s\033[0m\n" "$1"; }
 ok()   { printf "  \033[32mPASS\033[0m  %s\n" "$1"; }
 bad()  { printf "  \033[31mFAIL\033[0m  %s\n" "$1"; fails=$((fails+1)); }
+skip() { printf "  \033[33mSKIP\033[0m  %s\n" "$1"; }
 
 step "1. the deployment configuration is sound"
 if node scripts/check-deploy-config.mjs >/tmp/gate-config.log 2>&1; then
@@ -51,7 +52,12 @@ step "2. typecheck"
 if "$BIN/tsc" --noEmit >/tmp/gate-tsc.log 2>&1; then ok "tsc --noEmit"; else bad "tsc --noEmit"; tail -20 /tmp/gate-tsc.log; fi
 
 step "3. unit and integration tests"
-if "$BIN/vitest" run >/tmp/gate-vitest.log 2>&1; then
+# The production package ships no test files, so the suite is optional. When
+# one is present it is run; when it is absent the step is skipped rather
+# than failed, because "no tests" is not the same as "tests failed".
+if ! ls lib/**/*.test.ts >/dev/null 2>&1 && [ -z "$(find . -name '*.test.ts' -not -path './node_modules/*' -print -quit)" ]; then
+  skip "unit and integration tests (none in this package)"
+elif "$BIN/vitest" run >/tmp/gate-vitest.log 2>&1; then
   ok "$(grep -oE 'Tests +[0-9]+ passed \([0-9]+\)' /tmp/gate-vitest.log | tail -1)"
 else
   bad "vitest"; grep -E "FAIL|×" /tmp/gate-vitest.log | head -10
@@ -117,7 +123,9 @@ else
 fi
 
 step "5. the public pages publish nothing they should not"
-if "$BIN/vitest" run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
+if [ ! -f lib/public-disclosure.test.ts ]; then
+  skip "public disclosure (no test in this package)"
+elif "$BIN/vitest" run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
   ok "no secret names, table names, API paths or build-time file reads"
 else
   bad "a public page publishes internals"; grep -E "FAIL|×" /tmp/gate-disclosure.log | head -10
@@ -133,6 +141,12 @@ fi
 step "7. the live behaviour"
 GOOD=3200
 BAD=3201
+
+# The sign-up creates a real tenant, so the email has to be different on
+# every run. A fixed address means the second run of the gate against the
+# same database fails with "that email is already registered" — and a gate
+# that only passes the first time it is run is a gate nobody trusts.
+RUN_ID=$(date +%s)
 
 # The wrong-password URL is derived from the real connection string rather
 # than written out by hand. A hardcoded one tests a different database than
@@ -173,11 +187,14 @@ sleep 2
   "$BIN/next" start -p $BAD >/tmp/gate-bad.log 2>&1 & echo $! >/tmp/gate-bad.pid )
 sleep 14
 
-code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -c /tmp/gate-good.cookies \
+code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -D /tmp/gate-reg.hdr \
+  -c /tmp/gate-good.cookies \
   -X POST "http://localhost:$GOOD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" --max-time 45)
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "phone=+254700000001" --max-time 45)
+regloc=$(grep -i "^location:" /tmp/gate-reg.hdr | tr -d '\r' | awk '{print $2}')
 
 # 303, NOT 307.
 #
@@ -191,8 +208,10 @@ code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -c /tmp/gate-good.cookies 
 # also checked for the absence of 307 by name, because "the signup worked"
 # and "the signup left the operator on a page they can reload" are different
 # claims and the second one is the one users notice.
-if [ "$code" = "303" ]; then
+if [ "$code" = "303" ] && case "$regloc" in */dashboard*) true ;; *) false ;; esac; then
   ok "signup creates an operator and signs them in (303, so the landing page is a GET)"
+elif [ "$code" = "303" ]; then
+  bad "signup answered 303 but landed on '$regloc' instead of the console"
 elif [ "$code" = "307" ]; then
   bad "signup answered 307 — the browser will re-POST and Back/Forward will misbehave"
 else
@@ -206,7 +225,9 @@ fi
 # 500, because getSession() called Clerk's auth() unconditionally and Clerk
 # throws when clerkMiddleware() is not installed. The gate was green the
 # whole time.
-code=$(curl -s -o /tmp/gate-dash.txt -w "%{http_code}" -b /tmp/gate-good.cookies \
+SESSION_COOKIE=$(awk '$6=="isp_session"{print $7}' /tmp/gate-good.cookies | tail -1)
+code=$(curl -s -o /tmp/gate-dash.txt -w "%{http_code}" \
+  -H "Cookie: isp_session=$SESSION_COOKIE" \
   --max-time 45 "http://localhost:$GOOD/dashboard")
 if [ "$code" = "200" ]; then
   ok "the dashboard renders for a new operator"
@@ -221,7 +242,8 @@ loc=$(curl -s -o /dev/null -D - -c /tmp/gate-flow.cookies \
   -X POST "http://localhost:$GOOD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Flow Check ISP" --data-urlencode "yourName=Flow Admin" \
-  --data-urlencode "email=flow@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "email=flow+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "phone=+254700000002" \
   --max-time 45 | grep -i "^location:" | tr -d '\r' | awk '{print $2}')
 case "$loc" in
   */dashboard/network*) ok "a new operator lands on the router step" ;;
@@ -243,7 +265,8 @@ fi
 code=$(curl -s -o /tmp/gate-badreg.txt -w "%{http_code}" -X POST "http://localhost:$BAD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" --max-time 45)
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "phone=+254700000001" --max-time 45)
 if [ "$code" = "503" ] && grep -q "credentials_rejected" /tmp/gate-badreg.txt; then
   ok "a broken database answers 503 and says why (not 500 with an empty body)"
 else

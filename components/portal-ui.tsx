@@ -36,7 +36,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-xl border border-hair bg-paper ${className}`}
+      className={`rounded-panel border border-hair bg-paper ${className}`}
     >
       {(title || action) && (
         <header className="flex items-start justify-between gap-4 border-b border-hair px-5 py-3.5">
@@ -75,7 +75,7 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="rounded-xl border border-hair bg-paper px-4 py-3">
+    <div className="rounded-panel border border-hair bg-paper px-4 py-3">
       <div className="text-[11px] uppercase tracking-wide text-ink-muted">
         {label}
       </div>
@@ -94,8 +94,8 @@ const BADGE_TONES: Record<string, string> = {
   pending: "bg-amber-500/10 text-amber-700 border-amber-500/25",
   grace: "bg-amber-500/10 text-amber-700 border-amber-500/25",
   open: "bg-amber-500/10 text-amber-700 border-amber-500/25",
-  in_progress: "bg-sky-500/10 text-sky-700 border-sky-500/25",
-  trial: "bg-sky-500/10 text-sky-700 border-sky-500/25",
+  in_progress: "bg-amber-500/10 text-amber-700 border-amber-500/25",
+  trial: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25",
   suspended: "bg-rose-500/10 text-rose-700 border-rose-500/25",
   failed: "bg-rose-500/10 text-rose-700 border-rose-500/25",
   expired: "bg-rose-500/10 text-rose-700 border-rose-500/25",
@@ -201,7 +201,7 @@ export function Button({
   };
   return (
     <button
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-panel px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
       {...props}
     >
       {children}

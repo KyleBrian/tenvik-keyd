@@ -42,6 +42,29 @@ model Tenant {
   mpesaConsumerSecret String? @map("mpesa_consumer_secret")
   mpesaPasskey        String? @map("mpesa_passkey")
 
+  // Airtel Money, Kenya.
+  //
+  // A large share of Kenyan subscribers pay with Airtel Money rather than
+  // M-Pesa, and an operator whose customers hold Airtel wallets needs to
+  // take their money. The credentials are the OAuth2 client pair Airtel's
+  // developer portal issues.
+  //
+  // The client secret is never returned by an endpoint, the same as the
+  // M-Pesa consumer secret above.
+  airtelEnvironment    String  @default("sandbox") @map("airtel_environment")
+  airtelClientId       String? @map("airtel_client_id")
+  airtelClientSecret   String? @map("airtel_client_secret")
+
+  // The secret Airtel signs its callbacks with, when the operator has
+  // turned callback authentication on.
+  //
+  // A callback is a request to credit money. An unsigned one is a
+  // stranger's word for it, so when this is set a callback that does not
+  // carry a matching HMAC-SHA256 is refused. Empty means the operator has
+  // chosen not to sign, and the platform says so rather than pretending
+  // the callback was verified.
+  airtelCallbackSecret String? @map("airtel_callback_secret")
+
   // The FreeRADIUS server this operator's routers authenticate against.
   //
   // It is pushed to every MikroTik the platform manages, so a router that
@@ -64,65 +87,66 @@ model Tenant {
 
   // KRA eTIMS. Certification takes weeks, so the invoice schema carries the
   // columns from day one rather than being retrofitted later.
-  etimsMode String @default("not_certified") @map("etims_mode")
+  etimsMode String  @default("not_certified") @map("etims_mode")
   kraPin    String? @map("kra_pin")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  customers       Customer[]
-  plans           Plan[]
-  subscriptions   Subscription[]
-  staffUsers      StaffUser[]
-  sessions        Session[]
-  tickets         Ticket[]
-  vouchers        Voucher[]
-  ipPools         IpPool[]
-  equipment       Equipment[]
-  notifications   Notification[]
-  invoices        Invoice[]
-  ledgerAccounts  LedgerAccount[]
-  journalEntries  JournalEntry[]
-  paymentIntents  PaymentIntent[]
-  paymentEvents   PaymentEvent[]
-  nasDevices      NasDevice[]
-  jobQueue        JobQueue[]
-  usageRollups    UsageRollup[]
-  fiscalPeriods   FiscalPeriod[]
-  etimsConfig     EtimsConfig?
-  portalSessions  PortalSession[]
-  portalOtps      PortalOtp[]
-  radiusProvisions RadiusProvision[]
-  dunningActions   DunningAction[]
-  auditLogs        AuditLog[]
-  loginAttempts    LoginAttempt[]
-  tenantSettings   TenantSettings[]
-  refunds          Refund[]
-  creditNotes      CreditNote[]
-  taxRates         TaxRate[]
-  priceListVersions PriceListVersion[]
-  routerHealth     RouterHealth[]
-  ipAllocations    IpAllocation[]
-  equipmentMovements EquipmentMovement[]
-  sites            Site[]
-  agents           Agent[]
-  agentSales       AgentSale[]
-  usageAlerts      UsageAlert[]
+  customers             Customer[]
+  plans                 Plan[]
+  subscriptions         Subscription[]
+  staffUsers            StaffUser[]
+  sessions              Session[]
+  tickets               Ticket[]
+  vouchers              Voucher[]
+  ipPools               IpPool[]
+  equipment             Equipment[]
+  notifications         Notification[]
+  invoices              Invoice[]
+  ledgerAccounts        LedgerAccount[]
+  journalEntries        JournalEntry[]
+  paymentIntents        PaymentIntent[]
+  paymentEvents         PaymentEvent[]
+  nasDevices            NasDevice[]
+  jobQueue              JobQueue[]
+  usageRollups          UsageRollup[]
+  fiscalPeriods         FiscalPeriod[]
+  etimsConfig           EtimsConfig?
+  portalSessions        PortalSession[]
+  portalOtps            PortalOtp[]
+  radiusProvisions      RadiusProvision[]
+  dunningActions        DunningAction[]
+  auditLogs             AuditLog[]
+  loginAttempts         LoginAttempt[]
+  tenantSettings        TenantSettings[]
+  refunds               Refund[]
+  creditNotes           CreditNote[]
+  taxRates              TaxRate[]
+  priceListVersions     PriceListVersion[]
+  routerHealth          RouterHealth[]
+  ipAllocations         IpAllocation[]
+  equipmentMovements    EquipmentMovement[]
+  sites                 Site[]
+  agents                Agent[]
+  agentSales            AgentSale[]
+  usageAlerts           UsageAlert[]
   notificationTemplates NotificationTemplate[]
-  technicianJobs   TechnicianJob[]
-  apiKeys          ApiKey[]
-  webhookEndpoints WebhookEndpoint[]
-  webhookDeliveries WebhookDelivery[]
-  discoveredDevices DiscoveredDevice[]
-  discoveryJobs    DiscoveryJob[]
-  siteCollectors   SiteCollector[]
+  technicianJobs        TechnicianJob[]
+  apiKeys               ApiKey[]
+  webhookEndpoints      WebhookEndpoint[]
+  webhookDeliveries     WebhookDelivery[]
+  discoveredDevices     DiscoveredDevice[]
+  discoveryJobs         DiscoveryJob[]
+  siteCollectors        SiteCollector[]
   // An Identity is NOT owned by a tenant — a person is not a property of
   // an organisation. The link between the two is the membership.
-  memberships     TenantMembership[]
+  memberships           TenantMembership[]
+  passwordResetTokens   PasswordResetToken[]
+  networkSessionLogs    NetworkSessionLog[]
+  paymentAllocations    PaymentAllocation[]
 
   @@map("tenants")
-  passwordResetTokens PasswordResetToken[]
-  networkSessionLogs NetworkSessionLog[]
 }
 
 // ---------------------------------------------------------------------------
@@ -131,35 +155,78 @@ model Tenant {
 
 model Customer {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   // Human-facing account reference. Sequential per tenant, quoted on the
   // bill and used as the M-Pesa AccountReference.
   accountNumber String  @map("account_number")
   fullName      String  @map("full_name")
+  // The parts of the name, kept alongside the display name.
+  //
+  // full_name is what the operator sees and what the bill quotes, and it is
+  // a single string because a customer called "Mary Wanjiku Mwikali" should
+  // not have to be filed under a guess about which part is which. These two
+  // are the parts, for the things that need a part: a letter, a KRA invoice
+  // line, a search on "Mary". Nullable, because a name typed into a single
+  // box is a name whose parts nobody has claimed.
+  firstName     String? @map("first_name")
+  lastName      String? @map("last_name")
   phone         String?
   email         String?
   location      String?
+  // Where the customer physically is, for a map or a technician's visit.
+  //
+  // Nullable and optional on purpose. An operator who knows the estate but
+  // not the pin should not be blocked, and a pin that is wrong is worse than
+  // no pin at all — so this is entered when it is known, never guessed.
+  latitude      Float?  @map("latitude")
+  longitude     Float?  @map("longitude")
   kraPin        String? @map("kra_pin")
   // active | suspended | churned
   status        String  @default("active")
 
+  // Staff: this account is not billed.
+  //
+  // The company's own people are on the network, but they do not pay for it.
+  // The flag lives on the customer rather than the subscription because it
+  // is a fact about the person, not about one package — a staff member with
+  // a second line at home is still staff.
+  //
+  // It suppresses INVOICING only. The subscriber still consumes bandwidth,
+  // still has a RADIUS account, still shows on every network report, and is
+  // still counted as a subscriber. A staff account that vanished from the
+  // analytics would be a lie.
+  isStaff Boolean @default(false) @map("is_staff")
+
+  // Money received that no invoice has claimed yet.
+  //
+  // This is what an overpayment IS: the customer paid more than the
+  // package costs, the extra has not been returned, and it belongs to them
+  // until it is spent on a bill. Without this column the operator either
+  // refunds a customer who is owed money, or silently keeps it — and both
+  // are how a billing relationship ends.
+  //
+  // It is in minor units like every other amount, and it is applied to the
+  // next invoice raised for this customer.
+  creditBalanceMinor BigInt @default(0) @map("credit_balance_minor")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  subscriptions Subscription[]
-  invoices      Invoice[]
-  paymentIntents PaymentIntent[]
-  equipment     Equipment[]
-  tickets       Ticket[]
-  dunningActions DunningAction[]
-  portalSessions PortalSession[]
-  portalOtps    PortalOtp[]
-  ipAllocations  IpAllocation[]
+  tenant                 Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptions          Subscription[]
+  invoices               Invoice[]
+  paymentIntents         PaymentIntent[]
+  paymentAllocations     PaymentAllocation[]
+  equipment              Equipment[]
+  tickets                Ticket[]
+  dunningActions         DunningAction[]
+  portalSessions         PortalSession[]
+  portalOtps             PortalOtp[]
+  ipAllocations          IpAllocation[]
   equipmentMovementsFrom EquipmentMovement[] @relation("EquipmentFrom")
   equipmentMovementsTo   EquipmentMovement[] @relation("EquipmentTo")
-  technicianJobs TechnicianJob[]
+  technicianJobs         TechnicianJob[]
 
   @@unique([tenantId, accountNumber])
   // Referenced as a compound key by Invoice, so an invoice can never point
@@ -175,22 +242,22 @@ model Customer {
 
 model Plan {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   name        String
   slug        String
   description String?
-  priceMinor  BigInt @map("price_minor")
+  priceMinor  BigInt  @map("price_minor")
 
   // Service parameters, projected into RADIUS reply attributes.
-  downloadKbps Int    @map("download_kbps")
-  uploadKbps   Int    @map("upload_kbps")
-  dataCapBytes BigInt @map("data_cap_bytes")
-  radiusGroup  String @map("radius_group")
-  radiusVendor String @default("mikrotik") @map("radius_vendor")
-  sessionTimeoutSeconds Int @default(3600) @map("session_timeout_seconds")
+  downloadKbps          Int    @map("download_kbps")
+  uploadKbps            Int    @map("upload_kbps")
+  dataCapBytes          BigInt @map("data_cap_bytes")
+  radiusGroup           String @map("radius_group")
+  radiusVendor          String @default("mikrotik") @map("radius_vendor")
+  sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
 
-  isActive  Boolean  @default(true) @map("is_active")
+  isActive Boolean @default(true) @map("is_active")
 
   // Whether this package can be sold on the hotspot portal.
   //
@@ -202,11 +269,11 @@ model Plan {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  subscriptions Subscription[]
-  pendingSubscriptions Subscription[] @relation("PendingPlan")
-  vouchers     Voucher[]
-  priceListVersions PriceListVersion[]
+  tenant               Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptions        Subscription[]
+  pendingSubscriptions Subscription[]     @relation("PendingPlan")
+  vouchers             Voucher[]
+  priceListVersions    PriceListVersion[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, isActive])
@@ -222,7 +289,7 @@ model Plan {
 
 model Subscription {
   id         String @id @default(uuid()) @db.Uuid
-  tenantId   String @db.Uuid @map("tenant_id")
+  tenantId   String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid
   planId     String @map("plan_id") @db.Uuid
 
@@ -232,11 +299,27 @@ model Subscription {
   // active | grace | pending | suspended | expired | cancelled
   status String @default("active")
 
+  // Why the subscription was suspended.
+  //
+  // "suspended" on its own does not tell an operator whether to phone the
+  // customer or go and fix a router. The billing engine suspends for
+  // non-payment; an operator suspends to pause a line. Both are the same
+  // state on the wire — the customer cannot log in — and they are different
+  // jobs on the desk.
+  suspendReason String? @map("suspend_reason")
+
+  // When the service was installed and handed over.
+  //
+  // Not the same as createdAt: a subscriber can be created before the
+  // technician reaches the house. This is the day the service went live,
+  // and it is what "how long have we had this customer" is answered from.
+  installedAt DateTime @default(now()) @map("installed_at")
+
   // The day the billing cycle is anchored to. Preserved so the cycle does not
   // drift when a plan changes mid-period.
-  cycleAnchor        DateTime @map("cycle_anchor")
-  currentPeriodStart DateTime @map("current_period_start")
-  currentPeriodEnd   DateTime @map("current_period_end")
+  cycleAnchor        DateTime  @map("cycle_anchor")
+  currentPeriodStart DateTime  @map("current_period_start")
+  currentPeriodEnd   DateTime  @map("current_period_end")
   endedAt            DateTime? @map("ended_at")
 
   // The RADIUS username. Derived from the account number, never the phone.
@@ -256,11 +339,11 @@ model Subscription {
   // state to paper over with a default.
   radiusPassword String? @map("radius_password")
 
-  isTrial           Boolean   @default(false) @map("is_trial")
-  trialEndsAt       DateTime? @map("trial_ends_at")
-  trialAutoConvert  Boolean   @default(false) @map("trial_auto_convert")
-  trialConvertedAt  DateTime? @map("trial_converted_at")
-  autoRenew         Boolean   @default(true) @map("auto_renew")
+  isTrial          Boolean   @default(false) @map("is_trial")
+  trialEndsAt      DateTime? @map("trial_ends_at")
+  trialAutoConvert Boolean   @default(false) @map("trial_auto_convert")
+  trialConvertedAt DateTime? @map("trial_converted_at")
+  autoRenew        Boolean   @default(true) @map("auto_renew")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -270,20 +353,18 @@ model Subscription {
   plan        Plan     @relation(fields: [planId], references: [id])
   pendingPlan Plan?    @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
 
-  paymentIntents PaymentIntent[]
-  usageRollups   UsageRollup[]
+  paymentIntents  PaymentIntent[]
+  usageRollups    UsageRollup[]
   radiusProvision RadiusProvision?
-  ipAllocations  IpAllocation[]
-  usageAlerts    UsageAlert[]
-  technicianJobs TechnicianJob[]
-  agentSales     AgentSale[]
-  site           Site? @relation(fields: [siteId], references: [id], onDelete: SetNull)
-
-  @@unique([tenantId, radiusUsername])
+  ipAllocations   IpAllocation[]
+  usageAlerts     UsageAlert[]
+  technicianJobs  TechnicianJob[]
+  agentSales      AgentSale[]
+  site            Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
   // pppoe | hotspot. A subscriber on a hotspot session and a subscriber on
   // a PPPoE session are billed and provisioned differently, so the platform
   // has to know which one they are before it can do anything sensible.
-  accessType String  @default("pppoe") @map("access_type")
+  accessType      String           @default("pppoe") @map("access_type")
 
   // How the subscriber is physically connected: fiber | wireless |
   // fixed_wireless | hotspot. Nullable, because a subscription that has
@@ -299,13 +380,14 @@ model Subscription {
   //
   // Nullable, because a subscription created before the sites existed has
   // no site. Those roll up into the tenant as a whole.
-  siteId String? @map("site_id") @db.Uuid
+  siteId     String? @map("site_id") @db.Uuid
   // The MAC the subscriber last connected from. Logged, never used as an
   // identifier for billing.
   macAddress String? @map("mac_address")
 
   networkSessionLogs NetworkSessionLog[]
 
+  @@unique([tenantId, radiusUsername])
   @@index([tenantId, status])
   @@index([currentPeriodEnd])
   @@index([siteId, accessType])
@@ -323,13 +405,13 @@ model Subscription {
 
 model LedgerAccount {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   // Chart of accounts code, unique per tenant.
-  code   String
-  name   String
+  code     String
+  name     String
   // asset | liability | equity | revenue | expense
-  type   String
+  type     String
   isActive Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -343,7 +425,7 @@ model LedgerAccount {
 
 model JournalEntry {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   entryDate DateTime @map("entry_date")
   memo      String
@@ -356,7 +438,7 @@ model JournalEntry {
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines      JournalLine[]
   reverses   JournalEntry?  @relation("Reversal", fields: [reversesId], references: [id])
   reversedBy JournalEntry[] @relation("Reversal")
@@ -367,14 +449,14 @@ model JournalEntry {
 }
 
 model JournalLine {
-  id      String @id @default(uuid()) @db.Uuid
-  entryId String @map("entry_id") @db.Uuid
+  id        String @id @default(uuid()) @db.Uuid
+  entryId   String @map("entry_id") @db.Uuid
   accountId String @map("account_id") @db.Uuid
 
   // A line populates one side. The other stays zero — never NULL, so the
   // sum arithmetic is unambiguous.
-  debitMinor  BigInt @default(0) @map("debit_minor")
-  creditMinor BigInt @default(0) @map("credit_minor")
+  debitMinor  BigInt  @default(0) @map("debit_minor")
+  creditMinor BigInt  @default(0) @map("credit_minor")
   memo        String?
 
   entry   JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
@@ -388,9 +470,9 @@ model JournalLine {
 // ---------------------------------------------------------------------------
 
 model PaymentIntent {
-  id         String @id @default(uuid()) @db.Uuid
-  tenantId   String @db.Uuid @map("tenant_id")
-  customerId String @map("customer_id") @db.Uuid
+  id             String  @id @default(uuid()) @db.Uuid
+  tenantId       String  @map("tenant_id") @db.Uuid
+  customerId     String  @map("customer_id") @db.Uuid
   subscriptionId String? @map("subscription_id") @db.Uuid
 
   amountMinor BigInt  @map("amount_minor")
@@ -412,10 +494,11 @@ model PaymentIntent {
   settledAt DateTime? @map("settled_at")
   failedAt  DateTime? @map("failed_at")
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  events     PaymentEvent[]
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  subscription Subscription?       @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  events       PaymentEvent[]
+  allocations  PaymentAllocation[]
 
   @@index([tenantId, status])
   @@index([customerId, createdAt])
@@ -423,20 +506,20 @@ model PaymentIntent {
 }
 
 model PaymentEvent {
-  id String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  id              String  @id @default(uuid()) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
   paymentIntentId String? @map("payment_intent_id") @db.Uuid
 
-  provider  String @default("mpesa")
-  eventType String @map("event_type")
+  provider   String   @default("mpesa")
+  eventType  String   @map("event_type")
   // Provider-side identifier. Unique with the provider, which is what makes
   // a replayed callback a no-op instead of a double credit.
-  externalId String @map("external_id")
+  externalId String   @map("external_id")
   payload    Json
   receivedAt DateTime @default(now()) @map("received_at")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   paymentIntent PaymentIntent? @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
 
   @@unique([provider, externalId])
@@ -445,12 +528,60 @@ model PaymentEvent {
 }
 
 // ---------------------------------------------------------------------------
+// Where the money went
+// ---------------------------------------------------------------------------
+
+/**
+ * One payment, split across the bills it settles and the credit it leaves.
+ * WHY THIS EXISTS
+ * ---------------
+ * A payment arrives as one number — "3,500" — and the customer's account is
+ * a set of numbers: an invoice for 3,000, another for 1,200, and a balance
+ * that might already carry credit. Without a record of the split, the
+ * platform can say a customer paid 3,500 and nothing else. It cannot say
+ * which bill that 3,500 settled, and it cannot say what the extra 200 is.
+ * That is the difference between a payment and a mystery. The operator
+ * looking at an account that shows 200 of credit has to be able to say
+ * where it came from, and this table is the answer.
+ * `kind` is "invoice" when the money settled a bill and "credit" when it
+ * had nowhere to go and is sitting on the account. A credit row has no
+ * invoice_id; an invoice row must have one.
+ * It is append-only. A correction is a reversal against the original, not
+ * an edit, because "this payment settled this bill" is a fact about the
+ * past and the past does not get rewritten.
+ */
+model PaymentAllocation {
+  id              String @id @default(uuid()) @db.Uuid
+  tenantId        String @map("tenant_id") @db.Uuid
+  customerId      String @map("customer_id") @db.Uuid
+  paymentIntentId String @map("payment_intent_id") @db.Uuid
+
+  // The bill this slice settled. NULL when kind is "credit".
+  invoiceId String? @map("invoice_id") @db.Uuid
+
+  amountMinor BigInt @map("amount_minor")
+  // invoice | credit
+  kind        String
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer      Customer      @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+  invoice       Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([paymentIntentId])
+  @@map("payment_allocations")
+}
+
+// ---------------------------------------------------------------------------
 // Network
 // ---------------------------------------------------------------------------
 
 model NasDevice {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   // Which site this router belongs to.
   //
@@ -464,11 +595,11 @@ model NasDevice {
   // tenant as a whole rather than a town.
   siteId String? @map("site_id") @db.Uuid
 
-  name     String
-  nasName  String  @map("nas_name")
+  name      String
+  nasName   String  @map("nas_name")
   shortName String? @map("short_name")
   // mikrotik | ubiquiti | cisco | ruckus
-  vendor   String  @default("mikrotik")
+  vendor    String  @default("mikrotik")
 
   // The RADIUS shared secret between this router and the FreeRADIUS
   // server. Encrypted at rest with APP_ENCRYPTION_KEY and never returned by
@@ -492,9 +623,9 @@ model NasDevice {
   // points around it.
   snmpCommunity String? @map("snmp_community")
 
-  coaPort  Int     @default(3799) @map("coa_port")
-  ipAddress String? @map("ip_address")
-  isActive Boolean @default(true) @map("is_active")
+  coaPort    Int       @default(3799) @map("coa_port")
+  ipAddress  String?   @map("ip_address")
+  isActive   Boolean   @default(true) @map("is_active")
   lastSeenAt DateTime? @map("last_seen_at")
 
   // The MAC address of the router's own interface.
@@ -510,16 +641,16 @@ model NasDevice {
   //
   // These are written by the discovery sync, not typed by anybody, so they
   // are the platform's own record rather than the operator's guess.
-  model      String? @map("model")
-  osVersion  String? @map("os_version")
-  serialNumber String? @map("serial_number")
+  model           String?   @map("model")
+  osVersion       String?   @map("os_version")
+  serialNumber    String?   @map("serial_number")
   // The RouterOS identity — the name the operator gave the router.
-  routerIdentity String? @map("router_identity")
+  routerIdentity  String?   @map("router_identity")
   // When the platform last read this router and refreshed these columns.
-  lastSyncedAt DateTime? @map("last_synced_at")
+  lastSyncedAt    DateTime? @map("last_synced_at")
   // How the platform found this router: mndp | lldp | cdp | dhcp | arp |
   // snmp | scan | manual | collector.
-  discoverySource String? @map("discovery_source")
+  discoverySource String?   @map("discovery_source")
 
   // What the last wiring check found: unknown | wired | broken. "unknown"
   // until the platform has actually talked to the router.
@@ -537,7 +668,7 @@ model NasDevice {
   // unknown | online | offline | degraded
   // Whether this router has been pointed at the operator's hotspot
   // portal. It is a fact about the router, so it lives on the router.
-  hotspotPortal   Boolean   @default(false) @map("hotspot_portal")
+  hotspotPortal Boolean @default(false) @map("hotspot_portal")
 
   healthStatus    String    @default("unknown") @map("health_status")
   healthCheckedAt DateTime? @map("health_checked_at")
@@ -554,9 +685,9 @@ model NasDevice {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  routerHealth RouterHealth[]
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site              Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  routerHealth      RouterHealth[]
   discoveredDevices DiscoveredDevice[]
 
   @@unique([tenantId, nasName])
@@ -568,17 +699,17 @@ model NasDevice {
 
 model UsageRollup {
   id             String @id @default(uuid()) @db.Uuid
-  tenantId       String @db.Uuid @map("tenant_id")
+  tenantId       String @map("tenant_id") @db.Uuid
   subscriptionId String @map("subscription_id") @db.Uuid
 
   // The RADIUS username the rollup was built from, so a row can be traced
   // back to a session even after the subscription has been closed.
-  username     String
-  periodStart  DateTime @map("period_start")
-  periodEnd    DateTime @map("period_end")
-  inputOctets  BigInt   @default(0) @map("input_octets")
-  outputOctets BigInt   @default(0) @map("output_octets")
-  sessionSeconds Int    @default(0) @map("session_seconds")
+  username       String
+  periodStart    DateTime @map("period_start")
+  periodEnd      DateTime @map("period_end")
+  inputOctets    BigInt   @default(0) @map("input_octets")
+  outputOctets   BigInt   @default(0) @map("output_octets")
+  sessionSeconds Int      @default(0) @map("session_seconds")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -601,7 +732,7 @@ model UsageRollup {
 
 model JobQueue {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   kind           String
   payload        Json
@@ -609,11 +740,11 @@ model JobQueue {
   idempotencyKey String @unique @map("idempotency_key")
 
   // pending | running | done | failed
-  status   String @default("pending")
-  attempts Int    @default(0)
-  runAt    DateTime @default(now()) @map("run_at")
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  runAt       DateTime  @default(now()) @map("run_at")
   lockedUntil DateTime? @map("locked_until")
-  lastError String? @map("last_error")
+  lastError   String?   @map("last_error")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -631,13 +762,13 @@ model JobQueue {
 
 model FiscalPeriod {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   name     String
-  startsOn DateTime @map("starts_on")
-  endsOn   DateTime @map("ends_on")
+  startsOn DateTime  @map("starts_on")
+  endsOn   DateTime  @map("ends_on")
   // open | closed
-  status   String  @default("open")
+  status   String    @default("open")
   closedAt DateTime? @map("closed_at")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -692,8 +823,8 @@ model Identity {
   // The email identifies the person. It is unique across the whole
   // platform, because one person has one email — and an email is how
   // they sign in.
-  email String @unique
-  fullName String @map("full_name")
+  email    String  @unique
+  fullName String  @map("full_name")
   phone    String?
 
   // The Clerk user id, when this person signed in through Clerk.
@@ -725,7 +856,7 @@ model Identity {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  staffUsers   StaffUser[]
+  staffUsers  StaffUser[]
   memberships TenantMembership[]
 
   @@index([clerkUserId])
@@ -739,7 +870,7 @@ model Identity {
 // organisations is this person in?") and impossible to constrain. This is
 // the explicit list, and it is what the sign-in flow reads.
 model TenantMembership {
-  id       String @id @default(uuid()) @db.Uuid
+  id         String @id @default(uuid()) @db.Uuid
   identityId String @map("identity_id") @db.Uuid
   tenantId   String @map("tenant_id") @db.Uuid
 
@@ -767,7 +898,7 @@ model TenantMembership {
 
 model StaffUser {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   email        String
   // The person this authorisation record belongs to.
@@ -790,14 +921,14 @@ model StaffUser {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  sessions Session[]
-  identity Identity? @relation(fields: [identityId], references: [id], onDelete: SetNull)
-  refundsRequested Refund[] @relation("RefundRequested")
-  refundsApproved  Refund[] @relation("RefundApproved")
-  creditNotesIssued CreditNote[]
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions           Session[]
+  identity           Identity?           @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  refundsRequested   Refund[]            @relation("RefundRequested")
+  refundsApproved    Refund[]            @relation("RefundApproved")
+  creditNotesIssued  CreditNote[]
   equipmentMovements EquipmentMovement[]
-  technicianJobs TechnicianJob[]
+  technicianJobs     TechnicianJob[]
 
   passwordResetTokens PasswordResetToken[]
 
@@ -810,20 +941,20 @@ model StaffUser {
 }
 
 model Session {
-  id     String @id @default(uuid()) @db.Uuid
+  id          String @id @default(uuid()) @db.Uuid
   // SHA-256 of the session token. The raw token lives only in the cookie.
-  tokenHash String @unique @map("token_hash")
+  tokenHash   String @unique @map("token_hash")
   staffUserId String @map("staff_user_id") @db.Uuid
-  tenantId   String @map("tenant_id") @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
 
-  userAgent String? @map("user_agent")
-  ipAddress String? @map("ip_address")
-  expiresAt DateTime @map("expires_at")
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  expiresAt DateTime  @map("expires_at")
   revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime  @default(now()) @map("created_at")
 
   staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
-  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([staffUserId])
   @@index([tenantId])
@@ -837,20 +968,20 @@ model Session {
 
 model Ticket {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
-  reference     String
-  subject       String
-  description   String?
+  reference    String
+  subject      String
+  description  String?
   // open | in_progress | waiting_customer | resolved | closed
-  status        String  @default("open")
-  priority      String  @default("normal") // low | normal | high | urgent
-  customerId    String? @map("customer_id") @db.Uuid
-  assignedToId  String? @map("assigned_to_id") @db.Uuid
-  category      String?
+  status       String  @default("open")
+  priority     String  @default("normal") // low | normal | high | urgent
+  customerId   String? @map("customer_id") @db.Uuid
+  assignedToId String? @map("assigned_to_id") @db.Uuid
+  category     String?
 
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
   resolvedAt DateTime? @map("resolved_at")
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -867,28 +998,28 @@ model Ticket {
 
 model Voucher {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
-  code       String
-  planId     String  @map("plan_id") @db.Uuid
+  code           String
+  planId         String @map("plan_id") @db.Uuid
   // The RADIUS username the voucher provisions.
   radiusUsername String @map("radius_username")
-  priceMinor BigInt  @map("price_minor")
-  currency   String  @default("KES")
+  priceMinor     BigInt @map("price_minor")
+  currency       String @default("KES")
 
-  status     String  @default("unused") // unused | active | expired | disabled
-  usedById   String? @map("used_by_id") @db.Uuid
-  usedAt     DateTime? @map("used_at")
-  expiresAt  DateTime  @map("expires_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  status    String    @default("unused") // unused | active | expired | disabled
+  usedById  String?   @map("used_by_id") @db.Uuid
+  usedAt    DateTime? @map("used_at")
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
 
   // hotspot | pppoe. A voucher is usually a walk-in hotspot code, but an
   // operator with a prepaid PPPoE offering sells those too, and the two
   // are provisioned in different places: a hotspot user on the router, or
   // a PPPoE secret.
   accessType String @default("hotspot") @map("access_type")
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan   Plan   @relation(fields: [planId], references: [id])
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan       Plan   @relation(fields: [planId], references: [id])
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
@@ -901,21 +1032,21 @@ model Voucher {
 
 model IpPool {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   name       String
   cidr       String
   gateway    String?
   dns        String?
   // pppoe | hotspot | static | management
-  purpose    String @default("pppoe")
+  purpose    String  @default("pppoe")
   isActive   Boolean @default(true) @map("is_active")
   // next free address offset, for manual static assignment
-  nextOffset Int    @default(0) @map("next_offset")
+  nextOffset Int     @default(0) @map("next_offset")
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   allocations IpAllocation[]
 
   @@unique([tenantId, name])
@@ -928,28 +1059,28 @@ model IpPool {
 
 model Equipment {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
-  name       String
+  name         String
   // router | olt | switch | cpe | antenna | ups
-  category   String
-  vendor     String?
-  model      String?
+  category     String
+  vendor       String?
+  model        String?
   serialNumber String? @map("serial_number")
-  ipAddress  String?  @map("ip_address")
-  location   String?
+  ipAddress    String? @map("ip_address")
+  location     String?
   // in_service | in_stock | faulty | retired
-  status     String   @default("in_stock")
+  status       String  @default("in_stock")
   // Which customer holds this CPE. Drives the return/replace workflow.
-  customerId String?  @map("customer_id") @db.Uuid
-  notes      String?
+  customerId   String? @map("customer_id") @db.Uuid
+  notes        String?
 
   purchasedAt DateTime? @map("purchased_at")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer  Customer?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
   movements EquipmentMovement[]
 
   @@unique([tenantId, name])
@@ -963,18 +1094,18 @@ model Equipment {
 
 model Notification {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
   // receipt | expiry_warning | dunning | suspension | reactivation
-  kind       String
-  channel    String  @default("sms") // sms | whatsapp
-  recipient  String
-  body       String
-  status     String  @default("queued") // queued | sent | failed
-  providerRef String? @map("provider_ref")
-  error      String?
-  sentAt     DateTime? @map("sent_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  kind        String
+  channel     String    @default("sms") // sms | whatsapp
+  recipient   String
+  body        String
+  status      String    @default("queued") // queued | sent | failed
+  providerRef String?   @map("provider_ref")
+  error       String?
+  sentAt      DateTime? @map("sent_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -996,22 +1127,35 @@ model Notification {
 // ---------------------------------------------------------------------------
 
 model Invoice {
-  id         String @id @default(uuid()) @db.Uuid
-  tenantId   String @db.Uuid @map("tenant_id")
-  customerId String @map("customer_id") @db.Uuid
+  id             String  @id @default(uuid()) @db.Uuid
+  tenantId       String  @map("tenant_id") @db.Uuid
+  customerId     String  @map("customer_id") @db.Uuid
   subscriptionId String? @map("subscription_id") @db.Uuid
 
   // Human-facing reference. Sequential per tenant so finance can quote it.
-  number     String
-  status     String  @default("open") // draft | open | paid | void | overdue
-  issuedAt   DateTime @default(now()) @map("issued_at")
-  dueAt      DateTime @map("due_at")
-  paidAt     DateTime? @map("paid_at")
+  number   String
+  status   String    @default("open") // draft | open | paid | void | overdue
+  issuedAt DateTime  @default(now()) @map("issued_at")
+  dueAt    DateTime  @map("due_at")
+  paidAt   DateTime? @map("paid_at")
 
   subtotalMinor BigInt @map("subtotal_minor")
   vatMinor      BigInt @default(0) @map("vat_minor")
   totalMinor    BigInt @map("total_minor")
   currency      String @default("KES")
+
+  // How much of this invoice has been settled.
+  //
+  // The invoice is the document; the money arrives separately, in
+  // instalments or in one lump with a bit too much in it. Without this
+  // column a partial payment leaves the invoice looking exactly like an
+  // unpaid one, and the arrears page asks a customer who has already paid
+  // to pay again.
+  //
+  // It counts cash AND credit taken from the customer's balance. It does
+  // NOT change totalMinor: the customer owes what the invoice says, and
+  // what they have paid is a separate fact.
+  amountPaidMinor BigInt @default(0) @map("amount_paid_minor")
 
   // Line breakdown: plan, quantity, unit price, period covered.
   lines Json
@@ -1023,11 +1167,12 @@ model Invoice {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer       Customer            @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
   dunningActions DunningAction[]
-  refunds      Refund[]
-  creditNotes  CreditNote[]
+  refunds        Refund[]
+  creditNotes    CreditNote[]
+  allocations    PaymentAllocation[]
 
   @@unique([tenantId, number])
   @@index([tenantId, status])
@@ -1051,18 +1196,18 @@ model Invoice {
 // far more than carrying them from the start.
 model EtimsConfig {
   id       String @id @default(uuid()) @db.Uuid
-  tenantId String @db.Uuid @map("tenant_id")
+  tenantId String @map("tenant_id") @db.Uuid
 
-  sellerInitials String @map("seller_initials")
-  sellerName     String @map("seller_name")
-  sellerTin      String @map("seller_tin")
-  sellerPhone    String @map("seller_phone")
-  sellerEmail    String @map("seller_email")
-  sellerAddress  String @map("seller_address")
+  sellerInitials String  @map("seller_initials")
+  sellerName     String  @map("seller_name")
+  sellerTin      String  @map("seller_tin")
+  sellerPhone    String  @map("seller_phone")
+  sellerEmail    String  @map("seller_email")
+  sellerAddress  String  @map("seller_address")
   // The OSCU device serial and IMEI issued by KRA.
-  deviceSerial String? @map("device_serial")
-  deviceImei   String? @map("device_imei")
-  isActive     Boolean @default(true) @map("is_active")
+  deviceSerial   String? @map("device_serial")
+  deviceImei     String? @map("device_imei")
+  isActive       Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1080,12 +1225,12 @@ model EtimsConfig {
 // grant access to one customer's records.
 model PortalSession {
   id         String @id @default(uuid()) @db.Uuid
-  tenantId   String @db.Uuid @map("tenant_id")
+  tenantId   String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid
 
   // SHA-256 of the token. The raw token lives only in the cookie.
-  tokenHash String   @unique @map("token_hash")
-  expiresAt DateTime @map("expires_at")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
   revokedAt DateTime? @map("revoked_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
@@ -1103,7 +1248,7 @@ model PortalSession {
 // to read somebody's balance.
 model PortalOtp {
   id         String @id @default(uuid()) @db.Uuid
-  tenantId   String @db.Uuid @map("tenant_id")
+  tenantId   String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid
 
   codeHash   String    @map("code_hash")
@@ -1124,7 +1269,7 @@ model PortalOtp {
 // answer to "what did we tell the router to do".
 model RadiusProvision {
   id             String @id @default(uuid()) @db.Uuid
-  tenantId       String @db.Uuid @map("tenant_id")
+  tenantId       String @map("tenant_id") @db.Uuid
   subscriptionId String @map("subscription_id") @db.Uuid
 
   // The projected attribute list, as sent to the NAS.
@@ -1140,8 +1285,8 @@ model RadiusProvision {
   lastError String? @map("last_error")
   attempts  Int     @default(0)
 
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
@@ -1159,22 +1304,22 @@ model RadiusProvision {
 // ---------------------------------------------------------------------------
 
 model DunningAction {
-  id          String  @id @default(uuid()) @db.Uuid
-  tenantId    String  @map("tenant_id") @db.Uuid
-  invoiceId   String? @map("invoice_id") @db.Uuid
-  customerId  String? @map("customer_id") @db.Uuid
+  id         String  @id @default(uuid()) @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  invoiceId  String? @map("invoice_id") @db.Uuid
+  customerId String? @map("customer_id") @db.Uuid
 
   // reminder | suspend | escalate | write_off | paid | waived
-  action   String @default("reminder")
+  action  String @default("reminder")
   // sms | email | whatsapp | manual
-  channel  String @default("sms")
+  channel String @default("sms")
   // sent | delivered | failed | skipped
-  outcome  String @default("sent")
+  outcome String @default("sent")
 
-  amountMinor BigInt  @default(0) @map("amount_minor")
-  note       String?
-  sentAt     DateTime @default(now()) @map("sent_at")
-  createdAt  DateTime @default(now()) @map("created_at")
+  amountMinor BigInt   @default(0) @map("amount_minor")
+  note        String?
+  sentAt      DateTime @default(now()) @map("sent_at")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   invoice  Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
@@ -1199,35 +1344,35 @@ model DunningAction {
 // ---------------------------------------------------------------------------
 
 model Lead {
-  id     String @id @default(uuid()) @db.Uuid
-  name   String?
-  email  String
-  company String?
-  phone  String?
-  subscriberCount String? @map("subscriber_count")
-  message String
-  source  String   @default("website")
-  createdAt DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String?
+  email           String
+  company         String?
+  phone           String?
+  subscriberCount String?  @map("subscriber_count")
+  message         String
+  source          String   @default("website")
+  createdAt       DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
   @@map("leads")
 }
 
 model PasswordResetToken {
-  id          String    @id @default(uuid()) @db.Uuid
-  tenantId    String    @db.Uuid @map("tenant_id")
-  staffUserId String    @db.Uuid @map("staff_user_id")
+  id          String @id @default(uuid()) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  staffUserId String @map("staff_user_id") @db.Uuid
 
   // SHA-256 of the emailed token. The raw token is only ever in the email.
   tokenHash String @map("token_hash")
 
-  expiresAt DateTime  @map("expires_at")
-  usedAt    DateTime? @map("used_at")
-  requestedIp String? @map("requested_ip")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  requestedIp String?   @map("requested_ip")
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
@@ -1237,9 +1382,9 @@ model PasswordResetToken {
 
 model NetworkSessionLog {
   id           String  @id @default(uuid()) @db.Uuid
-  tenantId     String  @db.Uuid @map("tenant_id")
-  subscriberId String? @db.Uuid @map("subscriber_id")
-  nasDeviceId  String? @db.Uuid @map("nas_device_id")
+  tenantId     String  @map("tenant_id") @db.Uuid
+  subscriberId String? @map("subscriber_id") @db.Uuid
+  nasDeviceId  String? @map("nas_device_id") @db.Uuid
 
   // pppoe | hotspot | unknown
   accessType String @map("access_type")
@@ -1262,7 +1407,7 @@ model NetworkSessionLog {
   endedAt   DateTime? @map("ended_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
-  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subscriber Subscription? @relation(fields: [subscriberId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, startedAt])
@@ -1308,9 +1453,9 @@ model AuditLog {
 
   // What was done. A dotted verb phrase: "invoice.voided", "plan.price_changed",
   // "staff.role_changed", "subscription.suspended".
-  action String
+  action   String
   // What it was done to: "invoice", "plan", "staff_user", "subscription".
-  entity String
+  entity   String
   // Which one. Not a foreign key — the audit log outlives the entity, and a
   // deleted invoice must still have a row saying it was voided.
   entityId String? @map("entity_id")
@@ -1356,12 +1501,12 @@ model LoginAttempt {
   id       String  @id @default(uuid()) @db.Uuid
   tenantId String? @map("tenant_id") @db.Uuid
 
-  email String?
-  ip    String  @map("ip")
+  email     String?
+  ip        String  @map("ip")
   userAgent String? @map("user_agent")
 
   // Whether the attempt succeeded.
-  ok Boolean
+  ok     Boolean
   // Why it failed: "bad_password", "unknown_email", "disabled", "rate_limited".
   reason String?
 
@@ -1408,9 +1553,9 @@ model TenantSettings {
   //
   // These are denormalised copies of values inside `data`. The writer
   // keeps them in step; the reader uses them.
-  taxRateBps        Int?    @map("tax_rate_bps")
-  trialDays         Int?    @map("trial_days")
-  dunningSuspendDays Int?   @map("dunning_suspend_days")
+  taxRateBps         Int? @map("tax_rate_bps")
+  trialDays          Int? @map("trial_days")
+  dunningSuspendDays Int? @map("dunning_suspend_days")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1459,8 +1604,8 @@ model Refund {
   settledAt DateTime? @map("settled_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoice  Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   requestedBy StaffUser? @relation("RefundRequested", fields: [requestedById], references: [id], onDelete: SetNull)
   approvedBy  StaffUser? @relation("RefundApproved", fields: [approvedById], references: [id], onDelete: SetNull)
 
@@ -1481,16 +1626,16 @@ model CreditNote {
   amountMinor BigInt @map("amount_minor")
   currency    String @default("KES")
 
-  reason String
+  reason   String
   issuedAt DateTime @default(now()) @map("issued_at")
 
   kraControlNumber String? @map("kra_control_number")
 
-  createdById String? @map("created_by_id") @db.Uuid
+  createdById String?  @map("created_by_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice   Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   createdBy StaffUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, number])
@@ -1507,17 +1652,17 @@ model TaxRate {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
 
-  name String
+  name      String
   // Basis points. 1600 is 16%, which is the Kenyan VAT rate.
-  rateBps Int    @map("rate_bps")
+  rateBps   Int     @map("rate_bps")
   // inclusive means the price already contains the tax; exclusive means it
   // is added on top.
   inclusive Boolean @default(false)
   // What it applies to: "all", "plan", "voucher", "equipment".
-  appliesTo String @default("all") @map("applies_to")
+  appliesTo String  @default("all") @map("applies_to")
 
   isDefault Boolean @default(false) @map("is_default")
-  isActive  Boolean @default(true)  @map("is_active")
+  isActive  Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1537,11 +1682,11 @@ model PriceListVersion {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
 
-  planId String @map("plan_id") @db.Uuid
+  planId     String @map("plan_id") @db.Uuid
   priceMinor BigInt @map("price_minor")
-  currency String @default("KES")
+  currency   String @default("KES")
 
-  effectiveFrom DateTime @map("effective_from")
+  effectiveFrom DateTime  @map("effective_from")
   effectiveTo   DateTime? @map("effective_to")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -1573,12 +1718,12 @@ model RouterHealth {
 
   nasDeviceId String @map("nas_device_id") @db.Uuid
 
-  ok Boolean
-  cpu    Int?
-  memory Int?
-  freeDiskKb Int? @map("free_disk_kb")
-  uptimeSeconds Int? @map("uptime_seconds")
-  version String?
+  ok            Boolean
+  cpu           Int?
+  memory        Int?
+  freeDiskKb    Int?    @map("free_disk_kb")
+  uptimeSeconds Int?    @map("uptime_seconds")
+  version       String?
 
   // The cumulative traffic counters read from the router's interfaces.
   //
@@ -1625,7 +1770,7 @@ model IpAllocation {
   // Mapped to `host_offset`, because OFFSET is a reserved word in SQL and
   // a column called `offset` has to be quoted in every statement that
   // mentions it.
-  offset   Int @map("host_offset")
+  offset   Int    @map("host_offset")
 
   // What it is for: "static", "reservation", "management".
   purpose String @default("static")
@@ -1635,12 +1780,12 @@ model IpAllocation {
 
   description String?
 
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
   releasedAt DateTime? @map("released_at")
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  ipPool      IpPool       @relation(fields: [ipPoolId], references: [id], onDelete: Cascade)
-  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ipPool       IpPool        @relation(fields: [ipPoolId], references: [id], onDelete: Cascade)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, ipPoolId, address])
@@ -1673,13 +1818,13 @@ model EquipmentMovement {
   kind   String
   reason String?
 
-  movedById String? @map("moved_by_id") @db.Uuid
+  movedById String?  @map("moved_by_id") @db.Uuid
   movedAt   DateTime @default(now()) @map("moved_at")
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  equipment Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
-  fromCustomer Customer? @relation("EquipmentFrom", fields: [fromCustomerId], references: [id], onDelete: SetNull)
-  toCustomer   Customer? @relation("EquipmentTo", fields: [toCustomerId], references: [id], onDelete: SetNull)
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  equipment    Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  fromCustomer Customer?  @relation("EquipmentFrom", fields: [fromCustomerId], references: [id], onDelete: SetNull)
+  toCustomer   Customer?  @relation("EquipmentTo", fields: [toCustomerId], references: [id], onDelete: SetNull)
   movedBy      StaffUser? @relation(fields: [movedById], references: [id], onDelete: SetNull)
 
   @@index([tenantId, equipmentId, movedAt])
@@ -1704,23 +1849,23 @@ model Site {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
 
-  name String
-  code String
-  address String?
-  region String?
-  timezone String @default("Africa/Nairobi")
+  name     String
+  code     String
+  address  String?
+  region   String?
+  timezone String  @default("Africa/Nairobi")
 
   isActive Boolean @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  routers       NasDevice[]
-  subscriptions Subscription[]
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routers           NasDevice[]
+  subscriptions     Subscription[]
   discoveredDevices DiscoveredDevice[]
-  discoveryJobs    DiscoveryJob[]
-  collectors       SiteCollector[]
+  discoveryJobs     DiscoveryJob[]
+  collectors        SiteCollector[]
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
@@ -1793,12 +1938,12 @@ model DiscoveredDevice {
   // same box found by four mechanisms is one row. See the note above.
   identityKey String @map("identity_key")
 
-  ipAddress  String? @map("ip_address")
-  macAddress String? @map("mac_address")
-  hostname   String?
+  ipAddress    String? @map("ip_address")
+  macAddress   String? @map("mac_address")
+  hostname     String?
   manufacturer String?
-  model      String?
-  osVersion  String? @map("os_version")
+  model        String?
+  osVersion    String? @map("os_version")
   serialNumber String? @map("serial_number")
 
   // router | switch | access_point | phone | computer | printer | camera |
@@ -1831,11 +1976,11 @@ model DiscoveredDevice {
   // is only useful to the platform and to somebody who already has the
   // router, and publishing a guess is how a device ends up with a service
   // exposed that the operator never enabled.
-  apiPort Int? @map("api_port")
+  apiPort     Int?    @map("api_port")
   apiProtocol String? @map("api_protocol")
-  webPort Int? @map("web_port")
-  sshPort Int? @map("ssh_port")
-  openPorts Int[] @default([]) @map("open_ports")
+  webPort     Int?    @map("web_port")
+  sshPort     Int?    @map("ssh_port")
+  openPorts   Int[]   @default([]) @map("open_ports")
 
   // What the platform can do with this device: api | api-ssl | web |
   // winbox | ssh | snmp | radius | none.
@@ -1868,11 +2013,11 @@ model DiscoveredDevice {
   statusReason String? @map("status_reason")
 
   // The router this device became. Set at adoption.
-  adoptedNasDeviceId String? @map("adopted_nas_device_id") @db.Uuid
-  adoptedAt DateTime? @map("adopted_at")
+  adoptedNasDeviceId String?   @map("adopted_nas_device_id") @db.Uuid
+  adoptedAt          DateTime? @map("adopted_at")
 
-  firstSeenAt DateTime @default(now()) @map("first_seen_at")
-  lastSeenAt  DateTime @default(now()) @map("last_seen_at")
+  firstSeenAt  DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at")
   // When the platform last talked to the device itself, as opposed to
   // seeing it in a neighbour table.
   lastProbedAt DateTime? @map("last_probed_at")
@@ -1882,8 +2027,8 @@ model DiscoveredDevice {
   // description in an LLDP frame.
   metadata Json @default("{}")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  tenant           Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site             Site?      @relation(fields: [siteId], references: [id], onDelete: SetNull)
   adoptedNasDevice NasDevice? @relation(fields: [adoptedNasDeviceId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, identityKey])
@@ -1937,8 +2082,8 @@ model DiscoveryJob {
 
   // The counts. "Twelve devices found, three new" is the summary an
   // operator reads.
-  found Int @default(0)
-  newDevices Int @default(0) @map("new_devices")
+  found          Int @default(0)
+  newDevices     Int @default(0) @map("new_devices")
   updatedDevices Int @default(0) @map("updated_devices")
 
   // The mechanisms that took part.
@@ -1947,12 +2092,12 @@ model DiscoveryJob {
   // What each mechanism said. The diagnostics.
   diagnostics Json @default("{}")
 
-  error String?
-  durationMs Int? @map("duration_ms")
+  error      String?
+  durationMs Int?    @map("duration_ms")
 
-  startedAt DateTime? @map("started_at")
+  startedAt  DateTime? @map("started_at")
   finishedAt DateTime? @map("finished_at")
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
@@ -2003,17 +2148,17 @@ model SiteCollector {
   name String
 
   // SHA-256 of the collector token. The token itself is shown once.
-  tokenHash String @unique @map("token_hash")
+  tokenHash   String @unique @map("token_hash")
   // The first few characters, so two collectors are tellable apart.
   tokenPrefix String @map("token_prefix")
 
   // pending | online | offline | revoked
   status String @default("pending")
 
-  version String?
+  version    String?
   lastSeenAt DateTime? @map("last_seen_at")
-  lastJobId String? @map("last_job_id")
-  lastError String? @map("last_error")
+  lastJobId  String?   @map("last_job_id")
+  lastError  String?   @map("last_error")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -2044,7 +2189,7 @@ model Agent {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sales  AgentSale[]
 
   @@unique([tenantId, code])
@@ -2056,7 +2201,7 @@ model AgentSale {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
 
-  agentId       String @map("agent_id") @db.Uuid
+  agentId        String  @map("agent_id") @db.Uuid
   subscriptionId String? @map("subscription_id") @db.Uuid
 
   amountMinor     BigInt @map("amount_minor")
@@ -2065,8 +2210,8 @@ model AgentSale {
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  agent  Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, agentId, createdAt])
@@ -2094,7 +2239,7 @@ model UsageAlert {
   thresholdPct Int @map("threshold_pct")
 
   // sms | whatsapp | email
-  channel String @default("sms")
+  channel String   @default("sms")
   sentAt  DateTime @default(now()) @map("sent_at")
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2125,7 +2270,7 @@ model NotificationTemplate {
 
   // Which event: "receipt", "expiry_warning", "dunning", "suspension",
   // "reactivation", "usage_alert", "voucher_sold".
-  kind String
+  kind    String
   // sms | whatsapp | email
   channel String @default("sms")
 
@@ -2170,11 +2315,11 @@ model TechnicianJob {
   assignedToId String? @map("assigned_to_id") @db.Uuid
 
   // install | repair | upgrade | return
-  kind String
+  kind     String
   // low | normal | high | urgent
   priority String @default("normal")
   // scheduled | dispatched | in_progress | completed | cancelled
-  status String @default("scheduled")
+  status   String @default("scheduled")
 
   scheduledFor DateTime? @map("scheduled_for")
   completedAt  DateTime? @map("completed_at")
@@ -2184,10 +2329,10 @@ model TechnicianJob {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  assignedTo   StaffUser?   @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedTo   StaffUser?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, reference])
   @@index([tenantId, status])
@@ -2238,10 +2383,10 @@ model WebhookEndpoint {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
 
-  url    String
-  events String[] @default([])
+  url        String
+  events     String[] @default([])
   // A hash of the signing secret. The secret itself is shown once.
-  secretHash String @map("secret_hash")
+  secretHash String   @map("secret_hash")
 
   // The signing secret itself, encrypted. It has to be recoverable.
   //
@@ -2261,7 +2406,7 @@ model WebhookEndpoint {
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   deliveries WebhookDelivery[]
 
   @@index([tenantId, isActive])
@@ -2278,16 +2423,16 @@ model WebhookDelivery {
   payload Json
 
   // pending | delivered | failed
-  status String @default("pending")
-  attempts Int @default(0)
+  status   String @default("pending")
+  attempts Int    @default(0)
 
-  responseCode Int?   @map("response_code")
+  responseCode Int?    @map("response_code")
   error        String?
 
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
   createdAt     DateTime @default(now()) @map("created_at")
 
-  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
 
   @@index([status, nextAttemptAt])
@@ -2310,8 +2455,8 @@ model WebhookDelivery {
 model RateLimitCounter {
   key String @id
 
-  count    Int
-  resetAt  DateTime @map("reset_at")
+  count     Int
+  resetAt   DateTime @map("reset_at")
   updatedAt DateTime @default(now()) @map("updated_at")
 
   @@index([resetAt])

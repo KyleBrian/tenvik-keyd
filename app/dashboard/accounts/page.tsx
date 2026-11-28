@@ -217,14 +217,14 @@ export default async function AccountsPage({
 
             <button
               type="submit"
-              className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
+              className="rounded-panel bg-emerald-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
             >
               Apply the filters
             </button>
 
             <a
               href="/dashboard/accounts"
-              className="rounded-lg border border-zinc-800 px-3 py-2 text-sm text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+              className="rounded-panel border border-zinc-800 px-3 py-2 text-sm text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
             >
               Clear
             </a>
@@ -287,7 +287,7 @@ export default async function AccountsPage({
                   {account.hasPassword ? (
                     <span className="text-[11px] text-emerald-400">set</span>
                   ) : (
-                    <span className="text-[11px] text-amber-400">not set</span>
+                    <span className="text-[11px] text-amber-500">not set</span>
                   )}
                   {account.provisionState ? (
                     <div className="text-[10px] text-zinc-500">

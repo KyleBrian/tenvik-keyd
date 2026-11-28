@@ -147,6 +147,26 @@ services:
       ROUTEROS_USER: ${ROUTEROS_USER:-}
       ROUTEROS_PASSWORD: ${ROUTEROS_PASSWORD:-}
       RADIUS_DB_URL: ${RADIUS_DB_URL:-}
+      # The tax rate. An invoice raised at zero VAT is under-billed by a
+      # sixth and looks perfectly normal, so this is passed through rather
+      # than defaulted inside the container.
+      DEFAULT_VAT_RATE: ${DEFAULT_VAT_RATE:-}
+      HOTSPOT_SESSION_SECRET: ${HOTSPOT_SESSION_SECRET:-}
+      # The features that are off until the operator turns them on. Each is
+      # a line in .env rather than an edit to this file.
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+      PORTAL_DEFAULT_TENANT_SLUG: ${PORTAL_DEFAULT_TENANT_SLUG:-}
+      WHATSAPP_SENDER_ID: ${WHATSAPP_SENDER_ID:-}
+      RESEND_FROM_ADDRESS: ${RESEND_FROM_ADDRESS:-}
+      SUPABASE_STORAGE_URL: ${SUPABASE_STORAGE_URL:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      ETIMS_ENVIRONMENT: ${ETIMS_ENVIRONMENT:-sandbox}
+      ETIMS_BHF_ID: ${ETIMS_BHF_ID:-}
+      ETIMS_CMC_KEY: ${ETIMS_CMC_KEY:-}
+      ETIMS_QR_FORMAT_CONFIRMED: ${ETIMS_QR_FORMAT_CONFIRMED:-}
+      DIAGNOSTIC_TOKEN: ${DIAGNOSTIC_TOKEN:-}
       STORAGE_ROOT: /app/storage
       BACKUP_DIRECTORY: /app/backups
       TENVIK_SERVICE_URLS: web=http://web:3000,worker=http://worker:3000
@@ -181,6 +201,19 @@ services:
       AFRICASTALKING_USERNAME: ${AFRICASTALKING_USERNAME:-}
       AFRICASTALKING_API_KEY: ${AFRICASTALKING_API_KEY:-}
       RADIUS_DB_URL: ${RADIUS_DB_URL:-}
+      DEFAULT_VAT_RATE: ${DEFAULT_VAT_RATE:-}
+      HOTSPOT_SESSION_SECRET: ${HOTSPOT_SESSION_SECRET:-}
+      ROUTEROS_USER: ${ROUTEROS_USER:-}
+      ROUTEROS_PASSWORD: ${ROUTEROS_PASSWORD:-}
+      ETIMS_ENVIRONMENT: ${ETIMS_ENVIRONMENT:-sandbox}
+      ETIMS_BHF_ID: ${ETIMS_BHF_ID:-}
+      ETIMS_CMC_KEY: ${ETIMS_CMC_KEY:-}
+      ETIMS_QR_FORMAT_CONFIRMED: ${ETIMS_QR_FORMAT_CONFIRMED:-}
+      SUPABASE_STORAGE_URL: ${SUPABASE_STORAGE_URL:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-}
     volumes:
       - backups:/app/backups
     command: ["/bin/bash", "./scripts/worker.sh"]

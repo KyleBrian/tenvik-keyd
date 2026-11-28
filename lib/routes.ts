@@ -458,6 +458,15 @@ export const ROUTES: RouteDef[] = [
 
   // Network
   {
+    path: "/dashboard/networking",
+    label: "Networking",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description:
+      "The network desk — RADIUS, addressing, failover, the router estate and the traffic policy",
+  },
+  {
     path: "/dashboard/network",
     label: "MikroTik & RADIUS",
     group: "Network",

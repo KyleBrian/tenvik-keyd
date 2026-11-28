@@ -59,6 +59,17 @@ export interface SettleDeps {
     extra?: TransitionExtra,
   ): Promise<boolean>;
   postLedgerEntry(intent: SettleIntent): Promise<void>;
+  /**
+   * Apply the money to the customer's account: settle the bills it covers
+   * and hold the remainder as credit.
+   *
+   * Separate from the ledger posting because the two have different failure
+   * modes. If the ledger posting fails, the money is not in the books and
+   * the bills are still open — consistent. If this fails, the money IS in
+   * the books and the bills are still open — recoverable by retrying this
+   * one job, with nothing double-counted.
+   */
+  applyPayment(intent: SettleIntent): Promise<void>;
   enqueue(
     kind: string,
     payload: Record<string, unknown>,
@@ -205,6 +216,15 @@ export async function handleStkCallback(
     ...intent,
     amountMinor: amount ? BigInt(amount) * 100n : intent.amountMinor,
   });
+
+  // Split the money across the bills it settles, and hold the rest as
+  // credit. Without this the payment is in the bank and the account has no
+  // idea what it paid for.
+  await deps.applyPayment({
+    ...intent,
+    amountMinor: amount ? BigInt(amount) * 100n : intent.amountMinor,
+  });
+
   await deps.releaseService(intent);
 
   return { status: "settled", reason: callback.ResultDesc || "success" };

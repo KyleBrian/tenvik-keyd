@@ -71,7 +71,7 @@ export default async function SitesPage({
           {estate.attention.map((item, index) => (
             <div
               key={`${item.siteId}-${index}`}
-              className={`rounded-xl border px-4 py-3 text-sm ${
+              className={`rounded-panel border px-4 py-3 text-sm ${
                 item.severity === "bad"
                   ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
                   : "border-amber-500/30 bg-amber-500/10 text-amber-200"
@@ -95,9 +95,9 @@ export default async function SitesPage({
             <a
               key={option}
               href={href}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-panel border px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                   : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
               }`}
             >
@@ -109,7 +109,7 @@ export default async function SitesPage({
             </a>
           );
         })}
-        <span className="ml-1 text-[11px] text-zinc-500">
+        <span className="ml-1 text-[12px] text-zinc-500">
           {selected ? selected.name : "All sites"}
         </span>
       </div>
@@ -196,13 +196,13 @@ export default async function SitesPage({
                     >
                       {site.name}
                     </a>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-[12px] text-zinc-500">
                       {site.code}
                       {site.region ? ` · ${site.region}` : ""}
                     </div>
                     <a
                       href={`/dashboard/sites/${site.id}/subscribers`}
-                      className="mt-0.5 inline-block text-[11px] text-emerald-500/80 underline-offset-2 hover:underline"
+                      className="mt-0.5 inline-block text-[11px] text-emerald-400/80 underline-offset-2 hover:underline"
                     >
                       {site.subscribers.total} subscriber
                       {site.subscribers.total === 1 ? "" : "s"}
@@ -212,7 +212,7 @@ export default async function SitesPage({
                     <span
                       className={
                         site.routersOffline > 0
-                          ? "text-rose-400"
+                          ? "text-rose-500"
                           : site.routersOnline > 0
                             ? "text-emerald-400"
                             : "text-zinc-500"
@@ -270,7 +270,7 @@ export default async function SitesPage({
               >
                 <div>
                   <div className="text-sm text-zinc-200">{router.name}</div>
-                  <div className="text-[11px] text-zinc-500">
+                  <div className="text-[12px] text-zinc-500">
                     {site.name} ·{" "}
                     <span className="font-mono">
                       {router.ipAddress ?? router.nasName}
@@ -294,7 +294,7 @@ export default async function SitesPage({
                   <Badge value={router.healthStatus} />
 
                   {router.silentForSeconds !== null ? (
-                    <span className="text-[11px] text-rose-400">
+                    <span className="text-[11px] text-rose-500">
                       silent for {formatDuration(router.silentForSeconds)}
                     </span>
                   ) : null}
@@ -325,7 +325,7 @@ function SiteDetail({
       description={`${site.code}${site.region ? ` · ${site.region}` : ""}`}
     >
       <div className="mb-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-3 py-2.5">
+        <div className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2.5">
           <div className="text-[10px] uppercase tracking-wide text-zinc-500">
             PPpoE revenue
           </div>
@@ -333,7 +333,7 @@ function SiteDetail({
             {formatMoney(site.revenue.pppoeMinor)}
           </div>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-3 py-2.5">
+        <div className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2.5">
           <div className="text-[10px] uppercase tracking-wide text-zinc-500">
             Hotspot revenue
           </div>

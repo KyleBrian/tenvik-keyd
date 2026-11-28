@@ -73,7 +73,7 @@ export default async function PlansPage() {
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
                     {p.radiusGroup ?? (
-                      <span className="text-rose-400">not set</span>
+                      <span className="text-rose-500">not set</span>
                     )}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">

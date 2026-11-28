@@ -8,11 +8,92 @@
  * data-fetching pages as Server Components while the sidebar stays reactive.
  */
 
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
 import { NavLink } from "@/components/ui";
 import { OrganisationSwitcher } from "@/components/organisation-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { MobileNav } from "@/components/console/mobile-nav";
+import { collapsedByDefault } from "@/lib/console/nav";
+
+/**
+ * A group of navigation items.
+ *
+ * The console had about twenty-five items in a fixed 240px panel, so the
+ * last group was always sliced by the bottom of the screen and the reader
+ * could not tell a clipped row from a broken one. The fix is not a taller
+ * panel — it is fewer visible rows. The groups an operator uses every day
+ * are open; the ones they visit occasionally start closed.
+ */
+function NavGroup({
+  group,
+  items,
+}: {
+  group: string;
+  items: Array<{ path: string; label: string }>;
+}) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(!collapsedByDefault(group));
+
+  const active = items.some(
+    (item) =>
+      item.path === "/dashboard"
+        ? pathname === "/dashboard"
+        : pathname === item.path || pathname.startsWith(`${item.path}/`),
+  );
+
+  // A group that holds the current page is always open, whatever the
+  // operator last closed.
+  const visible = open || active;
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={visible}
+        className="flex w-full items-center justify-between rounded-panel px-3 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-600 transition-colors hover:text-zinc-400"
+      >
+        <span>{group}</span>
+        <svg
+          viewBox="0 0 12 12"
+          width="10"
+          height="10"
+          aria-hidden
+          className={`transition-transform ${visible ? "rotate-90" : ""}`}
+        >
+          <path
+            d="M4 2.5 8 6l-4 3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
+
+      {visible ? (
+        <div className="space-y-0.5">
+          {items.map((item) => (
+            <NavLink
+              key={item.path}
+              href={item.path}
+              active={
+                item.path === "/dashboard"
+                  ? pathname === "/dashboard"
+                  : pathname === item.path ||
+                    pathname.startsWith(`${item.path}/`)
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function AppShell({
   children,
@@ -25,16 +106,12 @@ export function AppShell({
   tenantName: string;
   fullName: string;
 }) {
-  const pathname = usePathname();
   const groups = navFor(role);
 
   return (
-    // The console is dark, and it says so HERE rather than relying on the
-    // document background. The document is bone, because the marketing site
-    // and the customer portal are light. When this shell did not paint its
-    // own surface, the console's dark cards were composited onto the bone
-    // page — a translucent `zinc-900` over cream — and the result was a
-    // muddy mid-grey panel with light text on it. Unreadable.
+    // The console paints its own surface. The document is bone, because the
+    // marketing site and the customer portal are light, and a translucent
+    // panel over cream is a muddy mid-grey with light text on it.
     //
     // `text-zinc-200` is the inherited default, so anything inside the
     // console that does not set its own colour is still readable.
@@ -54,49 +131,43 @@ export function AppShell({
             currentRole={role}
           />
         </div>
-
         {/* `min-h-0` is what lets this scroll. A flex child keeps its
             content's height by default, so without it the navigation
             grew past the bottom of the screen and pushed the sign-out
-            block off the panel. */}
-        <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+            block off the panel.
+
+            THE FADE AT THE BOTTOM
+            ----------------------
+            The navigation is taller than a laptop screen, so it scrolls.
+            Without an edge, the last item is sliced in half by the bottom
+            of the panel and the reader cannot tell a clipped row from a
+            broken one. The mask fades the last few pixels into the panel,
+            so a half-visible row reads as "there is more below" — which
+            is exactly what it means.
+
+            It is a mask rather than a gradient overlay because a gradient
+            would sit ON TOP of the text and wash it out; a mask removes
+            the pixels instead. */}
+        <nav
+          aria-label="Console navigation"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+        >
           {groups.map((g) => (
-            <div key={g.group}>
-              {/* The group label is set in the monospaced face, small and
-                  tracked out, the same way the marketing site labels its
-                  sections. It is the reader's only clue about where they
-                  are in the console, so it is made to look like a label
-                  rather than a heading. */}
-              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
-                {g.group}
-              </div>
-              <div className="space-y-0.5">
-                {g.items.map((item) => (
-                  <NavLink
-                    key={item.path}
-                    href={item.path}
-                    active={
-                      item.path === "/dashboard"
-                        ? pathname === "/dashboard"
-                        : pathname.startsWith(item.path)
-                    }
-                  >
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
+            <NavGroup key={g.group} group={g.group} items={g.items} />
           ))}
+          {/* Room to scroll past the last item, so it can clear the fade
+              instead of sitting under it forever. */}
+          <div className="h-6" aria-hidden />
         </nav>
 
         <div className="border-t border-zinc-800 px-4 py-3">
-          <div className="truncate text-xs text-zinc-300">{fullName}</div>
+          <div className="truncate text-[13px] text-zinc-300">{fullName}</div>
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-[11px] capitalize text-zinc-500">{role}</span>
             <div className="flex items-center gap-3">
               <ThemeToggle />
               <form action="/api/auth/logout" method="post">
-                <button className="text-[11px] text-zinc-500 hover:text-rose-400">
+                <button className="text-[12px] text-zinc-500 hover:text-rose-500">
                   Sign out
                 </button>
               </form>
@@ -106,12 +177,18 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/90 px-5 py-3 backdrop-blur lg:hidden">
-          <div className="min-w-0 flex-1">
-            <OrganisationSwitcher
-              currentName={tenantName}
-              currentRole={role}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-4 py-3 backdrop-blur lg:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <MobileNav
+              groups={groups.map((g) => ({ group: g.group, items: g.items }))}
+              tenantName={tenantName}
             />
+            <div className="min-w-0">
+              <OrganisationSwitcher
+                currentName={tenantName}
+                currentRole={role}
+              />
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <span className="text-[11px] capitalize text-zinc-500">{role}</span>

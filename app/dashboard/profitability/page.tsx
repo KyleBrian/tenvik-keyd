@@ -56,7 +56,7 @@ export default async function ProfitabilityPage() {
                   className={`px-3 py-2 font-mono tabular ${
                     plan.collectedMinor >= plan.mrrMinor
                       ? "text-emerald-400"
-                      : "text-amber-400"
+                      : "text-amber-500"
                   }`}
                 >
                   {formatMoney(plan.collectedMinor)}
@@ -66,7 +66,7 @@ export default async function ProfitabilityPage() {
                 </td>
                 <td
                   className={`px-3 py-2 font-mono tabular ${
-                    plan.arrearsMinor > 0n ? "text-rose-400" : "text-zinc-500"
+                    plan.arrearsMinor > 0n ? "text-rose-500" : "text-zinc-500"
                   }`}
                 >
                   {formatMoney(plan.arrearsMinor)}

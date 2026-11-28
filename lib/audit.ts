@@ -169,6 +169,7 @@ export type AuditAction =
   | "subscription.suspended"
   | "subscription.resumed"
   | "subscription.cancelled"
+  | "subscription.extended"
   | "subscription.trial_converted"
   // Access accounts: the username and password a subscriber dials in with.
   // They are kept apart from the subscriber's own record because they are

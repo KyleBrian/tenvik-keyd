@@ -212,20 +212,62 @@ export async function stkPush(
  * Daraja reads ResultCode 0 as "accept the customer into the bill payment
  * queue" and anything else as a rejection. The description is shown to the
  * customer on their handset, so it is written for them, not for the logs.
+ *
+ * THE AMOUNT
+ * ----------
+ * `TransAmount` is the amount Daraja collects. Sending it means the customer
+ * is charged exactly what their package costs — the price on the bill, or
+ * the plan price if nothing is billed yet — instead of whatever they chose
+ * to type on the handset.
+ *
+ * That matters for more than tidiness. A paybill that accepts any amount
+ * is a paybill where "I paid 5,000 for a 3,000 package" happens by
+ * accident, every time a customer is unsure. Sending the amount makes the
+ * package the price, and the operator's bill and the customer's payment
+ * agree without anybody having to reconcile them by hand.
+ *
+ * `AccountReference` echoes the reference back, which is what a customer
+ * sees on their M-Pesa confirmation slip.
+ *
+ * A rejected account carries neither, because there is nothing to say
+ * about an account the platform cannot resolve.
  */
-export function validationResponse(accepted: boolean): {
+export function validationResponse(
+  accepted: boolean,
+  details?: { amountMinor?: bigint | null; accountReference?: string | null },
+): {
   ResultCode: number;
   ResultDesc: string;
+  TransAmount?: string;
+  AccountReference?: string;
 } {
-  return accepted
-    ? {
-        ResultCode: 0,
-        ResultDesc: "Accept service request successfully",
-      }
-    : {
-        ResultCode: 1,
-        ResultDesc: "Reject service request due to invalid account number",
-      };
+  if (!accepted) {
+    return {
+      ResultCode: 1,
+      ResultDesc: "Reject service request due to invalid account number",
+    };
+  }
+
+  const response: {
+    ResultCode: number;
+    ResultDesc: string;
+    TransAmount?: string;
+    AccountReference?: string;
+  } = {
+    ResultCode: 0,
+    ResultDesc: "Accept service request successfully",
+  };
+
+  if (details?.amountMinor !== undefined && details.amountMinor !== null) {
+    // Whole shillings, as a string. Daraja collects in shillings.
+    response.TransAmount = String(details.amountMinor / 100n);
+  }
+
+  if (details?.accountReference) {
+    response.AccountReference = details.accountReference;
+  }
+
+  return response;
 }
 
 /**
