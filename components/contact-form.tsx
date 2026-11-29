@@ -54,12 +54,12 @@ export function ContactForm() {
 
   if (state.kind === "sent") {
     return (
-      <div className="rounded-card border border-viridian/30 bg-viridian-wash p-8">
-        <p className="eyebrow text-viridian">Received</p>
-        <p className="mt-3 text-[17px] leading-relaxed text-ink">
+      <div className="rounded-[14px] border border-site-accent/30 bg-site-accent/[0.08] p-8">
+        <p className="site-label text-site-accent">Received</p>
+        <p className="mt-3 text-[17px] leading-relaxed text-site-ink">
           Thank you — that has landed in our database, not an inbox.
         </p>
-        <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
+        <p className="mt-3 text-[15px] leading-relaxed text-site-muted">
           Someone who actually works on this reads it. If you described a
           specific problem, expect an answer that addresses it rather than a
           brochure.
@@ -69,7 +69,7 @@ export function ContactForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="panel p-7">
+    <form onSubmit={onSubmit} className="site-panel p-7">
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Your name" name="name" autoComplete="name" />
         <Field
@@ -90,7 +90,7 @@ export function ContactForm() {
       </div>
 
       <div className="mt-5">
-        <label className="eyebrow block" htmlFor="message">
+        <label className="site-label block" htmlFor="message">
           What is not working in your billing today?
         </label>
         <textarea
@@ -100,12 +100,12 @@ export function ContactForm() {
           rows={6}
           maxLength={4000}
           placeholder="The disputed invoice. The paybill you reconcile by hand. The subscriber who says they paid."
-          className="mt-2.5 w-full resize-y rounded-xl border border-hair bg-bone px-4 py-3 text-[15px] leading-relaxed text-ink focus-ring transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 w-full resize-y rounded-xl border border-site-hair bg-site-raised px-4 py-3 text-[15px] leading-relaxed text-site-ink focus-ring transition-colors duration-150 placeholder:text-site-faint focus:border-site-accent"
         />
       </div>
 
       {state.kind === "error" && (
-        <p className="mt-5 rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-[14px] text-ink">
+        <p className="mt-5 rounded-xl border border-site-copper/30 bg-site-copper/[0.07] px-4 py-3 text-[14px] text-site-ink">
           {state.message}
         </p>
       )}
@@ -114,11 +114,11 @@ export function ContactForm() {
         <button
           type="submit"
           disabled={state.kind === "sending"}
-          className="rounded-xl bg-viridian px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-site-accent px-5 py-2.5 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight disabled:cursor-not-allowed disabled:opacity-60"
         >
           {state.kind === "sending" ? "Sending…" : "Send it"}
         </button>
-        <p className="text-[13px] text-ink-faint">
+        <p className="text-[13px] text-site-faint">
           No newsletter, no sequence, no sales call unless you ask.
         </p>
       </div>
@@ -145,7 +145,7 @@ function Field({
 }) {
   return (
     <div className={className}>
-      <label className="eyebrow block" htmlFor={name}>
+      <label className="site-label block" htmlFor={name}>
         {label}
       </label>
       <input
@@ -156,7 +156,7 @@ function Field({
         autoComplete={autoComplete}
         placeholder={placeholder}
         maxLength={200}
-        className="mt-2.5 w-full rounded-xl border border-hair bg-bone px-4 py-2.5 text-[15px] text-ink focus-ring transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+        className="mt-2.5 w-full rounded-xl border border-site-hair bg-site-raised px-4 py-2.5 text-[15px] text-site-ink focus-ring transition-colors duration-150 placeholder:text-site-faint focus:border-site-accent"
       />
     </div>
   );

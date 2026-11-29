@@ -12,6 +12,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../lib/auth";
+import { withTenant } from "../lib/db";
 
 const prisma = new PrismaClient();
 
@@ -35,6 +36,37 @@ async function main() {
     },
   });
 
+  // The credential lives on the IDENTITY now, and the identity owns the
+  // membership. The staff row is the authorisation record inside the
+  // organisation; it is written alongside the membership, because a
+  // staff row without a membership is an organisation the sign-in flow
+  // does not know about.
+  const identity = await prisma.identity.upsert({
+    where: { email: "operator@riverside.co.ke" },
+    update: {},
+    create: {
+      email: "operator@riverside.co.ke",
+      fullName: "Amina Otieno",
+      phone: "+254712000111",
+      passwordHash,
+      emailVerifiedAt: now,
+    },
+  });
+
+  await prisma.tenantMembership.upsert({
+    where: {
+      identityId_tenantId: { identityId: identity.id, tenantId: tenant.id },
+    },
+    update: { role: "admin", status: "active" },
+    create: {
+      identityId: identity.id,
+      tenantId: tenant.id,
+      role: "admin",
+      status: "active",
+      lastUsedAt: now,
+    },
+  });
+
   const staff = await prisma.staffUser.upsert({
     where: { id: (await prisma.staffUser.findFirst({
       where: { tenantId: tenant.id, email: "operator@riverside.co.ke" },
@@ -42,21 +74,35 @@ async function main() {
     update: {},
     create: {
       tenantId: tenant.id,
+      identityId: identity.id,
       email: "operator@riverside.co.ke",
-      passwordHash,
       fullName: "Amina Otieno",
       role: "admin",
       phone: "+254712000111",
     },
   });
 
+  // Everything below belongs to one organisation, so it is written INSIDE
+  // that organisation's context.
+  //
+  // This is not decoration. The row-level security on the business tables
+  // is FORCED, so a write outside a tenant context matches no rows and the
+  // database refuses it outright:
+  //
+  //     ERROR: new row violates row-level security policy for table "sites"
+  //
+  // The script used to write all of it on a bare client and it stopped
+  // working the moment the policies were forced — which is the point of
+  // forcing them. A script that writes outside the context is a script
+  // that is not part of the platform.
+  const subscriberCount = await withTenant(tenant.id, async (tx) => {
   const siteRows = await Promise.all(
     [
       { name: "Westlands", code: "WST", region: "Nairobi" },
       { name: "Kilimani", code: "KLM", region: "Nairobi" },
       { name: "Mombasa Road", code: "MBS", region: "Nairobi" },
     ].map((s) =>
-      prisma.site.upsert({
+      tx.site.upsert({
         where: { tenantId_code: { tenantId: tenant.id, code: s.code } },
         update: {},
         create: { tenantId: tenant.id, ...s },
@@ -72,7 +118,7 @@ async function main() {
       { name: "Business 50 Mbps", slug: "biz-50", priceMinor: 900000n, down: 50000, up: 10000, cap: 500n * 1024n * 1024n * 1024n },
       { name: "Hotspot Voucher", slug: "hotspot", priceMinor: 5000n, down: 2000, up: 2000, cap: 5n * 1024n * 1024n * 1024n, hotspot: true },
     ].map(async (p) =>
-      prisma.plan.upsert({
+      tx.plan.upsert({
         where: { tenantId_slug: { tenantId: tenant.id, slug: p.slug } },
         update: {},
         create: {
@@ -122,7 +168,7 @@ async function main() {
     const isTrial = p.state === "trial";
 
     const accountNumber = `ACC-${String(counter).padStart(4, "0")}`;
-    const customer = await prisma.customer.upsert({
+    const customer = await tx.customer.upsert({
       where: {
         tenantId_accountNumber: { tenantId: tenant.id, accountNumber },
       },
@@ -145,8 +191,8 @@ async function main() {
     const radiusUsername = `${p.first.toLowerCase()}.${p.last.toLowerCase()}`;
     const periodEnd = daysFromNow(p.days);
 
-    const subscription = await prisma.subscription.upsert({
-      where: { id: (await prisma.subscription.findFirst({
+    const subscription = await tx.subscription.upsert({
+      where: { id: (await tx.subscription.findFirst({
         where: { tenantId: tenant.id, radiusUsername },
       }))?.id ?? "00000000-0000-0000-0000-000000000000" },
       update: {},
@@ -171,7 +217,7 @@ async function main() {
 
     // An invoice, and a payment against it for the settled ones.
     const invoiceNumber = `INV-${String(2600 + counter)}`;
-    const invoice = await prisma.invoice.upsert({
+    const invoice = await tx.invoice.upsert({
       where: { tenantId_number: { tenantId: tenant.id, number: invoiceNumber } },
       update: {},
       create: {
@@ -199,7 +245,7 @@ async function main() {
 
     if (p.state !== "expired") {
       const receipt = `QJG${String(counter).padStart(6, "0")}`;
-      const payment = await prisma.paymentIntent.create({
+      const payment = await tx.paymentIntent.create({
         data: {
           tenantId: tenant.id,
           customerId: customer.id,
@@ -212,7 +258,7 @@ async function main() {
           createdAt: daysFromNow(-29),
         },
       });
-      await prisma.paymentAllocation.create({
+      await tx.paymentAllocation.create({
         data: {
           tenantId: tenant.id,
           customerId: customer.id,
@@ -226,7 +272,7 @@ async function main() {
     }
 
     // A usage rollup so the network pages have something to draw.
-    await prisma.usageRollup.create({
+    await tx.usageRollup.create({
       data: {
         tenantId: tenant.id,
         subscriptionId: subscription.id,
@@ -242,7 +288,7 @@ async function main() {
 
   // One staff account, so the "is staff" tag has a subject.
   const staffAccountNumber = "ACC-9001";
-  await prisma.customer.upsert({
+  await tx.customer.upsert({
     where: { tenantId_accountNumber: { tenantId: tenant.id, accountNumber: staffAccountNumber } },
     update: {},
     create: {
@@ -259,11 +305,14 @@ async function main() {
     },
   });
 
+  return people.length + 1;
+  });
+
   console.log("seeded", {
     tenant: tenant.slug,
     staff: staff.email,
     password: "Tenvik#2026",
-    subscribers: people.length + 1,
+    subscribers: subscriberCount,
   });
 }
 

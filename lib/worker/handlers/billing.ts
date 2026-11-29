@@ -53,6 +53,7 @@ import {
   suspendSubscriptionInRadius,
   syncSubscriptionToRadius,
 } from "@/lib/radius/sync";
+import { appUrlFor } from "@/lib/app-url";
 
 // ---------------------------------------------------------------------------
 // Payload helpers
@@ -1378,7 +1379,7 @@ export async function handleInitiateTrialConversion(
       amountMinor: paymentIntent.amountMinor,
       accountReference: subscription.customer.accountNumber,
       transactionDesc: `${subscription.plan.name} — ${subscription.customer.accountNumber}`,
-      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+      callbackUrl: appUrlFor("/api/payments/stk/callback"),
     });
 
     await withTenant(ctx.tenantId, (tx) =>

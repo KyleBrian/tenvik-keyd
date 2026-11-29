@@ -122,6 +122,28 @@ else
   bad "the database is behind the migrations"; grep -E "pending|CHANGED" /tmp/gate-migrations.log | head -10
 fi
 
+# 4e. THE IMAGE SHIPS THE PRODUCT, NOT THE REPOSITORY.
+#
+# The production image used to copy the whole scripts directory, which put
+# the console seeder into it — and that seeder creates an operator called
+# "operator@riverside.co.ke" with the password "Tenvik#2026". One
+# `npm run db:seed` away from being a real, signed-in administrator of a
+# real tenant, in an image that ships the means to do it.
+#
+# The same directory holds the end-to-end harnesses, the live verification
+# scripts, the sandbox Postgres bootstrap and the deployment gate. None of
+# them belong in a running product either.
+#
+# The check is an allowlist in two places — the Dockerfile's runner stage
+# and package.json's "files" — so a new script does not ship until
+# somebody has decided that it should.
+if node scripts/check-deployment-artifact.mjs >/tmp/gate-artefact.log 2>&1; then
+  ok "the deployment artefact carries the product, not the repository"
+else
+  bad "the deployment artefact carries development tooling or mock data"
+  grep -E "FAIL" /tmp/gate-artefact.log | head -10
+fi
+
 step "5. the public pages publish nothing they should not"
 if [ ! -f lib/public-disclosure.test.ts ]; then
   skip "public disclosure (no test in this package)"
@@ -208,26 +230,84 @@ regloc=$(grep -i "^location:" /tmp/gate-reg.hdr | tr -d '\r' | awk '{print $2}')
 # also checked for the absence of 307 by name, because "the signup worked"
 # and "the signup left the operator on a page they can reload" are different
 # claims and the second one is the one users notice.
-if [ "$code" = "303" ] && case "$regloc" in */dashboard*) true ;; *) false ;; esac; then
-  ok "signup creates an operator and signs them in (303, so the landing page is a GET)"
+# The signup creates the PERSON, and lands on the organisation home.
+#
+# It does not create an organisation any more: an organisation is created
+# by the person, at /organisations, and that is the only path that writes
+# a membership. So the signup lands somewhere with no organisation in it,
+# which is a real state and has to work.
+if [ "$code" = "303" ] && case "$regloc" in */organisations*) true ;; *) false ;; esac; then
+  ok "signup creates the account and signs them in (303, so the landing page is a GET)"
 elif [ "$code" = "303" ]; then
-  bad "signup answered 303 but landed on '$regloc' instead of the console"
+  bad "signup answered 303 but landed on '$regloc' instead of the organisation home"
 elif [ "$code" = "307" ]; then
   bad "signup answered 307 — the browser will re-POST and Back/Forward will misbehave"
 else
   bad "signup returned $code"
 fi
 
-# The dashboard has to actually render.
+# The organisation home has to render for somebody with no organisation.
 #
 # The gate checked that a signup SUCCEEDED and redirected. It never loaded
 # the page the redirect lands on — and every operator page was returning a
-# 500, because getSession() called Clerk's auth() unconditionally and Clerk
-# throws when clerkMiddleware() is not installed. The gate was green the
-# whole time.
+# 500, because getSession() called a third-party auth() unconditionally and
+# it throws when its middleware is not installed. The gate was green the
+# whole time. (That provider is gone; the rule stays.)
 SESSION_COOKIE=$(awk '$6=="isp_session"{print $7}' /tmp/gate-good.cookies | tail -1)
-code=$(curl -s -o /tmp/gate-dash.txt -w "%{http_code}" \
+code=$(curl -s -o /tmp/gate-orgs.txt -w "%{http_code}" \
   -H "Cookie: isp_session=$SESSION_COOKIE" \
+  --max-time 45 "http://localhost:$GOOD/organisations")
+if [ "$code" = "200" ]; then
+  ok "the organisation home renders for a new account"
+else
+  bad "the organisation home answered $code for a signed-in account"; head -c 300 /tmp/gate-orgs.txt; echo
+fi
+
+# The console has to REFUSE a session with no organisation.
+#
+# A tenant-less session may list its organisations, create one and accept
+# an invitation. It may not read tenant-scoped data, and the console is
+# where that rule is enforced. If the console answers 200 here, the
+# strictness has been loosened.
+code=$(curl -s -o /tmp/gate-noconsole.txt -w "%{http_code}" \
+  -H "Cookie: isp_session=$SESSION_COOKIE" \
+  --max-time 45 "http://localhost:$GOOD/dashboard")
+case "$code" in
+  30*) ok "the console refuses a session with no organisation" ;;
+  *) bad "the console answered $code for a session with no organisation — it must refuse it" ;;
+esac
+
+# Creating an organisation has to work.
+code=$(curl -s -o /tmp/gate-neworg.json -w "%{http_code}" \
+  -X POST "http://localhost:$GOOD/api/organisations" \
+  -H "Cookie: isp_session=$SESSION_COOKIE" \
+  -H "Content-Type: application/json" \
+  --data '{"name":"Gate Check ISP"}' --max-time 45)
+GATE_TENANT=$(grep -o '"tenantId":"[^"]*"' /tmp/gate-neworg.json | cut -d'"' -f4)
+if [ "$code" = "201" ] && [ -n "$GATE_TENANT" ]; then
+  ok "creating an organisation works"
+else
+  bad "creating an organisation answered $code"; head -c 300 /tmp/gate-neworg.json; echo
+fi
+
+# And entering it has to work — that is the switch, which mints a new
+# session pinned to the organisation.
+code=$(curl -s -o /tmp/gate-switch.txt -w "%{http_code}" \
+  -c /tmp/gate-entered.cookies \
+  -X POST "http://localhost:$GOOD/api/auth/switch-organisation" \
+  -H "Cookie: isp_session=$SESSION_COOKIE" \
+  -H "Content-Type: application/json" \
+  --data "{\"tenantId\":\"$GATE_TENANT\"}" --max-time 45)
+if [ "$code" = "200" ]; then
+  ok "entering an organisation works"
+else
+  bad "entering an organisation answered $code"; head -c 300 /tmp/gate-switch.txt; echo
+fi
+
+# And the dashboard has to render once they are inside one.
+ENTERED_COOKIE=$(awk '$6=="isp_session"{print $7}' /tmp/gate-entered.cookies | tail -1)
+code=$(curl -s -o /tmp/gate-dash.txt -w "%{http_code}" \
+  -H "Cookie: isp_session=$ENTERED_COOKIE" \
   --max-time 45 "http://localhost:$GOOD/dashboard")
 if [ "$code" = "200" ]; then
   ok "the dashboard renders for a new operator"
@@ -235,15 +315,13 @@ else
   bad "the dashboard answered $code for a signed-in operator"; head -c 300 /tmp/gate-dash.txt; echo
 fi
 
-# A new operator has no router yet. The signup has to land on the step that
-# connects one, because an empty dashboard tells a new operator nothing
-# about what to do next.
+# A new operator has no router yet. The sign-in has to land on the step
+# that connects one, because an empty dashboard tells a new operator
+# nothing about what to do next.
 loc=$(curl -s -o /dev/null -D - -c /tmp/gate-flow.cookies \
-  -X POST "http://localhost:$GOOD/api/auth/register" \
+  -X POST "http://localhost:$GOOD/api/auth/login" \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "organisation=Flow Check ISP" --data-urlencode "yourName=Flow Admin" \
-  --data-urlencode "email=flow+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
-  --data-urlencode "phone=+254700000002" \
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
   --max-time 45 | grep -i "^location:" | tr -d '\r' | awk '{print $2}')
 case "$loc" in
   */dashboard/network*) ok "a new operator lands on the router step" ;;

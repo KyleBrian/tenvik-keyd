@@ -45,6 +45,25 @@
 
 import { createHash } from "node:crypto";
 import { connect, type Socket } from "node:net";
+import { connect as tlsConnect } from "node:tls";
+
+/**
+ * Does this connection speak TLS?
+ *
+ * The `api-ssl` service on port 8729 is the same API inside TLS, and it
+ * is the only way to reach a router that has the plain service turned
+ * off — which is the default on RouterOS 7 for some deployments.
+ *
+ * The rule is the port, unless the caller says otherwise. That way every
+ * place that constructs a client from a discovered router gets it right
+ * without having to know about TLS at all.
+ */
+export function usesTls(options: {
+  port?: number;
+  tls?: boolean;
+}): boolean {
+  return options.tls ?? (options.port ?? 8728) === 8729;
+}
 
 export interface RouterOsOptions {
   host: string;
@@ -52,6 +71,25 @@ export interface RouterOsOptions {
   username: string;
   password: string;
   timeoutMs?: number;
+  /**
+   * Speak TLS rather than plain TCP.
+   *
+   * The `api-ssl` service on port 8729 is the same RouterOS API with the
+   * connection wrapped in TLS. It is a transport, not a different login:
+   * once the handshake is done, the words on the wire are identical.
+   *
+   * It defaults to true on port 8729 and false everywhere else, because a
+   * router that only offers `api-ssl` — which is the default on RouterOS 7
+   * when the operator disables the plain service — cannot be reached any
+   * other way.
+   *
+   * The certificate on a router is self-signed, so it is not verified
+   * against a public trust store: the connection is encrypted, but the
+   * router's identity is not checked. The RouterOS credentials are
+   * already sent in the clear on the plain service, so this is not a new
+   * exposure — it is the same one, closed.
+   */
+  tls?: boolean;
 }
 
 export interface RouterOsReply {
@@ -300,10 +338,26 @@ export class RouterOsClient {
 
   private connect(): Promise<Socket> {
     return new Promise((resolve, reject) => {
-      const socket = connect({
-        host: this.opts.host,
-        port: this.opts.port ?? 8728,
-      });
+      const port = this.opts.port ?? 8728;
+      const useTls = usesTls(this.opts);
+
+      // The two services are the same protocol. The only difference is
+      // whether the bytes are wrapped in TLS first.
+      //
+      // The api-ssl service presents a certificate the router generated
+      // for itself, so there is nothing to verify it against a public
+      // trust store. The handshake is therefore not verified, and the
+      // connection is encrypted rather than authenticated — which is
+      // what every RouterOS TLS client does, and is strictly better than
+      // the plain service, where the password crosses in the clear.
+      const socket = useTls
+        ? tlsConnect({
+            host: this.opts.host,
+            port,
+            rejectUnauthorized: false,
+            servername: this.opts.host,
+          })
+        : connect({ host: this.opts.host, port });
 
       const timer = setTimeout(() => {
         socket.destroy();
@@ -314,17 +368,17 @@ export class RouterOsClient {
         );
       }, this.timeoutMs);
 
-      socket.once("error", (err) => {
+      socket.once("error", (err: Error) => {
         clearTimeout(timer);
         reject(
           new RouterOsError(
-            `Cannot reach RouterOS at ${this.opts.host}:${this.opts.port ?? 8728}`,
+            `Cannot reach RouterOS at ${this.opts.host}:${port}`,
             err.message,
           ),
         );
       });
 
-      socket.once("connect", () => {
+      socket.once(useTls ? "secureConnect" : "connect", () => {
         clearTimeout(timer);
         socket.removeAllListeners("error");
         this.socket = socket;

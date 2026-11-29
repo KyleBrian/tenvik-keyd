@@ -1,4 +1,3 @@
-import { landingFor } from "@/lib/landing";
 import { z } from "zod";
 import {
   createSession,
@@ -6,40 +5,49 @@ import {
   SESSION_COOKIE_NAME,
   requestContext,
 } from "@/lib/auth";
-import { registerOperator } from "@/lib/auth/register";
+import { registerIdentity } from "@/lib/auth/register";
 import { databaseUnavailable, requestId, seeOther } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  organisation: z.string().min(1),
   yourName: z.string().min(1),
   email: z.string().min(1),
   password: z.string().min(1),
   phone: z.string().min(1),
+  organisation: z.string().optional(),
   subscriberCount: z.string().optional(),
 });
 
 /**
- * Create an operator account.
+ * Create an account.
  *
- * Creates the tenant, its first administrator, the chart of accounts and the
- * starter plans, signs the new administrator in, and sends them to the
- * console. It is a plain HTML form post, so it works without JavaScript.
+ * Creates the PERSON and signs them in. It does not create an
+ * organisation — that is a separate, deliberate step the person takes
+ * at /organisations, and it is the only path that writes a membership.
  *
- * The subscriber count is recorded on the LEAD table, not on the account. It
- * is sales information, not account settings, and keeping them apart means
- * the operator's account is not carrying fields the product never reads.
+ * The session it creates has no organisation in it, which is the
+ * correct shape for a person who has not joined one yet: they can list
+ * their organisations (none), create one, and accept an invitation into
+ * one.
+ *
+ * The subscriber count is recorded on the LEAD table, not on the
+ * account. It is sales information, not account settings, and keeping
+ * them apart means the operator's account is not carrying fields the
+ * product never reads.
  *
  * The phone number IS account settings: it is how M-Pesa payment
- * confirmations reach the operator, so it is required rather than optional.
+ * confirmations reach the operator, so it is required rather than
+ * optional.
+ *
+ * It is a plain HTML form post, so it works without JavaScript.
  */
 export async function POST(req: Request) {
-  // Each registration creates a tenant, a chart of accounts and a set of
-  // starter plans, so it is not free. Limited per address and per email:
-  // an address can try a handful of email addresses and an email address
-  // can be tried from a handful of addresses, and neither gets far.
+  // Each registration writes a credential and a session, so it is not
+  // free. Limited per address and per email: an address can try a
+  // handful of email addresses and an email address can be tried from a
+  // handful of addresses, and neither gets far.
   const id = requestId();
 
   const fail = (msg: string) =>
@@ -55,9 +63,9 @@ export async function POST(req: Request) {
   try {
     form = await req.formData();
   } catch {
-    // The attempt is still counted. A malformed request is still a request
-    // from an address, and letting those through unthrottled would make the
-    // budget meaningless.
+    // The attempt is still counted. A malformed request is still a
+    // request from an address, and letting those through unthrottled
+    // would make the budget meaningless.
     const limited = await limit(req, BUDGETS.register, { email: "" });
     if (limited) return limited;
     return fail("Send the form fields as a form.");
@@ -65,11 +73,11 @@ export async function POST(req: Request) {
 
   const phone = String(form.get("phone") ?? "").trim();
   const parsed = Body.safeParse({
-    organisation: form.get("organisation"),
     yourName: form.get("yourName"),
     email: form.get("email"),
     password: form.get("password"),
     phone,
+    organisation: form.get("organisation") ?? undefined,
     subscriberCount: form.get("subscriberCount") ?? undefined,
   });
 
@@ -101,7 +109,7 @@ export async function POST(req: Request) {
   }
 
   const input = parsed.data;
-  const result = await registerOperator(input);
+  const result = await registerIdentity(input);
 
   if (!result.ok) {
     // A database failure is not a validation failure. It used to come back
@@ -127,11 +135,11 @@ export async function POST(req: Request) {
     await prisma.lead.create({
       data: {
         name: input.yourName,
-        email: input.email.toLowerCase(),
-        company: input.organisation,
+        email: result.email,
+        company: input.organisation ?? null,
         phone: phone || null,
         subscriberCount: input.subscriberCount ?? null,
-        message: "Created an operator account from the website signup.",
+        message: "Created a Tenvik account from the website signup.",
         source: "signup",
       },
     });
@@ -142,18 +150,13 @@ export async function POST(req: Request) {
 
   const ctx = await requestContext();
   const { token, expiresAt } = await createSession({
-    staffUserId: result.staffUserId,
-    tenantId: result.tenantId,
+    identityId: result.identityId,
     ...ctx,
   });
 
-  // The first thing a new operator needs is the router connected, not an
-  // empty dashboard. Once a router is registered, the dashboard is where
-  // they land.
-  const target = new URL(
-    (await landingFor(result.tenantId)) + "?welcome=1",
-    req.url,
-  );
+  // The organisation home. The person has no organisation yet, and this
+  // is where they create one — or accept an invitation into one.
+  const target = new URL("/organisations?welcome=1", req.url);
   const res = seeOther(target);
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
   return res;

@@ -1,0 +1,51 @@
+# What does NOT go into the image.
+#
+# The build context is everything on the developer's disk, and "everything"
+# includes the things that must never reach a running product: the test
+# suite, the console seeder with its known password, the live verification
+# harnesses, the local database bootstrap, the build output of the last
+# build and the dependencies of the last build.
+#
+# The scripts are handled by an allowlist, and the allowlist is the same
+# one the Dockerfile's runner stage copies. Two statements of the same
+# rule, in two places, so that changing one and forgetting the other does
+# not quietly widen it.
+#
+# If you add a script that the container must run, add it to BOTH.
+
+# The dependencies and the build output. Both are rebuilt inside the
+# image, and both are enormous.
+node_modules
+.next
+.git
+.pnpm-store
+
+# The test suite. It is not part of the product, and it is not run in the
+# image.
+**/*.test.ts
+**/*.test.tsx
+**/__tests__
+coverage
+
+# Local state and secrets.
+.env
+.env.*
+!.env.example
+backups
+artifacts
+*.log
+*.tsbuildinfo
+
+# The documentation and the repository's own notes. They are for the
+# people who work on this, and the image is not for them.
+docs
+.github
+
+# Everything except the scripts the container runs.
+scripts/*
+!scripts/entrypoint.sh
+!scripts/apply-migrations.mjs
+!scripts/load-env.mjs
+!scripts/migrations.mjs
+!scripts/worker.sh
+!scripts/collector-agent.mjs

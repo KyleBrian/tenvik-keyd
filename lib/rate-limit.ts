@@ -257,7 +257,15 @@ export type LimitScope =
   | "tenant"
   | "email"
   | "global"
-  | "combo";
+  | "combo"
+  /**
+   * The person. Platform-level scopes are keyed on the identity rather
+   * than on the address, because the platform-level routes are the ones
+   * a person uses from several addresses — a laptop, a phone, a
+   * colleague's desk — and a budget keyed on the address would reset
+   * every time they moved.
+   */
+  | "identity";
 
 /**
  * The budget table.
@@ -373,6 +381,43 @@ export const BUDGETS = {
   },
 
   /**
+   * Creating an organisation.
+   *
+   * Each one writes a tenant, a chart of accounts and a set of starter
+   * plans, so it is not free — but the real reason to limit it is that
+   * a signup is a way to make rubbish. One person may make several
+   * organisations, which is the whole point of the platform, so the
+   * per-identity budget is generous and the per-address one is tight.
+   */
+  createOrganisation: {
+    identity: { limit: 10, windowMs: 60 * 60 * 1000 },
+    ip: { limit: 5, windowMs: 60 * 60 * 1000 },
+  },
+
+  /**
+   * Creating an invitation.
+   *
+   * An invitation sends an email and creates a token, so it is limited
+   * per organisation as well as per address. Twenty pending invitations
+   * at a time is plenty for a team; a hundred is a mailing list.
+   */
+  createInvitation: {
+    tenant: { limit: 20, windowMs: 60 * 60 * 1000 },
+    ip: { limit: 10, windowMs: 60 * 60 * 1000 },
+  },
+
+  /**
+   * Accepting an invitation.
+   *
+   * The token is the secret, so guessing it is the attack this stops.
+   * Five attempts an hour per address is generous for somebody who
+   * followed a link and is useless for somebody working through a list.
+   */
+  acceptInvitation: {
+    ip: { limit: 5, windowMs: 60 * 60 * 1000 },
+  },
+
+  /**
    * A generic per-address budget, for endpoints with no specific one.
    *
    * A hundred and twenty requests a minute is comfortably above what a
@@ -439,6 +484,15 @@ export interface LimitContext {
   tenantId?: string | null;
   /** The email being used to sign in. */
   email?: string | null;
+  /**
+   * The person making the request.
+   *
+   * The platform-level routes are keyed on this rather than on the
+   * address: a person signs in from a laptop, a phone and a colleague's
+   * desk, and a budget keyed on the address would reset every time
+   * they moved.
+   */
+  identityId?: string | null;
 }
 
 export interface LimitOutcome extends RateLimitResult {

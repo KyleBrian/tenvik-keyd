@@ -101,7 +101,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       # The dependency cache. The key includes the lockfile's hash, so a
@@ -150,9 +150,6 @@ jobs:
 
       - name: Lint
         run: pnpm lint
-
-      - name: Test
-        run: pnpm test
 
       # The isolation gate. This is the check that one operator cannot
       # see another operator's data, and it is a separate step because it

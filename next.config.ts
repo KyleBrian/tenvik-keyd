@@ -43,6 +43,31 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: projectRoot },
   outputFileTracingRoot: projectRoot,
+
+  /**
+   * THE MERGED PAGES.
+   *
+   * The marketing site used to have nine pages and now has five. Three of
+   * them were folded into the pages they belonged to:
+   *
+   *   /about        → /platform      the story and the principles are the
+   *                                  platform's context
+   *   /security     → /platform      the controls and the gaps are part of
+   *                                  what the platform is
+   *   /integrations → /docs         the MikroTik procedure is the thing an
+   *                                  operator actually has to do
+   *
+   * The URLs are kept alive with permanent redirects, because a link that
+   * somebody printed on a flyer or put in a message should still arrive
+   * somewhere useful, and because the pages had already been indexed.
+   */
+  async redirects() {
+    return [
+      { source: "/about", destination: "/platform", permanent: true },
+      { source: "/security", destination: "/platform#security", permanent: true },
+      { source: "/integrations", destination: "/docs#mikrotik", permanent: true },
+    ];
+  },
 }
 
 export default nextConfig

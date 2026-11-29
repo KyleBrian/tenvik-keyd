@@ -7,6 +7,7 @@ import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
+import { appUrlFor } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -198,7 +199,7 @@ export async function POST(
       amountMinor: plan.priceMinor,
       accountReference: `hs${phone.replace(/\D/g, "").slice(-9)}`,
       transactionDesc: plan.name,
-      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+      callbackUrl: appUrlFor("/api/payments/stk/callback"),
     });
 
     await withTenant(tenant.id, (tx) =>

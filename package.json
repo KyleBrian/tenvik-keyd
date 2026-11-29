@@ -1,6 +1,29 @@
 {
   "name": "isp-platform",
   "version": "1.0.0",
+  "files": [
+    "app",
+    "lib",
+    "components",
+    "prisma",
+    "public",
+    "middleware.ts",
+    "next.config.ts",
+    "tsconfig.json",
+    "tailwind.config.ts",
+    "postcss.config.mjs",
+    "components.json",
+    ".env.example",
+    "scripts/entrypoint.sh",
+    "scripts/apply-migrations.mjs",
+    "scripts/load-env.mjs",
+    "scripts/migrations.mjs",
+    "scripts/worker.sh",
+    "scripts/collector-agent.mjs",
+    "!lib/**/*.test.ts",
+    "!components/**/*.test.ts",
+    "!app/**/*.test.ts"
+  ],
   "private": true,
   "description": "Multi-tenant ISP management platform: subscribers, plans, double-entry billing, M-Pesa Daraja payments, and FreeRADIUS/MikroTik provisioning.",
   "packageManager": "pnpm@10.34.9",
@@ -13,7 +36,6 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "node scripts/apply-migrations.mjs",
@@ -32,6 +54,7 @@
     "db:backup": "tsx scripts/backup.ts",
     "db:restore-drill": "tsx scripts/restore-drill.ts",
     "db:backfill-identities": "tsx scripts/backfill-identities.ts",
+    "db:backfill-clerk": "tsx scripts/backfill-clerk-cohort.ts",
     "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "test:e2e-radius": "tsx scripts/e2e-radius.ts"
   },
@@ -45,7 +68,6 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@clerk/nextjs": "^7.9.20",
     "@prisma/client": "^6.2.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -68,7 +90,6 @@
     "prisma": "^6.2.1",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.3",
-    "vitest": "^2.1.9"
+    "typescript": "^5.7.3"
   }
 }

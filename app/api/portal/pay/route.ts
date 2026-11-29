@@ -4,6 +4,7 @@ import { portalApiSession } from "@/lib/portal/session";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { seeOther } from "@/lib/http";
+import { appUrlFor } from "@/lib/app-url";
 
 const Body = z.object({
   invoiceId: z.string().uuid(),
@@ -147,7 +148,7 @@ export async function POST(req: Request) {
       amountMinor: invoice.totalMinor,
       accountReference: invoice.customer.accountNumber,
       transactionDesc: `Invoice ${invoice.number}`,
-      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+      callbackUrl: appUrlFor("/api/payments/stk/callback"),
     });
 
     // The checkout request id is persisted BEFORE the browser sees the

@@ -90,6 +90,14 @@ model Tenant {
   etimsMode String  @default("not_certified") @map("etims_mode")
   kraPin    String? @map("kra_pin")
 
+  // When the organisation was archived.
+  //
+  // Archiving is a soft delete: the organisation stops accepting work
+  // and its members lose the console, but its sites, subscribers,
+  // invoices and ledger stay exactly where they are. Nothing is
+  // destroyed, and unarchiving is a single column change.
+  archivedAt DateTime? @map("archived_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -142,7 +150,7 @@ model Tenant {
   // An Identity is NOT owned by a tenant — a person is not a property of
   // an organisation. The link between the two is the membership.
   memberships           TenantMembership[]
-  passwordResetTokens   PasswordResetToken[]
+  invitations           Invitation[]
   networkSessionLogs    NetworkSessionLog[]
   paymentAllocations    PaymentAllocation[]
 
@@ -823,34 +831,46 @@ model Identity {
   // The email identifies the person. It is unique across the whole
   // platform, because one person has one email — and an email is how
   // they sign in.
+  //
+  // It is a CONTACT field and an IDENTIFIER, never an authorisation
+  // key. Signing in resolves the person through it; what the person may
+  // then see comes from their memberships, and nothing else. No code
+  // path may go "find person by email, therefore give them access to
+  // this organisation".
   email    String  @unique
   fullName String  @map("full_name")
   phone    String?
 
-  // The Clerk user id, when this person signed in through Clerk.
+  // THE CREDENTIAL. One password per person, stored once.
   //
-  // Clerk is the website's account layer. It knows who the person is and
-  // nothing about which ISP they operate, so the link between a Clerk
-  // user and the platform's organisations has to live here.
+  // It lives here rather than on the staff row because the person is
+  // one identity with several organisations: a password on the staff
+  // row would be a password per organisation, and changing it in one
+  // would leave the others holding the old one.
   //
-  // It lives on the IDENTITY rather than on the staff row because the
-  // person is one identity with several organisations. Putting it on the
-  // staff row would mean the Clerk sign-in could only ever find one of
-  // them — the first staff row with that clerk id — and a person who
-  // runs two ISPs would be permanently locked into whichever one the
-  // lookup happened to return.
+  // Nullable because a row created by the Clerk cohort has no password
+  // until the person claims the account — at which point this is
+  // written and the Clerk id is nulled.
+  passwordHash String? @map("password_hash")
+
+  // When the person proved they control this mailbox.
   //
-  // Nullable, and indexed rather than unique.
+  // Proof is a token read out of the mailbox: a password reset, a
+  // password claim, or an email change. It is NOT proof of identity
+  // for authorisation — the credential is — so it never gates a
+  // console action. It exists so the platform can tell "this address
+  // is the person's" from "this address is what was typed at signup",
+  // which is the difference between delivering a claim token to a
+  // mailbox somebody else controls and delivering it to the person's
+  // own.
+  emailVerifiedAt DateTime? @map("email_verified_at")
+
+  // LEGACY. The Clerk user id, kept only as migration bookkeeping.
   //
-  // Nullable because most operators do not use Clerk at all.
-  //
-  // Indexed rather than UNIQUE because `prisma db push` treats a new
-  // unique constraint as a possible data loss and refuses to apply it
-  // without an explicit flag — which would break `db:setup` on a fresh
-  // install, the one moment a new column is guaranteed to be empty. The
-  // uniqueness is enforced in the application instead, where it can also
-  // be enforced PROPERLY: two identities must never share a Clerk user,
-  // and the code that attaches one checks for the other.
+  // Clerk is gone. This column is not read for authentication, not
+  // read for authorisation, and not read to resolve an identity. It
+  // exists so the backfill can find the Clerk cohort and null it, and
+  // it is dropped by migration 0030 once that is done.
   clerkUserId String? @map("clerk_user_id")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -858,9 +878,68 @@ model Identity {
 
   staffUsers  StaffUser[]
   memberships TenantMembership[]
+  sessions    Session[]
+  tokens      IdentityToken[]
+  auditLogs   AuditLog[]
+
+  // Invitations this person sent, and invitations this person accepted.
+  invitationsSent     Invitation[] @relation("InvitationInviter")
+  invitationsAccepted Invitation[] @relation("InvitationAcceptor")
 
   @@index([clerkUserId])
   @@map("identities")
+}
+
+// ---------------------------------------------------------------------------
+// Tokens that act on an identity.
+//
+// ONE table for every kind of token, because the rules are the same for
+// all of them: 32 random bytes, only the SHA-256 stored, single use,
+// expiring, revocable by deleting the row.
+//
+// The purposes are:
+//
+//   password_reset    The person forgot their password. Global to the
+//                     person — it sets the ONE credential on Identity.
+//   claim_password    The Clerk cohort. The person sets their first
+//                     Tenvik password. Same mechanism, different
+//                     starting state.
+//   verify_email      The person is proving they control the address on
+//                     file.
+//   change_email      The person is moving to a new address. The token
+//                     is sent to BOTH the old and the new address, so
+//                     neither can be changed by somebody who only
+//                     controls one of them.
+//
+// The old per-tenant password_reset_tokens table is replaced by this
+// one: a password is now global to the person, so a token scoped to one
+// organisation would be a token that could only reset one of several.
+// ---------------------------------------------------------------------------
+
+model IdentityToken {
+  id         String @id @default(uuid()) @db.Uuid
+  identityId String @map("identity_id") @db.Uuid
+
+  // password_reset | claim_password | verify_email | change_email
+  purpose String
+
+  // SHA-256 of the token. The raw token exists only in the emailed link.
+  tokenHash String @unique @map("token_hash")
+
+  // The address a change_email token is moving TO. Null for the others.
+  payload String?
+
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  requestedIp String?   @map("requested_ip")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, purpose])
+  @@index([expiresAt])
+  @@map("identity_tokens")
 }
 
 // The explicit list of organisations a person belongs to.
@@ -905,17 +984,26 @@ model StaffUser {
   //
   // Nullable because the rows that existed before the Identity layer do
   // not have one. `npm run db:backfill-identities` links them.
-  identityId   String? @map("identity_id") @db.Uuid
-  // Clerk owns credentials; this stable external ID links the Clerk identity
-  // to the tenant-scoped operator record and authorization role.
-  clerkUserId  String? @unique @map("clerk_user_id")
-  // Retained nullable for existing operators during migration.
-  passwordHash String? @map("password_hash")
-  fullName     String  @map("full_name")
+  identityId String? @map("identity_id") @db.Uuid
+  fullName   String @map("full_name")
   // admin | manager | technician | accountant | viewer
-  role         String  @default("viewer")
-  status       String  @default("active") // active | disabled
-  phone        String?
+  role       String @default("viewer")
+  status     String @default("active") // active | disabled
+  phone      String?
+
+  // NO PASSWORD HERE, AND NO CLERK ID.
+  //
+  // The credential lives on the Identity: one person, one password,
+  // stored once. A password on the staff row would be a password per
+  // organisation, and "the old password from organisation A opens
+  // organisation B" is exactly the failure this model removes.
+  //
+  // Revoking access to an organisation is done by deleting the
+  // membership and this row — not by changing a password. The
+  // passwordHash and clerkUserId columns were dropped from THIS table
+  // by migration 0030, after the backfill had copied every hash up to
+  // its identity. (The clerk_user_id column on the identity itself is
+  // kept, nulled by the password claim flow — see Identity.)
 
   lastLoginAt DateTime? @map("last_login_at")
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -930,8 +1018,6 @@ model StaffUser {
   equipmentMovements EquipmentMovement[]
   technicianJobs     TechnicianJob[]
 
-  passwordResetTokens PasswordResetToken[]
-
   // Unique per tenant, not globally: the same person may legitimately work
   // for two ISPs with the same email address.
   @@unique([tenantId, email])
@@ -940,22 +1026,107 @@ model StaffUser {
   @@map("staff_users")
 }
 
+// ---------------------------------------------------------------------------
+// An invitation to join an organisation.
+//
+// The token is the secret and the email is the address to send it to.
+//
+// Acceptance is by an AUTHENTICATED IDENTITY, not by the email on this
+// row. The recipient who accepts may not be the person who was invited —
+// that is allowed and deliberate — and the email is never compared with
+// the accepting identity's email to decide whether they may join. The
+// token plus a valid session is what grants access; the email is how
+// the link reaches somebody.
+//
+// Because the token IS the secret, it is stored hashed, is single use,
+// expires, and can be revoked. A leaked link is therefore a link that
+// stops working the moment it is used once or the invitation is
+// revoked.
+//
+// The membership is NOT written here. It is written when the
+// invitation is accepted, by the one primitive that writes a
+// membership — addToOrganisation.
+// ---------------------------------------------------------------------------
+
+model Invitation {
+  id String @id @default(uuid()) @db.Uuid
+
+  // SHA-256 of the raw token. The raw token is only ever in the link.
+  tokenHash String @unique @map("token_hash")
+
+  tenantId String @map("tenant_id") @db.Uuid
+
+  // WHERE TO SEND THE LINK. Contact only — it grants nothing.
+  email String
+
+  // The role the invitee will hold in this organisation.
+  role String @default("viewer")
+
+  // pending | accepted | revoked | expired
+  status String @default("pending")
+
+  expiresAt DateTime @map("expires_at")
+
+  // Who sent it.
+  invitedByIdentityId String @map("invited_by_identity_id") @db.Uuid
+
+  // Who took it up. Set by the accept flow, and it is the acceptor's
+  // identity — NOT the invitation's email address.
+  acceptedByIdentityId String? @map("accepted_by_identity_id") @db.Uuid
+  acceptedAt           DateTime? @map("accepted_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invitedBy   Identity  @relation("InvitationInviter", fields: [invitedByIdentityId], references: [id], onDelete: Cascade)
+  acceptedBy  Identity? @relation("InvitationAcceptor", fields: [acceptedByIdentityId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([email])
+  @@index([invitedByIdentityId])
+  @@map("invitations")
+}
+
 model Session {
-  id          String @id @default(uuid()) @db.Uuid
+  id String @id @default(uuid()) @db.Uuid
   // SHA-256 of the session token. The raw token lives only in the cookie.
-  tokenHash   String @unique @map("token_hash")
-  staffUserId String @map("staff_user_id") @db.Uuid
-  tenantId    String @map("tenant_id") @db.Uuid
+  tokenHash String @unique @map("token_hash")
+
+  // WHO THE SESSION IS FOR. Always present.
+  //
+  // The identity is the person; the staff row is their authorisation
+  // record inside one organisation. A session that could only name a
+  // staff row could not exist without an organisation -- and a person
+  // who has signed up but has not joined an organisation yet still
+  // needs a session, to list the organisations they can join and to
+  // accept an invitation into one.
+  identityId String @map("identity_id") @db.Uuid
+
+  // WHICH ORGANISATION THE SESSION IS IN. Null until they enter one.
+  //
+  // A tenant-less session is a real session: it may list the caller's
+  // own organisations, create an organisation, and accept an
+  // invitation. It may not read any tenant-scoped data, and the
+  // console refuses it exactly as it refused a missing session.
+  tenantId String? @map("tenant_id") @db.Uuid
+
+  // The staff row the session resolves to inside the tenant. Null for a
+  // tenant-less session, and null again the moment the staff row is
+  // deleted -- which takes the session with it.
+  staffUserId String? @map("staff_user_id") @db.Uuid
 
   userAgent String?   @map("user_agent")
   ipAddress String?   @map("ip_address")
   expiresAt DateTime  @map("expires_at")
   revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime  @default(now()) @map("created_at")
+  createdAt DateTime @default(now()) @map("created_at")
 
-  staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  identity  Identity   @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  staffUser StaffUser? @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
+  tenant    Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@index([identityId])
   @@index([staffUserId])
   @@index([tenantId])
   @@index([expiresAt])
@@ -1358,27 +1529,6 @@ model Lead {
   @@map("leads")
 }
 
-model PasswordResetToken {
-  id          String @id @default(uuid()) @db.Uuid
-  tenantId    String @map("tenant_id") @db.Uuid
-  staffUserId String @map("staff_user_id") @db.Uuid
-
-  // SHA-256 of the emailed token. The raw token is only ever in the email.
-  tokenHash String @map("token_hash")
-
-  expiresAt   DateTime  @map("expires_at")
-  usedAt      DateTime? @map("used_at")
-  requestedIp String?   @map("requested_ip")
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId])
-  @@index([expiresAt])
-  @@map("password_reset_tokens")
-}
 
 model NetworkSessionLog {
   id           String  @id @default(uuid()) @db.Uuid
@@ -1445,6 +1595,17 @@ model AuditLog {
   // changing a subscription is recorded with no actor, and the action says
   // "system".
   actorStaffId String? @map("actor_staff_id") @db.Uuid
+
+  // The PERSON who did it.
+  //
+  // The staff id is the authorisation record inside one organisation, so
+  // it is exactly what a platform-level action does not have: changing
+  // your own password, or creating an organisation, happens outside any
+  // organisation. The identity id names the person, and it is stable.
+  //
+  // Both are kept. The staff id is worth keeping even after the person
+  // has left, because it says what authority they had at the time.
+  actorIdentityId String? @map("actor_identity_id") @db.Uuid
   // The actor's role at the time. Denormalised deliberately: a role change
   // must not rewrite what the actor was when they did the thing.
   actorRole    String? @map("actor_role")
@@ -1476,10 +1637,13 @@ model AuditLog {
 
   tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  actorIdentity Identity? @relation(fields: [actorIdentityId], references: [id], onDelete: SetNull)
+
   @@index([tenantId, createdAt])
   @@index([tenantId, entity, entityId])
   @@index([tenantId, action])
   @@index([createdAt])
+  @@index([actorIdentityId])
   @@map("audit_logs")
 }
 

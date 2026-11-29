@@ -70,8 +70,24 @@ function tenantScopedModels(source) {
   return models;
 }
 
-/** Tables that carry no tenant but still need a policy of their own. */
-const EXTRA_POLICY_TABLES = ["journal_lines"];
+/**
+ * Tables that carry no tenant but still need a policy of their own.
+ *
+ * The platform-level tables are here for the same reason journal_lines
+ * is: they have no tenant_id to bind a policy to, so they are protected
+ * by a policy of their own — and a policy of their own is exactly what
+ * can be forgotten.
+ */
+const EXTRA_POLICY_TABLES = [
+  "journal_lines",
+  // A token that acts on a person. Forced, and scoped by the hash being
+  // presented (app.token_hash) or the identity being acted for
+  // (app.identity_id).
+  "identity_tokens",
+  // The person. Platform-level: read before the identity is known, so it
+  // is enabled but not forced — the same exemption as staff_users.
+  "identities",
+];
 
 /**
  * The tables the database does NOT filter, and why.
@@ -86,7 +102,8 @@ const EXTRA_POLICY_TABLES = ["journal_lines"];
  *
  *   staff_users           sign-in looks the operator up by email
  *   sessions              looked up by token, before the tenant is known
- *   password_reset_tokens looked up by the token in the email
+ *   identities            the person: looked up by email at sign-in,
+ *                         before anybody knows who they are
  *   payment_intents       the M-Pesa callback carries a merchant reference
  *   payment_events        the same callback
  *   job_queue             the job runner claims work for every operator
@@ -98,7 +115,16 @@ const EXTRA_POLICY_TABLES = ["journal_lines"];
 const NOT_FORCED_TABLES = new Set([
   "staff_users",
   "sessions",
-  "password_reset_tokens",
+  // The credential lives on the identity, and the sign-in form
+  // identifies the person by their address. The row has to be readable
+  // before the platform knows who they are, because the credential is
+  // verified AFTER the row is found — a hash that cannot be read
+  // cannot be checked.
+  //
+  // It holds one row per person: an address, a name, a phone and a
+  // password hash. It holds no subscriber, no invoice, no router and no
+  // ledger entry.
+  "identities",
   "payment_intents",
   "payment_events",
   "job_queue",
@@ -196,6 +222,101 @@ async function main() {
       }
 
       console.log(`  ok        ${table}`);
+    }
+
+    // -------------------------------------------------------------------------
+    // The platform-level policies.
+    // -------------------------------------------------------------------------
+    //
+    // These are the policies that decide what a session with no
+    // organisation may read. A tenant-less session can list its own
+    // memberships, create an organisation and accept an invitation — and
+    // nothing else.
+    //
+    // The check is that the policies are there AND that they are scoped
+    // to a context setting, rather than "USING (true)".
+
+    const platformPolicies = await prisma.$queryRaw`
+      SELECT tablename, policyname, cmd, qual, with_check
+        FROM pg_policies
+       WHERE schemaname = 'public'
+         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships')
+    `;
+
+    const byTable = new Map();
+    for (const policy of platformPolicies) {
+      const list = byTable.get(policy.tablename) ?? [];
+      list.push(policy);
+      byTable.set(policy.tablename, list);
+    }
+
+    const expectContext = [
+      { table: "identity_tokens", setting: "app.token_hash" },
+      { table: "identity_tokens", setting: "app.identity_id" },
+      { table: "invitations", setting: "app.invite_token" },
+      { table: "invitations", setting: "app.tenant_id" },
+    ];
+
+    for (const { table, setting } of expectContext) {
+      const policies = byTable.get(table) ?? [];
+      const scoped = policies.some((policy) =>
+        String(policy.qual ?? "").includes(setting) ||
+        String(policy.with_check ?? "").includes(setting),
+      );
+
+      if (!scoped) {
+        problems.push(
+          `${table}: no policy on it is scoped by ${setting}, so the table is readable without a context.`,
+        );
+        console.log(`  UNSCOPED  ${table} (${setting})`);
+        continue;
+      }
+
+      console.log(`  scoped    ${table} (${setting})`);
+    }
+
+    // The memberships are app-filtered on purpose: the brief's rule is
+    // that reading your OWN memberships is what the database already
+    // permits, and the instruction is not to widen it. What matters is
+    // that it has NOT been widened into a platform-wide read.
+    //
+    // The baseline is `USING (true)`, set by migration 0026 — before this
+    // work, and deliberately not changed by migration 0031. The table is
+    // enabled but not forced, so the application filters it.
+    //
+    // NOTE ON THE EXPRESSION: `pg_policies.qual` holds the EXPRESSION
+    // only — the text between "USING (" and ")", or "true" on its own.
+    // It never contains the word "USING". An earlier version of this
+    // check looked for the literal string "USING (true)" in that column,
+    // which could never match, so it reported the table as changed on
+    // every database including a correctly migrated one. A check that
+    // fails on a healthy system is a check nobody can act on.
+    //
+    // So the comparison is against the baseline expression itself: the
+    // SELECT policy's qual must still be exactly "true".
+    const membershipPolicies = byTable.get("tenant_memberships") ?? [];
+    const membershipSelect = membershipPolicies.find(
+      (policy) => String(policy.cmd ?? "").toUpperCase() === "SELECT",
+    );
+
+    if (!membershipSelect) {
+      problems.push(
+        "tenant_memberships: there is no SELECT policy on it. The application filters the table, so the policy has to be the app-filtered one — it cannot be left to the table owner.",
+      );
+      console.log("  CHANGED   tenant_memberships (no SELECT policy)");
+    } else {
+      const qual = String(membershipSelect.qual ?? "")
+        .trim()
+        .toLowerCase();
+
+      if (qual !== "true") {
+        problems.push(
+          "tenant_memberships: the read policy is no longer the app-filtered one. If it has been narrowed, the application layer must set a context for it; if it has been widened, it is a hole.",
+        );
+        console.log("  CHANGED   tenant_memberships");
+      } else {
+        console.log("  app-filtered tenant_memberships");
+      }
     }
   } finally {
     await prisma.$disconnect();

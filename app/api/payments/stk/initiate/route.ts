@@ -5,6 +5,7 @@ import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
+import { appUrlFor } from "@/lib/app-url";
 
 const Body = z.object({
   subscriptionId: z.string().uuid(),
@@ -121,7 +122,7 @@ export async function POST(req: Request) {
       amountMinor,
       accountReference: sub.customer.accountNumber,
       transactionDesc: `${sub.plan.name} — ${sub.customer.accountNumber}`,
-      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+      callbackUrl: appUrlFor("/api/payments/stk/callback"),
     });
 
     await withTenant(session.tenantId, (tx) =>

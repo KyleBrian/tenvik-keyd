@@ -1,40 +1,53 @@
-import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { getPrisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
+import { revokeIdentitySessions } from "@/lib/auth";
+import {
+  consumeIdentityToken,
+  issueIdentityToken,
+  type TokenPurpose,
+} from "@/lib/auth/tokens";
+import { normaliseEmail } from "@/lib/identity";
 
 /**
- * Password reset.
+ * Password reset, and the password claim.
  *
- * The flow is deliberately quiet:
+ * THE FLOW IS DELIBERATELY QUIET
  *
  *   1. The person asks for a reset. The endpoint ALWAYS answers the same
- *      way, whether or not the account exists. A different answer for a
+ *      way, whether or not the account exists. A different answer for an
  *      unknown email is a way to enumerate operator accounts.
- *   2. A 32-byte random token is generated. Only its SHA-256 is stored. The
- *      raw token exists in the emailed link and nowhere else, so a database
- *      dump cannot be replayed against the reset form.
+ *   2. A 32-byte random token is generated. Only its SHA-256 is stored.
+ *      The raw token exists in the emailed link and nowhere else, so a
+ *      database dump cannot be replayed against the reset form.
  *   3. The token expires in 30 minutes and is single-use.
- *   4. Consuming it sets the new password and revokes every existing session
- *      for that user, because a reset means somebody else had access.
+ *   4. Consuming it sets the new password and revokes every existing
+ *      session for that person, because a reset means somebody else had
+ *      access.
  *
- * Tokens are scoped to a tenant, because a staff email is unique per
- * operator and not globally. The reset form therefore asks for the
- * organisation, exactly like the sign-in form does.
+ * IT IS GLOBAL TO THE PERSON, NOT TO AN ORGANISATION
+ *
+ * The credential lives on the identity, so a reset that only worked for
+ * one organisation would be a reset that left the person locked out of
+ * the others — and the form used to ask which organisation they were
+ * resetting for, which meant the answer depended on which of their
+ * several organisations they remembered.
+ *
+ * THE CLAIM IS THE SAME MECHANISM
+ *
+ * Somebody with no credential yet — an account that was created by the
+ * old account layer and never set a password — needs to set their first
+ * one. That is a claim, and it is the same token machinery with
+ * different wording: "set a password" rather than "reset your
+ * password". One code path, two purposes, one set of rules.
+ *
+ * NOTE WHAT A RESET DOES NOT DO
+ *
+ * It does not touch memberships and it does not touch any
+ * organisation's data. A password is the person's; access is the
+ * organisation's. Changing one says nothing about the other.
  */
 
 const TOKEN_TTL_MINUTES = 30;
-
-export function hashResetToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-/** Constant-time comparison, so a timing side channel cannot find a hash. */
-export function resetTokenMatches(token: string, storedHash: string): boolean {
-  const candidate = Buffer.from(hashResetToken(token), "hex");
-  const stored = Buffer.from(storedHash, "hex");
-  if (candidate.length !== stored.length) return false;
-  return timingSafeEqual(candidate, stored);
-}
 
 export interface ResetRequestResult {
   /** True when a token was actually issued. Never sent to the browser. */
@@ -44,6 +57,12 @@ export interface ResetRequestResult {
   expiresAt?: Date;
   email?: string;
   fullName?: string;
+  /**
+   * Whether this is a first password (the claim flow) or a replacement
+   * (the reset flow). The wording of the email differs; the mechanism
+   * does not.
+   */
+  kind?: "reset" | "claim";
 }
 
 /**
@@ -53,66 +72,61 @@ export interface ResetRequestResult {
  * endpoint deliberately returns the same response either way.
  */
 export async function requestPasswordReset(params: {
-  tenantSlug: string;
   email: string;
   requestedIp?: string;
 }): Promise<ResetRequestResult> {
   const prisma = getPrisma();
-  const email = params.email.trim().toLowerCase();
+  const email = normaliseEmail(params.email);
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: params.tenantSlug.trim() },
-    select: { id: true },
+  const identity = await prisma.identity.findUnique({
+    where: { email },
+    select: { id: true, email: true, fullName: true, passwordHash: true },
   });
-  if (!tenant) return { issued: false };
 
-  const user = await prisma.staffUser.findFirst({
-    where: { tenantId: tenant.id, email, status: "active" },
-    select: { id: true, email: true, fullName: true },
-  });
-  if (!user) return { issued: false };
+  if (!identity) return { issued: false };
 
-  // Invalidate any outstanding token for this user, so only the newest
-  // emailed link works.
-  await prisma.passwordResetToken.updateMany({
-    where: { staffUserId: user.id, usedAt: null },
+  // A person with no credential yet is CLAIMING one; a person with a
+  // credential is RESETTING it. Same machinery, different copy, and
+  // the difference matters to the person reading the email.
+  const kind: "reset" | "claim" = identity.passwordHash ? "reset" : "claim";
+  const purpose: TokenPurpose =
+    kind === "claim" ? "claim_password" : "password_reset";
+
+  // Invalidate any outstanding token of the same purpose, so only the
+  // newest emailed link works.
+  await prisma.identityToken.updateMany({
+    where: { identityId: identity.id, purpose, usedAt: null },
     data: { usedAt: new Date() },
   });
 
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + TOKEN_TTL_MINUTES * 60 * 1000);
-
-  await prisma.passwordResetToken.create({
-    data: {
-      tenantId: tenant.id,
-      staffUserId: user.id,
-      tokenHash: hashResetToken(token),
-      expiresAt,
-      requestedIp: params.requestedIp ?? null,
-    },
+  const issued = await issueIdentityToken({
+    identityId: identity.id,
+    purpose,
+    ttlMinutes: TOKEN_TTL_MINUTES,
+    requestedIp: params.requestedIp ?? null,
   });
 
   return {
     issued: true,
-    token,
-    expiresAt,
-    email: user.email,
-    fullName: user.fullName,
+    token: issued.token,
+    expiresAt: issued.expiresAt,
+    email: identity.email,
+    fullName: identity.fullName,
+    kind,
   };
 }
 
 export type ResetOutcome =
-  | { ok: true }
+  | { ok: true; kind: "reset" | "claim" }
   | { ok: false; error: string };
 
 /**
- * Consume a token and set a new password.
+ * Consume a token and set the password.
  *
  * The token is consumed inside the same transaction that changes the
  * password, so a double submission cannot set two passwords.
  */
 export async function resetPasswordWithToken(params: {
-  tenantSlug: string;
   token: string;
   newPassword: string;
 }): Promise<ResetOutcome> {
@@ -123,26 +137,12 @@ export async function resetPasswordWithToken(params: {
     return { ok: false, error: "That password is too long." };
   }
 
-  const prisma = getPrisma();
-  const tenant = await prisma.tenant.findUnique({
-    where: { slug: params.tenantSlug.trim() },
-    select: { id: true },
-  });
-  if (!tenant) return { ok: false, error: "That reset link is not valid." };
-
-  const records = await prisma.passwordResetToken.findMany({
-    where: {
-      tenantId: tenant.id,
-      usedAt: null,
-      expiresAt: { gt: new Date() },
-    },
-    select: { id: true, staffUserId: true, tokenHash: true },
+  const consumed = await consumeIdentityToken({
+    token: params.token,
+    purposes: ["password_reset", "claim_password"],
   });
 
-  const match = records.find((record) =>
-    resetTokenMatches(params.token, record.tokenHash),
-  );
-  if (!match) {
+  if (!consumed) {
     return {
       ok: false,
       error: "That reset link has expired or has already been used.",
@@ -150,28 +150,32 @@ export async function resetPasswordWithToken(params: {
   }
 
   const passwordHash = await hashPassword(params.newPassword);
+  const prisma = getPrisma();
 
   await prisma.$transaction(async (tx) => {
-    const consumed = await tx.passwordResetToken.updateMany({
-      where: { id: match.id, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-    // Somebody else consumed it first.
-    if (consumed.count === 0) {
-      throw new Error("RESET_ALREADY_USED");
-    }
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${consumed.identityId}, true)`;
 
-    await tx.staffUser.update({
-      where: { id: match.staffUserId },
-      data: { passwordHash },
-    });
-
-    // A reset means the old sessions are suspect.
-    await tx.session.updateMany({
-      where: { staffUserId: match.staffUserId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await tx.identity.update({
+      where: { id: consumed.identityId },
+      data: {
+        passwordHash,
+        // Reading the token out of the mailbox IS the proof that the
+        // person controls the address on file.
+        emailVerifiedAt: new Date(),
+        // The old account layer's identifier is dead. It is nulled here
+        // because this is the moment the account becomes ours.
+        clerkUserId: null,
+      },
     });
   });
 
-  return { ok: true };
+  // A reset means the old sessions are suspect. All of them — the
+  // credential is the person's, so every organisation's session is
+  // covered by one password change.
+  await revokeIdentitySessions({ identityId: consumed.identityId });
+
+  return {
+    ok: true,
+    kind: consumed.purpose === "claim_password" ? "claim" : "reset",
+  };
 }

@@ -164,7 +164,11 @@ const example = read(".env.example") ?? "";
 const missing = [...envUsed]
   // Runtime-owned values and CONSOLE_* values used only by local screenshot
   // scripts have safe defaults and are not deployment configuration.
-  .filter((name) => !["NODE_ENV", "VERCEL_REGION", "VERCEL_ENV", "CONSOLE_URL", "CONSOLE_EMAIL", "CONSOLE_PASSWORD"].includes(name))
+  //
+  // SHOT_OUT is in the same family as CONSOLE_URL: it is where the
+  // screenshot script writes its pictures, it has a default, and it is
+  // never read by the running application.
+  .filter((name) => !["NODE_ENV", "VERCEL_REGION", "VERCEL_ENV", "CONSOLE_URL", "CONSOLE_EMAIL", "CONSOLE_PASSWORD", "SHOT_OUT"].includes(name))
   .filter((name) => !compose.includes(name) && !example.includes(name))
   .sort();
 

@@ -54,6 +54,7 @@ import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { seeOther } from "@/lib/http";
+import { appUrlFor } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -211,7 +212,7 @@ export async function POST(req: Request) {
       amountMinor: plan.priceMinor,
       accountReference: customer.accountNumber,
       transactionDesc: `Top-up: ${plan.name}`,
-      callbackUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/payments/stk/callback`,
+      callbackUrl: appUrlFor("/api/payments/stk/callback"),
     });
 
     await withTenant(session.tenantId, (tx) =>

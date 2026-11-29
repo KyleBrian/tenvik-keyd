@@ -61,6 +61,85 @@ export async function withTenant<T>(
 }
 
 /**
+ * Run a unit of work as a PERSON.
+ *
+ * The platform-level counterpart of withTenant().
+ *
+ * Most of the platform is scoped by organisation, because most of the
+ * data belongs to an organisation. But the account layer does not: an
+ * identity is a person, not an organisation's property, and the things
+ * that happen to a person — signing in, changing a password, listing
+ * the organisations they belong to, accepting an invitation — have to
+ * happen before anybody knows which organisation, if any, they are in.
+ *
+ * So those operations set app.identity_id, and the row-level security
+ * on the platform tables is written against it. The same
+ * transaction-local discipline applies: the setting is discarded when
+ * the transaction ends, so it cannot leak onto a pooled connection.
+ */
+export async function withIdentity<T>(
+  identityId: string,
+  fn: (tx: TenantClient) => Promise<T>,
+): Promise<T> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+    return fn(tx);
+  });
+}
+
+/**
+ * Run a unit of work holding a TOKEN.
+ *
+ * A token is looked up by its hash, and the hash is the secret — the
+ * raw token never reaches the database. The lookup therefore happens
+ * before the platform knows whose token it is, which is exactly the
+ * circularity the platform-level row-level security has to solve
+ * without giving anything away.
+ *
+ * So the presented hash is put in app.token_hash, and the policy on
+ * identity_tokens says: you may read the token whose hash you are
+ * presenting, and any token belonging to the identity you are acting
+ * as. Nothing else.
+ */
+export async function withToken<T>(
+  tokenHash: string,
+  fn: (tx: TenantClient) => Promise<T>,
+): Promise<T> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.token_hash', ${tokenHash}, true)`;
+    return fn(tx);
+  });
+}
+
+/**
+ * Run a unit of work holding an INVITATION TOKEN.
+ *
+ * The accept flow is the one place where somebody reads a row in an
+ * organisation they are not a member of. They are not a member yet —
+ * that is what the invitation is for — so they have no tenant context
+ * for it and never will have one until the invitation is accepted.
+ *
+ * app.invite_token therefore scopes the read to the single invitation
+ * whose token was presented. The database refuses to show the caller
+ * anything else about that organisation.
+ */
+export async function withInvite<T>(
+  tokenHash: string,
+  fn: (tx: TenantClient) => Promise<T>,
+): Promise<T> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.invite_token', ${tokenHash}, true)`;
+    return fn(tx);
+  });
+}
+
+/**
  * The same, for a caller that already has a transaction.
  *
  * Used by helpers that are called from inside withTenant() and must not

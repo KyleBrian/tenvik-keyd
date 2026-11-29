@@ -6,34 +6,30 @@
  * memberships, and no indication of which organisations exist beyond
  * the ones this person is in.
  *
- * The person must be signed in. A request without a session gets an
- * empty list rather than a 401, because the switcher renders on every
- * console page and a hard failure would break the shell for a person
- * who is simply looking at a public part of the site.
+ * It is reachable by a session with no organisation in it, because that
+ * is the state a new signup is in and the switcher has to be able to
+ * say "you have no organisations" rather than failing.
  */
 
 import { json } from "@/lib/http";
-import { apiStaff } from "@/lib/auth";
+import { apiIdentity } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import { organisationsForSession } from "@/lib/identity";
+import { organisationsFor } from "@/lib/identity";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const session = await apiStaff();
+  const session = await apiIdentity();
   if (!session) {
     return json({ organisations: [] });
   }
 
   const limited = await limit(request, BUDGETS.general, {
-    tenantId: session.tenantId,
+    identityId: session.identityId,
   });
   if (limited) return limited;
 
-  const organisations = await organisationsForSession(
-    session.staffUserId,
-    session.tenantId,
-  );
+  const organisations = await organisationsFor(session.identityId);
 
   return json({
     organisations: organisations.map((organisation) => ({

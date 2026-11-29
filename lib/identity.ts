@@ -1,19 +1,27 @@
 /**
  * Identity and organisations.
  *
+ * THE MODEL
+ *
+ *   Identity ──┬── Membership ──> Tenant (organisation)
+ *               │                     │
+ *               │                     └── StaffUser (role + status)
+ *               │
+ *               └── the credential (one password, stored once)
+ *
  * WHAT THIS IS FOR
  *
- * One person, one email, several organisations.
+ * One person, one email, one password, several organisations.
  *
  * The platform had a single shape for this: a StaffUser row carrying an
- * email, a tenant and a role. A person who worked for two ISPs was two
- * rows, and signing in meant guessing which of them the browser meant.
- * There was no switcher, because there was no list of organisations to
- * switch between.
+ * email, a password hash, a tenant and a role. A person who worked for
+ * two ISPs was two rows with two hashes, and signing in meant guessing
+ * which of them the browser meant — or, worse, accepting on ANY match,
+ * so the password from one organisation opened the other.
  *
- * Now the person is an Identity, and the link between a person and an
- * organisation is a TenantMembership. Signing in resolves the identity
- * by email, reads its memberships, and lands in the right one.
+ * Now the person is an Identity, the credential lives on the Identity,
+ * and the link between a person and an organisation is a
+ * TenantMembership.
  *
  * WHY THE STAFF ROW SURVIVES
  *
@@ -25,6 +33,21 @@
  * So the StaffUser is the authorisation record and the Identity is the
  * person. The membership is the explicit list that ties them together.
  *
+ * WHAT EMAIL IS, AND WHAT IT IS NOT
+ *
+ * The email identifies the person. It is how they sign in, and it is
+ * the address a password reset and an invitation are sent to.
+ *
+ * It is NOT an authorisation key. Nothing in this file resolves a
+ * person by email in order to GIVE them something. Access is granted by
+ * exactly two things and no others:
+ *
+ *   1. Creating an organisation.
+ *   2. Accepting an invitation.
+ *
+ * Both of them go through addToOrganisation(), which is the only
+ * function in the codebase that writes a membership.
+ *
  * WHICH ORGANISATION A SIGN-IN LANDS IN
  *
  * When a person has one organisation, there is no question. When they
@@ -35,12 +58,12 @@
  *   3. The first one, alphabetically by slug, so the behaviour is
  *      deterministic rather than arbitrary.
  *
- * And the console carries a switcher, so "the wrong one" is one click
- * rather than a support call.
+ * And a person with NO organisation gets a session with no organisation
+ * in it, and lands on the platform home — where they can create one or
+ * accept an invitation into one.
  */
 
-import { getPrisma, withTenant } from "./db";
-import { verifyPassword } from "./auth";
+import { getPrisma, withTenant, type TenantClient } from "./db";
 
 /**
  * An organisation the person belongs to.
@@ -54,6 +77,8 @@ export interface Organisation {
   status: string;
   /** When they last used this organisation. */
   lastUsedAt: Date | null;
+  /** The tenant's own status: active, or archived. */
+  tenantStatus?: string;
 }
 
 /**
@@ -68,6 +93,67 @@ export interface IdentityProfile {
 }
 
 /**
+ * Normalise an email address.
+ *
+ * ONE place, so that "Aisha@Example.com" and "aisha@example.com" can
+ * never become two identities, and so that the unique constraint on
+ * identities.email means what it looks like it means.
+ *
+ * It is applied on the way IN — when an address is written — and on the
+ * way OUT — when one is looked up. The stored value is always the
+ * normalised one.
+ */
+export function normaliseEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * The credential, for a sign-in.
+ *
+ * This is the ONLY function that returns a password hash, and it is
+ * called from exactly one place: the sign-in route. It returns the
+ * identity the address belongs to and the one hash stored against it.
+ *
+ * There is no "or the hash on any of my staff rows" here, and there
+ * cannot be: the credential is on the identity, once.
+ */
+export async function credentialForEmail(
+  email: string,
+): Promise<{
+  identityId: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  passwordHash: string | null;
+  hasPassword: boolean;
+} | null> {
+  const normalised = normaliseEmail(email);
+  if (normalised.length === 0) return null;
+
+  const identity = await getPrisma().identity.findUnique({
+    where: { email: normalised },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      phone: true,
+      passwordHash: true,
+    },
+  });
+
+  if (!identity) return null;
+
+  return {
+    identityId: identity.id,
+    email: identity.email,
+    fullName: identity.fullName,
+    phone: identity.phone,
+    passwordHash: identity.passwordHash,
+    hasPassword: identity.passwordHash !== null,
+  };
+}
+
+/**
  * Find the identity by email, with its organisations.
  *
  * The email is matched case-insensitively, because an operator typed
@@ -77,7 +163,7 @@ export interface IdentityProfile {
 export async function findIdentityByEmail(
   email: string,
 ): Promise<IdentityProfile | null> {
-  const normalised = email.trim().toLowerCase();
+  const normalised = normaliseEmail(email);
   if (normalised.length === 0) return null;
 
   const prisma = getPrisma();
@@ -106,6 +192,7 @@ export async function findIdentityByEmail(
       role: membership.role,
       status: membership.status,
       lastUsedAt: membership.lastUsedAt,
+      tenantStatus: membership.tenant.status,
     })),
   };
 }
@@ -117,7 +204,9 @@ export async function findIdentityByEmail(
  * organisation must not be able to sign into it, whatever their
  * password says.
  */
-export async function organisationsFor(identityId: string): Promise<Organisation[]> {
+export async function organisationsFor(
+  identityId: string,
+): Promise<Organisation[]> {
   const prisma = getPrisma();
 
   const memberships = await prisma.tenantMembership.findMany({
@@ -133,7 +222,27 @@ export async function organisationsFor(identityId: string): Promise<Organisation
     role: membership.role,
     status: membership.status,
     lastUsedAt: membership.lastUsedAt,
+    tenantStatus: membership.tenant.status,
   }));
+}
+
+/**
+ * The membership linking a person to an organisation.
+ *
+ * The membership — not the staff row — is the access grant. The staff
+ * row is the authorisation record inside the organisation, and it is
+ * resolved from the membership.
+ */
+export async function membershipFor(
+  identityId: string,
+  tenantId: string,
+): Promise<{ id: string; role: string; status: string } | null> {
+  const membership = await getPrisma().tenantMembership.findUnique({
+    where: { identityId_tenantId: { identityId, tenantId } },
+    select: { id: true, role: true, status: true },
+  });
+
+  return membership;
 }
 
 /**
@@ -199,8 +308,10 @@ export async function recordOrganisationUse(
 /**
  * Find the staff row for a person in a specific organisation.
  *
- * The staff row is what the session points at, because it is what
- * carries the role the permission checks read.
+ * The staff row carries the role the permission checks read. It is
+ * resolved from the membership, not the other way round: the
+ * membership is the access grant, and the staff row says what that
+ * access amounts to.
  */
 export async function staffFor(
   identityId: string,
@@ -212,8 +323,6 @@ export async function staffFor(
   fullName: string;
   role: string;
   status: string;
-  passwordHash: string | null;
-  clerkUserId: string | null;
 } | null> {
   const prisma = getPrisma();
 
@@ -226,8 +335,6 @@ export async function staffFor(
       fullName: true,
       role: true,
       status: true,
-      passwordHash: true,
-      clerkUserId: true,
     },
   });
 
@@ -235,244 +342,15 @@ export async function staffFor(
 }
 
 /**
- * The identity behind a Clerk user.
- *
- * Clerk is the website's account layer. It knows who the person is and
- * nothing about which ISP they operate, so the link between a Clerk user
- * and the platform's organisations is the identity's clerk id.
- *
- * The lookup is by the Clerk id alone — the email Clerk holds is not
- * trusted for this, because Clerk is the authority on who the person is
- * and the platform is the authority on which organisations they may see.
- * If the two disagree about the email, the person still lands in the
- * organisations the platform says they are a member of.
- */
-export async function identityForClerk(
-  clerkUserId: string,
-): Promise<IdentityProfile | null> {
-  const id = clerkUserId.trim();
-  if (!id) return null;
-
-  const prisma = getPrisma();
-
-  const identity = await prisma.identity.findFirst({
-    where: { clerkUserId: id },
-    include: {
-      memberships: {
-        include: { tenant: true },
-        orderBy: [{ lastUsedAt: "desc" }, { tenant: { slug: "asc" } }],
-      },
-    },
-  });
-
-  if (!identity) return null;
-
-  return {
-    identityId: identity.id,
-    email: identity.email,
-    fullName: identity.fullName,
-    phone: identity.phone,
-    organisations: identity.memberships.map((membership) => ({
-      tenantId: membership.tenantId,
-      tenantName: membership.tenant.name,
-      tenantSlug: membership.tenant.slug,
-      role: membership.role,
-      status: membership.status,
-      lastUsedAt: membership.lastUsedAt,
-    })),
-  };
-}
-
-/**
- * Attach a Clerk user to an identity.
- *
- * Called when a person signs in through Clerk for the first time. The
- * identity is found by email — the email is what the platform already
- * knows the person by — and the Clerk id is attached to it.
- *
- * If the email is unknown, an identity is created. That is the "signed
- * up on the website, and now runs an ISP" case: the person exists as a
- * website user, and the platform has no organisation for them yet, so
- * they have none to land in. They are created with no membership, and
- * the console refuses them until an operator adds them.
- *
- * The Clerk id is NOT allowed to move to a different identity. If it is
- * already attached elsewhere, the link is left alone and the platform
- * falls back to finding the person by email. A Clerk id that moves
- * would let one account's sign-in land in another account's
- * organisations.
- */
-export async function linkClerkIdentity(params: {
-  clerkUserId: string;
-  email: string;
-  fullName?: string | null;
-}): Promise<string | null> {
-  const clerkUserId = params.clerkUserId.trim();
-  const email = params.email.trim().toLowerCase();
-
-  if (!clerkUserId || !email) return null;
-
-  const prisma = getPrisma();
-
-  // Already attached? Then this is a returning visitor and nothing needs
-  // to change.
-  const attached = await prisma.identity.findFirst({
-    where: { clerkUserId },
-    select: { id: true },
-  });
-
-  if (attached) return attached.id;
-
-  const byEmail = await prisma.identity.findUnique({
-    where: { email },
-    select: { id: true, clerkUserId: true },
-  });
-
-  if (byEmail) {
-    // The identity already has a DIFFERENT Clerk id. Two Clerk accounts
-    // for one person is not something the platform can reconcile safely,
-    // so the link is refused and the person is found by email instead.
-    if (byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) {
-      console.error(
-        "[identity] a Clerk id is already attached to this email; " +
-          "the Clerk sign-in was not linked",
-      );
-      return byEmail.id;
-    }
-
-    await prisma.identity.update({
-      where: { id: byEmail.id },
-      data: { clerkUserId },
-    });
-
-    return byEmail.id;
-  }
-
-  const created = await prisma.identity.create({
-    data: {
-      email,
-      fullName: params.fullName?.trim() || email.split("@")[0] || email,
-      clerkUserId,
-    },
-    select: { id: true },
-  });
-
-  return created.id;
-}
-
-/**
- * The identity behind a staff row.
- *
- * The session points at a staff row, and the identity is what links that
- * row to the person's other organisations. So switching organisation
- * starts here: find the identity, then find the staff row for the
- * target organisation.
- *
- * It returns null for a staff row with no identity — a legacy row, or one
- * created before the identity layer existed. That is not an error: the
- * backfill script attaches identities to those rows, and until it has
- * run the person simply has one organisation.
- */
-export async function identityForStaff(
-  staffUserId: string,
-): Promise<string | null> {
-  const staff = await getPrisma().staffUser.findUnique({
-    where: { id: staffUserId },
-    select: { identityId: true },
-  });
-
-  return staff?.identityId ?? null;
-}
-
-/**
- * Every staff row for an email, across every organisation.
- *
- * This is the CROSS-TENANT read, and it is the one place the platform
- * does it. It has to: the email is how a person signs in, and the
- * organisations they belong to are not known until the email resolves.
- *
- * It returns the minimum: the tenant id, the slug and the role. It does
- * NOT return the password hashes or anything else about the other
- * organisations.
- */
-export async function staffRowsForEmail(
-  email: string,
-): Promise<
-  Array<{
-    id: string;
-    tenantId: string;
-    tenantSlug: string;
-    tenantName: string;
-    email: string;
-    fullName: string;
-    role: string;
-    status: string;
-    passwordHash: string | null;
-    clerkUserId: string | null;
-  }>
-> {
-  const prisma = getPrisma();
-  const normalised = email.trim().toLowerCase();
-
-  const rows = await prisma.staffUser.findMany({
-    where: { email: { equals: normalised, mode: "insensitive" } },
-    include: { tenant: { select: { slug: true, name: true } } },
-    orderBy: { tenant: { slug: "asc" } },
-  });
-
-  return rows.map((row) => ({
-    id: row.id,
-    tenantId: row.tenantId,
-    tenantSlug: row.tenant.slug,
-    tenantName: row.tenant.name,
-    email: row.email,
-    fullName: row.fullName,
-    role: row.role,
-    status: row.status,
-    passwordHash: row.passwordHash,
-    clerkUserId: row.clerkUserId,
-  }));
-}
-
-/**
- * Check a password against the staff rows for an email.
- *
- * WHEN THERE ARE SEVERAL ORGANISATIONS, THE PASSWORD IS THE SAME IN ALL
- * OF THEM — that is the point of the identity layer. One password for
- * one person.
- *
- * But the existing rows each carry their own hash, and they were created
- * at different times with different salts. So the check runs against
- * every row, and the FIRST match wins. That is correct: the person
- * proved they know the password, and the organisation they land in is
- * decided separately.
- *
- * The work is done against every row even after a match, so the response
- * time does not reveal WHICH organisation matched — and a platform that
- * leaks that through timing is a platform that leaks which organisations
- * somebody belongs to.
- */
-export async function verifyPasswordAcrossOrganisations(
-  rows: Array<{ passwordHash: string | null }>,
-  password: string,
-): Promise<boolean> {
-  let matched = false;
-
-  for (const row of rows) {
-    if (!row.passwordHash) continue;
-    const ok = await verifyPassword(password, row.passwordHash);
-    if (ok) matched = true;
-  }
-
-  return matched;
-}
-
-/**
  * Create an identity, or find the existing one.
  *
- * Used when somebody registers a second organisation with an email that
- * already has one — which is exactly the "I already have an account, I
- * just run another ISP" case.
+ * Used when somebody registers with an email that already has one —
+ * which is exactly the "I already have an account, I just run another
+ * ISP" case.
+ *
+ * The lookup is by the NORMALISED email, and the write is the
+ * normalised email, so the unique constraint on identities.email
+ * cannot be dodged by changing the capitalisation.
  */
 export async function ensureIdentity(params: {
   email: string;
@@ -480,7 +358,7 @@ export async function ensureIdentity(params: {
   phone?: string | null;
 }): Promise<string> {
   const prisma = getPrisma();
-  const email = params.email.trim().toLowerCase();
+  const email = normaliseEmail(params.email);
 
   const existing = await prisma.identity.findUnique({
     where: { email },
@@ -502,12 +380,40 @@ export async function ensureIdentity(params: {
 }
 
 /**
+ * Raised when a membership cannot be written because the organisation
+ * already holds a staff row for that address under a different person.
+ *
+ * It is a conflict and not a validation error: the data is not wrong,
+ * the two records disagree about who somebody is, and somebody has to
+ * decide which one is right.
+ */
+export class MembershipConflict extends Error {}
+
+/**
  * Add a person to an organisation.
  *
- * The membership and the staff row are written together, because they
- * have to agree: a membership with no staff row is a membership the
- * session cannot point at, and a staff row with no membership is an
- * organisation the sign-in flow does not know about.
+ * THE ONLY FUNCTION THAT WRITES A MEMBERSHIP.
+ *
+ * Its callers are exactly two:
+ *
+ *   1. Creating an organisation.
+ *   2. Accepting an invitation.
+ *
+ * There is no third. If a new caller appears, the question to ask is
+ * not "how do I write a membership" but "which of those two things is
+ * this".
+ *
+ * The membership and the staff row are written together, in one
+ * transaction, because they have to agree: a membership with no staff
+ * row is a membership the console cannot authorise against, and a staff
+ * row with no membership is an organisation the sign-in flow does not
+ * know about.
+ *
+ * Note what is NOT here: no password. The credential belongs to the
+ * person, not to the organisation, and it was written when the account
+ * was created or claimed. Adding somebody to a second organisation
+ * does not give them a second password, and it does not change the
+ * first one.
  */
 export async function addToOrganisation(params: {
   identityId: string;
@@ -516,12 +422,35 @@ export async function addToOrganisation(params: {
   email: string;
   fullName: string;
   phone?: string | null;
-  /** The password hash, when the person is being added by an operator. */
-  passwordHash?: string | null;
 }): Promise<void> {
-  const prisma = getPrisma();
+  await withTenant(params.tenantId, (tx) =>
+    addToOrganisationWithin(tx, params),
+  );
+}
 
-  await prisma.tenantMembership.upsert({
+/**
+ * The body of addToOrganisation(), for a caller that already has a
+ * transaction.
+ *
+ * Org creation needs the tenant, the membership, the staff row and the
+ * starter data in ONE transaction, and the tenant does not exist until
+ * it has been created — so it cannot use withTenant(), which opens a
+ * transaction of its own. This is the seam.
+ */
+export async function addToOrganisationWithin(
+  tx: TenantClient,
+  params: {
+    identityId: string;
+    tenantId: string;
+    role: string;
+    email: string;
+    fullName: string;
+    phone?: string | null;
+  },
+): Promise<void> {
+  const email = normaliseEmail(params.email);
+
+  await tx.tenantMembership.upsert({
     where: {
       identityId_tenantId: {
         identityId: params.identityId,
@@ -540,73 +469,162 @@ export async function addToOrganisation(params: {
     },
   });
 
-  const existing = await prisma.staffUser.findFirst({
-    where: {
-      tenantId: params.tenantId,
-      email: { equals: params.email, mode: "insensitive" },
-    },
-    select: { id: true },
+  // The staff row is found by the PERSON, not by the address.
+  //
+  // The address is a contact field and two staff rows in the same
+  // organisation cannot carry the same one, but a person can change
+  // their address. So the row that belongs to this identity is found
+  // by identity id, and the address is only used to spot a row that
+  // has not been linked yet.
+  const existing = await tx.staffUser.findFirst({
+    where: { tenantId: params.tenantId, identityId: params.identityId },
+    select: { id: true, email: true, identityId: true },
   });
 
   if (existing) {
-    await prisma.staffUser.update({
+    await tx.staffUser.update({
       where: { id: existing.id },
-      data: { identityId: params.identityId },
+      data: {
+        email,
+        fullName: params.fullName,
+        phone: params.phone ?? null,
+        role: params.role,
+        status: "active",
+      },
     });
     return;
   }
 
-  await prisma.staffUser.create({
+  // A row for the same address, not yet linked to anybody. This is a
+  // legacy row, and linking it is a repair rather than a takeover.
+  const unlinked = await tx.staffUser.findFirst({
+    where: { tenantId: params.tenantId, email },
+    select: { id: true, identityId: true },
+  });
+
+  if (unlinked && unlinked.identityId && unlinked.identityId !== params.identityId) {
+    throw new MembershipConflict(
+      "This organisation already has a staff record for that address under a different person.",
+    );
+  }
+
+  if (unlinked) {
+    await tx.staffUser.update({
+      where: { id: unlinked.id },
+      data: {
+        identityId: params.identityId,
+        fullName: params.fullName,
+        phone: params.phone ?? null,
+        role: params.role,
+        status: "active",
+      },
+    });
+    return;
+  }
+
+  await tx.staffUser.create({
     data: {
       tenantId: params.tenantId,
       identityId: params.identityId,
-      email: params.email,
+      email,
       fullName: params.fullName,
       role: params.role,
       status: "active",
       phone: params.phone ?? null,
-      passwordHash: params.passwordHash ?? null,
     },
   });
 }
 
 /**
- * The organisations the current session belongs to, for the switcher.
+ * Take a person out of an organisation.
+ *
+ * Revoking access is deleting the membership and the staff row. It is
+ * NOT changing a password: the credential belongs to the person, and it
+ * is the same in every organisation they are in. A person removed from
+ * one organisation keeps their password and their other organisations.
+ *
+ * The sessions for that organisation are killed. A session that is
+ * still alive after the membership is gone is a session that still
+ * works, and the whole point of revoking is that it stops.
  */
-export async function organisationsForSession(
-  staffUserId: string,
-  tenantId: string,
-): Promise<Organisation[]> {
+export async function removeFromOrganisation(params: {
+  identityId: string;
+  tenantId: string;
+}): Promise<void> {
   const prisma = getPrisma();
 
-  const staff = await prisma.staffUser.findUnique({
-    where: { id: staffUserId },
-    select: { identityId: true },
+  await prisma.$transaction(async (tx) => {
+    // The tenant context is set for the same reason it is set when an
+    // organisation is created: the work here is work inside that
+    // organisation, and the database should be able to say so.
+    await tx.$queryRaw`SELECT set_config('app.tenant_id', ${params.tenantId}, true)`;
+
+    await tx.tenantMembership.deleteMany({
+      where: { identityId: params.identityId, tenantId: params.tenantId },
+    });
+
+    await tx.staffUser.deleteMany({
+      where: { identityId: params.identityId, tenantId: params.tenantId },
+    });
+
+    // Every session that was pinned to that organisation dies with it.
+    await tx.session.updateMany({
+      where: { identityId: params.identityId, tenantId: params.tenantId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   });
+}
 
-  if (!staff?.identityId) {
-    // No identity yet — the legacy path. The session's own organisation
-    // is the only one there is.
-    const tenant = await withTenant(tenantId, (tx) =>
-      tx.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true, name: true, slug: true },
-      }),
-    );
+/**
+ * How many organisations still have at least one administrator.
+ *
+ * The last administrator of an organisation cannot be removed, demoted or
+ * walked out of. An organisation with no administrator is an
+ * organisation nobody can administer.
+ */
+export async function countAdministrators(tenantId: string): Promise<number> {
+  return getPrisma().tenantMembership.count({
+    where: { tenantId, role: "admin", status: "active" },
+  });
+}
 
-    return tenant
-      ? [
-          {
-            tenantId: tenant.id,
-            tenantName: tenant.name,
-            tenantSlug: tenant.slug,
-            role: "admin",
-            status: "active",
-            lastUsedAt: null,
-          },
-        ]
-      : [];
-  }
+/**
+ * The people in an organisation.
+ *
+ * Read inside the tenant, because the member list is tenant-scoped
+ * data like everything else. The counts come from the membership, which
+ * is the explicit list, and the staff row is joined on for the status.
+ */
+export async function listMembers(
+  tenantId: string,
+): Promise<
+  Array<{
+    membershipId: string;
+    identityId: string;
+    email: string;
+    fullName: string;
+    role: string;
+    status: string;
+    lastUsedAt: Date | null;
+    joinedAt: Date;
+  }>
+> {
+  return withTenant(tenantId, async (tx) => {
+    const memberships = await tx.tenantMembership.findMany({
+      where: { tenantId },
+      include: { identity: { select: { id: true, email: true, fullName: true } } },
+      orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    });
 
-  return organisationsFor(staff.identityId);
+    return memberships.map((membership) => ({
+      membershipId: membership.id,
+      identityId: membership.identityId,
+      email: membership.identity.email,
+      fullName: membership.identity.fullName,
+      role: membership.role,
+      status: membership.status,
+      lastUsedAt: membership.lastUsedAt,
+      joinedAt: membership.createdAt,
+    }));
+  });
 }

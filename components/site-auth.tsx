@@ -1,71 +1,43 @@
-"use client";
-
 import Link from "next/link";
-import {
-  Show,
-  SignInButton,
-  UserButton,
-} from "@clerk/nextjs";
 
 /**
  * The account controls in the site header.
  *
- * Clerk is the account layer for the WEBSITE — the person evaluating
- * Tenvik, the organisation they belong to, and their profile. It is not the
- * platform's authentication: operators sign in at /login and subscribers at
- * /portal/login, and those are the platform's own controls.
+ * There is ONE account layer, and it is the platform's own.
  *
- * When the Clerk keys are not configured, this renders honest plain links
- * instead of the Clerk components. The site still works; the sign-in page
- * says plainly what is missing and who to contact.
+ * The operator signs in at /login with the email address and the one
+ * password on their identity. The subscriber signs in at /portal/login
+ * with an SMS PIN, which is a different thing entirely — the portal is
+ * the customer's own account, not an operator's.
+ *
+ * There is no third set of credentials, and no third party holding
+ * them.
+ *
+ * WHY IT DOES NOT SHOW THE ACCOUNT OF A SIGNED-IN PERSON
+ *
+ * Because reading the session would make every marketing page
+ * server-rendered on every request. The header is static content and
+ * the account state in it is a convenience.
+ *
+ * A signed-in person reaches their account from the console switcher,
+ * which links to /organisations — the platform home, where every
+ * organisation they belong to is listed.
  */
-export function SiteAuth({ enabled }: { enabled: boolean }) {
-  if (!enabled) {
-    return (
-      <div className="flex items-center gap-1.5">
-        <Link
-          href="/sign-in"
-          className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
-        >
-          Sign in
-        </Link>
-        <Link
-          href="/sign-up"
-          className="rounded-xl bg-viridian px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
-        >
-          Get started
-        </Link>
-      </div>
-    );
-  }
-
+export function SiteAuth() {
   return (
-    <div className="flex items-center gap-2">
-      <Show when="signed-out">
-        <SignInButton mode="modal">
-          <button
-            type="button"
-            className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
-          >
-            Sign in
-          </button>
-        </SignInButton>
-        <Link
-          href="/sign-up"
-          className="rounded-xl bg-viridian px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark"
-        >
-          Get started
-        </Link>
-      </Show>
-      <Show when="signed-in">
-        <Link
-          href="/account"
-          className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
-        >
-          Account
-        </Link>
-        <UserButton />
-      </Show>
+    <div className="flex items-center gap-1.5">
+      <Link
+        href="/login"
+        className="rounded-lg px-3 py-1.5 text-sm text-site-muted transition-colors duration-150 hover:bg-white/[0.04] hover:text-site-ink"
+      >
+        Sign in
+      </Link>
+      <Link
+        href="/sign-up"
+        className="rounded-xl bg-site-accent px-4 py-2 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-[#5BEBB8]"
+      >
+        Get started
+      </Link>
     </div>
   );
 }

@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { SignInWidget } from "@/components/clerk-widgets";
 import { OperatorSignIn } from "@/components/operator-signin";
 import { SiteShell } from "@/components/site";
-import { clerkEnabled } from "@/lib/clerk-config";
 
 export const metadata: Metadata = {
   title: "Operator sign in — Tenvik",
@@ -12,18 +10,12 @@ export const metadata: Metadata = {
 /**
  * Operator sign-in.
  *
- * TWO SIGN-INS, AND BOTH ARE REAL
+ * ONE SIGN-IN, ONE CREDENTIAL
  *
- * Clerk is the website's account layer. The platform's own email and
- * password is the console's. A person who registered through the
- * signup form has the second one and possibly not the first, so the
- * platform's form is always offered — underneath Clerk when Clerk is
- * configured, and on its own when it is not.
- *
- * The old fallback for "Clerk is not configured" was a link to this
- * page. A sign-in page that links to itself is a sign-in page with no
- * way in, and that was the state of the product for a deployment
- * without Clerk keys.
+ * There is one account layer and it is the platform's own: an email
+ * address and one password, stored once on the identity. The console,
+ * the organisation home and the account settings all use it, and the
+ * password is the same in every organisation a person belongs to.
  *
  * WHY THE ERROR COMES BACK HERE
  *
@@ -39,48 +31,27 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
-  const enabled = clerkEnabled();
   const params = await searchParams;
 
   return (
     <SiteShell>
       <main className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-5xl items-center justify-center px-gutter py-section">
         <section className="w-full max-w-xl">
-          <p className="eyebrow">Operator console</p>
-          <h1 className="display mt-3 text-[40px] leading-[1.08] text-ink">
+          <p className="site-label">Operator console</p>
+          <h1 className="display mt-3 text-[40px] leading-[1.08] text-site-ink">
             Sign in to Tenvik.
           </h1>
-          <p className="mt-4 max-w-md text-[16px] leading-relaxed text-ink-muted">
+          <p className="mt-4 max-w-md text-[16px] leading-relaxed text-site-muted">
             Use your Tenvik account to manage subscribers, billing and network
-            operations. New operators finish their organisation setup after
-            signing in.
+            operations. One account, one password, every organisation you
+            operate.
           </p>
 
-          <div className="mt-8 rounded-2xl border border-hair bg-paper p-5 shadow-card sm:p-7">
-            {enabled ? (
-              <>
-                <SignInWidget
-                  enabled={enabled}
-                  redirectUrl={params.next ?? "/operator/onboarding"}
-                />
-                <div className="mt-6 border-t border-hair pt-6">
-                  <OperatorSignIn
-                    clerkAvailable
-                    next={params.next}
-                    error={params.error}
-                  />
-                </div>
-              </>
-            ) : (
-              <OperatorSignIn
-                clerkAvailable={false}
-                next={params.next}
-                error={params.error}
-              />
-            )}
+          <div className="mt-8 rounded-2xl border border-site-hair bg-site-panel p-5 shadow-site sm:p-7">
+            <OperatorSignIn next={params.next} error={params.error} />
           </div>
 
-          <p className="mt-5 text-center text-[13px] text-ink-faint">
+          <p className="mt-5 text-center text-[13px] text-site-faint">
             Subscriber? Use the customer portal sign-in instead.
           </p>
         </section>

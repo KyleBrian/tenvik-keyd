@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import {
   ClosingCta,
+  ColumnLines,
   Eyebrow,
+  Marquee,
+  OutlineList,
   Section,
   SiteButton,
   SiteShell,
+  Wordmark,
 } from "@/components/site";
-import { HotspotPortalMockup } from "@/components/visuals";
+import { NetworkCanvas } from "@/components/network-canvas";
+import { MetricRing } from "@/components/metric-ring";
 import { Ledger } from "@/components/ledger";
+import { MODULES } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Tenvik — billing software for internet service providers",
@@ -17,11 +22,32 @@ export const metadata: Metadata = {
 };
 
 /**
- * The pricing, on the home page.
+ * THE STRIP.
  *
- * A visitor checks the price and what comes with it, and then they leave to
- * look at somebody else's. So the price is on the first screen and the
- * features are next to it, rather than three clicks away.
+ * The names of the things the product is actually made of. A reader who
+ * knows what FreeRADIUS or daraja is has just decided this product was
+ * built for them, and that takes less than a second of reading.
+ */
+const STRIP = [
+  "M-Pesa Daraja",
+  "MikroTik API",
+  "FreeRADIUS",
+  "Double-entry ledger",
+  "KRA eTIMS",
+  "PPPoE",
+  "Hotspot vouchers",
+  "Row-level security",
+  "Proration",
+  "STK push",
+  "DHCP",
+  "Walled garden",
+];
+
+/**
+ * THE PRICES.
+ *
+ * On the page, because a visitor checks the price and what comes with it,
+ * and then they leave to look at somebody else's.
  */
 const PLANS = [
   {
@@ -61,39 +87,62 @@ const PLANS = [
 ];
 
 /**
- * The three steps.
+ * THE CHIP COLOURS.
  *
- * This is the answer to "how long does this take", and the answer is three
- * steps. Every ISP platform's onboarding is a project; this one is a
- * Tuesday.
+ * One colour per module, and the same colour on the chip, on the outline
+ * row and in the bundle of fibre behind them. A page where the accent
+ * means one thing in one place and something else in another is a page
+ * with no visual language.
  */
-const STEPS = [
-  {
-    n: "01",
-    title: "Find your router",
-    body: "Tenvik sweeps your own network and lists every MikroTik it finds, with the model and the version already on the card. You pick the one you want.",
-    image: "/img/technician.jpg",
-    alt: "A technician working on a network rack threaded with patch cables",
+const CHIP_COLOURS: Record<
+  string,
+  { border: string; text: string; dot: string }
+> = {
+  accent: {
+    border: "border-site-accent/40",
+    text: "text-site-accent",
+    dot: "bg-site-accent",
   },
-  {
-    n: "02",
-    title: "Connect it",
-    body: "One press: log in, save it, point it at your RADIUS server, and read the wiring back. You get the timings with the report.",
-    image: "/img/mikrotik-router.jpg",
-    alt: "A router with network cables plugged into its ports and its status lights on",
+  blue: {
+    border: "border-site-blue/40",
+    text: "text-site-blue",
+    dot: "bg-site-blue",
   },
-  {
-    n: "03",
-    title: "Start billing",
-    body: "Add a subscriber, choose fibre or wireless, pick their site, and the account is on the router before the form closes.",
-    image: "/img/payment.jpg",
-    alt: "A shop owner taking a customer's payment at her counter",
+  magenta: {
+    border: "border-site-magenta/40",
+    text: "text-site-magenta",
+    dot: "bg-site-magenta",
   },
+  amber: {
+    border: "border-site-amber/40",
+    text: "text-site-amber",
+    dot: "bg-site-amber",
+  },
+};
+
+/**
+ * WHERE THE CHIPS SIT.
+ *
+ * Around the visual, and never in a row — a row of tags is a list, and a
+ * list is what the page is trying not to be in the first screen. They are
+ * positioned so that the eye travels out from the bundle and back again,
+ * and each one has a small marker pointing in towards the middle.
+ *
+ * The left column below 50% belongs to the headline and the call to
+ * action, so nothing is placed there: a chip sitting on top of the words
+ * is worse than no chip.
+ */
+const CHIP_PLACES = [
+  "left-[3%] top-[20%]",
+  "right-[4%] top-[15%]",
+  "left-[4%] top-[35%]",
+  "right-[6%] top-[38%]",
+  "right-[15%] top-[61%]",
 ];
 
 export default function HomePage() {
   return (
-    <SiteShell>
+    <SiteShell showAuth={false}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -135,273 +184,345 @@ export default function HomePage() {
         }}
       />
 
-      {/* The hero.
-          A visitor who has never heard of Tenvik cannot tell from a
-          headline whether it is a spreadsheet or a system. The journal
-          settles it faster than a paragraph can — so the journal is a real
-          one, with the demo operator's own figures in it, and not a drawing
-          of one.
+      {/* -------------------------------------------------------------------
+          THE HERO.
 
-          `overflow-x-clip` and not `hidden`: the glow under the console
-          bleeds past the content column on purpose, and `hidden` would
-          clip it in the vertical direction too, where it has to reach. */}
-      <section className="overflow-x-clip border-b border-hair bg-paper">
-        <div className="mx-auto max-w-site px-gutter pb-section-tight pt-section">
-          <div className="grid items-start gap-10 lg:grid-cols-[1fr_0.92fr] lg:gap-16">
-            <div>
-              <Eyebrow>Billing software for ISPs</Eyebrow>
-              <h1 className="display mt-5 max-w-[13ch] text-[40px] leading-[1.02] text-ink sm:text-[52px] md:text-[62px]">
-                Your subscribers, online and paid for.
-              </h1>
-              <p className="mt-6 max-w-[46ch] text-[18px] leading-relaxed text-ink-muted md:text-[19px]">
-                Tenvik bills your subscribers, takes their M-Pesa payments,
-                and puts them online through your MikroTik — on a ledger that
-                balances to the shilling.
-              </p>
+          One frame. The name is behind everything, in the top half only.
+          The fibre bundle is in the middle. The words and the call to
+          action are in the bottom-left. Everything below the fold is a
+          different kind of page.
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <SiteButton href="/sign-up">Create an account</SiteButton>
-                <SiteButton href="/pricing" variant="secondary">
-                  See what is included
-                </SiteButton>
-              </div>
-            </div>
+          The lower half of the frame is deliberately empty. A hero that
+          fills every corner is a hero with nothing to say; the emptiness
+          is what makes the bundle and the wordmark read as two separate
+          things — a name and a network — instead of one composition.
+          ------------------------------------------------------------------- */}
+      <section className="relative isolate flex min-h-[calc(100svh-4rem)] flex-col overflow-hidden bg-site-ground">
+        <ColumnLines fade />
 
-            {/* The journal. The signature of the page: the thing this
-                product is actually about, and the only thing on it that no
-                other ISP platform can put on their homepage. */}
-            <Ledger className="lg:mt-1" />
-          </div>
+        {/* THE NAME.
 
-          {/* The price, on the first screen.
-
-              It runs the full width of the hero rather than sitting under
-              the headline, so the statement and the evidence share a row
-              and the price ties them together like the foot of a
-              statement. */}
-          <div className="mt-12 flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-t border-hair pt-6 md:mt-16">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span className="font-mono text-[26px] leading-none tracking-tight text-ink tabular">
-                KES 600
-              </span>
-              <span className="text-[13px] text-ink-faint">
-                per month, up to 250 subscribers
-              </span>
-            </div>
-            <p className="text-[13.5px] leading-relaxed text-ink-muted">
-              No per-subscriber fee. No setup call. No card.
-            </p>
-          </div>
-
-          {/* The product. The accent wash behind it is the only decoration
-              on this page: a wide, soft field of the brand colour, so the
-              console sits in a pool of light rather than on a flat bone
-              page. */}
-          <figure className="relative mt-14 md:mt-20">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-10 -inset-y-8 rounded-[40px] bg-[radial-gradient(120%_100%_at_50%_0%,rgba(31,111,92,0.16),transparent_70%)]"
-            />
-            <div className="relative overflow-hidden rounded-card border border-hair bg-paper shadow-lift">
-              <Image
-                src="/img/console-dashboard.png"
-                alt="The Tenvik console: active subscribers, monthly revenue, outstanding invoices, subscriber growth and the subscriber mix, for a live Kenyan operator"
-                width={1920}
-                height={900}
-                sizes="(max-width: 1200px) 100vw, 1200px"
-                className="block w-full"
-                priority
-              />
-            </div>
-            <figcaption className="mt-3 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-              The console, with the numbers of a live operator
-            </figcaption>
-          </figure>
+            The top half of the frame, and nothing below it. Set as an
+            outline rather than a solid, because it is a background and a
+            background that is solid is a foreground. */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 flex h-[38%] justify-center overflow-hidden pt-[3vh] sm:h-[52%]">
+          <Wordmark align="center" className="w-full" />
         </div>
-      </section>
 
-      {/* Three steps. The whole of the integration, on one screen. */}
-      <Section>
-        <Eyebrow>How long it takes</Eyebrow>
-        <h2 className="display mt-3 max-w-[18ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
-          From nothing to billing in three steps.
-        </h2>
+        {/* THE VISUAL.
 
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
-          {STEPS.map((step) => (
-            <article
-              key={step.n}
-              className="flex flex-col overflow-hidden rounded-card border border-hair bg-paper"
-            >
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-bone">
-                <Image
-                  src={step.image}
-                  alt={step.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="object-cover"
-                />
-                <span className="absolute left-4 top-4 rounded-lg bg-bone/90 px-2.5 py-1 font-mono text-[11px] tracking-[0.12em] text-ink-muted backdrop-blur">
-                  {step.n}
-                </span>
-              </div>
-              <div className="flex flex-1 flex-col p-6">
-                <h3 className="text-[19px] font-semibold tracking-tight text-ink">
-                  {step.title}
-                </h3>
-                <p className="mt-2.5 text-[15px] leading-relaxed text-ink-muted">
-                  {step.body}
-                </p>
-              </div>
-            </article>
-          ))}
+            The centre of the frame, and the centre of the page. The
+            canvas is the full hero, and the bundle is scaled inside it,
+            so it stays whole on a phone and fills a wide screen.
+
+            ON A PHONE IT IS NOT THE SAME ARRANGEMENT.
+
+            A 390px screen cannot hold a centred visual AND a headline
+            under it without the two fighting for the same pixels. So on
+            a phone the bundle takes the top half of the frame and the
+            words sit underneath it in the flow, and the hero grows to fit
+            both. The arrangement is the same idea — name above, network in
+            the middle, words at the bottom — at a size that can carry it.
+            */}
+        <div className="absolute inset-x-0 top-0 z-10 flex h-[46%] items-center justify-center sm:h-[86%]">
+          <NetworkCanvas className="h-full w-full" />
         </div>
-      </Section>
 
-      {/* The band. One picture, four facts, no adjectives.
+        {/* THE MODULES.
 
-          This is what an operator is actually buying, so it sits where the
-          numbers used to be. The numbers themselves moved to the About
-          page — a visitor deciding whether to buy is not deciding on a
-          count of the test suite, but a visitor reading how the thing was
-          built is. */}
-      <section className="relative isolate overflow-hidden border-t border-hair">
-        <Image
-          src="/img/patch-cords.jpg"
-          alt=""
-          fill
-          sizes="100vw"
-          className="-z-10 object-cover"
-        />
-        {/* 70% ink, not 60%: the photograph behind this one has lit fibre in
-            it, and a bright streak under a column of text is a contrast
-            problem even when it looks fine in a screenshot. */}
-        <div className="bg-ink/70">
-          <div className="mx-auto max-w-site px-gutter py-section">
-            <div className="grid gap-10 md:grid-cols-4">
-              {[
-                ["A ledger that balances", "Every shilling is a journal entry, and the debits equal the credits."],
-                ["M-Pesa, collected", "Push requests and paybill payments, reconciled for you."],
-                ["MikroTik, provisioned", "Connections opened and closed on the live session."],
-                ["Hotspot, sold", "Vouchers, packets and a portal your customers can use themselves."],
-              ].map(([title, body]) => (
-                <div key={title}>
-                  <h3 className="text-[17px] font-semibold text-white">{title}</h3>
-                  <p className="mt-2 text-[14.5px] leading-relaxed text-white/75">
-                    {body}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* The hotspot portal. The customer-facing half of the product, which
-          is the half an ISP operator has never been able to show a
-          customer. */}
-      <Section className="border-t border-hair bg-paper">
-        <div className="grid items-center gap-12 lg:grid-cols-[1fr_0.9fr] lg:gap-16">
-          <div>
-            <Eyebrow>Your customer, on their phone</Eyebrow>
-            <h2 className="display mt-3 max-w-[16ch] text-[30px] leading-[1.12] text-ink md:text-[40px]">
-              A login page that is yours, not MikroTik&apos;s.
-            </h2>
-            <p className="mt-5 max-w-[48ch] text-[16.5px] leading-relaxed text-ink-muted">
-              Point your hotspot at it and your customers get a page on your
-              domain, in your colours, with your packages on it.
-            </p>
-
-            <ul className="mt-8 space-y-4">
-              {[
-                [
-                  "I have a code",
-                  "They bought a voucher at the counter, they type it in, they are online.",
-                ],
-                [
-                  "Buy internet",
-                  "They pick a package and pay with M-Pesa. No code to collect, no queue.",
-                ],
-                [
-                  "I paid before",
-                  "Their session dropped and all they have is their phone number. That is enough to get them back on.",
-                ],
-              ].map(([title, body]) => (
-                <li key={title} className="flex gap-4">
+            The parts of the product, named, floating around the bundle.
+            On a phone they are a row under the call to action instead,
+            because a chip that has been positioned into a corner of a
+            390px screen is a chip that has been positioned off it. */}
+        <div className="pointer-events-none absolute inset-0 z-20 hidden lg:block">
+          {MODULES.map((module, index) => {
+            const colour = CHIP_COLOURS[module.colour];
+            return (
+              <div
+                key={module.name}
+                className={`absolute ${CHIP_PLACES[index]}`}
+                style={{
+                  animation: `site-chip-in 700ms cubic-bezier(.16,.84,.28,1) ${120 + index * 90}ms both`,
+                }}
+              >
+                <div
+                  className={`site-chip border ${colour.border} ${colour.text}`}
+                >
                   <span
                     aria-hidden="true"
-                    className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-viridian"
+                    className={`h-1.5 w-1.5 rounded-full ${colour.dot}`}
                   />
-                  <div>
-                    <div className="text-[16px] font-medium text-ink">
-                      {title}
-                    </div>
-                    <div className="mt-1 text-[15px] leading-relaxed text-ink-muted">
-                      {body}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                  {module.name}
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
+        {/* THE WORDS.
+
+            Bottom-left. The headline is one line and the paragraph is one
+            sentence, because the wordmark above is already doing the work
+            of making the page look like something.
+
+            The scrim is under them and over the bundle: a soft pool of
+            the ground colour in the corner where the words sit, so the
+            copy is never read against a fibre that happens to be
+            crossing it. It is the same trick as a photo's darkening in a
+            corner, and it is the reason the words can be large without
+            needing a box around them. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[25] h-[58%] bg-[linear-gradient(to_bottom,transparent,rgba(5,6,10,.88)_34%,rgba(5,6,10,.97))] lg:h-[56%] lg:w-[62%] lg:bg-[radial-gradient(115%_100%_at_0%_100%,rgba(5,6,10,.97),rgba(5,6,10,.88)_38%,rgba(5,6,10,.4)_66%,transparent_78%)]"
+        />
+        <div className="relative z-30 mt-auto sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0">
+          <div className="mx-auto max-w-site px-gutter pb-9 pt-10 sm:pb-12 sm:pt-28">
+            <div className="max-w-[38rem]">
+              <p className="site-label text-site-accent">
+                Billing software for ISPs
+              </p>
+
+              <h1 className="display mt-4 max-w-[15ch] text-[34px] leading-[1.1] text-site-ink sm:text-[40px] md:text-[46px]">
+                Everything an ISP runs on.
+              </h1>
+
+              <p className="mt-5 max-w-[46ch] text-[16px] leading-relaxed text-site-muted">
+                Bills, M-Pesa collection, MikroTik provisioning and a ledger that
+                balances.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <SiteButton href="/sign-up">Get started</SiteButton>
+                <SiteButton href="/login" variant="secondary">
+                  Sign in
+                </SiteButton>
+              </div>
+
+              <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.16em] text-site-faint">
+                KES 600 a month · no per-subscriber fee
+              </p>
+
+              {/* The modules, on a phone. */}
+              <div className="mt-7 flex flex-wrap gap-2 lg:hidden">
+                {MODULES.map((module) => {
+                  const colour = CHIP_COLOURS[module.colour];
+                  return (
+                    <span
+                      key={module.name}
+                      className={`site-chip border ${colour.border} ${colour.text}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${colour.dot}`}
+                      />
+                      {module.name}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* The strip. What the product is made of, in one line. */}
+      <Marquee items={STRIP} />
+
+      {/* -------------------------------------------------------------------
+          THE OUTLINE.
+
+          What is on the page, in the page's own order. The same list the
+          chips name, so a reader who clicks a chip lands on the section
+          it stands for.
+          ------------------------------------------------------------------- */}
+      <Section>
+        <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+          <div>
+            <Eyebrow>Outline</Eyebrow>
+            <h2 className="display mt-4 max-w-[13ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
+              The five parts.
+            </h2>
+            <p className="mt-5 max-w-[44ch] text-[16.5px] leading-relaxed text-site-muted">
+              Pick one to see what it does and how it fails.
+            </p>
             <div className="mt-8">
-              <SiteButton href="/integrations" variant="secondary">
-                See the MikroTik procedure →
+              <SiteButton href="/platform" variant="secondary">
+                See the platform →
               </SiteButton>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-6">
-            <HotspotPortalMockup className="w-[240px] drop-shadow-lift sm:w-[270px]" />
-            <div className="relative hidden aspect-[4/5] w-[190px] overflow-hidden rounded-card sm:block">
-              <Image
-                src="/img/customer-phone.jpg"
-                alt="A customer in a café connecting her phone to the wifi"
-                fill
-                sizes="190px"
-                className="object-cover"
-              />
-            </div>
-          </div>
+          <OutlineList
+            items={MODULES.map((module) => ({
+              label: module.name,
+              detail: module.claim,
+              href: `/platform#${module.anchor}`,
+            }))}
+          />
         </div>
       </Section>
 
-      {/* The pricing, with what is in it. */}
+      {/* -------------------------------------------------------------------
+          THE JOURNAL.
+
+          The signature of the page, and the one thing no other ISP
+          platform can put on their homepage: a real month of a real
+          operator's postings, and the difference at the bottom, which is
+          zero because the database refuses to commit anything else.
+          ------------------------------------------------------------------- */}
+      <section className="relative border-y border-site-hair bg-site-panel/40">
+        <ColumnLines fade />
+        <div className="relative mx-auto max-w-site px-gutter py-section">
+          <div className="grid items-start gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
+            <div>
+              <Eyebrow>The ledger</Eyebrow>
+              <h2 className="display mt-4 max-w-[15ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
+                Every shilling is a journal entry.
+              </h2>
+              <p className="mt-5 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
+                A mistake is corrected by posting a reversal that points back at
+                the original, so the history of what you billed and why survives
+                every correction an accountant makes in month three.
+              </p>
+              <p className="mt-4 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
+                And the database refuses to commit an entry whose debits do not
+                equal its credits. That is not a rule the code follows and might
+                forget.
+              </p>
+              <div className="mt-8">
+                <SiteButton href="/platform#billing" variant="secondary">
+                  How billing works →
+                </SiteButton>
+              </div>
+            </div>
+
+            <Ledger />
+          </div>
+        </div>
+      </section>
+
+      {/* -------------------------------------------------------------------
+          WHAT YOU GET.
+
+          The dashboard screenshot used to sit here. A picture of the product
+          is worth having on the platform page, where a reader is deciding
+          whether to look, and worth nothing on the home page, where they
+          are deciding whether to stay — it is 300 KB of pixels saying
+          something four sentences say better.
+
+          These four lines are the whole product, and they are honest about
+          the part of it that is not finished.
+          ------------------------------------------------------------------- */}
+      <section className="relative border-y border-site-hair bg-site-panel/30">
+        <ColumnLines fade />
+        <div className="relative mx-auto max-w-site px-gutter py-section">
+          <Eyebrow>What you get</Eyebrow>
+          <h2 className="display mt-4 max-w-[16ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
+            What you get on day one.
+          </h2>
+
+          <ul className="mt-10 divide-y divide-site-hair border-y border-site-hair">
+            {[
+              "A ledger that balances, or an entry that is refused.",
+              "Isolation enforced by the database, not by the screen.",
+              "M-Pesa collection, MikroTik provisioning and a portal of your own.",
+              "A named list of what is not built yet.",
+            ].map((line, index) => (
+              <li
+                key={line}
+                className="flex items-baseline gap-4 py-5 text-[16.5px] leading-relaxed text-site-ink"
+              >
+                <span className="font-mono text-[11px] text-site-faint">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="text-site-muted">{line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-10">
+            <SiteButton href="/platform" variant="secondary">
+              See the platform →
+            </SiteButton>
+          </div>
+        </div>
+      </section>
+
+      {/* -------------------------------------------------------------------
+          THE RING.
+
+          The one instrument on the page. The number in the middle is the
+          product's whole claim, and the light going round it is the only
+          ornament the page allows itself.
+          ------------------------------------------------------------------- */}
+      <section className="relative overflow-hidden border-y border-site-hair bg-site-panel/40">
+        <ColumnLines fade />
+        <div className="relative mx-auto max-w-site px-gutter py-section">
+          <div className="grid items-center gap-12 lg:grid-cols-[1fr_auto_1fr] lg:gap-16">
+            <div className="lg:text-right">
+              <Eyebrow>Balance</Eyebrow>
+              <p className="mt-4 text-[17px] leading-relaxed text-site-muted">
+                A correction is a reversal, not an edit. The wrong entry stays
+                on the record.
+              </p>
+            </div>
+
+            <MetricRing
+              value="100%"
+              label="Ledger integrity"
+              size={280}
+              className="mx-auto"
+            />
+
+            <div>
+              <Eyebrow>Enforced</Eyebrow>
+              <p className="mt-4 text-[17px] leading-relaxed text-site-muted">
+                The check is in the database. An unbalanced entry is refused at
+                commit.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* -------------------------------------------------------------------
+          THE PRICE.
+          ------------------------------------------------------------------- */}
       <Section
         eyebrow="Pricing"
         title="Three plans, priced by subscriber count."
-        className="border-t border-hair bg-paper"
+        className="border-b border-site-hair"
       >
         <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {PLANS.map((plan) => (
             <div
               key={plan.name}
-              className={`flex flex-col rounded-card border p-7 ${
+              className={`flex flex-col rounded-[14px] border p-7 ${
                 plan.featured
-                  ? "border-viridian/40 bg-bone shadow-card"
-                  : "border-hair bg-paper"
+                  ? "border-site-accent/40 bg-site-panel shadow-site-glow"
+                  : "border-site-hair bg-site-panel/50"
               }`}
             >
               <Eyebrow>{plan.subscribers}</Eyebrow>
-              <h3 className="display mt-3 text-[26px] leading-tight text-ink">
+              <h3 className="display mt-3 text-[26px] leading-tight text-site-ink">
                 {plan.name}
               </h3>
               <div className="mt-5 flex items-baseline gap-2">
-                <span className="font-mono text-[30px] leading-none tracking-tight text-ink tabular">
+                <span className="font-mono text-[30px] leading-none tracking-tight text-site-ink tabular">
                   {plan.price}
                 </span>
-                <span className="text-sm text-ink-faint">per month</span>
+                <span className="text-sm text-site-faint">per month</span>
               </div>
 
-              <ul className="mt-6 space-y-2.5 border-t border-hair pt-5">
+              <ul className="mt-6 space-y-2.5 border-t border-site-hair pt-5">
                 {plan.includes.map((item) => (
                   <li
                     key={item}
-                    className="flex gap-2.5 text-[14.5px] leading-relaxed text-ink-muted"
+                    className="flex gap-2.5 text-[14.5px] leading-relaxed text-site-muted"
                   >
                     <span
                       aria-hidden="true"
-                      className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-viridian"
+                      className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-site-accent"
                     />
                     <span>{item}</span>
                   </li>
@@ -421,11 +542,11 @@ export default function HomePage() {
           ))}
         </div>
 
-        <p className="mt-8 text-[13.5px] text-ink-faint">
+        <p className="mt-8 text-[13.5px] text-site-faint">
           Excludes KRA eTIMS certification and provider charges.{" "}
           <a
             href="/pricing"
-            className="font-medium text-ink-muted underline underline-offset-2 hover:text-ink"
+            className="font-medium text-site-muted underline underline-offset-2 hover:text-site-ink"
           >
             What is and is not included
           </a>
@@ -434,8 +555,8 @@ export default function HomePage() {
       </Section>
 
       <ClosingCta
-        title="Start with one subscriber, then five hundred."
-        body="Create an account and look around the console. It is your router, your subscribers and your money — and you can see all of it before you pay anything."
+        title="Start with one subscriber."
+        body="Create an account and look around the console first. There is nothing to pay."
         primary={{ href: "/sign-up", label: "Create an account" }}
         secondary={{ href: "/pricing", label: "See pricing" }}
       />

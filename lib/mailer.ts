@@ -94,25 +94,41 @@ export async function sendMail(message: Mail): Promise<MailResult> {
 /**
  * The password reset email.
  *
- * The link carries the raw token. The token is useless without the tenant
- * slug, so the link carries that too — which is what makes it tenant-scoped
- * and not replayable against another operator.
+ * The link carries the raw token. The token is useless without the
+ * token hash stored against it, so the link is a single-use secret —
+ * which means it is global to the person and carries no tenant. The
+ * credential is on the identity, so the reset is too.
+ *
+ * The same email serves the CLAIM flow, where the person is setting
+ * their first password rather than replacing an existing one. The
+ * wording differs, because "reset" would be a lie for somebody who has
+ * never had one.
  */
 export function passwordResetEmail(params: {
   to: string;
   fullName?: string;
   resetUrl: string;
   expiresAt: Date;
+  kind?: "reset" | "claim";
 }): Mail {
   const minutes = Math.max(
     1,
     Math.round((params.expiresAt.getTime() - Date.now()) / 60000),
   );
 
+  const claim = params.kind === "claim";
+  const subject = claim
+    ? "Set your Tenvik password"
+    : "Reset your Tenvik password";
+  const heading = claim ? "Set your password" : "Set a new password";
+  const intro = claim
+    ? "Your Tenvik account is ready. Choose a password and you are in."
+    : "Use the link below to set a new Tenvik password.";
+
   const text = [
     `Hello${params.fullName ? ` ${params.fullName}` : ""},`,
     "",
-    "Use the link below to set a new Tenvik password.",
+    intro,
     "",
     params.resetUrl,
     "",
@@ -124,17 +140,16 @@ export function passwordResetEmail(params: {
 
   const html = `
 <div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
-  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Password reset</p>
-  <h1 style="font-size:26px; margin:16px 0 8px">Set a new password</h1>
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">${claim ? "Account setup" : "Password reset"}</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">${heading}</h1>
   <p style="font-size:15px; line-height:1.6; color:#5A6470">
-    Hello${params.fullName ? ` ${params.fullName}` : ""}, use the button below to set a new
-    Tenvik password. It works once and expires in ${minutes} minutes.
+    Hello${params.fullName ? ` ${params.fullName}` : ""}, ${intro} It works once and expires in ${minutes} minutes.
   </p>
   <p style="margin:28px 0">
     <a href="${params.resetUrl}"
        style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
               padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
-      Set a new password
+      ${heading}
     </a>
   </p>
   <p style="font-size:13px; color:#8A8F98">
@@ -149,7 +164,142 @@ export function passwordResetEmail(params: {
 
   return {
     to: params.to,
-    subject: "Reset your Tenvik password",
+    subject,
+    text,
+    html,
+  };
+}
+
+/**
+ * The invitation email.
+ *
+ * The link carries the invitation token. The token IS the secret — the
+ * address is only where the link is sent — so the wording says so
+ * plainly: anybody with the link can use it, which is why the
+ * invitation expires, is single use, and can be revoked.
+ */
+export function invitationEmail(params: {
+  to: string;
+  organisationName: string;
+  inviterName: string;
+  acceptUrl: string;
+  role: string;
+  expiresAt: Date;
+}): Mail {
+  const days = Math.max(
+    1,
+    Math.round((params.expiresAt.getTime() - Date.now()) / 86_400_000),
+  );
+
+  const text = [
+    `Hello,`,
+    "",
+    `${params.inviterName} has invited you to join ${params.organisationName} on Tenvik as a ${params.role}.`,
+    "",
+    params.acceptUrl,
+    "",
+    `The link works once and expires in ${days} days.`,
+    "If you were not expecting this, ignore this message — nothing has changed.",
+    "",
+    `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
+  ].join("\n");
+
+  const html = `
+<div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Organisation invitation</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">You have been invited to ${params.organisationName}</h1>
+  <p style="font-size:15px; line-height:1.6; color:#5A6470">
+    ${params.inviterName} invited you to join as a ${params.role}. Sign in, then open the link below to accept.
+  </p>
+  <p style="margin:28px 0">
+    <a href="${params.acceptUrl}"
+       style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
+              padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
+      Accept the invitation
+    </a>
+  </p>
+  <p style="font-size:13px; color:#8A8F98">
+    If the button does not work, paste this into your browser:<br />
+    <span style="color:#0C1013">${params.acceptUrl}</span>
+  </p>
+  <p style="font-size:13px; color:#8A8F98; border-top:1px solid #E6E1D6; padding-top:16px; margin-top:28px">
+    The link works once and expires in ${days} days. If you were not expecting this, ignore this message.<br />
+    Tenvik support · ${supportEmail()} · ${supportPhone()}
+  </p>
+</div>`.trim();
+
+  return {
+    to: params.to,
+    subject: `You have been invited to ${params.organisationName} on Tenvik`,
+    text,
+    html,
+  };
+}
+
+/**
+ * The email change email.
+ *
+ * It goes to BOTH the old address and the new one. Somebody who
+ * controls only the new address cannot finish the change on their own,
+ * and somebody who controls only the old address cannot quietly move
+ * the account away from its owner.
+ */
+export function emailChangeEmail(params: {
+  to: string;
+  fullName?: string;
+  currentEmail: string;
+  nextEmail: string;
+  confirmUrl: string;
+  expiresAt: Date;
+}): Mail {
+  const minutes = Math.max(
+    1,
+    Math.round((params.expiresAt.getTime() - Date.now()) / 60000),
+  );
+
+  const text = [
+    `Hello${params.fullName ? ` ${params.fullName}` : ""},`,
+    "",
+    `A request was made to change the email address on your Tenvik account from ${params.currentEmail} to ${params.nextEmail}.`,
+    "",
+    "If that was you, confirm it here:",
+    "",
+    params.confirmUrl,
+    "",
+    `The link is valid for ${minutes} minutes and can be used once.`,
+    "If it was not you, ignore this message — your address has not changed, and somebody else cannot change it without this link.",
+    "",
+    `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
+  ].join("\n");
+
+  const html = `
+<div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Email address</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">Confirm your new address</h1>
+  <p style="font-size:15px; line-height:1.6; color:#5A6470">
+    Hello${params.fullName ? ` ${params.fullName}` : ""}, a request was made to change the email address on your Tenvik account from
+    <strong>${params.currentEmail}</strong> to <strong>${params.nextEmail}</strong>.
+  </p>
+  <p style="margin:28px 0">
+    <a href="${params.confirmUrl}"
+       style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
+              padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
+      Confirm the change
+    </a>
+  </p>
+  <p style="font-size:13px; color:#8A8F98">
+    If the button does not work, paste this into your browser:<br />
+    <span style="color:#0C1013">${params.confirmUrl}</span>
+  </p>
+  <p style="font-size:13px; color:#8A8F98; border-top:1px solid #E6E1D6; padding-top:16px; margin-top:28px">
+    The link works once and expires in ${minutes} minutes. If you did not ask for this, ignore this message — your address has not changed.<br />
+    Tenvik support · ${supportEmail()} · ${supportPhone()}
+  </p>
+</div>`.trim();
+
+  return {
+    to: params.to,
+    subject: "Confirm your new Tenvik email address",
     text,
     html,
   };

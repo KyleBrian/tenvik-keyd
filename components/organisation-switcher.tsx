@@ -24,8 +24,18 @@
  * scoped to it. A client-side navigation would keep the old page's
  * data on screen while the new organisation's shell was around, which is
  * exactly the mistake this switcher exists to prevent.
+ *
+ * THE SWITCHER IS NOT THE ONLY WAY TO SEE YOUR ORGANISATIONS
+ *
+ * There is a page for that: /organisations. The switcher is a
+ * convenience for the person already inside a console; the page is the
+ * place you go when you want to see all of them, create another one, or
+ * accept an invitation into one. Both are needed: a person with no
+ * organisation has no switcher to look at, and a person with five has
+ * more than a dropdown should carry.
  */
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -106,12 +116,75 @@ export function OrganisationSwitcher({
   }, [open]);
 
   if (organisations.length <= 1) {
+    // One organisation, or none. The label is enough for the CURRENT one,
+    // but the person still needs a way to the list and to creating
+    // another — so the dropdown stays, with fewer rows in it.
     return (
-      <div className="min-w-0">
-        <div className="truncate text-sm font-semibold text-zinc-50">
-          {currentName}
-        </div>
-        <div className="text-[12px] text-zinc-500">ISP Billing Platform</div>
+      <div className="relative min-w-0" ref={container}>
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-zinc-50">
+              {currentName}
+            </span>
+            <span className="block text-[12px] text-zinc-500">
+              {organisations.length === 1
+                ? `${organisations[0]!.role.replace(/_/g, " ")} · 1 organisation`
+                : "No organisation yet"}
+            </span>
+          </span>
+          <span className="shrink-0 text-[10px] text-zinc-500">
+            {open ? "▲" : "▼"}
+          </span>
+        </button>
+
+        {open ? (
+          <div
+            role="listbox"
+            className="absolute left-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/60"
+          >
+            {organisations.map((organisation) => (
+              <div
+                key={organisation.tenantId}
+                role="option"
+                aria-selected
+                className="flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] text-zinc-100">
+                    {organisation.name}
+                  </span>
+                  <span className="block truncate text-[12px] text-zinc-500">
+                    {organisation.role.replace(/_/g, " ")}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[11px] text-emerald-400">
+                  current
+                </span>
+              </div>
+            ))}
+
+            <div className="border-t border-zinc-800 bg-zinc-900">
+              <Link
+                href="/organisations"
+                className="block px-3 py-2.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-zinc-800/70 hover:text-zinc-50"
+              >
+                All my organisations
+              </Link>
+              <Link
+                href="/organisations#create"
+                className="block border-t border-zinc-800 px-3 py-2.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-zinc-800/70 hover:text-zinc-50"
+              >
+                Create organisation
+              </Link>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -230,6 +303,22 @@ export function OrganisationSwitcher({
               ) : null}
             </button>
           ))}
+
+          {/* The two ways out of the dropdown. */}
+          <div className="border-t border-zinc-800 bg-zinc-900">
+            <Link
+              href="/organisations"
+              className="block px-3 py-2.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-zinc-800/70 hover:text-zinc-50"
+            >
+              All my organisations
+            </Link>
+            <Link
+              href="/organisations#create"
+              className="block border-t border-zinc-800 px-3 py-2.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-zinc-800/70 hover:text-zinc-50"
+            >
+              Create organisation
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>

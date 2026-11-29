@@ -7,7 +7,16 @@
  * The switch is NOT a way to get into an organisation the person does
  * not belong to. The membership is checked first, and the request is
  * refused if there is no active membership for the tenant they asked
- * for. This is the check that keeps a session from being a skeleton key.
+ * for. This is the check that keeps a session from being a skeleton
+ * key.
+ *
+ * IT WORKS FROM A TENANT-LESS SESSION
+ *
+ * A person who has signed up but has not joined an organisation has no
+ * organisation to switch FROM, and they still need to get INTO one.
+ * So the switch is made from the membership and the identity, not from
+ * the session's current organisation — and the session it produces is
+ * pinned to the new one.
  *
  * A NEW SESSION IS ISSUED, and the old one is revoked.
  *
@@ -27,7 +36,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import {
-  apiStaff,
+  apiIdentity,
   createSession,
   requestContext,
   revokeSession,
@@ -37,12 +46,7 @@ import {
   organisationCookieOptions,
 } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import {
-  identityForStaff,
-  recordOrganisationUse,
-  staffFor,
-} from "@/lib/identity";
-import { audit, auditContext } from "@/lib/audit";
+import { membershipFor, recordOrganisationUse, staffFor } from "@/lib/identity";
 import { getPrisma } from "@/lib/db";
 
 const Body = z.object({
@@ -52,13 +56,13 @@ const Body = z.object({
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const session = await apiStaff();
+  const session = await apiIdentity();
   if (!session) {
     return json({ error: "unauthorised" }, { status: 401 });
   }
 
   const limited = await limit(request, BUDGETS.general, {
-    tenantId: session.tenantId,
+    identityId: session.identityId,
   });
   if (limited) return limited;
 
@@ -97,26 +101,12 @@ export async function POST(request: Request) {
   // The membership check. Without it the endpoint would let a signed-in
   // person into any organisation in the platform by guessing an id.
   //
-  // The session points at a STAFF row, and the staff row for the target
-  // organisation is found through the person's IDENTITY — that is the
-  // link between one person and several organisations. Passing the staff
-  // id where the identity id belongs finds the staff row in the wrong
-  // organisation, and the switch is refused for a person who is a
-  // perfectly good member of the target.
-  const identityId = await identityForStaff(session.staffUserId);
-  const staff = identityId
-    ? await staffFor(identityId, targetTenantId)
-    : null;
+  // The membership is what grants access, so it is what is checked. The
+  // staff row is then resolved from it — the staff row carries the ROLE,
+  // and the role is per-organisation.
+  const membership = await membershipFor(session.identityId, targetTenantId);
 
-  if (!staff || staff.status !== "active") {
-    await audit(
-      auditContext(session, request),
-      "auth.switch_denied",
-      "tenant",
-      targetTenantId,
-      { after: { reason: "no_active_membership" } },
-    );
-
+  if (!membership || membership.status !== "active") {
     return json(
       {
         error: "forbidden",
@@ -126,10 +116,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const staff = await staffFor(session.identityId, targetTenantId);
+
+  if (!staff || staff.status !== "active") {
+    return json(
+      {
+        error: "forbidden",
+        message: "Your access to that organisation is not active",
+      },
+      { status: 403 },
+    );
+  }
+
   const ctx = await requestContext();
 
   try {
     const { token, expiresAt } = await createSession({
+      identityId: session.identityId,
       staffUserId: staff.id,
       tenantId: targetTenantId,
       ...ctx,
@@ -146,17 +149,7 @@ export async function POST(request: Request) {
 
     // The organisation they have just used becomes the one they land in
     // next time, so the ordering stays true.
-    if (identityId) {
-      await recordOrganisationUse(identityId, targetTenantId);
-    }
-
-    await audit(
-      auditContext(session, request),
-      "auth.switched_organisation",
-      "tenant",
-      targetTenantId,
-      { after: { from: session.tenantId } },
-    );
+    await recordOrganisationUse(session.identityId, targetTenantId);
 
     const response = NextResponse.json({
       ok: true,
@@ -171,11 +164,10 @@ export async function POST(request: Request) {
 
     // The choice is remembered in the platform's own cookie.
     //
-    // It has to be, because the organisation a sign-in lands in has to be
-    // the same one every time — including for a person who signs in
-    // through Clerk, where there is no platform session to carry it.
-    // Without this, the switch would last until the next sign-in and
-    // then the person would be quietly moved back.
+    // It has to be, because the organisation a sign-in lands in has to
+    // be the same one every time. Without this, the switch would last
+    // until the next sign-in and then the person would be quietly moved
+    // back.
     response.cookies.set(
       ORGANISATION_COOKIE_NAME,
       targetSlug?.slug ?? "",

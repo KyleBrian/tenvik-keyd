@@ -15,20 +15,15 @@
  * An operator who registered through the website could not get into the
  * console they had just paid for.
  *
- * The old widget's fallback linked the sign-in page to itself, which is
- * the worst version of the same bug: a button that reloads the page it
- * is on, and says "Operator sign-in".
+ * IT IS THE ONLY SIGN-IN
  *
- * WHY IT IS OFFERED EVEN WHEN CLERK IS ON
+ * There used to be a second one, offered by a third party, and the
+ * platform stitched the two accounts together by matching email
+ * addresses. That stitch was the authorisation hole: a lookup by
+ * address is a lookup by something anybody can type.
  *
- * Because the two are not the same thing. Clerk is the website's account
- * layer. The platform's scrypt session is the console's. An operator who
- * registered through /sign-up has a password and possibly no Clerk
- * account, and must not be locked out of their own console by a
- * deployment's choice of sign-in provider.
- *
- * So: Clerk is offered first when it is configured, and this is always
- * available underneath it.
+ * So there is one account layer now — an identity, one password, one
+ * session — and this is its form.
  *
  * WHY IT IS A PLAIN FORM POST
  *
@@ -38,87 +33,52 @@
  * script is blocked by an extension. The page is a page.
  */
 
-import { useState } from "react";
-
 export function OperatorSignIn({
   next,
   error,
-  /** Whether Clerk is offering a sign-in above this form. */
-  clerkAvailable,
 }: {
   next?: string;
   error?: string;
-  clerkAvailable: boolean;
 }) {
-  const [show, setShow] = useState(!clerkAvailable);
-
-  if (clerkAvailable && !show) {
-    return (
-      <button
-        type="button"
-        onClick={() => setShow(true)}
-        className="focus-ring w-full min-h-control rounded-xl border border-hair bg-paper px-4 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-faint [@media(pointer:coarse)]:min-h-control-touch"
-      >
-        Sign in with your password instead
-      </button>
-    );
-  }
-
   return (
     <form action="/api/auth/login" method="post" className="space-y-5">
       {next ? <input type="hidden" name="next" value={next} /> : null}
 
       {error ? (
-        <p className="rounded-xl border border-copper/30 bg-copper-wash px-4 py-3 text-[14px] leading-relaxed text-ink">
+        <p className="rounded-xl border border-site-copper/30 bg-site-copper/[0.07] px-4 py-3 text-[14px] leading-relaxed text-site-ink">
           {error}
         </p>
       ) : null}
 
-      {clerkAvailable ? (
-        <p className="text-[13px] leading-relaxed text-ink-faint">
-          Or sign in with the email and password you registered with.
-        </p>
-      ) : null}
-
       <label className="block">
-        <span className="eyebrow block">Email</span>
+        <span className="site-label block">Email</span>
         <input
           type="email"
           name="email"
           required
           autoComplete="email"
           placeholder="you@yourisp.co.ke"
-          className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 h-control w-full rounded-xl border border-site-hair bg-site-panel px-4 text-[15px] text-site-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-site-faint focus:border-site-accent"
         />
       </label>
 
       <label className="block">
-        <span className="eyebrow block">Password</span>
+        <span className="site-label block">Password</span>
         <input
           type="password"
           name="password"
           required
           autoComplete="current-password"
-          className="mt-2.5 h-control w-full rounded-xl border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
+          className="mt-2.5 h-control w-full rounded-xl border border-site-hair bg-site-panel px-4 text-[15px] text-site-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-site-faint focus:border-site-accent"
         />
       </label>
 
       <button
         type="submit"
-        className="focus-ring w-full min-h-control rounded-xl bg-viridian px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-viridian-dark [@media(pointer:coarse)]:min-h-control-touch"
+        className="focus-ring w-full min-h-control rounded-xl bg-site-accent px-4 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight [@media(pointer:coarse)]:min-h-control-touch"
       >
         Sign in to the console
       </button>
-
-      {clerkAvailable ? (
-        <button
-          type="button"
-          onClick={() => setShow(false)}
-          className="w-full text-[13px] text-ink-muted transition-colors duration-150 hover:text-ink"
-        >
-          Use the other sign-in instead
-        </button>
-      ) : null}
     </form>
   );
 }

@@ -1,44 +1,26 @@
 import type { Metadata } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
-import { clerkEnabled } from "@/lib/clerk-config";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 
 /**
  * The document shell.
  *
- * One place defines the font, the colour scheme and the provider, so the
- * marketing site, the operator console and the customer portal all sit
- * inside the same document.
+ * One place defines the font and the colour scheme, so the marketing
+ * site, the operator console and the customer portal all sit inside the
+ * same document.
  *
- * ON CLERK
- * --------
- * Clerk is the account layer for the WEBSITE: the person signing up to
- * evaluate Tenvik, the organisation they belong to, their sign-in and their
- * profile.
+ * THERE IS NO PROVIDER HERE, AND THAT IS THE POINT
  *
- * It is deliberately NOT the platform's own authentication. The operator
- * console authenticates staff against the `sessions` table with scrypt, and
- * the customer portal authenticates subscribers with a one-time SMS PIN.
- * Those are the platform's security controls and they are verified by the
- * integration gate. Replacing them with a third-party session would be a
- * downgrade, not an upgrade.
+ * There used to be a third-party account provider wrapped around the
+ * whole application, and it was the account layer for the WEBSITE while
+ * the platform kept its own sessions for the console. Two credential
+ * models, live at once, joined by an email match.
  *
- * Because the Clerk CLI needs an interactive browser sign-in to pull the
- * keys for the selected dashboard application, the provider is mounted only
- * when the keys are actually present. Without them the site still renders,
- * still works, and says so plainly on the sign-in pages — instead of
- * crashing every page in the application with a missing-key error.
+ * Now there is one: an identity, one password, one session. The
+ * operator console, the organisation home and the account settings all
+ * use it, and the customer portal keeps its own SMS PIN because a
+ * subscriber is not an operator.
  */
-// Clerk is the WEBSITE's account layer, and it is optional. It is mounted
-// only when it is switched on deliberately — see lib/clerk-config.ts for why
-// the keys being present is not enough.
-//
-// The operator console signs operators in with the platform's own scrypt
-// sessions and the customer portal signs subscribers in with its own SMS
-// PIN. Neither of them has ever needed Clerk, and neither of them should
-// be able to break because a key ended up in the environment.
-const clerkConfigured = clerkEnabled();
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -117,10 +99,12 @@ export default function RootLayout({
 
           THE THREE FACES.
 
-          Archivo is asked for with its width axis (wdth 62.5–125) so the
-          display face can be set at 87.5% — condensed, the way a heading on
-          an equipment label or an invoice is set. It is the marketing
-          site's statement face.
+          Outfit is the statement face. It is a plain grotesk at its normal
+          width, which is the point: a headline set in a condensed face
+          reads as a display treatment, and a page of display treatments
+          reads as a template. Outfit at 600 is the ordinary weight of an
+          ordinary good headline, and it is what makes the rest of the
+          page look deliberate rather than dressed up.
 
           Figtree is the product's interface sans: names, labels, buttons,
           body copy. It is quiet at 12px, which is the size the console
@@ -132,7 +116,7 @@ export default function RootLayout({
         */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,400..800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
         {/*
@@ -162,30 +146,7 @@ export default function RootLayout({
           <style>{`[data-reveal]{opacity:1!important;transform:none!important}`}</style>
         </noscript>
       </head>
-      <body className="min-h-screen bg-bone text-ink">
-        {clerkConfigured ? (
-          <ClerkProvider
-            localization={{
-              signIn: {
-                start: {
-                  title: "Sign in to Tenvik",
-                  subtitle: "Welcome back. Sign in to continue.",
-                },
-              },
-              signUp: {
-                start: {
-                  title: "Create your Tenvik account",
-                  subtitle: "Start managing your ISP with Tenvik.",
-                },
-              },
-            }}
-          >
-            {children}
-          </ClerkProvider>
-        ) : (
-          children
-        )}
-      </body>
+      <body className="min-h-screen bg-site-ground text-site-ink">{children}</body>
     </html>
   );
 }

@@ -26,7 +26,7 @@ import { ROUTES } from "@/lib/routes";
 
 const INDEXABLE = [
   "/",
-  "/integrations",
+  "/platform",
   "/pricing",
   "/docs",
   "/contact",

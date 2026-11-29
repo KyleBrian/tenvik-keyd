@@ -112,8 +112,46 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
+
+# The scripts, one by one.
+#
+# This used to copy the whole `scripts/` directory, and that put the
+# development tooling into the production image: the console seeder
+# (which creates an operator with a KNOWN PASSWORD), the end-to-end
+# harnesses, the live verification scripts, the sandbox Postgres
+# bootstrap, the deployment gate and the console screenshotter.
+#
+# None of them belong in a running product. The seeder is the one that
+# matters: `scripts/seed-console.ts` creates an operator called
+# "operator@riverside.co.ke" with the password "Tenvik#2026". One
+# `npm run db:seed` away from being a real, signed-in administrator of a
+# real tenant, in an image that ships it.
+#
+# So the list is an ALLOWLIST rather than a blocklist. A blocklist has to
+# be updated every time a script is added, and the failure mode is
+# silent: the new script ships, and nobody notices until somebody reads
+# the Dockerfile. An allowlist fails closed — a new script does not ship
+# until somebody has decided that it should.
+#
+# What is here is what the container actually runs:
+#
+#   entrypoint.sh        the container's own entrypoint
+#   apply-migrations.mjs the schema, applied before the first request
+#   load-env.mjs         its dependency
+#   migrations.mjs       its dependency
+#   worker.sh            the worker's own entrypoint
+#   collector-agent.mjs  the agent that runs AT a site
+#
+# The operator tooling — backups, restore drills, the gate, the live
+# verifiers, the seeder — is run from a checkout, not from the image.
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/entrypoint.sh ./scripts/entrypoint.sh
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/apply-migrations.mjs ./scripts/apply-migrations.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/load-env.mjs ./scripts/load-env.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/migrations.mjs ./scripts/migrations.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/worker.sh ./scripts/worker.sh
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/collector-agent.mjs ./scripts/collector-agent.mjs
+RUN chmod +x /app/scripts/entrypoint.sh /app/scripts/worker.sh
 
 # The backups directory. It is a volume in the deployment, so a `pg_dump`
 # written here survives a container restart.

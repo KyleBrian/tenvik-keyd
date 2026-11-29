@@ -149,29 +149,29 @@ export function Ledger({ className = "" }: { className?: string }) {
 
   return (
     <figure className={`min-w-0 ${className}`}>
-      <div className="overflow-hidden rounded-card border border-hair bg-paper shadow-lift">
+      <div className="overflow-hidden rounded-[14px] border border-site-hair bg-site-panel shadow-site">
         {/* The head of the sheet. */}
-        <div className="flex items-baseline justify-between gap-4 border-b border-hair px-5 py-3">
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
+        <div className="flex items-baseline justify-between gap-4 border-b border-site-hair px-5 py-3">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-site-faint">
             Journal
           </span>
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-site-faint">
             {MONTH}
           </span>
         </div>
 
         {/* The column heads. */}
-        <div className={`${COLUMNS} border-b border-hair px-5 pt-3 pb-2`}>
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+        <div className={`${COLUMNS} border-b border-site-hair px-5 pt-3 pb-2`}>
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
             Ref
           </span>
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
             Account
           </span>
-          <span className="text-right font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+          <span className="text-right font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
             Debit
           </span>
-          <span className="text-right font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+          <span className="text-right font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
             Credit
           </span>
         </div>
@@ -183,26 +183,26 @@ export function Ledger({ className = "" }: { className?: string }) {
               <div className={COLUMNS}>
                 <span
                   className={`font-mono text-[11px] tabular ${
-                    posting.outstanding ? "text-copper-deep" : "text-ink-faint"
+                    posting.outstanding ? "text-site-copper" : "text-site-faint"
                   }`}
                 >
                   {posting.ref}
                 </span>
-                <span className="text-[13px] leading-tight text-ink">
+                <span className="text-[13px] leading-tight text-site-ink">
                   {posting.debit}
                 </span>
-                <span className="text-right font-mono text-[11.5px] tabular text-ink sm:text-[12.5px]">
+                <span className="text-right font-mono text-[11.5px] tabular text-site-ink sm:text-[12.5px]">
                   {amount(posting.amount)}
                 </span>
                 <span />
               </div>
               <div className={COLUMNS}>
                 <span />
-                <span className="text-[13px] leading-tight text-ink-muted">
+                <span className="text-[13px] leading-tight text-site-muted">
                   {posting.credit}
                 </span>
                 <span />
-                <span className="text-right font-mono text-[11.5px] tabular text-ink-muted sm:text-[12.5px]">
+                <span className="text-right font-mono text-[11.5px] tabular text-site-muted sm:text-[12.5px]">
                   {amount(posting.amount)}
                 </span>
               </div>
@@ -211,24 +211,24 @@ export function Ledger({ className = "" }: { className?: string }) {
         </div>
 
         {/* The totals. */}
-        <div className="border-t border-hair px-5 pt-3 pb-4">
+        <div className="border-t border-site-hair px-5 pt-3 pb-4">
           <div className={COLUMNS}>
             <span />
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
               Total debits
             </span>
-            <span className="text-right font-mono text-[11.5px] tabular text-ink sm:text-[12.5px]">
+            <span className="text-right font-mono text-[11.5px] tabular text-site-ink sm:text-[12.5px]">
               {amount(totals.debits)}
             </span>
             <span />
           </div>
           <div className={`${COLUMNS} mt-1.5`}>
             <span />
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-site-faint">
               Total credits
             </span>
             <span />
-            <span className="text-right font-mono text-[11.5px] tabular text-ink sm:text-[12.5px]">
+            <span className="text-right font-mono text-[11.5px] tabular text-site-ink sm:text-[12.5px]">
               {amount(totals.credits)}
             </span>
           </div>
@@ -236,18 +236,18 @@ export function Ledger({ className = "" }: { className?: string }) {
 
         {/* The tie-out. This is the whole point of the product, so it is the
             one thing on the sheet that is allowed to be green. */}
-        <div className="flex items-center justify-between gap-4 border-t border-viridian/25 bg-viridian-wash px-5 py-3">
-          <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-viridian">
+        <div className="flex items-center justify-between gap-4 border-t border-site-accent/25 bg-site-accent/[0.08] px-5 py-3">
+          <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-site-accent">
             <span aria-hidden="true">✓</span>
             Balanced
           </span>
-          <span className="font-mono text-[12.5px] tabular text-viridian">
+          <span className="font-mono text-[12.5px] tabular text-site-accent">
             difference {amount(Math.abs(difference))}
           </span>
         </div>
       </div>
 
-      <figcaption className="mt-3 text-[13px] leading-relaxed text-ink-faint">
+      <figcaption className="mt-3 text-[13px] leading-relaxed text-site-faint">
         Riverside Broadband, one month posted. KES {amount(totals.revenue)} — the
         same figure the console below shows as MRR, and KES {amount(ARPU)} per
         subscriber.
