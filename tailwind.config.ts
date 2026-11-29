@@ -239,6 +239,60 @@ const config: Config = {
         wash: "#F7EFE7",
         deep: "#9E5228",
       },
+
+      // ---------------------------------------------------------------------
+      // THE MARKETING SITE'S DARK GROUND.
+      //
+      // ONE BLOCK, ONE PLACE. Everything the public site looks like — the
+      // ground, the panel, the hairline, the accent, the four chip colours —
+      // is decided here and nowhere else. Change a value in this block and
+      // every marketing page changes with it; no page owns a colour.
+      //
+      // WHY A SEPARATE NAMESPACE, AND NOT `bone`/`paper`
+      //
+      // Because `bone` and `paper` are not only the marketing site: the
+      // customer portal is built on the same light surfaces, and it is a
+      // product surface, not a brochure. Flipping those values would drag
+      // the subscriber's phone screen into the redesign, which was not the
+      // brief. So the site gets its own scale and the portal keeps its own.
+      //
+      // WHY NEAR-BLACK AND NOT THE OLD PAPER GROUND
+      //
+      // The site had a cool paper ground, a condensed grotesque and a green
+      // accent. It was competent and it read like every other SaaS site.
+      // The dark ground is not a fashion choice — it is what lets ONE
+      // luminous accent carry the whole page, which is the arrangement the
+      // design is built on: black ground, hairline structure, and colour
+      // used only where something happens.
+      //
+      // The text steps were set against the ground rather than eyeballed:
+      //
+      //   ink     #F3F6FA   19.0:1   headings
+      //   muted   #9AA4B2    8.1:1   body
+      //   faint   #7A8391    5.3:1   eyebrows, labels, captions
+      //   accent  #3BE0A4   12.0:1   the accent that carries words
+      //   copper  #E08A4B    7.7:1   attention
+      //
+      // The accent is the brand's viridian, lifted for a black ground — the
+      // same green the console calls emerald-300, one step further up, so
+      // that it glows instead of sitting on the page.
+      site: {
+        ground: "#05060A",
+        panel: "#0A0C12",
+        raised: "#10141B",
+        hair: "#1A1F29",
+        rule: "#2B323E",
+        ink: "#F3F6FA",
+        muted: "#9AA4B2",
+        faint: "#7A8391",
+        accent: "#3BE0A4",
+        accentLight: "#5BEBB8",
+        accentDeep: "#1F6F5C",
+        copper: "#E08A4B",
+        blue: "#5B9DFF",
+        magenta: "#FF6BA8",
+        amber: "#FFB547",
+      },
     },
     extend: {
       /**
@@ -281,19 +335,21 @@ const config: Config = {
       },
 
       fontFamily: {
-        // ARCHIVO, CONDENSED, FOR THE STATEMENTS.
+        // OUTFIT, FOR THE STATEMENTS.
         //
-        // The site used a high-contrast serif for its headlines, which with
-        // a warm ground made it read as every other software company. This
-        // product is about records — a ledger, a journal, a receipt — and
-        // the typeface of records is not a serif. It is the condensed
-        // grotesque on an equipment label and the heading of an invoice.
+        // A plain grotesk at its normal width.
         //
-        // Archivo is variable, and the width axis is used: 87.5%, which is
-        // `font-stretch-semi-condensed`. At the sizes these headlines run,
-        // a narrow face lets a long sentence sit in a short measure without
-        // the line breaks turning ragged.
-        display: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
+        // The site had a serif, then a condensed grotesque at 87.5% width.
+        // Both were display treatments, and both made every headline look
+        // like a headline somebody had styled rather than a sentence
+        // somebody had written. At the sizes these run, the condensed
+        // setting also made the wordmark a shape rather than a name.
+        //
+        // Outfit at 600, at its normal width, is the least interesting
+        // choice available and that is why it is the right one: it reads
+        // as a sentence, it sets a long line without turning ragged, and
+        // it does not ask the reader to admire the typeface.
+        display: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
 
         // FIGTREE FOR THE WORDS, IBM PLEX MONO FOR THE FIGURES.
         //
@@ -304,7 +360,7 @@ const config: Config = {
         // Figtree is a UI sans — open, humanist and quiet at 12px, which is
         // the size this console runs its labels at. It replaced IBM Plex
         // Sans, which read as a document face rather than an interface
-        // face. Archivo stays the statement face on the marketing site.
+        // face. Outfit is the statement face on the marketing site.
         sans: ['"Figtree"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ['"IBM Plex Mono"', "ui-monospace", "Menlo", "monospace"],
       },
@@ -323,6 +379,43 @@ const config: Config = {
         // shadow on a dark surface disappears and the card stops being a
         // card.
         console: "var(--shadow-console)",
+
+        // The marketing site's shadows, on a near-black ground.
+        //
+        // A dark drop shadow on a dark ground is invisible, so these are
+        // GLOWS: a ring of light around the edge of the thing, the way a
+        // panel lit from behind would look. The accent glow is used on one
+        // element per page — the thing the page is about.
+        site: "0 0 0 1px rgba(255,255,255,.04), 0 24px 60px -30px rgba(0,0,0,.9)",
+        "site-lift":
+          "0 0 0 1px rgba(255,255,255,.07), 0 40px 80px -40px rgba(0,0,0,1)",
+        "site-glow": "0 0 42px -6px rgba(59,224,164,.42)",
+      },
+
+      // THE SITE'S MOTION.
+      //
+      // Three movements, all of them either decorative or reversible. The
+      // marquee is the only one that loops forever, and it is the one thing
+      // on the page that is allowed to be noise — it is a rule of the
+      // product, not information.
+      keyframes: {
+        marquee: {
+          from: { transform: "translate3d(0,0,0)" },
+          to: { transform: "translate3d(-50%,0,0)" },
+        },
+        "site-pulse": {
+          "0%, 100%": { opacity: "0.35", transform: "scale(1)" },
+          "50%": { opacity: "1", transform: "scale(1.35)" },
+        },
+        "site-sweep": {
+          from: { transform: "translate3d(-120%,0,0)" },
+          to: { transform: "translate3d(320%,0,0)" },
+        },
+      },
+      animation: {
+        marquee: "marquee 38s linear infinite",
+        "site-pulse": "site-pulse 2.6s ease-in-out infinite",
+        "site-sweep": "site-sweep 5.5s cubic-bezier(.4,0,.2,1) infinite",
       },
 
       borderRadius: {

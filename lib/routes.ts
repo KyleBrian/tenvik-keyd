@@ -155,32 +155,12 @@ export const ROUTES: RouteDef[] = [
   // The marketing site. These are public and hidden from the staff sidebar:
   // they belong to the website's own navigation, not to the operator console.
   {
-    path: "/about",
-    label: "About",
-    access: "public",
-    hidden: true,
-    description: "Who builds Tenvik, and what is still unfinished",
-  },
-  {
     path: "/platform",
     label: "Platform",
     access: "public",
     hidden: true,
-    description: "The billing, collection and provisioning layers, and what goes wrong in each",
-  },
-  {
-    path: "/security",
-    label: "Security",
-    access: "public",
-    hidden: true,
-    description: "Tenant isolation, ledger integrity and revocable sessions — plus the gaps, named",
-  },
-  {
-    path: "/integrations",
-    label: "Integrations",
-    access: "public",
-    hidden: true,
-    description: "What Tenvik connects to, and what breaks when it is misconfigured",
+    description:
+      "The billing, collection, network, hotspot and people layers — the security model, and what goes wrong in each",
   },
   {
     path: "/pricing",
@@ -239,13 +219,53 @@ export const ROUTES: RouteDef[] = [
     description: "Website account profile",
   },
   {
-    // Reached straight after sign-up, by an account that has no tenant and
-    // no staff session yet. It creates both, so it cannot require either.
-    path: "/operator/onboarding",
-    label: "Operator setup",
-    access: "public",
+    // The platform home.
+    //
+    // It is NOT in the console sidebar, and it is not in the console
+    // shell: the console is scoped to one organisation, and this page is
+    // about the person — which organisations they are in, what their
+    // account says, whether they have joined anything yet.
+    //
+    // It is reachable with a session that has no organisation in it,
+    // which is the state a new signup is in. The switcher links here,
+    // and the switcher is no longer the only way to see your
+    // organisations.
+    path: "/organisations",
+    label: "Your organisations",
+    access: "authenticated",
     hidden: true,
-    description: "First-run setup for a new operator account",
+    description: "Every organisation you belong to",
+  },
+  {
+    path: "/organisations/[slug]",
+    label: "Organisation",
+    access: "authenticated",
+    dynamic: true,
+    hidden: true,
+    description: "One organisation: its members, its sites and its activity",
+  },
+  {
+    path: "/organisations/[slug]/members",
+    label: "Members",
+    access: "authenticated",
+    dynamic: true,
+    hidden: true,
+    description: "Who is in this organisation, and who has been invited",
+  },
+  {
+    // The invitation link.
+    //
+    // Public, because the page itself handles the person who is not
+    // signed in — it asks them to sign in and keeps the token in the
+    // URL. Bouncing it to the login page from the middleware would
+    // work too, but the page can say what the invitation is FOR, which
+    // a bare login form cannot.
+    path: "/invitations/[token]",
+    label: "Accept an invitation",
+    access: "public",
+    dynamic: true,
+    hidden: true,
+    description: "Join an organisation with an invitation token",
   },
   {
     path: "/login",
@@ -620,6 +640,46 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/sites/bind", label: "Attach a router to a site", access: "authenticated" },
   { path: "/api/auth/organisations", label: "The operator's organisations", access: "authenticated" },
   { path: "/api/auth/switch-organisation", label: "Switch organisation", access: "authenticated" },
+  /*
+   * The platform area.
+   *
+   * These are reachable by a session with no organisation in it, which
+   * is why they are registered as "authenticated" rather than "staff":
+   * a person who has signed up and has not joined an organisation yet
+   * has to be able to list their organisations, create one, and accept
+   * an invitation into one.
+   *
+   * The access control is per-endpoint and it is membership-based: the
+   * membership, not the session's current organisation, is what decides
+   * whether the caller may read or change an organisation.
+   */
+  { path: "/api/organisations", label: "Your organisations", access: "authenticated" },
+  { path: "/api/organisations/[slug]/members", label: "Organisation members", access: "authenticated", dynamic: true },
+  { path: "/api/organisations/[slug]/members/[identityId]", label: "One member", access: "authenticated", dynamic: true },
+  { path: "/api/organisations/[slug]/invites", label: "Create an invitation", access: "authenticated", dynamic: true },
+  { path: "/api/organisations/[slug]/invites/[invitationId]", label: "Revoke an invitation", access: "authenticated", dynamic: true },
+  { path: "/api/organisations/[slug]/archive", label: "Archive an organisation", access: "authenticated", dynamic: true },
+  { path: "/api/invites/accept", label: "Accept an invitation", access: "authenticated" },
+
+  /*
+   * The account area.
+   *
+   * These belong to the person, not to an organisation, so they are
+   * reachable by a session that names no organisation at all: somebody
+   * who has signed up but has not joined an organisation yet still owns
+   * a credential, and still has to be able to change its password, read
+   * its address, list its sessions and delete it.
+   *
+   * They are registered as "authenticated" rather than "staff" for the
+   * same reason the platform area is: the session's organisation is not
+   * what decides whether a person may change their own password.
+   */
+  { path: "/api/account/password", label: "Change your password", access: "authenticated" },
+  { path: "/api/account/email", label: "Change your email address", access: "authenticated" },
+  { path: "/api/account/email/confirm", label: "Confirm an email change", access: "authenticated" },
+  { path: "/api/account/sessions", label: "Your sessions", access: "authenticated" },
+  { path: "/api/account/leave", label: "Leave an organisation", access: "authenticated" },
+  { path: "/api/account/delete", label: "Delete your account", access: "authenticated" },
   { path: "/api/subscriptions/renew", label: "Renew a subscription", access: "authenticated" },
   { path: "/api/network/test", label: "Equipment connectivity test", access: "authenticated" },
   { path: "/api/settings/mpesa", label: "M-Pesa credentials", access: "authenticated" },

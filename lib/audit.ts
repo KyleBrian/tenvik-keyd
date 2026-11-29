@@ -55,7 +55,17 @@ import type { StaffSession } from "./auth";
  * request carries the same actor, the same IP and the same request id.
  */
 export interface AuditContext {
-  tenantId: string;
+  /**
+   * The organisation the action happened in. Null for a platform-level
+   * action — changing your own password, creating an organisation,
+   * accepting an invitation — which happens outside any organisation.
+   */
+  tenantId: string | null;
+  /**
+   * The PERSON who acted. Always present for a human action, and null
+   * for the platform acting by itself.
+   */
+  actorIdentityId: string | null;
   actorStaffId: string | null;
   actorRole: string | null;
   actorEmail: string | null;
@@ -74,9 +84,67 @@ export function auditContext(
 ): AuditContext {
   return {
     tenantId: session.tenantId,
+    actorIdentityId: session.identityId,
     actorStaffId: session.staffUserId,
     actorRole: session.role,
     actorEmail: session.email,
+    ip: request ? requestIp(request) : null,
+    userAgent: request?.headers.get("user-agent") ?? null,
+    requestId: requestId ?? null,
+  };
+}
+
+/**
+ * The context for somebody acting on an organisation they belong to.
+ *
+ * The platform-level actions use platformContext(), which has no
+ * tenant. The organisation actions have one — the organisation the
+ * person is acting in — and the actor's role in it, because "who
+ * changed that member's role, and with what authority" is the first
+ * question anybody asks afterwards.
+ */
+export function organisationContext(params: {
+  identityId: string;
+  email: string | null;
+  role: string | null;
+  tenantId: string;
+  request?: Request;
+  requestId?: string;
+}): AuditContext {
+  return {
+    tenantId: params.tenantId,
+    actorIdentityId: params.identityId,
+    actorStaffId: null,
+    actorRole: params.role,
+    actorEmail: params.email,
+    ip: params.request ? requestIp(params.request) : null,
+    userAgent: params.request?.headers.get("user-agent") ?? null,
+    requestId: params.requestId ?? null,
+  };
+}
+
+/**
+ * The context for a PLATFORM-LEVEL action.
+ *
+ * Changing your own password, creating an organisation, accepting an
+ * invitation — these happen outside any organisation, so there is no
+ * tenant to record. The audit row is written with a null tenant, which
+ * the audit policies allow explicitly: a row with no tenant is a
+ * platform-level event, and it is exactly the kind of thing an audit
+ * log is for.
+ */
+export function platformContext(
+  identityId: string,
+  email: string | null,
+  request?: Request,
+  requestId?: string,
+): AuditContext {
+  return {
+    tenantId: null,
+    actorIdentityId: identityId,
+    actorStaffId: null,
+    actorRole: null,
+    actorEmail: email,
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
@@ -97,6 +165,7 @@ export function systemContext(
 ): AuditContext {
   return {
     tenantId,
+    actorIdentityId: null,
     actorStaffId: null,
     actorRole: null,
     actorEmail: null,
@@ -145,6 +214,22 @@ export type AuditAction =
   | "staff.role_changed"
   | "staff.status_changed"
   | "staff.suspended"
+  // The organisation layer: the platform's own account model.
+  | "organisation.created"
+  | "organisation.archived"
+  | "organisation.restored"
+  | "member.added"
+  | "member.role_changed"
+  | "member.removed"
+  | "invitation.created"
+  | "invitation.accepted"
+  | "invitation.revoked"
+  // The person's own account.
+  | "account.password_changed"
+  | "account.email_changed"
+  | "account.session_revoked"
+  | "account.left_organisation"
+  | "account.deleted"
   // Billing
   | "invoice.generated"
   | "invoice.voided"
@@ -267,6 +352,7 @@ export async function writeAudit(
   await tx.auditLog.create({
     data: {
       tenantId: context.tenantId,
+      actorIdentityId: context.actorIdentityId,
       actorStaffId: context.actorStaffId,
       actorRole: context.actorRole,
       actorEmail: context.actorEmail,
@@ -296,7 +382,34 @@ export async function audit(
   entityId?: string | null,
   payload?: AuditPayload,
 ): Promise<void> {
+  // A platform-level action has no organisation, so there is no tenant
+  // context to set. The row is written with a null tenant, which the
+  // audit policies allow.
+  if (!context.tenantId) {
+    await platformAudit(context, action, entity, entityId, payload);
+    return;
+  }
+
   await withTenant(context.tenantId, (tx) =>
+    writeAudit(tx, context, action, entity, entityId, payload),
+  );
+}
+
+/**
+ * Write an audit row for a platform-level action.
+ *
+ * No tenant context is set, and the row carries no tenant. It is the
+ * transactional form, so the row and whatever else the request wrote
+ * still commit together when the caller has a transaction of its own.
+ */
+export async function platformAudit(
+  context: AuditContext,
+  action: AuditAction | string,
+  entity: string,
+  entityId?: string | null,
+  payload?: AuditPayload,
+): Promise<void> {
+  await getPrisma().$transaction(async (tx) =>
     writeAudit(tx, context, action, entity, entityId, payload),
   );
 }

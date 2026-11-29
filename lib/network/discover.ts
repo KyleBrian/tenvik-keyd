@@ -48,6 +48,7 @@
  */
 
 import { connect } from "node:net";
+import { connect as tlsConnect } from "node:tls";
 import { decodeLength, encodeSentence } from "./routeros";
 
 /** How a router was recognised. */
@@ -256,6 +257,9 @@ export async function probeTcp(
   timeoutMs: number,
 ): Promise<boolean> {
   return new Promise((resolve) => {
+    // A plain socket, deliberately. This asks one question — is the port
+    // open — and a TLS handshake would be a slower way of asking it, and
+    // would fail on a router whose certificate the client does not trust.
     const socket = connect({ host, port });
     let settled = false;
     const finish = (open: boolean) => {
@@ -288,7 +292,20 @@ export async function probeRouterOsApi(
   timeoutMs: number,
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ host, port });
+    // The api-ssl service on 8729 is the same API inside TLS. Probing it
+    // in plain text can only ever fail — and failing is the expensive
+    // outcome, because a router that offers ONLY api-ssl is then never
+    // detected on the API at all: it is found on its web interface
+    // instead, recorded with the plain API port, and then fails to be
+    // adopted with a message about being unreachable.
+    //
+    // The router's certificate is self-signed, so the handshake is not
+    // verified against a trust store. It is encrypted, which is the point.
+    const useTls = port === 8729;
+
+    const socket = useTls
+      ? tlsConnect({ host, port, rejectUnauthorized: false, servername: host })
+      : connect({ host, port });
     let settled = false;
     let buffer = Buffer.alloc(0);
 
@@ -327,7 +344,7 @@ export async function probeRouterOsApi(
     };
 
     socket.setTimeout(timeoutMs, () => finish(false));
-    socket.once("connect", () => {
+    socket.once(useTls ? "secureConnect" : "connect", () => {
       socket.write(encodeSentence(["/system/resource/print"]));
     });
     socket.on("data", inspect);

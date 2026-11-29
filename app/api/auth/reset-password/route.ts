@@ -7,8 +7,10 @@ export const dynamic = "force-dynamic";
 /**
  * Set a new password with a reset token.
  *
- * On success every existing session for that user is revoked, because a
- * reset means somebody else may have had the old password.
+ * On success every existing session for that person is revoked, because a
+ * reset means somebody else may have had the old password — and the
+ * credential is global, so that covers every organisation they are in,
+ * not just one.
  *
  * The form posts as application/x-www-form-urlencoded and redirects, so it
  * works without JavaScript.
@@ -21,19 +23,17 @@ export async function POST(request: Request) {
     : ((await request.json().catch(() => ({}))) as Record<string, string>);
 
   const token = String(body.token ?? "").trim();
-  const tenantSlug = String(body.tenantSlug ?? "").trim();
   const password = String(body.password ?? "");
   const confirm = String(body.confirmPassword ?? "");
 
   const fail = (message: string) => {
     const target = new URL("/reset-password", request.url);
     target.searchParams.set("token", token);
-    target.searchParams.set("tenant", tenantSlug);
     target.searchParams.set("error", message);
     return seeOther(target);
   };
 
-  if (!token || !tenantSlug) {
+  if (!token) {
     return fail("That reset link is incomplete. Ask for a new one.");
   }
   if (password !== confirm) {
@@ -43,7 +43,6 @@ export async function POST(request: Request) {
   let outcome;
   try {
     outcome = await resetPasswordWithToken({
-      tenantSlug,
       token,
       newPassword: password,
     });

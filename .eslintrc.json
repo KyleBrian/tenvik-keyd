@@ -33,13 +33,6 @@
       "rules": {
         "@typescript-eslint/no-explicit-any": "off"
       }
-    },
-    {
-      "files": ["**/*.test.ts", "**/*.test.tsx", "vitest.setup.ts"],
-      "rules": {
-        "@typescript-eslint/no-explicit-any": "off",
-        "@typescript-eslint/no-unused-expressions": "off"
-      }
     }
   ],
   "ignorePatterns": [

@@ -154,8 +154,6 @@ services:
       HOTSPOT_SESSION_SECRET: ${HOTSPOT_SESSION_SECRET:-}
       # The features that are off until the operator turns them on. Each is
       # a line in .env rather than an edit to this file.
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
       PORTAL_DEFAULT_TENANT_SLUG: ${PORTAL_DEFAULT_TENANT_SLUG:-}
       WHATSAPP_SENDER_ID: ${WHATSAPP_SENDER_ID:-}
       RESEND_FROM_ADDRESS: ${RESEND_FROM_ADDRESS:-}

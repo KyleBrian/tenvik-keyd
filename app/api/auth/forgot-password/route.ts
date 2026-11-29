@@ -11,14 +11,21 @@ export const dynamic = "force-dynamic";
  *
  * THE RESPONSE IS ALWAYS THE SAME.
  *
- * Whether the account exists, whether the email is wrong, whether the
- * organisation is wrong — the browser gets one answer, every time. A
- * different answer for an unknown address is a way to enumerate which
- * addresses are operator staff, and that is not a thing this endpoint is
- * willing to help with.
+ * Whether the account exists, whether the email is wrong — the browser
+ * gets one answer, every time. A different answer for an unknown
+ * address is a way to enumerate which addresses are operator staff, and
+ * that is not a thing this endpoint is willing to help with.
  *
  * The form posts as application/x-www-form-urlencoded and is redirected
  * back to /forgot-password?sent=1, so it works without JavaScript.
+ *
+ * NO ORGANISATION IS ASKED FOR
+ *
+ * The credential belongs to the person, so the reset does too. The old
+ * form asked which organisation you were resetting for, which meant the
+ * answer depended on which of somebody's several organisations they
+ * remembered — and it left the password for the other organisations
+ * unchanged.
  */
 export async function POST(request: Request) {
   // This endpoint sends an email. Unlimited, it is a way to mail-bomb a
@@ -33,21 +40,19 @@ export async function POST(request: Request) {
     ? Object.fromEntries(form.entries())
     : ((await request.json().catch(() => ({}))) as Record<string, string>);
 
-  const tenantSlug = String(body.tenantSlug ?? "").trim();
   const email = String(body.email ?? "").trim();
 
   const redirectTo = new URL("/forgot-password", request.url);
   redirectTo.searchParams.set("sent", "1");
 
-  if (!tenantSlug || !email) {
-    redirectTo.searchParams.set("error", "Enter your organisation and email.");
+  if (!email) {
+    redirectTo.searchParams.set("error", "Enter your email address.");
     return seeOther(redirectTo);
   }
 
   let result;
   try {
     result = await requestPasswordReset({
-      tenantSlug,
       email,
       requestedIp:
         request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
@@ -71,7 +76,6 @@ export async function POST(request: Request) {
   if (result.issued && result.token && result.email && result.expiresAt) {
     const base = new URL("/reset-password", request.url);
     base.searchParams.set("token", result.token);
-    base.searchParams.set("tenant", tenantSlug);
 
     const mail = await sendMail(
       passwordResetEmail({
@@ -79,6 +83,7 @@ export async function POST(request: Request) {
         fullName: result.fullName,
         resetUrl: base.toString(),
         expiresAt: result.expiresAt,
+        kind: result.kind,
       }),
     );
 

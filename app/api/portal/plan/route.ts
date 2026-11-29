@@ -180,6 +180,7 @@ export async function POST(req: Request) {
   await audit(
     {
       tenantId: session.tenantId,
+      actorIdentityId: null,
       actorStaffId: null,
       actorRole: "customer",
       actorEmail: session.accountNumber,

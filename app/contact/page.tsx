@@ -38,10 +38,10 @@ export default function ContactPage() {
                   "You get an answer that addresses what you described, or an honest note that we are not the right fit.",
                 ].map((step, index) => (
                   <li key={step} className="flex gap-4">
-                    <span className="mt-0.5 font-mono text-[11px] text-viridian">
+                    <span className="mt-0.5 font-mono text-[11px] text-site-accent">
                       {String(index + 1).padStart(2, "0")}
                     </span>
-                    <span className="text-[15px] leading-relaxed text-ink-muted">
+                    <span className="text-[15px] leading-relaxed text-site-muted">
                       {step}
                     </span>
                   </li>
@@ -57,18 +57,18 @@ export default function ContactPage() {
 
             <div>
               <Eyebrow>Or reach a human directly</Eyebrow>
-              <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
+              <p className="mt-3 text-[15px] leading-relaxed text-site-muted">
                 Email{" "}
                 <a
                   href="mailto:care@bknglabs.dev"
-                  className="font-mono text-[13px] text-ink hover:underline"
+                  className="font-mono text-[13px] text-site-ink hover:underline"
                 >
                   care@bknglabs.dev
                 </a>{" "}
                 or call{" "}
                 <a
                   href="tel:+254758034649"
-                  className="font-mono text-[13px] text-ink hover:underline"
+                  className="font-mono text-[13px] text-site-ink hover:underline"
                 >
                   0758 034 649
                 </a>
@@ -78,11 +78,11 @@ export default function ContactPage() {
 
             <div>
               <Eyebrow>Already running it</Eyebrow>
-              <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">
+              <p className="mt-3 text-[15px] leading-relaxed text-site-muted">
                 Operators and staff sign in to their own accounts. The console
-                is at <code className="font-mono text-[13px] text-ink">/login</code>,
+                is at <code className="font-mono text-[13px] text-site-ink">/login</code>,
                 and subscribers reach their own portal at{" "}
-                <code className="font-mono text-[13px] text-ink">/portal/login</code>.
+                <code className="font-mono text-[13px] text-site-ink">/portal/login</code>.
               </p>
             </div>
           </div>

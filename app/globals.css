@@ -239,12 +239,13 @@ body {
   height: 100%;
 }
 
-/* The public site is light. The operator console sets its own dark
-   background on its own layout, so a dashboard left open at 2am is not a
-   lamp pointed at the wall — and the marketing site still feels like a
-   brochure rather than a terminal. */
+/* The ground is the site's own near-black. The console, the organisation
+   shell and the customer portal each set their own opaque surface on
+   their own layout, so this only shows on the public site — and it means
+   a marketing page and the page behind it are the same colour all the
+   way to the edge, with no light strip to overscroll into. */
 body {
-  @apply bg-bone text-ink antialiased;
+  @apply bg-site-ground text-site-ink antialiased;
 }
 
 /* Tabular figures for money and counters. Proportional digits make a
@@ -551,14 +552,245 @@ body {
    never below 28px, where it stops reading as a voice and starts reading
    as a font.
 
-   Archivo is condensed to 87.5% — the width of a heading on an equipment
-   label — and set heavy, because the page is making a claim and the claim
-   should look like it weighs something. */
+   Outfit, set heavy and at its normal width, because the page is making a
+   claim and the claim should look like it weighs something — without the
+   face doing the weighing for it. */
 .display {
   @apply font-display tracking-[-0.022em];
   font-weight: 700;
-  font-stretch: 87.5%;
   /* Balanced line breaks. A four-line headline with one orphan word on the
      last line looks like a mistake; this is the cheapest fix there is. */
   text-wrap: balance;
+}
+
+/* ---------------------------------------------------------------------------
+   THE MARKETING SITE'S DARK MATERIAL.
+
+   The site is a near-black ground with hairline structure and one luminous
+   accent. These are the rules that make that material, and they live here
+   rather than in a component so that a change to the site's surface is one
+   edit and not a search.
+
+   The colours themselves are Tailwind's `site` scale in tailwind.config.ts.
+   This file is about the THINGS — the grain, the grid, the chips, the rule.
+   --------------------------------------------------------------------------- */
+@layer components {
+  /* THE GRAIN.
+
+     A flat black panel photographed on a screen has a banding artefact you
+     can see on a good display and everybody else can feel as "cheap". One
+     very low-contrast noise layer over the whole page removes it and adds
+     the texture of a printed ground.
+
+     It is an inline SVG turbulence in a data URI, so it costs no request,
+     no image file and no layout: the browser rasterises it once. */
+  .site-grain::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* THE COLUMN GRID.
+
+     The site is drawn on six columns, and the column edges are visible as
+     hairlines running the full height of the page. It is the single
+     cheapest way to make a dark page look composed rather than empty: the
+     content has a structure behind it, and the eye can see the measure the
+     words are sitting in.
+
+     The lines are at 1/6 of the container, so they land exactly on the
+     gutters the layout uses. */
+  .site-columns {
+    background-image: repeating-linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.055) 0,
+      rgba(255, 255, 255, 0.055) 1px,
+      transparent 1px,
+      transparent calc(100% / 6)
+    );
+  }
+
+  /* A grid that fades out towards the bottom of a section, so the lines
+     dissolve instead of stopping. */
+  .site-columns-fade {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  }
+
+  /* THE MICRO LABEL.
+
+     The connective tissue of the dark site: 11px mono, uppercase, tracked,
+     in the faint step. The old site used `.eyebrow`; this is the same idea
+     on a dark ground, and it is its own class because the light site's
+     eyebrow is still used by the customer portal. */
+  .site-label {
+    @apply font-mono text-[11px] uppercase tracking-[0.16em] text-site-faint;
+  }
+
+  /* THE LABEL THAT CARRIES A COLOUR.
+
+     Some labels are the accent, or the copper, or one of the chip colours.
+     Same shape, different ink. */
+  .site-label-accent {
+    @apply font-mono text-[11px] uppercase tracking-[0.16em] text-site-accent;
+  }
+
+  /* A panel on the dark ground: a hairline and a slightly raised surface.
+     Structure comes from the border, exactly as it does on the light site —
+     the only difference is that the border is white at 8%. */
+  .site-panel {
+    @apply rounded-[14px] border border-site-hair bg-site-panel;
+  }
+
+  /* THE CHIP.
+
+     A bordered tag with a coloured hairline and a coloured dot — the shape
+     the site uses for the modules that orbit the hero visual. A hairline in
+     the colour, the label in the colour, and nothing else: the chip is a
+     label, not a button. */
+  .site-chip {
+    @apply inline-flex items-center gap-2 rounded-full border bg-site-panel/70 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] backdrop-blur-sm;
+  }
+
+  /* THE MARQUEE.
+
+     A single line of mono text, scrolling. The mask fades both ends, so
+     the strip reads as continuing past the edge of the page rather than
+     starting and stopping at it. */
+  .site-marquee {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 12%,
+      #000 88%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 12%,
+      #000 88%,
+      transparent
+    );
+  }
+
+  /* The rule between bands: one hairline, the full width of the container.
+     On the dark ground the rule is white at 7%, which is enough to see and
+     not enough to notice. */
+  .site-rule {
+    @apply border-t border-site-hair;
+  }
+
+  /* The crosshair. A small plus sign in the corner of a panel or a
+     section — the mark that says this grid was drawn on purpose. */
+  .site-cross {
+    @apply relative;
+  }
+
+  .site-cross::before,
+  .site-cross::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .site-cross::before {
+    left: 0;
+    top: 7px;
+    width: 14px;
+    height: 1px;
+  }
+
+  .site-cross::after {
+    left: 7px;
+    top: 0;
+    width: 1px;
+    height: 14px;
+  }
+}
+
+/* The site reveal: the same arrival as the light site, but tuned for a
+   dark ground — 16px of travel and a slightly longer ease, so the page
+   settles rather than snaps. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    transition:
+      opacity 640ms cubic-bezier(0.16, 0.84, 0.28, 1),
+      transform 640ms cubic-bezier(0.16, 0.84, 0.28, 1);
+  }
+}
+
+/* The marquee only runs when motion is welcome. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   THE RING.
+   The gauge on the landing page. `pathLength="100"` normalises the circle,
+   so the dash maths is the same at any size and the draw is one keyframe
+   whatever the radius.
+
+   Under reduced motion the ring is simply drawn — the number is the point,
+   and the animation is only there to make it arrive.
+   --------------------------------------------------------------------------- */
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ring-draw {
+  stroke-dashoffset: 100;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ring-draw {
+    animation: ring-draw 1.8s cubic-bezier(0.33, 1, 0.68, 1) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-draw {
+    stroke-dashoffset: 0;
+  }
+}
+
+
+/* ---------------------------------------------------------------------------
+   THE CHIPS.
+
+   The module tags that orbit the bundle in the hero. They arrive one
+   after another, each a little later than the last, so the eye is led
+   out from the middle of the frame and around it.
+
+   They are opacity and a few pixels of travel — anything more would make
+   a page of chips feel like a page of buttons.
+   --------------------------------------------------------------------------- */
+@keyframes site-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [style*="site-chip-in"] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

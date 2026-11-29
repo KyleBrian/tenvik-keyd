@@ -48,6 +48,7 @@ import { voucherAccountName } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { limitForPlan } from "@/lib/network/accounts";
+import { appUrl } from "@/lib/app-url";
 
 /** How long a hotspot packet lasts, in hours. */
 export const HOTSPOT_PACKET_HOURS = 24;
@@ -149,7 +150,11 @@ export async function hotspotPackages(
 
 /** Where the portal lives, for this deployment. */
 export function portalOrigin(): string {
-  return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  // Not a `?? "http://localhost:3000"`. The portal URL is the address a
+  // customer's router redirects to, so a wrong value here sends real
+  // customers to a machine that is not serving them. In production a
+  // missing APP_URL is an error; see lib/app-url.ts.
+  return appUrl();
 }
 
 /** The URL of the operator's portal. */

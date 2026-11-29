@@ -1,0 +1,208 @@
+/**
+ * Identity tokens.
+ *
+ * ONE table for every token that acts on a person, because the rules
+ * are the same for all of them:
+ *
+ *   - 32 random bytes. The raw token exists only in the link.
+ *   - Only the SHA-256 is stored. A database dump cannot be replayed
+ *     against the set-password form.
+ *   - Single use. Consuming it marks it used, inside the same
+ *     transaction that applies the effect.
+ *   - Expiring.
+ *
+ * The purposes:
+ *
+ *   password_reset   The person forgot their password. Global to the
+ *                    person — it sets the ONE credential on Identity.
+ *   claim_password   The person has no credential yet and is setting
+ *                    their first one. Same mechanism, different copy.
+ *   verify_email     The person is proving they control the address on
+ *                    file.
+ *   change_email     The person is moving to a new address. The token is
+ *                    sent to BOTH the old and the new address, so
+ *                    neither can be changed by somebody who controls
+ *                    only one of them.
+ *
+ * THE ROW-LEVEL SECURITY AROUND THEM
+ *
+ * identity_tokens is one of the few tables that is FORCED, because a
+ * token can be scoped properly: it is presented by its hash, and the
+ * hash is the secret. So the presented hash goes into app.token_hash
+ * and the policy says: you may read the token whose hash you are
+ * presenting, and any token belonging to the identity you are acting
+ * as. Nothing else.
+ */
+
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { getPrisma } from "@/lib/db";
+
+export type TokenPurpose =
+  | "password_reset"
+  | "claim_password"
+  | "verify_email"
+  | "change_email";
+
+export function hashIdentityToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Constant-time comparison, so a timing side channel cannot find a hash. */
+export function identityTokenMatches(
+  token: string,
+  storedHash: string,
+): boolean {
+  const candidate = Buffer.from(hashIdentityToken(token), "hex");
+  const stored = Buffer.from(storedHash, "hex");
+  if (candidate.length !== stored.length) return false;
+  return timingSafeEqual(candidate, stored);
+}
+
+/**
+ * Issue a token.
+ *
+ * The raw token is returned and is the caller's to deliver. It is never
+ * stored, and it is never logged.
+ */
+export async function issueIdentityToken(params: {
+  identityId: string;
+  purpose: TokenPurpose;
+  payload?: string | null;
+  ttlMinutes: number;
+  requestedIp?: string | null;
+}): Promise<{ token: string; expiresAt: Date }> {
+  const raw = randomBytes(32).toString("base64url");
+  const tokenHash = hashIdentityToken(raw);
+  const expiresAt = new Date(Date.now() + params.ttlMinutes * 60 * 1000);
+
+  const prisma = getPrisma();
+
+  await prisma.$transaction(async (tx) => {
+    // The insert policy on identity_tokens requires the identity being
+    // acted for to be the one in context.
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${params.identityId}, true)`;
+
+    await tx.identityToken.create({
+      data: {
+        identityId: params.identityId,
+        purpose: params.purpose,
+        tokenHash,
+        payload: params.payload ?? null,
+        expiresAt,
+        requestedIp: params.requestedIp ?? null,
+      },
+    });
+  });
+
+  return { token: raw, expiresAt };
+}
+
+/**
+ * Consume a token.
+ *
+ * Returns null for a token that is unknown, already used, expired, or
+ * issued for a different purpose. The consumption and the effect happen
+ * in ONE transaction, so a double submission cannot apply the effect
+ * twice.
+ */
+export async function consumeIdentityToken(params: {
+  token: string;
+  purposes?: TokenPurpose[];
+}): Promise<{
+  identityId: string;
+  purpose: TokenPurpose;
+  payload: string | null;
+} | null> {
+  const hash = hashIdentityToken(params.token);
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    // The token is looked up by the hash being presented. Nothing else
+    // about identity_tokens is visible until the identity is known.
+    await tx.$queryRaw`SELECT set_config('app.token_hash', ${hash}, true)`;
+
+    const record = await tx.identityToken.findFirst({
+      where: {
+        tokenHash: hash,
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+        ...(params.purposes ? { purpose: { in: params.purposes } } : {}),
+      },
+      select: { id: true, identityId: true, purpose: true, payload: true },
+    });
+
+    if (!record) return null;
+
+    // Now the identity is known, so the rest of the row is in reach.
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${record.identityId}, true)`;
+
+    const consumed = await tx.identityToken.updateMany({
+      where: { id: record.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    // Somebody else consumed it first.
+    if (consumed.count === 0) return null;
+
+    return {
+      identityId: record.identityId,
+      purpose: record.purpose as TokenPurpose,
+      payload: record.payload,
+    };
+  });
+}
+
+/**
+ * The outstanding tokens for an identity, newest first.
+ *
+ * The account settings page shows them so a person can see what is
+ * still live and revoke it.
+ */
+export async function outstandingTokens(
+  identityId: string,
+  purposes: TokenPurpose[],
+): Promise<
+  Array<{ id: string; purpose: TokenPurpose; expiresAt: Date; createdAt: Date }>
+> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+
+    return tx.identityToken.findMany({
+      where: { identityId, purpose: { in: purposes }, usedAt: null },
+      select: { id: true, purpose: true, expiresAt: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }) as Promise<
+      Array<{
+        id: string;
+        purpose: TokenPurpose;
+        expiresAt: Date;
+        createdAt: Date;
+      }>
+    >;
+  });
+}
+
+/**
+ * Revoke an outstanding token.
+ *
+ * Only the person's own tokens, and only the ones still live.
+ */
+export async function revokeIdentityToken(
+  identityId: string,
+  tokenId: string,
+): Promise<boolean> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+
+    const result = await tx.identityToken.updateMany({
+      where: { id: tokenId, identityId, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    return result.count > 0;
+  });
+}

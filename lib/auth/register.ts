@@ -1,84 +1,82 @@
 import { getPrisma } from "@/lib/db";
 import { classifyDatabaseFailure, type DatabaseFailure } from "@/lib/db/diagnostics";
 import { hashPassword } from "@/lib/auth";
-import { bootstrapTenant } from "@/lib/tenant/bootstrap";
 import { normalisePhone } from "@/lib/phone";
+import { normaliseEmail } from "@/lib/identity";
 
 /**
- * Self-service operator registration.
+ * Account registration.
  *
- * This is the product's own signup: it creates a TENANT and its first
- * administrator, and signs them in. It is not the website's evaluation
- * account, which is Clerk's job and lives at /sign-in.
+ * WHAT AN ACCOUNT IS
  *
- * The whole thing is one transaction. A tenant without its chart of
- * accounts is a tenant whose first invoice fails, and a tenant without an
- * administrator is a tenant nobody can log into — so either both exist or
- * neither does.
+ * An account is a PERSON: an identity, with one credential, and nothing
+ * else. It is not an organisation, and it is not a set of staff rows.
  *
- * What a new operator gets:
- *   - a tenant, with a slug derived from the organisation name
- *   - an admin staff user
- *   - the chart of accounts the ledger posts into
- *   - five starter plans they can rename or delete
- *   - a 14-day trial plan, already there
+ * That is the whole change. The old signup created a tenant, an
+ * administrator staff row and a chart of accounts, and the person was
+ * the third thing in that list — a way to reach the first two.
  *
- * What it does NOT get: a Daraja paybill, a FreeRADIUS secret, a KRA
- * taxpayer registration or an eTIMS certificate. Those are the operator's
- * to arrange, and pretending otherwise is how a signup turns into a support
- * ticket.
+ * Now the person is the first thing, and the organisation is created
+ * afterwards, by the person, at /organisations. So:
+ *
+ *   sign up  ->  land on /organisations  ->  create an organisation
+ *   ->  enter the console
+ *
+ * A signup that creates an organisation as a side effect cannot be
+ * undone, cannot be called from anywhere else, and forces every new
+ * account into a shape. A signup that creates a person can be
+ * followed by as many organisations as they like, and each one is
+ * created by the same code path.
+ *
+ * THE PHONE NUMBER IS NOT OPTIONAL
+ *
+ * It is how M-Pesa payment confirmations reach the operator, and it is
+ * how the platform tells one operator's account from another's when a
+ * customer pays. An operator account without one is an account that
+ * cannot be told apart from a stranger's on a payment callback.
+ *
+ * It is stored in its canonical form — country code, then the national
+ * digits — so that "0712345009" and "+254 712 345 009" are the same
+ * handset to every comparison the platform makes.
  */
 
 export interface RegisterInput {
-  organisation?: string;
   yourName?: string;
   email?: string;
   password?: string;
   phone?: string;
+  /** Sales information. Recorded on the lead, not on the account. */
+  organisation?: string;
   subscriberCount?: string;
 }
 
 export type RegisterResult =
-  | { ok: true; tenantId: string; staffUserId: string; slug: string }
+  | { ok: true; identityId: string; email: string }
   | {
       ok: false;
       error: string;
       /**
        * Why it failed, so the caller can respond differently.
        *
-       * "validation" is the person's mistake and is shown to them. "conflict"
-       * is also their problem and is shown to them. "database" is nobody's
-       * mistake, it is the deployment, and it must not be dressed up as a
-       * validation error — otherwise a broken connection looks like a broken
-       * form, and the operator spends an hour filling in the same form.
+       * "validation" is the person's mistake and is shown to them.
+       * "conflict" is also their problem and is shown to them.
+       * "database" is nobody's mistake, it is the deployment, and it
+       * must not be dressed up as a validation error — otherwise a
+       * broken connection looks like a broken form, and the operator
+       * spends an hour filling in the same form.
        */
       kind: "validation" | "conflict" | "database";
       failure?: DatabaseFailure;
     };
 
-/** A URL-safe slug from an organisation name. */
-export function slugifyOrganisation(name: string): string {
-  const base = name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-  return base.length >= 2 ? base : "operator";
-}
-
-export async function registerOperator(
+export async function registerIdentity(
   input: RegisterInput,
 ): Promise<RegisterResult> {
-  const organisation = (input.organisation ?? "").trim();
   const yourName = (input.yourName ?? "").trim();
-  const email = (input.email ?? "").trim().toLowerCase();
+  const email = normaliseEmail(input.email ?? "");
   const password = input.password ?? "";
   const phone = (input.phone ?? "").trim();
 
-  if (organisation.length < 2 || organisation.length > 120) {
-    return { ok: false, kind: "validation", error: "Enter your organisation's name." };
-  }
   if (yourName.length < 2 || yourName.length > 120) {
     return { ok: false, kind: "validation", error: "Enter your name." };
   }
@@ -95,17 +93,6 @@ export async function registerOperator(
   if (password.length > 200) {
     return { ok: false, kind: "validation", error: "That password is too long." };
   }
-
-  // THE PHONE NUMBER IS NOT OPTIONAL.
-  //
-  // It is how M-Pesa payment confirmations reach the operator, and it is how
-  // the platform tells one operator's account from another's when a customer
-  // pays. An operator account without one is an account that cannot be told
-  // apart from a stranger's on a payment callback.
-  //
-  // It is stored in its canonical form — country code, then the national
-  // digits — so that "0712345009" and "+254 712 345 009" are the same
-  // handset to every comparison the platform makes.
   if (phone.length === 0) {
     return {
       ok: false,
@@ -127,105 +114,50 @@ export async function registerOperator(
   const passwordHash = await hashPassword(password);
 
   try {
-    // Slug has to be unique. A collision gets a numeric suffix rather than
-    // being rejected — two ISPs really can be called the same thing.
-    const base = slugifyOrganisation(organisation);
-    let slug = base;
-    for (let attempt = 2; attempt < 50; attempt++) {
-      const existing = await prisma.tenant.findUnique({
-        where: { slug },
-        select: { id: true },
-      });
-      if (!existing) break;
-      slug = `${base}-${attempt}`;
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({
-        data: {
-          name: organisation,
-          slug,
-          mpesaEnvironment: "sandbox",
-        },
-        select: { id: true },
-      });
-
-      // The tenant context is set the moment the tenant exists.
-      //
-      // Everything after this point in the transaction is work FOR that
-      // tenant — the staff row, the membership, the chart of accounts,
-      // the plans — and the database enforces that with row-level
-      // security. The membership in particular has a tenant-scoped
-      // policy, so an insert with no tenant context is refused.
-      //
-      // It is set with `true`, which makes it transaction-local: it is
-      // discarded when the transaction ends, so it cannot leak onto a
-      // pooled connection and give the next tenant this one's view.
-      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
-
-      // The identity is reused when the email already has one.
-      //
-      // This is the "I already run an ISP and I am starting another one"
-      // case. The person is one identity with two memberships, not two
-      // identities, and the platform's sign-in flow depends on that: one
-      // email, one password, several organisations.
-      //
-      // The lookup is case-insensitive, because the identity's email was
-      // normalised when it was first written and the registration may
-      // have used different capitalisation.
-      const existingIdentity = await tx.identity.findUnique({
-        where: { email },
-        select: { id: true },
-      });
-
-      const identity =
-        existingIdentity ??
-        (await tx.identity.create({
-          data: {
-            email,
-            fullName: yourName,
-            phone: canonicalPhone,
-          },
-          select: { id: true },
-        }));
-
-      const staff = await tx.staffUser.create({
-        data: {
-          tenantId: tenant.id,
-          identityId: identity.id,
-          email,
-          passwordHash,
-          fullName: yourName,
-          role: "admin",
-          status: "active",
-          phone: canonicalPhone,
-        },
-        select: { id: true },
-      });
-
-      // The membership is what tells the sign-in flow this person
-      // belongs here, so it is written alongside the staff row.
-      await tx.tenantMembership.create({
-        data: {
-          identityId: identity.id,
-          tenantId: tenant.id,
-          role: "admin",
-          status: "active",
-          lastUsedAt: new Date(),
-        },
-      });
-
-      await bootstrapTenant(tx as never, tenant.id, { mode: "create" });
-
-      return { tenantId: tenant.id, staffUserId: staff.id };
+    // An existing identity is reused, and the credential on it is
+    // REPLACED.
+    //
+    // This is the "I already have an account, I just run another ISP"
+    // case, and it is also what somebody who mistyped their email on
+    // signup hits the second time. The person is one identity with
+    // several memberships, not several identities — the platform's
+    // sign-in flow depends on that: one email, one password, several
+    // organisations.
+    //
+    // The address is normalised on the way in, so "Aisha@Example.com"
+    // and "aisha@example.com" are one account and not two.
+    const existing = await prisma.identity.findUnique({
+      where: { email },
+      select: { id: true },
     });
 
-    return { ok: true, ...created, slug };
+    if (existing) {
+      const updated = await prisma.identity.update({
+        where: { id: existing.id },
+        data: { fullName: yourName, phone: canonicalPhone, passwordHash },
+        select: { id: true, email: true },
+      });
+
+      return { ok: true, identityId: updated.id, email: updated.email };
+    }
+
+    const created = await prisma.identity.create({
+      data: {
+        email,
+        fullName: yourName,
+        phone: canonicalPhone,
+        passwordHash,
+        // The address has not been proven yet. The person proved they
+        // can sign in, which is a different thing. Proof of the mailbox
+        // comes from a token read out of it.
+      },
+      select: { id: true, email: true },
+    });
+
+    return { ok: true, identityId: created.id, email: created.email };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // The only uniqueness constraint that can realistically fire is the
-    // email, and only against the same tenant — which cannot happen here
-    // because the tenant was just created.
+
     if (message.includes("Unique constraint")) {
       return {
         ok: false,
@@ -252,7 +184,7 @@ export async function registerOperator(
       };
     }
 
-    console.error("[register] failed to create operator account", error);
+    console.error("[register] failed to create the account", error);
     return {
       ok: false,
       kind: "validation",

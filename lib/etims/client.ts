@@ -59,6 +59,35 @@ export const ETIMS_BASE_URLS: Record<EtimsEnvironment, string> = {
 };
 
 /**
+ * Read the environment the eTIMS client talks to.
+ *
+ * Unset or blank means the sandbox, and that default is deliberate: an
+ * invoice filed against the wrong tax authority is a financial event
+ * that cannot be undone, so the default has to be the direction that
+ * files nothing real. An operator turns it over deliberately.
+ *
+ * Anything that is neither "sandbox" nor "production" is an error, not
+ * a value to pass through. The receipt URL is built by looking the
+ * environment up in a map of hosts, and an unknown key in that map
+ * produces `https://undefined/...` — a broken link that still looks
+ * like a KRA link. Saying so here is cheaper than discovering it from
+ * a customer's failed receipt.
+ */
+export function parseEtimsEnvironment(
+  raw: string | undefined | null,
+): EtimsEnvironment {
+  const value = (raw ?? "").trim().toLowerCase();
+
+  if (value === "") return "sandbox";
+  if (value === "sandbox" || value === "production") return value;
+
+  throw new Error(
+    `ETIMS_ENVIRONMENT ("${raw}") is not a value this platform knows. ` +
+      'It must be "sandbox" or "production". Nothing was sent to KRA.',
+  );
+}
+
+/**
  * The response envelope every OSCU endpoint returns.
  *
  * `resultCd` is a STRING. "000" is success; anything else is a failure with
@@ -411,8 +440,18 @@ export async function loadEtimsConfig(
     );
   }
 
-  const environment: EtimsEnvironment =
-    (env.ETIMS_ENVIRONMENT as EtimsEnvironment | undefined) ?? "sandbox";
+  // The environment, validated rather than cast.
+  //
+  // The default is the sandbox, and that default is deliberate: an
+  // invoice that goes to the wrong tax authority is a financial event
+  // nobody can undo, so the safe direction is the one that does not
+  // file anything real. An operator turns it over deliberately.
+  //
+  // It used to be a cast — `as EtimsEnvironment | undefined` — which let
+  // a typo through. `ETIMS_ENVIRONMENT=live` produced a receipt URL
+  // pointing at `https://undefined/...`, which is a broken link with a
+  // correct-looking shape. The value is checked now.
+  const environment = parseEtimsEnvironment(env.ETIMS_ENVIRONMENT);
 
   return {
     environment,

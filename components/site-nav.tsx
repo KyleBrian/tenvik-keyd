@@ -48,11 +48,11 @@ export interface NavItem {
 }
 
 export function SiteNav({
-  clerkEnabled,
   items,
+  showAuth = true,
 }: {
-  clerkEnabled: boolean;
   items: NavItem[];
+  showAuth?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -109,15 +109,17 @@ export function SiteNav({
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-lg px-3 py-1.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-paper hover:text-ink"
+              className="rounded-lg px-3 py-1.5 text-sm text-site-muted transition-colors duration-150 hover:bg-white/[0.04] hover:text-site-ink"
             >
               {item.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          <SiteAuth enabled={clerkEnabled} />
-        </div>
+        {showAuth && (
+          <div className="flex items-center gap-2">
+            <SiteAuth />
+          </div>
+        )}
       </div>
 
       {/* ---- The phone's menu button -------------------------------------- */}
@@ -128,7 +130,7 @@ export function SiteNav({
         aria-expanded={open}
         aria-controls="site-mobile-menu"
         aria-label={open ? "Close menu" : "Open menu"}
-        className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink transition-colors duration-150 hover:bg-paper md:hidden"
+        className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-lg text-site-ink transition-colors duration-150 hover:bg-white/[0.04] md:hidden"
       >
         <svg
           width="20"
@@ -164,34 +166,26 @@ export function SiteNav({
             people do instinctively before they find a close button.
           */}
           <div
-            className="fixed inset-0 top-16 z-40 bg-ink/20"
+            className="fixed inset-0 top-16 z-40 bg-site-ground/70"
             aria-hidden="true"
           />
           {/* The panel is a SHEET, not a hole in the page.
               It slides down over the content, so it has to read as a sheet
-              above the page rather than as the page itself: `paper` over
-              `bone`, with a shadow and a hairline to lift it.
-
-              It is deliberately OPAQUE, while the header above it is a
-              material. Apple's HIG allows a blurred material behind a
-              popover that carries significant text — but it depends on a
-              luminosity adjustment that keeps the text legible, and the web
-              has no equivalent. At 95% opacity a 62px headline still reads
-              straight through the menu. The header carries navigation, not
-              paragraphs, so it can stay translucent; this cannot. */}
+              above the page rather than as the page itself: an opaque
+              panel with a hairline to lift it. */}
           <div
             ref={panelRef}
             id="site-mobile-menu"
-            className="fixed inset-x-0 top-16 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-hair bg-paper shadow-lift"
+            className="fixed inset-x-0 top-16 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-site-hair bg-site-panel shadow-site-lift"
           >
             <nav aria-label="Main" className="px-6 py-3">
-              <ul className="divide-y divide-hair">
+              <ul className="divide-y divide-site-hair">
                 {items.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
                       onClick={close}
-                      className="flex min-h-[52px] items-center text-[16px] text-ink transition-colors duration-150 active:text-ink-muted"
+                      className="flex min-h-[52px] items-center text-[16px] text-site-ink transition-colors duration-150 active:text-site-muted"
                     >
                       {item.label}
                     </Link>
@@ -199,8 +193,8 @@ export function SiteNav({
                 ))}
               </ul>
             </nav>
-            <div className="flex items-center gap-2 border-t border-hair px-6 py-4">
-              <SiteAuth enabled={clerkEnabled} />
+            <div className="flex items-center gap-2 border-t border-site-hair px-6 py-4">
+              <SiteAuth />
             </div>
           </div>
         </div>

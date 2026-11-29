@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import {
   Callout,
   ClosingCta,
@@ -123,76 +122,80 @@ export default function PricingPage() {
         title="Three plans, and a list of what is not in them."
         lead="Priced by subscriber count, because that is what it costs us. No per-subscriber fee, no discount timer, no struck-through anchor price."
         index={[
-          { label: "Plans", detail: "What each one costs, and what is in it" },
-          { label: "Scope", detail: "What every plan includes, and what none does" },
-          { label: "Comparison", detail: "Capability by capability" },
-          { label: "Your first day", detail: "What happens after you sign up" },
+          {
+            label: "Plans",
+            detail: "What each one costs, and what is in it",
+            href: "#plans",
+          },
+          {
+            label: "Scope",
+            detail: "What every plan includes, and what none does",
+            href: "#scope",
+          },
+          {
+            label: "Comparison",
+            detail: "Capability by capability",
+            href: "#comparison",
+          },
+          {
+            label: "Your first day",
+            detail: "What happens after you sign up",
+            href: "#first-day",
+          },
         ]}
       >
         <div className="flex flex-wrap gap-3">
           <SiteButton href="/sign-up">Create an account</SiteButton>
-          <SiteButton href="/integrations" variant="secondary">
+          <SiteButton href="/docs#mikrotik" variant="secondary">
             See the MikroTik procedure
           </SiteButton>
         </div>
       </PageHero>
 
-      <Section eyebrow="Plans" title="What each one costs.">
-        <div className="relative mb-10 overflow-hidden rounded-card">
-          <Image
-            src="/img/server-room.jpg"
-            alt="A data centre aisle between racks of servers"
-            width={1600}
-            height={900}
-            className="h-[260px] w-full object-cover sm:h-[320px]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-ink/80 via-ink/40 to-transparent" />
-          <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center p-7 md:p-10">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-white/60">
-              One price, every subscriber
-            </p>
-            <p className="mt-3 text-[22px] leading-snug text-white md:text-[26px]">
-              The price does not go up when your customer base does.
-            </p>
-          </div>
+      <Section id="plans" eyebrow="Plans" title="What each one costs.">
+        <div className="relative mb-10 overflow-hidden rounded-[14px] border border-site-hair bg-site-panel/60 px-7 py-8 md:px-10 md:py-10">
+          <p className="site-label">One price, every subscriber</p>
+          <p className="mt-3 max-w-[30ch] text-[24px] leading-snug text-site-ink md:text-[28px]">
+            The price does not go up when your customer base does.
+          </p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           {PLANS.map((plan) => (
             <div
               key={plan.name}
-              className="flex flex-col rounded-card border border-hair bg-paper p-7 shadow-card"
+              className="flex flex-col rounded-[14px] border border-site-hair bg-site-panel p-7 shadow-site"
             >
               <Eyebrow>{plan.subscribers}</Eyebrow>
-              <h2 className="display mt-3 text-[30px] leading-tight text-ink">
+              <h2 className="display mt-3 text-[30px] leading-tight text-site-ink">
                 {plan.name}
               </h2>
               <div className="mt-6 flex items-baseline gap-2">
-                <span className="font-mono text-[30px] leading-none tracking-tight text-ink tabular">
+                <span className="font-mono text-[30px] leading-none tracking-tight text-site-ink tabular">
                   {plan.price}
                 </span>
-                <span className="text-sm text-ink-faint">{plan.cadence}</span>
+                <span className="text-sm text-site-faint">{plan.cadence}</span>
               </div>
-              <p className="mt-2 text-[13px] text-ink-faint">
+              <p className="mt-2 text-[13px] text-site-faint">
                 Excludes VAT. No per-subscriber fee.
               </p>
 
-              <ul className="mt-7 space-y-2.5 border-t border-hair pt-6">
+              <ul className="mt-7 space-y-2.5 border-t border-site-hair pt-6">
                 {plan.includes.map((item) => (
                   <li
                     key={item}
-                    className="flex gap-2.5 text-[14.5px] leading-relaxed text-ink-muted"
+                    className="flex gap-2.5 text-[14.5px] leading-relaxed text-site-muted"
                   >
                     <span
                       aria-hidden="true"
-                      className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-viridian"
+                      className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-site-accent"
                     />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
 
-              <p className="mt-7 border-t border-hair pt-5 text-[13px] leading-relaxed text-ink-faint">
+              <p className="mt-7 border-t border-site-hair pt-5 text-[13px] leading-relaxed text-site-faint">
                 {plan.onboarding}
               </p>
             </div>
@@ -209,9 +212,10 @@ export default function PricingPage() {
       </Section>
 
       <Section
+        id="scope"
         eyebrow="Scope"
         title="Included, and not included."
-        className="border-t border-hair bg-paper"
+        className="border-t border-site-hair bg-site-panel"
       >
         <div className="mt-12 grid gap-10 lg:grid-cols-2 lg:gap-14">
           <div>
@@ -220,11 +224,11 @@ export default function PricingPage() {
               {INCLUDED.map((item) => (
                 <li
                   key={item}
-                  className="flex gap-3 text-[15.5px] leading-relaxed text-ink-muted"
+                  className="flex gap-3 text-[15.5px] leading-relaxed text-site-muted"
                 >
                   <span
                     aria-hidden="true"
-                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-viridian"
+                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-site-accent"
                   />
                   <span>{item}</span>
                 </li>
@@ -238,11 +242,11 @@ export default function PricingPage() {
               {NOT_INCLUDED.map((item) => (
                 <li
                   key={item}
-                  className="flex gap-3 text-[15.5px] leading-relaxed text-ink-muted"
+                  className="flex gap-3 text-[15.5px] leading-relaxed text-site-muted"
                 >
                   <span
                     aria-hidden="true"
-                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-copper"
+                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-site-copper"
                   />
                   <span>{item}</span>
                 </li>
@@ -252,7 +256,7 @@ export default function PricingPage() {
         </div>
       </Section>
 
-      <Section eyebrow="Comparison" title="The platform, feature by feature.">
+      <Section id="comparison" eyebrow="Comparison" title="The platform, feature by feature.">
         <div className="mt-12">
           <FactTable
             headers={["Capability", "Starter", "Growth", "Scale"]}
@@ -278,26 +282,27 @@ export default function PricingPage() {
       {/* The first day. This is the part the page is really selling, and it
           belongs next to the price rather than on a page of its own. */}
       <Section
+        id="first-day"
         eyebrow="Your first day"
         title="What happens after you sign up."
-        className="border-t border-hair bg-paper"
+        className="border-t border-site-hair bg-site-panel"
       >
         <div className="mt-12 grid gap-6 md:grid-cols-4">
           {FIRST_DAY.map((step) => (
-            <div key={step.title} className="rounded-card border border-hair p-6">
-              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-viridian">
+            <div key={step.title} className="rounded-[14px] border border-site-hair p-6">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-site-accent">
                 {step.when}
               </div>
-              <h3 className="mt-3 text-[17px] font-semibold tracking-tight text-ink">
+              <h3 className="mt-3 text-[17px] font-semibold tracking-tight text-site-ink">
                 {step.title}
               </h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-ink-muted">
+              <p className="mt-2 text-[14.5px] leading-relaxed text-site-muted">
                 {step.body}
               </p>
             </div>
           ))}
         </div>
-        <p className="mt-8 text-[13.5px] text-ink-faint">
+        <p className="mt-8 text-[13.5px] text-site-faint">
           The timings are the honest ones: the platform is not the slow part
           of your day. Getting the router onto your desk is.
         </p>
