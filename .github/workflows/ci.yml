@@ -2,9 +2,8 @@
 #
 # WHAT IT DOES, IN ORDER
 #
-#   1. Lint the code and check the types. Both are fast and both catch
-#      things the test suite does not.
-#   2. Run the tests, against a real Postgres — not a mock.
+#   1. Lint the code and check the types.
+#   2. Apply the migrations and verify schema and row-level security against real Postgres.
 #   3. Build the image, once, and cache the layers.
 #   4. Push the image, tagged with the commit.
 #   5. Deploy, and wait for the rollout to be healthy.
@@ -63,7 +62,7 @@ jobs:
   # The gate
   # -------------------------------------------------------------------------
   check:
-    name: Types, lint and tests
+    name: Types, lint and database checks
     runs-on: ubuntu-latest
 
     services:
@@ -120,9 +119,9 @@ jobs:
       - name: Generate the Prisma client
         run: pnpm prisma generate
 
-      # The migrations are applied before the tests, because the tests
-      # run against the real schema — including the row-level security
-      # policies, which are the whole point of testing against a real
+      # The migrations are applied before the isolation and schema checks,
+      # because those checks run against the real schema — including the
+      # row-level security policies, which is the point of using a real
       # database.
       #
       # The command creates the base schema itself when the database has
