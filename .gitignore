@@ -24,6 +24,7 @@ __v0_jsx-dev-runtime.ts
 # copied to every laptop that clones it.
 backups/
 *.sql
+!prisma/migrations/*.sql
 *.sql.enc
 *.dump
 
