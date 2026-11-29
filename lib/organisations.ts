@@ -45,6 +45,10 @@ import { writeAudit } from "@/lib/audit";
  * organisation's permanent address — /organisations/[slug] — and it does
  * not change.
  */
+export function isOrganisationOperational(status: string): boolean {
+  return status === "active";
+}
+
 export function slugifyOrganisation(name: string): string {
   const base = name
     .toLowerCase()

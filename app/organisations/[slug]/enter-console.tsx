@@ -12,7 +12,13 @@ import { Button } from "@/components/ui";
  * switched first because the console is organisation-scoped: it reads
  * tenant data, and a session with no organisation cannot read any.
  */
-export function EnterConsole({ tenantId }: { tenantId: string }) {
+export function EnterConsole({
+  tenantId,
+  archived = false,
+}: {
+  tenantId: string;
+  archived?: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,9 +54,14 @@ export function EnterConsole({ tenantId }: { tenantId: string }) {
 
   return (
     <div>
-      <Button onClick={enter} disabled={busy}>
-        {busy ? "Opening…" : "Enter the console"}
+      <Button onClick={enter} disabled={busy || archived}>
+        {archived ? "Organisation archived" : busy ? "Opening…" : "Enter the console"}
       </Button>
+      {archived ? (
+        <p className="mt-2 text-[12.5px] text-zinc-500">
+          Restore this organisation before opening its console.
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-2 text-[12.5px] text-rose-300">{error}</p>
       ) : null}

@@ -120,25 +120,13 @@ const CHIP_COLOURS: Record<
   },
 };
 
-/**
- * WHERE THE CHIPS SIT.
- *
- * Around the visual, and never in a row — a row of tags is a list, and a
- * list is what the page is trying not to be in the first screen. They are
- * positioned so that the eye travels out from the bundle and back again,
- * and each one has a small marker pointing in towards the middle.
- *
- * The left column below 50% belongs to the headline and the call to
- * action, so nothing is placed there: a chip sitting on top of the words
- * is worse than no chip.
- */
-const CHIP_PLACES = [
-  "left-[3%] top-[20%]",
-  "right-[4%] top-[15%]",
-  "left-[4%] top-[35%]",
-  "right-[6%] top-[38%]",
-  "right-[15%] top-[61%]",
-];
+/** Keep feature callouts in one quiet, readable rail beside the hero visual. */
+const CALLOUT_ACCENTS: Record<string, string> = {
+  accent: "bg-site-accent",
+  blue: "bg-site-blue",
+  magenta: "bg-site-magenta",
+  amber: "bg-site-amber",
+};
 
 export default function HomePage() {
   return (
@@ -205,7 +193,7 @@ export default function HomePage() {
             The top half of the frame, and nothing below it. Set as an
             outline rather than a solid, because it is a background and a
             background that is solid is a foreground. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 flex h-[38%] justify-center overflow-hidden pt-[3vh] sm:h-[52%]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 flex h-[34%] justify-center overflow-hidden pt-[3vh] sm:h-[38%]">
           <Wordmark align="center" className="w-full" />
         </div>
 
@@ -224,37 +212,34 @@ export default function HomePage() {
             both. The arrangement is the same idea — name above, network in
             the middle, words at the bottom — at a size that can carry it.
             */}
-        <div className="absolute inset-x-0 top-0 z-10 flex h-[46%] items-center justify-center sm:h-[86%]">
+        <div className="absolute inset-x-0 top-[34%] z-10 flex h-[30%] items-center justify-center sm:top-[29%] sm:h-[70%]">
           <NetworkCanvas className="h-full w-full" />
         </div>
 
-        {/* THE MODULES.
-
-            The parts of the product, named, floating around the bundle.
-            On a phone they are a row under the call to action instead,
-            because a chip that has been positioned into a corner of a
-            390px screen is a chip that has been positioned off it. */}
-        <div className="pointer-events-none absolute inset-0 z-20 hidden lg:block">
+        {/* The network features sit in a single rail, not scattered over the
+            name, visual or headline. Each card gets a quiet pointer toward
+            the fibre bundle so the relationship stays clear without clutter. */}
+        <div className="pointer-events-none absolute right-[max(2rem,calc((100vw-80rem)/2))] top-[16%] z-20 hidden w-[min(19rem,22vw)] flex-col gap-3 lg:flex">
           {MODULES.map((module, index) => {
             const colour = CHIP_COLOURS[module.colour];
             return (
-              <div
+              <a
                 key={module.name}
-                className={`absolute ${CHIP_PLACES[index]}`}
+                href={`/platform#${module.anchor}`}
+                className={`pointer-events-auto group relative rounded-xl border border-site-hair bg-site-ground/90 px-4 py-3.5 shadow-[0_12px_40px_rgba(0,0,0,.24)] backdrop-blur-sm transition-colors hover:border-site-accent/40 ${colour.text}`}
                 style={{
                   animation: `site-chip-in 700ms cubic-bezier(.16,.84,.28,1) ${120 + index * 90}ms both`,
                 }}
               >
-                <div
-                  className={`site-chip border ${colour.border} ${colour.text}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full ${colour.dot}`}
-                  />
+                <span aria-hidden="true" className={`absolute -left-5 top-1/2 h-px w-5 ${CALLOUT_ACCENTS[module.colour]} opacity-50`} />
+                <span aria-hidden="true" className={`absolute -left-[1.55rem] top-[calc(50%-3px)] h-1.5 w-1.5 rounded-full ${CALLOUT_ACCENTS[module.colour]}`} />
+                <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em]">
+                  <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${colour.dot}`} />
                   {module.name}
-                </div>
-              </div>
+                  <span className="ml-auto text-site-faint transition-transform group-hover:-translate-x-1" aria-hidden="true">←</span>
+                </span>
+                <span className="mt-1.5 block text-[12px] leading-relaxed text-site-muted">{module.claim}</span>
+              </a>
             );
           })}
         </div>
@@ -282,7 +267,7 @@ export default function HomePage() {
                 Billing software for ISPs
               </p>
 
-              <h1 className="display mt-4 max-w-[15ch] text-[34px] leading-[1.1] text-site-ink sm:text-[40px] md:text-[46px]">
+              <h1 className="display mt-4 max-w-[15ch] text-[34px] font-extrabold leading-[1.1] text-site-ink sm:text-[40px] md:text-[46px]">
                 Everything an ISP runs on.
               </h1>
 

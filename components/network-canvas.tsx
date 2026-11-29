@@ -387,7 +387,7 @@ export function NetworkCanvas({
          hero belongs to the headline and the call to action. A visual
          that runs off the edge stops being an object and becomes a
          texture. */
-      scale = Math.min(width, height) * 0.35;
+      scale = Math.min(width, height) * 0.24;
       offsetX = width / 2;
       offsetY = height / 2;
     }

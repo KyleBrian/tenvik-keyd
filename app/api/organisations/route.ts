@@ -112,7 +112,14 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return json(
       { error: result.kind, message: result.error },
-      { status: result.kind === "validation" ? 400 : 409 },
+      {
+        status:
+          result.kind === "validation"
+            ? 400
+            : result.kind === "conflict"
+              ? 409
+              : 503,
+      },
     );
   }
 

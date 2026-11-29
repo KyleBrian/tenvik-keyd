@@ -69,8 +69,34 @@ export type RegisterResult =
       failure?: DatabaseFailure;
     };
 
+export interface RegisterIdentityStore {
+  findIdentity(email: string): Promise<{ id: string; email: string } | null>;
+  createIdentity(data: {
+    email: string;
+    fullName: string;
+    phone: string;
+    passwordHash: string;
+  }): Promise<{ id: string; email: string }>;
+}
+
+const prismaRegisterIdentityStore: RegisterIdentityStore = {
+  findIdentity(email) {
+    return getPrisma().identity.findUnique({
+      where: { email },
+      select: { id: true, email: true },
+    });
+  },
+  createIdentity(data) {
+    return getPrisma().identity.create({
+      data,
+      select: { id: true, email: true },
+    });
+  },
+};
+
 export async function registerIdentity(
   input: RegisterInput,
+  store: RegisterIdentityStore = prismaRegisterIdentityStore,
 ): Promise<RegisterResult> {
   const yourName = (input.yourName ?? "").trim();
   const email = normaliseEmail(input.email ?? "");
@@ -110,48 +136,24 @@ export async function registerIdentity(
   }
   const canonicalPhone = normalisePhone(phone);
 
-  const prisma = getPrisma();
-  const passwordHash = await hashPassword(password);
-
   try {
-    // An existing identity is reused, and the credential on it is
-    // REPLACED.
-    //
-    // This is the "I already have an account, I just run another ISP"
-    // case, and it is also what somebody who mistyped their email on
-    // signup hits the second time. The person is one identity with
-    // several memberships, not several identities — the platform's
-    // sign-in flow depends on that: one email, one password, several
-    // organisations.
-    //
-    // The address is normalised on the way in, so "Aisha@Example.com"
-    // and "aisha@example.com" are one account and not two.
-    const existing = await prisma.identity.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
+    // Registration cannot change an existing identity's credential. That
+    // requires proof through sign-in or the password recovery flow.
+    const existing = await store.findIdentity(email);
     if (existing) {
-      const updated = await prisma.identity.update({
-        where: { id: existing.id },
-        data: { fullName: yourName, phone: canonicalPhone, passwordHash },
-        select: { id: true, email: true },
-      });
-
-      return { ok: true, identityId: updated.id, email: updated.email };
+      return {
+        ok: false,
+        kind: "conflict",
+        error: "That email is already in use. Try signing in instead.",
+      };
     }
 
-    const created = await prisma.identity.create({
-      data: {
-        email,
-        fullName: yourName,
-        phone: canonicalPhone,
-        passwordHash,
-        // The address has not been proven yet. The person proved they
-        // can sign in, which is a different thing. Proof of the mailbox
-        // comes from a token read out of it.
-      },
-      select: { id: true, email: true },
+    const passwordHash = await hashPassword(password);
+    const created = await store.createIdentity({
+      email,
+      fullName: yourName,
+      phone: canonicalPhone,
+      passwordHash,
     });
 
     return { ok: true, identityId: created.id, email: created.email };

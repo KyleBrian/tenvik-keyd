@@ -342,11 +342,11 @@ export async function staffFor(
 }
 
 /**
- * Create an identity, or find the existing one.
+ * Create an identity, or return the existing identity's id.
  *
- * Used when somebody registers with an email that already has one —
- * which is exactly the "I already have an account, I just run another
- * ISP" case.
+ * Used by trusted internal flows that need to attach an identity to an
+ * organisation. Public signup uses registerIdentity(), which refuses an
+ * existing email rather than changing its password.
  *
  * The lookup is by the NORMALISED email, and the write is the
  * normalised email, so the unique constraint on identities.email
