@@ -167,15 +167,16 @@ function buildFibres(): Fibre[] {
 
   /* THE TRUNK.
 
-     A single line from the bottom of the frame to the top, with a slight
-     S in it — a dead vertical line reads as a divider, not as a cable. */
+     A broad, gently wandering stream from left to right. The branches
+     peel above and below it, so the silhouette reads as live fibre in
+     motion rather than a vertical flame or a small ornamental tree. */
   const trunk: Point[] = [];
-  const trunkSteps = 14;
+  const trunkSteps = 18;
   for (let i = 0; i <= trunkSteps; i++) {
     const t = i / trunkSteps;
     trunk.push({
-      x: Math.sin(t * Math.PI * 1.15) * 0.06 + (random() - 0.5) * 0.012,
-      y: 1.08 - t * 2.16,
+      x: -1.08 + t * 2.16,
+      y: Math.sin(t * Math.PI * 1.35) * 0.075 + (random() - 0.5) * 0.018,
     });
   }
   fibres.push({
@@ -186,36 +187,23 @@ function buildFibres(): Fibre[] {
     colour: ACCENT,
   });
 
-  /* THE LIMBS.
+  /* THE STREAMING BRANCHES.
 
-     Grown off the trunk at four heights, fanning outward and mirrored.
-
-     THE FAN, NOT THE CONE.
-
-     The first version of this grew every limb upwards, and it produced a
-     cone: all the density in the top half, a bare stem below it, and a
-     silhouette that read as a plant rather than as a network.
-
-     A nerve does not do that. It leaves the spine in every direction at
-     once, and the shape it makes is a burst rather than a fan. So the
-     limbs radiate: the lowest one leaves downwards and outwards, the
-     highest one upwards, and the two in between cross the horizontal.
-
-     In canvas coordinates y grows downwards, so the angle that points
-     down-left is a smaller number than the one that points up-left. */
-  const heights = [0.18, 0.42, 0.64, 0.85];
-  const angles = [2.05, 2.5, 2.95, 3.5];
+     Four successive launch points split above and below the trunk. A
+     slight forward angle keeps each strand moving with the stream instead
+     of radiating into a flame-shaped burst. */
+  const positions = [0.16, 0.39, 0.63, 0.85];
+  const angles = [-0.72, 0.7, -0.67, 0.74];
   const left: Fibre[] = [];
 
-  for (let i = 0; i < heights.length; i++) {
-    const t = heights[i];
-    const anchor = trunk[Math.round(t * trunkSteps)];
+  for (let i = 0; i < positions.length; i++) {
+    const anchor = trunk[Math.round(positions[i] * trunkSteps)];
     const colour = i % 3 === 0 ? BLUE : i % 3 === 1 ? ACCENT : MAGENTA;
 
     grow(
-      { x: anchor.x - 0.01, y: anchor.y },
-      angles[i] + (random() - 0.5) * 0.16,
-      0.46,
+      { x: anchor.x, y: anchor.y },
+      angles[i] + (random() - 0.5) * 0.12,
+      0.58,
       0.014,
       3,
       colour,
@@ -224,31 +212,29 @@ function buildFibres(): Fibre[] {
     );
   }
 
-  /* THE MIRROR.
-
-     The right side is the left side reflected, with a small jitter on every
-     branch so the two halves are siblings rather than twins. */
+  /* REFLECT ACROSS THE STREAM, not its direction of travel. This gives
+     the bundle a broad upper and lower current while preserving its flow. */
   for (const fibre of left) {
     fibres.push({
       ...fibre,
       points: fibre.points.map((point) => ({
-        x: -point.x + (random() - 0.5) * 0.03,
-        y: point.y + (random() - 0.5) * 0.02,
+        x: point.x + (random() - 0.5) * 0.025,
+        y: -point.y + (random() - 0.5) * 0.025,
       })),
       colour: fibre.colour === BLUE ? AMBER : fibre.colour === MAGENTA ? BLUE : fibre.colour,
     });
   }
   fibres.push(...left);
 
-  /* THE CAPS.
+  /* THE TRAIL.
 
-     A short fibre off the very top of the trunk — the bundle goes all the
-     way up, and it stops because the frame stops, not because it faded. */
-  const crown = trunk[trunkSteps];
+     A short continuation at the leading end keeps the stream moving out
+     of frame rather than ending in a pointed crown. */
+  const trail = trunk[trunkSteps];
   grow(
-    { x: crown.x, y: crown.y },
-    -Math.PI / 2,
-    0.24,
+    { x: trail.x, y: trail.y },
+    0,
+    0.32,
     0.008,
     1,
     AMBER,
@@ -378,18 +364,15 @@ export function NetworkCanvas({
       canvas!.style.height = `${height}px`;
       ctx!.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      /* The bundle is drawn in normalised space and scaled into the
-         smallest dimension, so it is never cropped on a wide or a narrow
-         frame.
-
-         0.40 rather than something larger: the bundle has to sit inside
-         the frame with room around it, because the bottom-left of the
-         hero belongs to the headline and the call to action. A visual
-         that runs off the edge stops being an object and becomes a
-         texture. */
-      scale = Math.min(width, height) * 0.24;
-      offsetX = width / 2;
-      offsetY = height / 2;
+      /* Fit the wide stream to both dimensions. On short landscape heroes,
+         keep it in the open right-hand space above the copy; on portrait and
+         larger desktop frames, keep it centred in its canvas. */
+      const compactLandscape = width < 1024 && width > height * 1.2;
+      scale = compactLandscape
+        ? Math.min(width * 0.24, height * 0.45)
+        : Math.min(width * 0.22, height * 0.62);
+      offsetX = compactLandscape ? width * 0.82 : width / 2;
+      offsetY = compactLandscape ? height * 0.3 : height / 2;
     }
 
     const observer = new ResizeObserver(resize);
