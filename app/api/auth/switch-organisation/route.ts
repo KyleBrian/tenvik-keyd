@@ -47,6 +47,7 @@ import {
 } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { membershipFor, recordOrganisationUse, staffFor } from "@/lib/identity";
+import { isOrganisationOperational } from "@/lib/organisations";
 import { getPrisma } from "@/lib/db";
 
 const Body = z.object({
@@ -86,13 +87,6 @@ export async function POST(request: Request) {
 
   const targetTenantId = parsed.data.tenantId;
 
-  // The slug of the organisation being switched to. It goes in the
-  // cookie, so it has to be the tenant's own slug rather than its id.
-  const targetSlug = await getPrisma().tenant.findFirst({
-    where: { id: targetTenantId },
-    select: { slug: true },
-  });
-
   // Already there. No session churn for a no-op.
   if (targetTenantId === session.tenantId) {
     return json({ ok: true, tenantId: session.tenantId, switched: false });
@@ -123,6 +117,20 @@ export async function POST(request: Request) {
       {
         error: "forbidden",
         message: "Your access to that organisation is not active",
+      },
+      { status: 403 },
+    );
+  }
+
+  const target = await getPrisma().tenant.findUnique({
+    where: { id: targetTenantId },
+    select: { slug: true, status: true },
+  });
+  if (!target || !isOrganisationOperational(target.status)) {
+    return json(
+      {
+        error: "organisation_unavailable",
+        message: "That organisation is archived and cannot be opened.",
       },
       { status: 403 },
     );
@@ -170,7 +178,7 @@ export async function POST(request: Request) {
     // back.
     response.cookies.set(
       ORGANISATION_COOKIE_NAME,
-      targetSlug?.slug ?? "",
+      target.slug,
       organisationCookieOptions(),
     );
 

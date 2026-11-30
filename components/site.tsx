@@ -136,7 +136,11 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <div className="mt-12 flex flex-col gap-3 border-t border-site-hair pt-6 sm:flex-row sm:items-center sm:justify-between">
+        {/* The oversized wordmark fills the open space beneath the link
+            columns, like a quiet sign-off rather than a second footer row. */}
+        <Wordmark className="-mx-gutter pointer-events-none mt-12 select-none opacity-[0.12]" />
+
+        <div className="mt-8 flex flex-col gap-3 border-t border-site-hair pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-site-faint">
             © {new Date().getFullYear()} Tenvik. Nairobi, Kenya.
           </p>
@@ -147,11 +151,6 @@ export function SiteFooter() {
           </p>
         </div>
       </div>
-
-      {/* The wordmark, one last time, and cut off by the bottom of the
-          page. The hero puts it behind the visual; the footer puts it
-          under the page. Same mark, same place in the composition. */}
-      <Wordmark className="pointer-events-none mt-10 select-none opacity-[0.07]" />
     </footer>
   );
 }

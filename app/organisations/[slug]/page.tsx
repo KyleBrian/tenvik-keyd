@@ -56,7 +56,12 @@ export default async function OrganisationPage({
         }
         title={summary.name}
         description={`Your role here is ${summary.role.replace(/_/g, " ")}.`}
-        action={<EnterConsole tenantId={summary.tenantId} />}
+        action={
+          <EnterConsole
+            tenantId={summary.tenantId}
+            archived={summary.tenantStatus === "archived"}
+          />
+        }
       />
 
       {summary.tenantStatus === "archived" ? (
