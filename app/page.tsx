@@ -258,11 +258,11 @@ export default function HomePage() {
             needing a box around them. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[25] h-[58%] bg-[linear-gradient(to_bottom,transparent,rgba(5,6,10,.88)_34%,rgba(5,6,10,.97))] lg:h-[56%] lg:w-[62%] lg:bg-[radial-gradient(115%_100%_at_0%_100%,rgba(5,6,10,.97),rgba(5,6,10,.88)_38%,rgba(5,6,10,.4)_66%,transparent_78%)]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-[58%] bg-[linear-gradient(to_bottom,transparent,rgba(5,6,10,.88)_34%,rgba(5,6,10,.97))] lg:z-[25] lg:h-[56%] lg:w-[62%] lg:bg-[radial-gradient(115%_100%_at_0%_100%,rgba(5,6,10,.97),rgba(5,6,10,.88)_38%,rgba(5,6,10,.4)_66%,transparent_78%)]"
         />
-        <div className="relative z-30 mt-auto sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0">
+        <div className="relative mt-auto sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0">
           <div className="mx-auto max-w-site px-gutter pb-9 pt-10 sm:pb-12 sm:pt-28">
-            <div className="max-w-[38rem]">
+            <div className="relative z-30 w-fit max-w-[38rem]">
               <p className="site-label text-site-accent">
                 Billing software for ISPs
               </p>

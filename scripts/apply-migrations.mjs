@@ -91,12 +91,21 @@ import {
 
 loadEnv({ root: ROOT });
 
-if (!databaseUrl()) {
+const configuredDatabaseUrl = databaseUrl();
+const migrationDatabaseUrl =
+  process.env.POSTGRES_URL_NON_POOLING || configuredDatabaseUrl;
+
+if (!migrationDatabaseUrl) {
   console.error(
-    "No database connection string is set. The migrations need one — POSTGRES_PRISMA_URL, or DATABASE_URL.",
+    "No database connection string is set. The migrations need one — POSTGRES_URL_NON_POOLING, POSTGRES_PRISMA_URL, or DATABASE_URL.",
   );
   process.exit(1);
 }
+
+// Schema Engine DDL must not use Supabase's transaction-mode pooler. Use the
+// dedicated migration URL for both this PrismaClient and its CLI subprocesses.
+process.env.POSTGRES_PRISMA_URL = migrationDatabaseUrl;
+process.env.DATABASE_URL = migrationDatabaseUrl;
 
 /**
  * How to run the Prisma CLI, resolved for the platform we are actually on.
