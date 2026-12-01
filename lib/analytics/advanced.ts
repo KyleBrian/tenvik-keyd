@@ -754,8 +754,8 @@ export function usageDistribution(
  *
  * TWO THINGS GO WRONG HERE, AND BOTH ARE BAD.
  *
- * The first is alignment. A plan called `Home, 5 Mbps` would break the
- * column alignment of every row after it, and the resulting file opens
+ * The first is alignment. A package name containing a comma would break
+ * the column alignment of every row after it, and the resulting file opens
  * as a broken table in every spreadsheet.
  *
  * The second is worse. A spreadsheet treats a cell beginning with `=`,
