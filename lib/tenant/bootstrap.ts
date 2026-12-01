@@ -13,9 +13,8 @@
  * A plan is the operator's own product: the name their customers see, the
  * price they charge, the speed they sell. A platform that creates plans
  * on an operator's behalf is making a business decision for them, and it
- * makes it badly — "Home 5 Mbps" at KSh 1,500 is a guess about somebody
- * else's market, sitting on the shelf of a real operator who sells
- * "Siemax Unlimited" at KSh 2,000 to the people who live on the hills.
+ * makes it badly — a guessed package name, price and speed would be a
+ * business decision imposed on an operator whose catalogue is their own.
  *
  * So a new operator starts with an empty shelf and a working ledger, and
  * the first thing they do is write down what they actually sell. The
