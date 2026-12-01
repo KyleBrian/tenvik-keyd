@@ -572,7 +572,7 @@ export interface FairUseFilters {
  * Read the filters out of the query string.
  *
  * A filter is a GET, so the list is a link: an operator can send a colleague
- * "the subscribers over their cap on the Home 5 Mbps plan" and the colleague
+ * "the subscribers over their cap on a selected package" and the colleague
  * opens the same list.
  */
 export function parseFairUseFilters(
