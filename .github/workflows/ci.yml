@@ -49,7 +49,8 @@ on:
 # difference between a queue of stale runs and a queue of current ones.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep the active check running. GitHub retains only the newest pending run.
+  cancel-in-progress: false
 
 permissions:
   contents: read

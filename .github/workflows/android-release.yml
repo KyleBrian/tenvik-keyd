@@ -11,9 +11,33 @@ on:
 
   pull_request:
     branches: [main]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "public/apple-touch-icon.png"
+      - "android/**"
+      - "capacitor.config.*"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "next.config.*"
+      - "tsconfig.json"
+      - "scripts/mobile-*" 
 
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "public/apple-touch-icon.png"
+      - "android/**"
+      - "capacitor.config.*"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "next.config.*"
+      - "tsconfig.json"
+      - "scripts/mobile-*"
     tags:
       - "android-v*"
 
