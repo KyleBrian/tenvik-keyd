@@ -6,20 +6,19 @@
  * A subscriber's account has to exist in the place that actually answers
  * the login. That place is not always a FreeRADIUS database:
  *
- *   * Some operators run FreeRADIUS on their own box. The platform writes
- *     rows into its database.
- *   * Some operators run the RADIUS server INSIDE the MikroTik. RouterOS
- *     has carried a RADIUS server since v6, and the service menu on a
- *     router shows it plainly — a service named after the operator,
- *     serving `ppp hotspot`, listening on the router's own address. That
- *     router authenticates against its OWN user tables: `/ppp secret` for
- *     the fixed side, `/ip hotspot user` for the hotspot side.
+ *   * Some operators run FreeRADIUS on their own server. The platform writes
+ *     subscriber credentials and reply attributes into its database.
+ *   * Some operators use RouterOS local authentication. The platform writes
+ *     directly to `/ppp secret` or `/ip hotspot user`; the router checks
+ *     those local tables when RADIUS is not enabled for that service.
  *
- * In the second case there is no FreeRADIUS database to write to, and an
- * operator who says "I connect to my MikroTik and the RADIUS is in there"
- * is describing a real and supported deployment. Writing only to a
- * FreeRADIUS database would leave that operator with accounts that exist
- * in the platform and cannot dial in.
+ *   MikroTik User Manager is a separate RADIUS-server package. RouterOS's
+ *   built-in `/radius` configuration makes the router a RADIUS client; it
+ *   does not turn the router into a RADIUS server.
+ *
+ * In the second case there is no FreeRADIUS database to write to. Writing
+ * only to a FreeRADIUS database would leave that operator with accounts
+ * that exist in the platform and cannot dial in.
  *
  * So the platform writes the account where the login is answered.
  *
