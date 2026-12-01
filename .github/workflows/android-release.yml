@@ -7,7 +7,7 @@ on:
         description: "Android version (for example, 1.0.0)"
         required: true
         type: string
-        default: "1.0.0"
+        default: "1.0.3"
 
   pull_request:
     branches: [main]
@@ -73,6 +73,19 @@ jobs:
 
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Generate Tenvik Android branding
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          cp public/apple-touch-icon.png assets/logo.png
+          npx --yes @capacitor/assets@4.0.0 generate --android --assetPath assets \
+            --iconBackgroundColor "#090B0F" \
+            --iconBackgroundColorDark "#090B0F" \
+            --splashBackgroundColor "#090B0F" \
+            --splashBackgroundColorDark "#090B0F" \
+            --logoSplashScale 0.22
 
       - name: Sync Capacitor Android project
         run: pnpm mobile:sync
@@ -175,6 +188,19 @@ jobs:
 
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Generate Tenvik Android branding
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          cp public/apple-touch-icon.png assets/logo.png
+          npx --yes @capacitor/assets@4.0.0 generate --android --assetPath assets \
+            --iconBackgroundColor "#090B0F" \
+            --iconBackgroundColorDark "#090B0F" \
+            --splashBackgroundColor "#090B0F" \
+            --splashBackgroundColorDark "#090B0F" \
+            --logoSplashScale 0.22
 
       - name: Sync Capacitor Android project
         run: pnpm mobile:sync
