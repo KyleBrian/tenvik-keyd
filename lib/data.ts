@@ -103,6 +103,9 @@ export async function getNetworkStatus(session: StaffSession) {
 export async function listPlans(session: StaffSession) {
   return withTenant(session.tenantId, (tx) =>
     tx.plan.findMany({
+      // Defence in depth: never depend on RLS alone for the operator's
+      // catalogue. The page must only ever receive this session's plans.
+      where: { tenantId: session.tenantId },
       orderBy: { priceMinor: "asc" },
       include: { _count: { select: { subscriptions: true } } },
     }),
