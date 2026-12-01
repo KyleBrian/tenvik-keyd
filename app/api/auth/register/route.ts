@@ -154,6 +154,39 @@ export async function POST(req: Request) {
     ...ctx,
   });
 
+  /*
+   * The confirmation.
+   *
+   * A signup that signs somebody in and says nothing leaves them with an
+   * account they cannot prove they have. If the address was mistyped —
+   * one character, and the confirmation never arrives — the account is
+   * theirs and nobody knows it exists.
+   *
+   * The account is already open by the time this runs, so a mail
+   * provider that is down must not undo the signup. The outcome is
+   * logged instead: "sent" or "skipped, and why".
+   */
+  try {
+    const { accountCreatedEmail, sendMail } = await import("@/lib/mailer");
+    const nextUrl = new URL("/organisations?welcome=1", req.url).toString();
+    const mail = await sendMail(
+      accountCreatedEmail({
+        to: result.email,
+        fullName: input.yourName,
+        nextUrl,
+        organisationName: input.organisation,
+      }),
+    );
+
+    if (mail.status === "skipped") {
+      console.warn(
+        `[register] the confirmation to ${result.email} was not sent: ${mail.reason}`,
+      );
+    }
+  } catch (error) {
+    console.error("[register] the confirmation could not be sent", error);
+  }
+
   // The organisation home. The person has no organisation yet, and this
   // is where they create one — or accept an invitation into one.
   const target = new URL("/organisations?welcome=1", req.url);

@@ -50,9 +50,25 @@ export function Card({
   bodyClassName?: string;
 }) {
   return (
-    <section
-      className={`relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 ${className}`}
-    >
+    /*
+     * A SECTION, NOT A BOX.
+     *
+     * This used to be a rounded rectangle with a border and a white fill,
+     * and a page of them read as a pile of Bootstrap cards: every thing on
+     * the screen was the same shape, so the screen said nothing about
+     * what mattered.
+     *
+     * So the panel lost its border, its fill and its corners, and what
+     * is left is a RULE above it. The page is now a sheet of sections
+     * divided by hairlines, which is what a console of figures should
+     * look like — and the rule is the thing that tells the reader where
+     * one thing ends and the next begins.
+     *
+     * The accent rule is still there for the one panel on a screen that
+     * IS the screen, and the attention rule for the ones that cost
+     * money.
+     */
+    <section className={`relative flex min-w-0 flex-col ${className}`}>
       {tone !== "plain" && (
         <span
           aria-hidden
@@ -62,10 +78,10 @@ export function Card({
         />
       )}
       {(title || action) && (
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-800 px-5 py-3">
+        <header className="flex items-start justify-between gap-4 border-t border-zinc-800 pb-3 pt-4">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
+              <h2 className="text-[14px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
                 {title}
               </h2>
             )}
@@ -79,7 +95,7 @@ export function Card({
         </header>
       )}
       <div
-        className={`flex min-w-0 flex-1 flex-col px-5 py-4 ${bodyClassName}`}
+        className={`flex min-w-0 flex-1 flex-col ${bodyClassName}`}
       >
         {children}
       </div>
@@ -139,7 +155,7 @@ export function StatStrip({
                 describing it. */}
             <div className="truncate text-[13px] text-zinc-500">{stat.label}</div>
             <div
-              className={`mt-1.5 flex items-baseline gap-1.5 text-[30px] font-medium leading-none tabular ${toneClass}`}
+              className={`mt-1.5 flex items-baseline gap-1.5 text-[21px] font-medium leading-none tabular sm:text-[24px] lg:text-[27px] ${toneClass}`}
             >
               {splitCurrency(stat.value)}
             </div>
@@ -215,7 +231,7 @@ export function Stat({
     <div className="min-w-0 rounded-panel border border-zinc-800 bg-zinc-900 px-4 py-3">
       <div className="truncate text-[13px] text-zinc-500">{label}</div>
       <div className="mt-1.5 flex items-baseline gap-2">
-        <span className={`text-[30px] font-medium leading-none tabular ${toneClass}`}>{value}</span>
+        <span className={`text-[21px] font-medium leading-none tabular sm:text-[24px] lg:text-[27px] ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
       {hint && <div className="mt-1.5 truncate text-[12px] text-zinc-500">{hint}</div>}
@@ -316,8 +332,8 @@ export function Kpi({
               // would hide the difference between two numbers the
               // operator is comparing.
               typeof value === "string" && value.length > 11
-                ? "text-[26px]"
-                : "text-[30px]"
+                ? "text-[19px] sm:text-[21px]"
+                : "text-[21px] sm:text-[24px] lg:text-[26px]"
             } ${toneClass}`}
           >
             {value}
@@ -710,6 +726,52 @@ export function Select({
   );
 }
 
+/**
+ * A multi-line field.
+ *
+ * The SMS and email templates are multi-line — they carry a line break on
+ * purpose, because the message the customer reads has a greeting in it.
+ * A single-line input cannot hold that, and a customer service template
+ * squeezed onto one line reads like a machine wrote it.
+ */
+export function Textarea({
+  label,
+  name,
+  defaultValue,
+  value,
+  onChange,
+  rows = 4,
+  placeholder,
+  hint,
+  className = "",
+}: {
+  label: string;
+  name: string;
+  defaultValue?: string;
+  value?: string;
+  onChange?: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
+  rows?: number;
+  placeholder?: string;
+  hint?: string;
+  className?: string;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] text-zinc-500">{label}</span>
+      <textarea
+        name={name}
+        rows={rows}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        className={`w-full resize-y rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus-ring-console focus:border-emerald-500/60 ${className}`}
+      />
+      {hint && <span className="mt-1.5 block text-[12px] text-zinc-500">{hint}</span>}
+    </label>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -726,7 +788,7 @@ export function PageHeader({
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1.5 text-[12px] text-zinc-500">{eyebrow}</div>}
-        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50">
+        <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50 sm:text-[24px] lg:text-[26px]">
           {title}
         </h1>
         {description && <p className="mt-1.5 text-[13px] text-zinc-500">{description}</p>}

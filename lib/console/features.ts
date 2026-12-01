@@ -85,6 +85,19 @@ export const NETWORK_FEATURES: Feature[] = [
       "RADIUS hides nothing but the password, and that hiding is a one-time pad, not encryption (RFC 2865 §5.2). The MS-MPPE and Tunnel-Password hiding is RFC 2868 §3.5. Real confidentiality over the wire is RadSec (RFC 6614) or IPsec — neither is configured, so the shared secret and every attribute cross the network in the clear.",
   },
   {
+    id: "radius-in-router",
+    name: "RADIUS inside the router",
+    category: "Network",
+    status: "live",
+    summary:
+      "A MikroTik that answers for its own subscribers, and the accounts the platform writes into it.",
+    href: "/dashboard/network",
+    mechanics:
+      "RouterOS has carried a RADIUS server since v6, and the /radius menu is the server side: a service, a called-id, a domain, an address, a secret and a status. A router with a service covering ppp or hotspot is authenticating against its own user tables — /ppp secret for the fixed side, /ip hotspot user for the hotspot side — and the platform writes the subscriber's account there directly. The topology is chosen by what the operator has: a FreeRADIUS database when there is one, because that is where the routers are pointed, and the router's own tables when there is not.",
+    caveat:
+      "The platform used to know only the FreeRADIUS shape. An operator whose MikroTik ran its own RADIUS service was told 'No FreeRADIUS database is configured for this operator' while their subscribers sat in the platform and could not dial in — the account was on the router all along, and nothing said so.",
+  },
+  {
     id: "radius-accounting",
     name: "RADIUS accounting",
     category: "Network",
@@ -399,24 +412,52 @@ export const FEATURES: Feature[] = [
     category: "System",
     status: "live",
     summary: "Scoped keys for the published API, and signed webhook deliveries.",
-    href: "/dashboard/settings",
+    href: "/dashboard/integrations",
   },
   {
     id: "field-ops",
     name: "Field work orders",
     category: "System",
-    status: "planned",
+    status: "live",
     summary:
       "An installation or repair assigned to a technician, worked on a phone, and closed against the subscriber record.",
+    href: "/dashboard/work-orders",
   },
   {
     id: "inventory",
     name: "Stock and movements",
     category: "System",
-    status: "partial",
+    status: "live",
     summary:
       "What equipment exists, what has been issued, and what has come back.",
-    href: "/dashboard/equipment",
+    href: "/dashboard/inventory",
+  },
+  {
+    id: "crm-timeline",
+    name: "Customer history",
+    category: "Subscribers",
+    status: "live",
+    summary:
+      "One customer's contacts, service changes, tickets, payments, network events and notes, in the order they happened.",
+    href: "/dashboard/customers",
+  },
+  {
+    id: "automation",
+    name: "Background work",
+    category: "System",
+    status: "live",
+    summary:
+      "The job queue: what is pending, what failed, what to re-queue and what to run now.",
+    href: "/dashboard/automation",
+  },
+  {
+    id: "reports",
+    name: "Reporting and exports",
+    category: "Billing",
+    status: "live",
+    summary:
+      "Cohorts, retention, plan economics, network use, a forecast, and the same figures as a spreadsheet.",
+    href: "/dashboard/reports",
   },
 ];
 

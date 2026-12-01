@@ -237,14 +237,96 @@ export function invitationEmail(params: {
 }
 
 /**
+ * The account confirmation.
+ *
+ * A signup that signs somebody in and says nothing leaves them with an
+ * account they cannot prove they have. If the address they typed was
+ * mistyped — one character, and the confirmation never arrives — the
+ * account is theirs and nobody knows it exists.
+ *
+ * So the confirmation says three things: the account exists, it is on
+ * THIS address, and here is where to go next. The address is spelled out
+ * in full, because the point of the message is to let the reader check
+ * it against the address they think they typed.
+ *
+ * It is a confirmation, not a verification. The platform does not hold
+ * the signup up waiting for a link to be clicked — an operator who
+ * cannot get into their own console because their mail provider is slow
+ * has a worse problem than one with an unverified address — so the
+ * account is live and this message confirms it.
+ */
+export function accountCreatedEmail(params: {
+  to: string;
+  fullName?: string;
+  /** Where the person goes next: create an organisation, or accept one. */
+  nextUrl: string;
+  /** The organisation they said they were setting up, if they said. */
+  organisationName?: string;
+}): Mail {
+  const greeting = params.fullName ? `Hello ${params.fullName},` : "Hello,";
+
+  const text = [
+    greeting,
+    "",
+    "Your Tenvik account is open.",
+    "",
+    `It is on ${params.to}.`,
+    params.organisationName
+      ? `Next, open your organisation — ${params.organisationName} — and connect the routers that serve your subscribers.`
+      : "Next, open your organisation and connect the routers that serve your subscribers.",
+    "",
+    params.nextUrl,
+    "",
+    "If you did not create this account, tell us and we will close it.",
+    "",
+    `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
+  ].join("\n");
+
+  const html = `
+<div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Account confirmation</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">Your Tenvik account is open</h1>
+  <p style="font-size:15px; line-height:1.6; color:#5A6470">
+    ${greeting} your account is on <strong style="color:#0C1013">${params.to}</strong>.
+    ${
+      params.organisationName
+        ? `Next, open <strong style="color:#0C1013">${params.organisationName}</strong> and connect the routers that serve your subscribers.`
+        : "Next, open your organisation and connect the routers that serve your subscribers."
+    }
+  </p>
+  <p style="margin:28px 0">
+    <a href="${params.nextUrl}"
+       style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
+              padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
+      Open my organisation
+    </a>
+  </p>
+  <p style="font-size:13px; color:#8A8F98">
+    If the button does not work, paste this into your browser:<br />
+    <span style="color:#0C1013">${params.nextUrl}</span>
+  </p>
+  <p style="font-size:13px; color:#8A8F98; border-top:1px solid #E6E1D6; padding-top:16px; margin-top:28px">
+    If you did not create this account, tell us and we will close it.<br />
+    Tenvik support · ${supportEmail()} · ${supportPhone()}
+  </p>
+</div>`.trim();
+
+  return {
+    to: params.to,
+    subject: "Your Tenvik account is open",
+    text,
+    html,
+  };
+}
+
+/**
  * The email change email.
  *
  * It goes to BOTH the old address and the new one. Somebody who
  * controls only the new address cannot finish the change on their own,
  * and somebody who controls only the old address cannot quietly move
  * the account away from its owner.
- */
-export function emailChangeEmail(params: {
+ */export function emailChangeEmail(params: {
   to: string;
   fullName?: string;
   currentEmail: string;

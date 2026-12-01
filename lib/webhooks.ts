@@ -46,7 +46,11 @@
  * events; it processes them late.
  */
 
+import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { Prisma } from "@prisma/client";
 import { withTenant, type TenantClient } from "./db";
 import { encryptSecret, decryptSecret, secretContext } from "./crypto";
@@ -150,7 +154,7 @@ export function verifyWebhookSignature(
   );
 }
 
-/** A URL is only accepted if it is https, or http to localhost for development. */
+/** A URL is only accepted if it is HTTPS, or local HTTP outside production. */
 export function isAllowedWebhookUrl(raw: string): boolean {
   let url: URL;
   try {
@@ -158,13 +162,140 @@ export function isAllowedWebhookUrl(raw: string): boolean {
   } catch {
     return false;
   }
+
+  if (url.username || url.password || url.hash) return false;
   if (url.protocol === "https:") return true;
-  // http is allowed for loopback only. A webhook carries invoice and payment
-  // data; over plain http to anywhere else it is published, not delivered.
+
   return (
+    process.env.NODE_ENV !== "production" &&
     url.protocol === "http:" &&
-    ["127.0.0.1", "::1", "localhost"].includes(url.hostname)
+    ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
   );
+}
+
+interface ResolvedWebhookTarget {
+  url: URL;
+  address: string;
+  family: number;
+}
+
+/** Resolve and reject loopback, private, reserved, and mixed DNS answers. */
+export async function resolveWebhookTarget(
+  raw: string,
+): Promise<ResolvedWebhookTarget | null> {
+  if (!isAllowedWebhookUrl(raw)) return null;
+
+  try {
+    const url = new URL(raw);
+    const hostname = url.hostname.startsWith("[")
+      ? url.hostname.slice(1, -1)
+      : url.hostname;
+    const literalFamily = isIP(hostname);
+    const addresses = literalFamily
+      ? [{ address: hostname, family: literalFamily }]
+      : await dnsLookup(hostname, { all: true, verbatim: true });
+
+    if (addresses.length === 0) return null;
+
+    const localDevelopmentTarget =
+      process.env.NODE_ENV !== "production" &&
+      url.protocol === "http:" &&
+      addresses.every(({ address }) => isLoopbackAddress(address));
+
+    if (
+      !localDevelopmentTarget &&
+      addresses.some(({ address }) => !isPublicWebhookAddress(address))
+    ) {
+      return null;
+    }
+
+    return {
+      url,
+      address: addresses[0].address,
+      family: addresses[0].family,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isLoopbackAddress(address: string): boolean {
+  if (isIP(address) === 4) return address.startsWith("127.");
+  const normalized = address.toLowerCase();
+  return normalized === "::1" || normalized === "0:0:0:0:0:0:0:1";
+}
+
+function isPublicWebhookAddress(address: string): boolean {
+  const family = isIP(address);
+
+  if (family === 4) {
+    const [first, second, third] = address.split(".").map(Number);
+    return !(
+      first === 0 ||
+      first === 10 ||
+      first === 127 ||
+      first >= 224 ||
+      (first === 100 && second >= 64 && second <= 127) ||
+      (first === 169 && second === 254) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168) ||
+      (first === 192 && second === 0 && (third === 0 || third === 2)) ||
+      (first === 192 && second === 88 && third === 99) ||
+      (first === 198 && (second === 18 || second === 19)) ||
+      (first === 198 && second === 51 && third === 100) ||
+      (first === 203 && second === 0 && third === 113)
+    );
+  }
+
+  if (family !== 6 || address.includes(".")) return false;
+
+  const normalized = address.toLowerCase();
+  const firstGroup = Number.parseInt(normalized.split(":")[0] || "0", 16);
+  if (firstGroup < 0x2000 || firstGroup > 0x3fff) return false;
+
+  return ![
+    "2001:0:",
+    "2001:10:",
+    "2001:20:",
+    "2001:db8:",
+    "2002:",
+    "64:ff9b:",
+  ].some((prefix) => normalized.startsWith(prefix));
+}
+
+function postWebhook(
+  target: ResolvedWebhookTarget,
+  headers: Record<string, string>,
+  body: string,
+): Promise<number> {
+  const request = target.url.protocol === "https:" ? httpsRequest : httpRequest;
+
+  return new Promise((resolve, reject) => {
+    const outgoing = request(
+      target.url,
+      {
+        method: "POST",
+        headers,
+        agent: false,
+        signal: AbortSignal.timeout(15_000),
+        lookup: (_hostname, options, callback) => {
+          if (options.all) {
+            callback(null, [{ address: target.address, family: target.family }]);
+          } else {
+            callback(null, target.address, target.family);
+          }
+        },
+      },
+      (response) => {
+        response.resume();
+        response.once("end", () => resolve(response.statusCode ?? 0));
+        response.once("error", reject);
+      },
+    );
+
+    outgoing.once("error", reject);
+    outgoing.end(body);
+  });
 }
 
 /** Should this endpoint receive this event? */
@@ -393,9 +524,20 @@ export async function deliverWebhook(
     const attempts = delivery.attempts + 1;
 
     try {
-      const response = await fetch(delivery.endpoint.url, {
-        method: "POST",
-        headers: {
+      const target = await resolveWebhookTarget(delivery.endpoint.url);
+      if (!target) {
+        return await fail({
+          tx,
+          deliveryId: delivery.id,
+          attempts,
+          error: "the endpoint must resolve to a public address and use HTTPS",
+          retryable: false,
+        });
+      }
+
+      const responseCode = await postWebhook(
+        target,
+        {
           "content-type": "application/json",
           "user-agent": "Tenvik-Webhooks/1",
           "x-tenvik-event": delivery.event,
@@ -403,31 +545,29 @@ export async function deliverWebhook(
           "x-tenvik-signature": signWebhook(secret, timestamp, body),
         },
         body,
-        // A receiver that hangs must not hold a worker slot indefinitely.
-        signal: AbortSignal.timeout(15_000),
-      });
+      );
 
-      if (response.ok) {
+      if (responseCode >= 200 && responseCode < 300) {
         await tx.webhookDelivery.update({
           where: { id: delivery.id },
           data: {
             status: "delivered",
             attempts,
-            responseCode: response.status,
+            responseCode,
             error: null,
           },
         });
-        return { ok: true, status: response.status };
+        return { ok: true, status: responseCode };
       }
 
       // A 4xx other than 429 will not become a 2xx by trying again.
-      const retryable = response.status >= 500 || response.status === 429;
+      const retryable = responseCode >= 500 || responseCode === 429;
       return await fail({
         tx,
         deliveryId: delivery.id,
         attempts,
-        responseCode: response.status,
-        error: `the receiver answered ${response.status}`,
+        responseCode,
+        error: `the receiver answered ${responseCode}`,
         retryable,
       });
     } catch (error) {

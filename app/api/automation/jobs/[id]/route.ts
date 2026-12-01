@@ -1,0 +1,204 @@
+/**
+ * Act on one queued job: put a failed job back in the queue, or run a job
+ * right now.
+ *
+ * WHY "RUN NOW" RUNS THE HANDLER AND NOT THE QUEUE
+ *
+ * The queue is drained by the worker tick, and the tick is driven by
+ * something outside the application — scripts/worker.sh, or anything else
+ * that POSTs to /api/jobs/run with the cron secret. "Run this one now"
+ * therefore cannot mean "put it at the front of the queue and hope": the
+ * operator would be told it had run, and it would not have run until the
+ * next tick, which on a quiet deployment might be a minute away and on a
+ * deployment with no worker at all might be never.
+ *
+ * So this route calls the handler itself, inside the job's own tenant
+ * context, and reports what the handler said. It is the same handler, the
+ * same tenant and the same payload as the runner would use — the only
+ * difference is that a person asked for it.
+ *
+ * WHY A LOCKED JOB IS REFUSED
+ *
+ * A job that is "running" is being worked on by the worker right now.
+ * Running it a second time would do the work twice, and the handlers that
+ * move money are written to be idempotent but not to be run concurrently.
+ * So a locked job is refused, and the refusal says why.
+ */
+
+import { z } from "zod";
+import { apiPermission } from "@/lib/auth";
+import { auditContext, writeAudit } from "@/lib/audit";
+import { withTenant } from "@/lib/db";
+import { json } from "@/lib/http";
+import { limit, BUDGETS } from "@/lib/rate-limit";
+import { getJobHandler } from "@/lib/worker/registry";
+import type { JobContext } from "@/lib/worker/types";
+
+export const dynamic = "force-dynamic";
+
+const ActionBody = z.object({
+  action: z.enum(["requeue", "run"]),
+});
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const limited = await limit(request, BUDGETS.general);
+  if (limited) return limited;
+
+  const auth = await apiPermission("manageSettings");
+  if (!auth.ok) return json({ error: auth.error }, { status: auth.status });
+
+  const { id } = await params;
+  const parsed = ActionBody.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return json({ error: 'Send an action of "requeue" or "run".' }, { status: 400 });
+  }
+
+  const { action } = parsed.data;
+  const tenantId = auth.session.tenantId;
+  const actor = auditContext(auth.session, request);
+
+  // The job is read through the tenant's own context and filtered by
+  // tenant as well: `job_queue` is not RLS-forced, so the database does
+  // not do this for us.
+  const job = await withTenant(tenantId, (tx) =>
+    tx.jobQueue.findFirst({
+      where: { id, tenantId },
+      select: {
+        id: true,
+        kind: true,
+        status: true,
+        attempts: true,
+        payload: true,
+        lockedUntil: true,
+        lastError: true,
+        idempotencyKey: true,
+        tenantId: true,
+      },
+    }),
+  );
+
+  if (!job) return json({ error: "No such job." }, { status: 404 });
+
+  if (action === "requeue") {
+    // Put it back with a clean slate.
+    //
+    // The attempt counter goes to zero because the counter answers "how
+    // many times has this been tried", and a re-queued job is a new try of
+    // the same work — the history of the failed attempts is in the audit
+    // log, not in a counter that the next failure would overwrite.
+    const requeued = await withTenant(tenantId, async (tx) => {
+      const updated = await tx.jobQueue.update({
+        where: { id: job.id },
+        data: {
+          status: "pending",
+          attempts: 0,
+          runAt: new Date(),
+          lockedUntil: null,
+          lastError: null,
+        },
+        select: { id: true, kind: true, status: true, runAt: true },
+      });
+
+      await writeAudit(tx, actor, "job.requeued", "job_queue", job.id, {
+        before: { status: job.status, attempts: job.attempts, lastError: job.lastError },
+        after: { status: "pending", attempts: 0, kind: job.kind },
+      });
+
+      return updated;
+    });
+
+    return json({
+      ok: true,
+      action,
+      id: requeued.id,
+      status: requeued.status,
+      detail: `The ${job.kind} job is back in the queue and will be picked up on the next worker tick.`,
+    });
+  }
+
+  // RUN NOW.
+  if (job.status === "done") {
+    return json(
+      { error: "That job has already run. Re-queue it if it needs to run again." },
+      { status: 400 },
+    );
+  }
+
+  if (job.status === "running" && job.lockedUntil && job.lockedUntil > new Date()) {
+    return json(
+      {
+        error:
+          "That job is being worked on right now — the worker has it locked. Try again once the lock expires.",
+      },
+      { status: 409 },
+    );
+  }
+
+  const handler = getJobHandler(job.kind);
+  if (!handler) {
+    return json(
+      {
+        error: `Nothing in the platform handles a "${job.kind}" job. It will fail the same way when the worker picks it up.`,
+      },
+      { status: 400 },
+    );
+  }
+
+  const ctx: JobContext = {
+    jobId: job.id,
+    kind: job.kind,
+    // The tenant comes from the row, never from the caller. The caller
+    // happens to be the same operator, but the rule is what keeps a job
+    // from being run against the wrong data.
+    tenantId: job.tenantId ?? tenantId,
+    payload: (job.payload ?? {}) as Record<string, unknown>,
+    attempts: job.attempts + 1,
+  };
+
+  let detail: string;
+  let ok: boolean;
+
+  try {
+    const result = await handler(ctx);
+    ok = result.ok;
+    detail = result.detail ?? (result.ok ? "The job finished." : "The job failed.");
+  } catch (error) {
+    ok = false;
+    detail = error instanceof Error ? error.message : String(error);
+  }
+
+  const updated = await withTenant(tenantId, async (tx) => {
+    const row = await tx.jobQueue.update({
+      where: { id: job.id },
+      data: {
+        status: ok ? "done" : "failed",
+        attempts: job.attempts + 1,
+        lockedUntil: null,
+        lastError: ok ? null : detail,
+      },
+      select: { id: true, kind: true, status: true, attempts: true },
+    });
+
+    await writeAudit(tx, actor, "job.ran_now", "job_queue", job.id, {
+      before: { status: job.status, attempts: job.attempts },
+      after: { status: row.status, attempts: row.attempts, ok, detail },
+    });
+
+    return row;
+  });
+
+  return json({
+    ok: updated.status === "done",
+    action,
+    id: updated.id,
+    status: updated.status,
+    attempts: updated.attempts,
+    detail,
+    message: ok
+      ? `The ${job.kind} job ran and finished.`
+      : `The ${job.kind} job ran and failed: ${detail}`,
+  });
+}

@@ -87,10 +87,14 @@ export function Figure({
     bad: "text-rose-500",
   }[tone];
 
+  // The figures are the loudest thing on a page, so they are the first
+  // thing that has to give way on a small screen. A monospaced
+  // "KES 37,000.00" at 36px does not fit a 390px phone — it either
+  // overflows or forces the number to be cut.
   const valueClass = {
-    sm: "text-lg",
-    md: "text-2xl",
-    lg: "text-4xl",
+    sm: "text-base sm:text-lg",
+    md: "text-xl sm:text-2xl",
+    lg: "text-[26px] sm:text-3xl lg:text-4xl",
   }[size];
 
   // A money figure is split into its currency and its number.

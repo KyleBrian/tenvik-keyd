@@ -337,7 +337,7 @@ export default async function DashboardPage({
       <section className="mb-8 overflow-hidden rounded-panel border border-emerald-500/25 bg-zinc-900 shadow-console">
         <div className="px-5 py-5 sm:px-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
+            <h2 className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
               The state of the business
             </h2>
             <span className="text-[12px] text-zinc-500">
@@ -365,7 +365,7 @@ export default async function DashboardPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
               <Figure
                 label="Still owing"
                 value={formatMoney(cash.outstandingMinor)}

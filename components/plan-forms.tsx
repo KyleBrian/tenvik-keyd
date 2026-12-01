@@ -1,0 +1,295 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button, Input, Textarea } from "@/components/ui";
+
+/**
+ * The operator's packages.
+ *
+ * A plan is the operator's own product, so the form is theirs: the name
+ * the customer sees, the price they charge, the speed they sell, the cap
+ * they promise, and the profile the router enforces.
+ *
+ * The RADIUS group is shown, because it is the binding contract between
+ * the plan and the network — but it is derived unless the operator wants
+ * to name it themselves, because a group has to exist and a name is the
+ * only sensible thing to derive one from.
+ */
+
+export interface PlanFormValues {
+  id?: string;
+  name: string;
+  description: string;
+  price: string;
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapGb: number;
+  radiusGroup: string;
+  isHotspot: boolean;
+  isActive: boolean;
+}
+
+function usePlanForm(path: string, method: "POST" | "PUT") {
+  const router = useRouter();
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "saving" }
+    | { kind: "saved"; message: string }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    setState({ kind: "saving" });
+
+    try {
+      const response = await fetch(path, { method, body: data });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        detail?: string;
+      };
+
+      if (!response.ok) {
+        setState({
+          kind: "error",
+          message: payload.error ?? "That could not be saved.",
+        });
+        return;
+      }
+
+      setState({
+        kind: "saved",
+        message: payload.detail ?? "Saved.",
+      });
+      form.reset();
+      router.refresh();
+    } catch {
+      setState({
+        kind: "error",
+        message:
+          "The platform could not be reached. Check the server and try again.",
+      });
+    }
+  }
+
+  return { state, onSubmit };
+}
+
+/**
+ * The fields a plan is made of.
+ */
+function PlanFields({
+  plan,
+  showActive,
+}: {
+  plan?: PlanFormValues;
+  showActive?: boolean;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Input
+        label="Name"
+        name="name"
+        defaultValue={plan?.name ?? ""}
+        placeholder="Unlimited 10 Mbps"
+        hint="What the customer sees."
+      />
+      <Input
+        label="Price (KES)"
+        name="price"
+        type="number"
+        defaultValue={plan?.price ?? ""}
+        placeholder="2000"
+        hint="What they pay, per validity period."
+      />
+      <Input
+        label="Download (kbps)"
+        name="downloadKbps"
+        type="number"
+        defaultValue={plan?.downloadKbps ?? 0}
+        placeholder="10000"
+      />
+      <Input
+        label="Upload (kbps)"
+        name="uploadKbps"
+        type="number"
+        defaultValue={plan?.uploadKbps ?? 0}
+        placeholder="2000"
+      />
+      <Input
+        label="Data cap (GB)"
+        name="dataCapGb"
+        type="number"
+        defaultValue={plan?.dataCapGb ?? 0}
+        placeholder="Unlimited"
+        hint="Leave it empty for unlimited."
+      />
+      <Input
+        label="Profile / RADIUS group"
+        name="radiusGroup"
+        defaultValue={plan?.radiusGroup ?? ""}
+        placeholder="unlimited-10m"
+        hint="The name it gets on the router. Left empty, it follows the package name."
+      />
+      <Textarea
+        label="Description"
+        name="description"
+        defaultValue={plan?.description ?? ""}
+        rows={2}
+        className="sm:col-span-2"
+      />
+      <label className="flex items-center gap-2 text-[13px] text-zinc-400">
+        <input
+          type="checkbox"
+          name="isHotspot"
+          defaultChecked={plan?.isHotspot ?? false}
+          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
+        />
+        Sold on the hotspot portal
+      </label>
+      {showActive && (
+        <label className="flex items-center gap-2 text-[13px] text-zinc-400">
+          <input
+            type="checkbox"
+            name="isActive"
+            defaultChecked={plan?.isActive ?? true}
+            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
+          />
+          On sale
+        </label>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Add a package.
+ */
+export function PlanCreateForm() {
+  const { state, onSubmit } = usePlanForm("/api/plans", "POST");
+
+  return (
+    <form onSubmit={onSubmit}>
+      <PlanFields />
+
+      {state.kind === "error" && (
+        <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+          {state.message}
+        </p>
+      )}
+
+      {state.kind === "saved" && (
+        <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
+          {state.message} Push it to the routers below so the network knows
+          the speed.
+        </p>
+      )}
+
+      <div className="mt-4">
+        <Button type="submit" disabled={state.kind === "saving"}>
+          {state.kind === "saving" ? "Saving…" : "Add the package"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Change a package, and push it to the routers.
+ *
+ * The two are separate buttons because they are separate things: saving
+ * is the operator's decision and always works, and pushing is a write to
+ * hardware that can fail, and it says so when it does.
+ */
+export function PlanRowActions({ plan }: { plan: PlanFormValues }) {
+  const { state, onSubmit } = usePlanForm(`/api/plans/${plan.id}`, "POST");
+  const [push, setPush] = useState<
+    | { kind: "idle" }
+    | { kind: "working" }
+    | { kind: "done"; message: string }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  async function pushToNetwork() {
+    setPush({ kind: "working" });
+    try {
+      const body = new FormData();
+      body.set("action", "network");
+      const response = await fetch(`/api/plans/${plan.id}`, {
+        method: "POST",
+        body,
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        detail?: string;
+      };
+      if (!response.ok) {
+        setPush({
+          kind: "error",
+          message: payload.error ?? "The routers could not be reached.",
+        });
+        return;
+      }
+      setPush({
+        kind: "done",
+        message: payload.detail ?? "The profile was written to the routers.",
+      });
+    } catch {
+      setPush({
+        kind: "error",
+        message: "The platform could not be reached.",
+      });
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <form onSubmit={onSubmit}>
+        <input type="hidden" name="action" value="update" />
+        <PlanFields plan={plan} showActive />
+
+        {state.kind === "error" && (
+          <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === "saved" && (
+          <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
+            Saved. Push it to the routers so the network enforces the speed.
+          </p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={state.kind === "saving"}>
+            {state.kind === "saving" ? "Saving…" : "Save"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={pushToNetwork}
+            disabled={push.kind === "working"}
+          >
+            {push.kind === "working" ? "Writing…" : "Push to the routers"}
+          </Button>
+        </div>
+
+        {push.kind === "done" && (
+          <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
+            {push.message}
+          </p>
+        )}
+
+        {push.kind === "error" && (
+          <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+            {push.message}
+          </p>
+        )}
+      </form>
+    </div>
+  );
+}

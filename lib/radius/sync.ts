@@ -41,6 +41,19 @@ import {
 import {
   PostgresRadiusSubscriberWriter,
 } from "@/lib/radius/radcheck";
+import {
+  resolveProvisioningTarget,
+  type ProvisioningTarget,
+} from "@/lib/radius/target";
+import { setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
+import { RouterOsClient } from "@/lib/network/routeros";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
+
+export {
+  resolveRadiusTarget,
+  type RadiusTarget,
+} from "@/lib/radius/database";
 
 /**
  * The outcome of a sync.
@@ -54,55 +67,6 @@ export interface RadiusSyncResult {
   username: string | null;
   /** Why it could not be done. */
   reason: string | null;
-}
-
-/**
- * The FreeRADIUS database for a tenant, and whether it is shared.
- *
- * A tenant that has set their own database has one to themselves. A tenant
- * that has not is on the deployment-wide RADIUS_DB_URL, which every other
- * tenant without one is also on — so their usernames are namespaced.
- */
-export interface RadiusTarget {
-  /** The database URL, or null when FreeRADIUS is not configured at all. */
-  url: string | null;
-  /** Is this database shared with other tenants? */
-  shared: boolean;
-}
-
-/**
- * Work out which FreeRADIUS database a tenant's subscribers belong in.
- */
-export async function resolveRadiusTarget(
-  tenantId: string,
-): Promise<RadiusTarget> {
-  const own = await withTenant(tenantId, (tx) =>
-    tx.tenant.findUnique({
-      where: { id: tenantId },
-      select: { radiusDatabaseUrl: true },
-    }),
-  );
-
-  const ownUrl = readCredential(
-    tenantId,
-    "radius_database_url",
-    own?.radiusDatabaseUrl,
-  );
-
-  if (ownUrl) {
-    return { url: ownUrl, shared: false };
-  }
-
-  const shared =
-    process.env.RADIUS_DB_URL ??
-    process.env.FREERADIUS_DATABASE_URL ??
-    process.env.RADIUS_DATABASE_URL;
-
-  const trimmed = typeof shared === "string" ? shared.trim() : "";
-  return {
-    url: trimmed.length > 0 ? trimmed : null,
-    shared: true,
-  };
 }
 
 /**
@@ -129,26 +93,37 @@ export function scopedGroupName(
 }
 
 /**
- * Write a subscription into FreeRADIUS.
+ * Write a subscription into the network.
  *
  * Everything it needs is read from the platform: the plan's attributes,
  * the group, the subscriber's password. Nothing is passed in by the
  * caller, so there is no way to write a subscriber that disagrees with the
  * platform's own record of them.
+ *
+ * WHERE IT GOES DEPENDS ON THE OPERATOR'S NETWORK
+ *
+ * A FreeRADIUS database, when one is configured: the subscriber row goes
+ * into radcheck, the reply attributes into radreply, the group into
+ * radusergroup.
+ *
+ * A MikroTik, when there is no FreeRADIUS database: the account goes
+ * into the router's own tables, `/ppp secret` for the fixed side and
+ * `/ip hotspot user` for the hotspot side, pointed at the plan's profile.
+ * That is where a router running its own RADIUS server looks for its
+ * users, and it is the only place the account can be for that operator.
  */
 export async function syncSubscriptionToRadius(
   tenantId: string,
   subscriptionId: string,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveRadiusTarget(tenantId);
-  if (!target.url) {
-    return {
-      ok: false,
-      username: null,
-      reason:
-        "No FreeRADIUS database is configured for this operator. Set one, " +
-        "or set RADIUS_DB_URL for the deployment.",
-    };
+  const target = await resolveProvisioningTarget(tenantId);
+
+  if (target.kind === "none") {
+    return { ok: false, username: null, reason: target.reason };
+  }
+
+  if (target.kind === "router") {
+    return syncSubscriptionToRouter(tenantId, subscriptionId, target);
   }
 
   const subscription = await withTenant(tenantId, (tx) =>
@@ -244,6 +219,112 @@ export async function syncSubscriptionToRadius(
 }
 
 /**
+ * Write a subscription onto a MikroTik.
+ *
+ * The account is written into the router's own tables and pointed at the
+ * plan's profile, so the speed the customer bought is the speed the
+ * router enforces.
+ *
+ * A subscriber who is not in service is switched off on the router rather
+ * than written — the same rule the FreeRADIUS path follows, for the same
+ * reason: a provisioning job that runs after a suspension must not
+ * quietly hand the access back.
+ */
+async function syncSubscriptionToRouter(
+  tenantId: string,
+  subscriptionId: string,
+  target: Extract<ProvisioningTarget, { kind: "router" }>,
+): Promise<RadiusSyncResult> {
+  const subscription = await withTenant(tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: { id: subscriptionId, tenantId },
+      include: { plan: true },
+    }),
+  );
+
+  if (!subscription) {
+    return {
+      ok: false,
+      username: null,
+      reason: `Subscription ${subscriptionId} was not found for this operator.`,
+    };
+  }
+
+  const username = subscription.radiusUsername;
+  const kind =
+    subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
+
+  const client = new RouterOsClient({
+    host: target.host,
+    username: target.username,
+    password: target.password,
+    timeoutMs: 10_000,
+  });
+
+  try {
+    await client.login();
+
+    const inService =
+      subscription.status === "active" || subscription.status === "grace";
+
+    if (!inService) {
+      const result = await setAccountEnabled(client, username, kind, false);
+      return {
+        ok: result.ok,
+        username,
+        reason: result.ok ? null : result.reason,
+      };
+    }
+
+    const password = readCredential(
+      tenantId,
+      "radius_password",
+      subscription.radiusPassword,
+    );
+
+    if (!password) {
+      return {
+        ok: false,
+        username,
+        reason:
+          `Subscriber ${username} has no password set. Set one before ` +
+          "provisioning.",
+      };
+    }
+
+    const rateLimit = toMikrotikRateLimit(
+      subscription.plan.downloadKbps,
+      subscription.plan.uploadKbps,
+    );
+
+    const result = await writeAccount(client, {
+      username,
+      password,
+      kind,
+      profile: profileNameFor(subscription.plan),
+      rateLimit: `${rateLimit}`,
+    });
+
+    return {
+      ok: result.ok,
+      username,
+      reason: result.ok ? null : result.reason,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      username,
+      reason:
+        error instanceof Error
+          ? `The router could not be reached: ${error.message}`
+          : "The router could not be reached.",
+    };
+  } finally {
+    client.close();
+  }
+}
+
+/**
  * Stop a subscriber authenticating.
  *
  * The platform's own record is left alone — this only takes the row out
@@ -255,19 +336,16 @@ export async function suspendSubscriptionInRadius(
   tenantId: string,
   subscriptionId: string,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveRadiusTarget(tenantId);
-  if (!target.url) {
-    return {
-      ok: false,
-      username: null,
-      reason: "No FreeRADIUS database is configured for this operator.",
-    };
+  const target = await resolveProvisioningTarget(tenantId);
+
+  if (target.kind === "none") {
+    return { ok: false, username: null, reason: target.reason };
   }
 
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
-      select: { radiusUsername: true },
+      select: { radiusUsername: true, accessType: true },
     }),
   );
 
@@ -277,6 +355,44 @@ export async function suspendSubscriptionInRadius(
       username: null,
       reason: `Subscription ${subscriptionId} was not found for this operator.`,
     };
+  }
+
+  if (target.kind === "router") {
+    const kind =
+      subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
+
+    const client = new RouterOsClient({
+      host: target.host,
+      username: target.username,
+      password: target.password,
+      timeoutMs: 10_000,
+    });
+
+    try {
+      await client.login();
+      const result = await setAccountEnabled(
+        client,
+        subscription.radiusUsername,
+        kind,
+        false,
+      );
+      return {
+        ok: result.ok,
+        username: subscription.radiusUsername,
+        reason: result.ok ? null : result.reason,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        username: subscription.radiusUsername,
+        reason:
+          error instanceof Error
+            ? `The router could not be reached: ${error.message}`
+            : "The router could not be reached.",
+      };
+    } finally {
+      client.close();
+    }
   }
 
   const username = radiusUsernameFor(

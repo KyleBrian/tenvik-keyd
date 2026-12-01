@@ -30,6 +30,7 @@ import { limitForPlan } from "@/lib/network/accounts";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { suspendSubscriptionInRadius } from "@/lib/radius/sync";
+import { resolveProvisioningTarget } from "@/lib/radius/target";
 import { audit, type AuditContext } from "@/lib/audit";
 import { getJobHandler } from "@/lib/worker/registry";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
@@ -672,10 +673,7 @@ export async function deleteAccessAccount(params: {
     });
   });
 
-  const suspend = await suspendSubscriptionInRadius(
-    params.tenantId,
-    params.subscriptionId,
-  );
+  const target = await resolveProvisioningTarget(params.tenantId);
 
   const routers = await applyToRouters({
     tenantId: params.tenantId,
@@ -687,6 +685,37 @@ export async function deleteAccessAccount(params: {
     mode: "remove",
   });
 
+  /**
+   * Where the account actually had to be removed from.
+   *
+   * The operator's network decides this, and it is not always a
+   * FreeRADIUS database. A MikroTik that runs its own RADIUS server
+   * holds the account in its own tables, so that is where it has to be
+   * removed from — and saying "it could not be removed from FreeRADIUS"
+   * to an operator whose FreeRADIUS does not exist is a sentence about
+   * a piece of the network they do not have.
+   */
+  let detail: string;
+
+  if (target.kind === "router") {
+    const removed = routers.some((note) => note.includes("removed"));
+    detail = removed
+      ? `The account was deleted and removed from ${target.routerName}.`
+      : `The account was deleted in the platform, but ${target.routerName} could not be reached: ${routers.join("; ") || "no reason given"}`;
+  } else if (target.kind === "freeradius") {
+    const suspend = await suspendSubscriptionInRadius(
+      params.tenantId,
+      params.subscriptionId,
+    );
+    detail = suspend.ok
+      ? "The account was deleted and the subscriber was removed from FreeRADIUS."
+      : `The account was deleted in the platform, but it could not be removed from FreeRADIUS: ${suspend.reason}`;
+  } else {
+    detail =
+      "The account was deleted in the platform. There is nowhere on the " +
+      `network to remove it from: ${target.reason}`;
+  }
+
   await audit(
     params.actor.audit,
     "subscription.access_deleted",
@@ -697,9 +726,7 @@ export async function deleteAccessAccount(params: {
 
   return {
     ok: true,
-    detail: suspend.ok
-      ? "The account was deleted and the subscriber was removed from FreeRADIUS."
-      : `The account was deleted in the platform, but it could not be removed from FreeRADIUS: ${suspend.reason}`,
+    detail,
     routers,
   };
 }

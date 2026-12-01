@@ -3,15 +3,38 @@
 /**
  * The console navigation on a phone.
  *
- * The console had a thin header on small screens that showed the
- * organisation switcher and gave the operator no way to reach a page at
- * all. This is a drawer: it opens over the content, lists every group,
- * and closes when a destination is chosen.
+ * THE DRAWER
+ *
+ * It opens over the content, lists every group, and closes when a
+ * destination is chosen.
+ *
+ * IT IS RENDERED IN A PORTAL
+ *
+ * This is the fix for a bug that made the mobile menu unusable, and it
+ * is worth writing down because the cause is not obvious.
+ *
+ * The drawer is a fixed overlay: `position: fixed; inset: 0`. It is
+ * rendered inside the console's mobile header, and that header carried
+ * `backdrop-blur`.
+ *
+ * A `backdrop-filter` creates a containing block for fixed-position
+ * descendants — that is what the filter specification says, and it is
+ * what Chromium does. So the header became the drawer's containing
+ * block, `inset: 0` resolved against the HEADER instead of the
+ * viewport, and the drawer came out 62 pixels tall: exactly the height
+ * of the header that contained it. The menu opened as a sliver with the
+ * links cut off, which read on a phone as "the button does nothing".
+ *
+ * The blur was doing nothing anyway — the header is an opaque surface,
+ * so there is nothing behind it to blur — and it is gone. The portal is
+ * the belt to that pair of braces: rendering the drawer at the end of
+ * the document means no ancestor can ever trap it again.
  */
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 
 export interface MobileNavGroup {
   group: string;
@@ -26,7 +49,13 @@ export function MobileNav({
   tenantName: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+
+  // The portal can only be opened from the browser.
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // A destination was chosen: get out of the way.
   useEffect(() => {
@@ -42,6 +71,86 @@ export function MobileNav({
       document.body.style.overflow = previous;
     };
   }, [open]);
+
+  // Escape closes it, because a drawer that can only be closed by
+  // pressing its own button is a drawer somebody gets stuck in.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const drawer = open ? (
+    <div className="fixed inset-0 z-50 lg:hidden">
+      <button
+        type="button"
+        aria-label="Close navigation"
+        onClick={() => setOpen(false)}
+        className="absolute inset-0 bg-zinc-50/60"
+      />
+      <nav
+        aria-label="Console navigation"
+        className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-zinc-800 bg-zinc-900"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-4">
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold text-zinc-100">
+              {tenantName}
+            </div>
+            <div className="text-[11px] text-zinc-500">Billing platform</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close navigation"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-panel border border-zinc-800 text-zinc-400 hover:text-zinc-100"
+          >
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden>
+              <path
+                d="M5 5l10 10M15 5L5 15"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+          {groups.map((g) => (
+            <div key={g.group} className="mb-5">
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-600">
+                {g.group}
+              </div>
+              {g.items.map((item) => {
+                const active =
+                  item.path === "/dashboard"
+                    ? pathname === "/dashboard"
+                    : pathname === item.path ||
+                      pathname.startsWith(`${item.path}/`);
+                return (
+                  <Link
+                    key={item.path}
+                    href={item.path}
+                    className={`block rounded-panel px-3 py-2 text-[13.5px] ${
+                      active
+                        ? "bg-emerald-500/10 font-semibold text-emerald-400"
+                        : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-100"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </nav>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -62,57 +171,9 @@ export function MobileNav({
         </svg>
       </button>
 
-      {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close navigation"
-            onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-zinc-50/60"
-          />
-          <nav
-            aria-label="Console navigation"
-            className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-zinc-800 bg-zinc-900"
-          >
-            <div className="border-b border-zinc-800 px-4 py-4">
-              <div className="truncate text-[15px] font-semibold text-zinc-100">
-                {tenantName}
-              </div>
-              <div className="text-[12px] text-zinc-500">Billing platform</div>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-              {groups.map((g) => (
-                <div key={g.group} className="mb-5">
-                  <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-600">
-                    {g.group}
-                  </div>
-                  {g.items.map((item) => {
-                    const active =
-                      item.path === "/dashboard"
-                        ? pathname === "/dashboard"
-                        : pathname === item.path ||
-                          pathname.startsWith(`${item.path}/`);
-                    return (
-                      <Link
-                        key={item.path}
-                        href={item.path}
-                        className={`block rounded-panel px-3 py-1.5 text-[13.5px] ${
-                          active
-                            ? "bg-emerald-500/10 font-semibold text-emerald-400"
-                            : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-100"
-                        }`}
-                      >
-                        {item.label}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </nav>
-        </div>
-      ) : null}
+      {mounted && drawer
+        ? createPortal(drawer, document.body)
+        : null}
     </>
   );
 }
