@@ -40,6 +40,8 @@ jobs:
           java-version: "21"
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37 platform-tools build-tools;36.0.0
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -97,6 +99,8 @@ jobs:
           java-version: "21"
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37 platform-tools build-tools;36.0.0
 
       - uses: gradle/actions/setup-gradle@v4
 
