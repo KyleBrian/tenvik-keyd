@@ -37,18 +37,19 @@ export interface NormalisedSession {
   startedAt: Date;
 }
 
-/** RouterOS uptime strings: "3d4h5m6s", "1h2m3s", "45s". */
+/** RouterOS uptime strings: "1w3d4h5m6s", "3d4h5m6s", "45s". */
 export function parseRouterOsUptime(value: string | undefined): bigint {
   if (!value) return 0n;
-  const match = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(
+  const match = /^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(
     value.trim(),
   );
   if (!match) return 0n;
-  const [, d, h, m, s] = match;
+  const [, w, d, h, m, s] = match;
   const total =
-    (Number(d ?? 0) * 86400) +
-    (Number(h ?? 0) * 3600) +
-    (Number(m ?? 0) * 60) +
+    Number(w ?? 0) * 604800 +
+    Number(d ?? 0) * 86400 +
+    Number(h ?? 0) * 3600 +
+    Number(m ?? 0) * 60 +
     Number(s ?? 0);
   return BigInt(total);
 }
@@ -60,8 +61,13 @@ export function parseRouterOsBytes(
   if (!value) return { bytesIn: 0n, bytesOut: 0n };
   const [rawIn, rawOut] = value.split("/");
   const toBigInt = (raw: string | undefined) => {
-    const parsed = Number.parseInt(raw ?? "0", 10);
-    return Number.isFinite(parsed) ? BigInt(parsed) : 0n;
+    const cleaned = (raw ?? "").trim();
+    if (!/^\d+$/.test(cleaned)) return 0n;
+    try {
+      return BigInt(cleaned);
+    } catch {
+      return 0n;
+    }
   };
   return { bytesIn: toBigInt(rawIn), bytesOut: toBigInt(rawOut) };
 }
@@ -96,13 +102,22 @@ export function normaliseRouterOsSessions(
 
     // Hotspot reports the two counters separately; PPPoE reports a pair.
     const pair = parseRouterOsBytes(row["bytes"]);
+    const parseCounter = (raw: string | undefined): bigint => {
+      const cleaned = (raw ?? "").trim();
+      if (!/^\d+$/.test(cleaned)) return 0n;
+      try {
+        return BigInt(cleaned);
+      } catch {
+        return 0n;
+      }
+    };
     const bytesIn =
       kind === "hotspot" && row["bytes-in"] !== undefined
-        ? BigInt(Number.parseInt(row["bytes-in"] ?? "0", 10) || 0)
+        ? parseCounter(row["bytes-in"])
         : pair.bytesIn;
     const bytesOut =
       kind === "hotspot" && row["bytes-out"] !== undefined
-        ? BigInt(Number.parseInt(row["bytes-out"] ?? "0", 10) || 0)
+        ? parseCounter(row["bytes-out"])
         : pair.bytesOut;
 
     return {
@@ -172,12 +187,14 @@ export async function recordSessions(
   sessions: NormalisedSession[],
   options: { nasDeviceId?: string; subscriberIds?: Map<string, string> } = {},
 ): Promise<{ inserted: number; updated: number }> {
-  if (sessions.length === 0) return { inserted: 0, updated: 0 };
-
   let inserted = 0;
   let updated = 0;
 
   await withTenant(tenantId, async (tx) => {
+    const seenSessionKeys = new Set(
+      sessions.map((session) => session.sessionKey).filter((key): key is string => Boolean(key)),
+    );
+
     for (const session of sessions) {
       const subscriberId = session.username
         ? (options.subscriberIds?.get(session.username.toLowerCase()) ?? null)
@@ -187,6 +204,7 @@ export async function recordSessions(
         ? await tx.networkSessionLog.findFirst({
             where: {
               tenantId,
+              ...(options.nasDeviceId ? { nasDeviceId: options.nasDeviceId } : {}),
               sessionKey: session.sessionKey,
               endedAt: null,
             },
@@ -203,6 +221,7 @@ export async function recordSessions(
             seconds: session.seconds,
             macAddress: session.macAddress,
             ipAddress: session.ipAddress,
+            ...(subscriberId ? { subscriberId } : {}),
           },
         });
         updated++;
@@ -227,6 +246,31 @@ export async function recordSessions(
       });
       inserted++;
     }
+
+    // A successful poll is a complete snapshot of this router's active
+    // sessions. Close previously-open sessions that are no longer present.
+    // This is deliberately scoped to the router: RouterOS internal IDs such
+    // as "*1" are only unique on one device, not across an ISP's fleet.
+    if (options.nasDeviceId) {
+      const openSessions = await tx.networkSessionLog.findMany({
+        where: {
+          tenantId,
+          nasDeviceId: options.nasDeviceId,
+          endedAt: null,
+          sessionKey: { not: null },
+        },
+        select: { id: true, sessionKey: true },
+      });
+      const endedAt = new Date();
+      for (const open of openSessions) {
+        if (open.sessionKey && !seenSessionKeys.has(open.sessionKey)) {
+          await tx.networkSessionLog.update({
+            where: { id: open.id },
+            data: { endedAt },
+          });
+        }
+      }
+    }
   });
 
   return { inserted, updated };
@@ -237,6 +281,53 @@ export async function recordSessions(
  *
  * PPPoE and hotspot are read from two different endpoints and recorded with
  * their own access type, so a later report can separate them.
+ */
+export async function collectRouterSessions(params: {
+  tenantId: string;
+  client: RouterOsClient;
+  nasDeviceId: string;
+}): Promise<{ inserted: number; updated: number; pppoe: number; hotspot: number }> {
+  // Both lists must be read successfully before stale sessions are closed.
+  // If either RouterOS command fails, recordSessions is not called and the
+  // previous snapshot remains intact.
+  const [pppRows, hotspotRows] = await Promise.all([
+    params.client.activePppSessions(),
+    params.client.activeHotspotUsers(),
+  ]);
+
+  const sessions = [
+    ...normaliseRouterOsSessions(pppRows, "pppoe"),
+    ...normaliseRouterOsSessions(hotspotRows, "hotspot"),
+  ];
+
+  const subscriberIds = await withTenant(params.tenantId, async (tx) => {
+    const subscriptions = await tx.subscription.findMany({
+      select: { id: true, radiusUsername: true },
+    });
+    return new Map(
+      subscriptions.map((subscription) => [
+        subscription.radiusUsername.toLowerCase(),
+        subscription.id,
+      ]),
+    );
+  });
+
+  const result = await recordSessions(params.tenantId, sessions, {
+    nasDeviceId: params.nasDeviceId,
+    subscriberIds,
+  });
+
+  return {
+    ...result,
+    pppoe: pppRows.length,
+    hotspot: hotspotRows.length,
+  };
+}
+
+/**
+ * Standalone collector for callers that do not already hold a RouterOS
+ * connection. The recurring router sync uses collectRouterSessions() so it
+ * can reuse the connection it has already authenticated.
  */
 export async function collectFromMikrotik(params: {
   tenantId: string;
@@ -255,26 +346,14 @@ export async function collectFromMikrotik(params: {
 
   try {
     await client.login();
-
-    const [pppRows, hotspotRows] = await Promise.all([
-      client.activePppSessions(),
-      client.activeHotspotUsers(),
-    ]);
-
-    const sessions = [
-      ...normaliseRouterOsSessions(pppRows, "pppoe"),
-      ...normaliseRouterOsSessions(hotspotRows, "hotspot"),
-    ];
-
-    const result = await recordSessions(params.tenantId, sessions, {
+    if (!params.nasDeviceId) {
+      throw new Error("A NAS device id is required to safely record router sessions.");
+    }
+    return await collectRouterSessions({
+      tenantId: params.tenantId,
+      client,
       nasDeviceId: params.nasDeviceId,
     });
-
-    return {
-      ...result,
-      pppoe: pppRows.length,
-      hotspot: hotspotRows.length,
-    };
   } finally {
     client.close();
   }
