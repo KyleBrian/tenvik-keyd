@@ -8,9 +8,10 @@
  * the platform writes the account into RouterOS local authentication tables.
  *
  * Both are real. An operator with a FreeRADIUS box has one; an operator
- * whose MikroTik carries a RADIUS service for `ppp hotspot` — the router
- * answering for itself — has the other, and there is no FreeRADIUS
- * database in that picture at all.
+ * using local PPP/Hotspot authentication on MikroTik has the other, and
+ * there is no FreeRADIUS database in that picture at all. MikroTik User
+ * Manager is a separate RADIUS-server package; RouterOS's `/radius`
+ * configuration makes the router a RADIUS client.
  *
  * The platform used to know only the first shape, and an operator in the
  * second shape was told "No FreeRADIUS database is configured for this
