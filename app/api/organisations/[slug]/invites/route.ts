@@ -106,8 +106,14 @@ export async function POST(
 
   // The link. The token is the secret, so it is in the URL and nowhere
   // else — the raw token is never stored.
+  //
+  // It has to be the URL of the page that accepts it. It used to be
+  // `/organisations/invitations/<token>`, and there is no such page:
+  // `/organisations/[slug]` swallowed the first segment and the rest of
+  // the path was ignored, so every invitation link that went out in an
+  // email landed on a page that was not the invitation.
   const acceptUrl = new URL(
-    `/organisations/invitations/${result.invitation.token}`,
+    `/invitations/${result.invitation.token}`,
     request.url,
   ).toString();
 

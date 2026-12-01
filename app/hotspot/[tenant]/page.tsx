@@ -104,6 +104,20 @@ export default async function HotspotPortalPage({
 
   const details = mine ? await hotspotGrantDetails(mine) : null;
 
+  /**
+   * The name on the portal.
+   *
+   * The operator names their own portal when they have. When they have
+   * not, the tenant name stands in — with "WiFi" after it, because
+   * "Demo Broadband Ltd" on its own tells a customer nothing about what
+   * they just connected to. The same rule the page title uses, so the
+   * tab and the header say the same thing.
+   */
+  const portalTitle =
+    branding.portalTitle && branding.portalTitle !== "WiFi"
+      ? branding.portalTitle
+      : `${tenant.name} WiFi`;
+
   const urlParams = new URLSearchParams(
     Object.entries(query).flatMap(([key, value]) =>
       typeof value === "string" ? [[key, value] as [string, string]] : [],
@@ -113,7 +127,7 @@ export default async function HotspotPortalPage({
   return (
     <HotspotPortal
       tenant={tenant.slug}
-      branding={branding}
+      branding={{ ...branding, portalTitle }}
       packages={packages.map((pack) => ({
         id: pack.id,
         name: pack.name,

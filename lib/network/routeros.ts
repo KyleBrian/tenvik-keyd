@@ -1087,6 +1087,12 @@ export class RouterOsClient {
     service?: "pppoe";
     profile?: string;
     remoteAddress?: string;
+    /**
+     * The RADIUS secret this subscriber is checked against, when the
+     * router is authenticating through a RADIUS server rather than
+     * locally.
+     */
+    secret?: string;
   }): Promise<RouterOsReply> {
     const words = [
       "/ppp/secret/add",
@@ -1097,6 +1103,7 @@ export class RouterOsClient {
     if (params.profile) words.push("=profile=" + params.profile);
     if (params.remoteAddress)
       words.push("=remote-address=" + params.remoteAddress);
+    if (params.secret) words.push("=secret=" + params.secret);
 
     const res = await this.command(words);
     return this.createdRow(res[0]);
@@ -1348,6 +1355,130 @@ export class RouterOsClient {
       "/ip/hotspot/user/profile/remove",
       "=.id=" + row[".id"],
     ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // The PPP profiles
+  //
+  // A fixed-line subscriber's rate and idle timeout live on the PPP
+  // profile their secret points at, not on the secret itself. That is
+  // what makes a price change one edit instead of a rewrite of every
+  // secret on the router — the same argument the hotspot user profile
+  // makes on the other side of the platform.
+  //
+  // The rate is "upload/download" from the client's point of view, the
+  // same convention as the hotspot user profile and the simple queue.
+  // -------------------------------------------------------------------------
+
+  /** List the PPP profiles on the router. */
+  async listPppProfiles(): Promise<RouterOsReply[]> {
+    return this.command(["/ppp/profile/print"]);
+  }
+
+  /**
+   * Create a PPP profile.
+   *
+   * `onlyOne` is set, because a fixed line is one connection: the same
+   * credentials on two lines at once is a shared password, and the
+   * router is the only thing that can refuse it.
+   */
+  async addPppProfile(params: {
+    name: string;
+    rateLimit?: string;
+    idleTimeout?: number;
+    onlyOne?: boolean;
+    localAddress?: string;
+    remoteAddress?: string;
+    comment?: string;
+  }): Promise<RouterOsReply> {
+    const words = ["/ppp/profile/add", "=name=" + params.name];
+    if (params.rateLimit) words.push("=rate-limit=" + params.rateLimit);
+    if (params.idleTimeout !== undefined)
+      words.push("=idle-timeout=" + String(params.idleTimeout));
+    if (params.onlyOne !== undefined)
+      words.push("=only-one=" + (params.onlyOne ? "yes" : "no"));
+    if (params.localAddress) words.push("=local-address=" + params.localAddress);
+    if (params.remoteAddress)
+      words.push("=remote-address=" + params.remoteAddress);
+    if (params.comment) words.push("=comment=" + params.comment);
+
+    const res = await this.command(words);
+    return this.createdRow(res[0]);
+  }
+
+  /**
+   * Change a PPP profile.
+   *
+   * The parameters that are not given are left alone, so a caller that
+   * only knows the rate does not blank the idle timeout on the way
+   * through.
+   */
+  async setPppProfile(params: {
+    name: string;
+    rateLimit?: string;
+    idleTimeout?: number;
+    onlyOne?: boolean;
+    comment?: string;
+  }): Promise<void> {
+    const rows = await this.command(["/ppp/profile/print"]);
+    const row = rows.find((r) => r["name"] === params.name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no PPP profile named ${params.name}`);
+    }
+
+    const words = ["/ppp/profile/set", "=.id=" + row[".id"]];
+    if (params.rateLimit !== undefined)
+      words.push("=rate-limit=" + params.rateLimit);
+    if (params.idleTimeout !== undefined)
+      words.push("=idle-timeout=" + String(params.idleTimeout));
+    if (params.onlyOne !== undefined)
+      words.push("=only-one=" + (params.onlyOne ? "yes" : "no"));
+    if (params.comment !== undefined) words.push("=comment=" + params.comment);
+
+    await this.command(words);
+  }
+
+  /** Remove a PPP profile by name. */
+  async removePppProfile(name: string): Promise<void> {
+    const rows = await this.command(["/ppp/profile/print"]);
+    const row = rows.find((r) => r["name"] === name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no PPP profile named ${name}`);
+    }
+    await this.command(["/ppp/profile/remove", "=.id=" + row[".id"]]);
+  }
+
+  /**
+   * The RADIUS services running on the router.
+   *
+   * A MikroTik can be the RADIUS SERVER as well as the access server —
+   * the /radius menu is the server side, and a router with a service for
+   * `ppp` or `hotspot` there is authenticating against its own user
+   * tables rather than against a server somewhere else.
+   *
+   * The platform needs to know which of those it is looking at, because
+   * the answer decides where a subscriber's account is written: into the
+   * router, or into a separate FreeRADIUS database.
+   */
+  async listRadiusServices(): Promise<RouterOsReply[]> {
+    return this.command(["/radius/print"]);
+  }
+
+  /**
+   * The router's own RADIUS service, if it is running one.
+   *
+   * A service that covers `ppp` or `hotspot` is the one that answers for
+   * subscribers, so it is the one that matters. A service for something
+   * else is not the router acting as the authenticator for these
+   * customers.
+   */
+  async ownRadiusService(): Promise<RouterOsReply | null> {
+    const services = await this.listRadiusServices();
+    const own = services.find((service) => {
+      const kind = String(service["service"] ?? "").toLowerCase();
+      return kind.includes("ppp") || kind.includes("hotspot");
+    });
+    return own ?? null;
   }
 
   // -------------------------------------------------------------------------

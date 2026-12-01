@@ -177,7 +177,26 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-4 py-3 backdrop-blur lg:hidden">
+        {/*
+          THE MOBILE HEADER.
+
+          There is no `backdrop-blur` here, and that is deliberate.
+
+          A `backdrop-filter` creates a containing block for fixed-position
+          descendants — that is what the filter specification says, and it
+          is what Chromium does. The navigation drawer is a fixed overlay,
+          and it is rendered inside this header. So the header became the
+          drawer's containing block, the drawer was sized to the HEADER
+          instead of to the viewport, and the mobile menu opened as a
+          62-pixel sliver at the top of the screen with the links cut off
+          after the first few.
+
+          The blur was doing nothing anyway: the header is an opaque
+          surface, so there is nothing behind it to blur. It is gone, and
+          the drawer is also rendered in a portal, so no future ancestor
+          can trap it.
+        */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-4 py-3 lg:hidden">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <MobileNav
               groups={groups.map((g) => ({ group: g.group, items: g.items }))}
@@ -195,7 +214,7 @@ export function AppShell({
             <ThemeToggle />
           </div>
         </header>
-        <main className="px-5 py-6 lg:px-8">{children}</main>
+        <main className="px-4 py-5 sm:px-5 sm:py-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

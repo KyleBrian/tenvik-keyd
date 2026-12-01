@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission, apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { audit, auditContext } from "@/lib/audit";
+import { groupNameFor, uniqueSlug } from "@/lib/plans/naming";
 
 export async function GET() {
   const session = await apiStaff();
@@ -18,6 +20,125 @@ export async function GET() {
   );
 
   return json(plans);
+}
+
+/**
+ * Write down what the operator sells.
+ *
+ * A plan is the operator's own product: the name their customer sees, the
+ * price they charge, the speed they sell, and the profile the router
+ * enforces. The platform does not invent them — it used to, and a
+ * self-service signup produced a shelf of somebody else's prices that the
+ * operator had to delete before they could put their own up.
+ *
+ * THE RADIUS GROUP IS THE BINDING CONTRACT
+ *
+ * The group name is what the plan becomes on the network: the profile on
+ * the MikroTik, the group in FreeRADIUS. It is derived from the name
+ * when the operator does not choose one, because a group has to exist and
+ * a name is the only sensible thing to derive it from.
+ */
+export async function POST(req: Request) {
+  const auth = await apiPermission("managePlans");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const session = auth.session;
+
+  const form = await req.formData();
+
+  const text = (name: string): string => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+
+  const name = text("name");
+  if (name.length === 0) {
+    return json({ error: "Give the package a name." }, { status: 400 });
+  }
+
+  const price = Number(text("price"));
+  if (!Number.isFinite(price) || price < 0) {
+    return json({ error: "The price has to be a number of shillings." }, { status: 400 });
+  }
+
+  const downloadKbps = Number(text("downloadKbps"));
+  const uploadKbps = Number(text("uploadKbps"));
+  if (!Number.isFinite(downloadKbps) || downloadKbps <= 0) {
+    return json(
+      { error: "The download speed has to be a number of kilobits per second." },
+      { status: 400 },
+    );
+  }
+
+  const dataCapGb = Number(text("dataCapGb"));
+  const dataCapBytes =
+    Number.isFinite(dataCapGb) && dataCapGb > 0
+      ? BigInt(Math.round(dataCapGb)) * 1024n * 1024n * 1024n
+      : 0n;
+
+  const validityDays = Number(text("validityDays"));
+  const sessionTimeoutSeconds =
+    Number.isFinite(validityDays) && validityDays > 0
+      ? Math.round(validityDays) * 86_400
+      : 3600;
+
+  const requestedGroup = text("radiusGroup");
+  const group =
+    requestedGroup.length > 0
+      ? requestedGroup
+      : groupNameFor(name);
+
+  const slug = await uniqueSlug(session.tenantId, name);
+
+  const plan = await withTenant(session.tenantId, (tx) =>
+    tx.plan.create({
+      data: {
+        tenantId: session.tenantId,
+        name,
+        slug,
+        description: text("description") || name,
+        // Shillings to minor units. The money is never a float.
+        priceMinor: BigInt(Math.round(price * 100)),
+        downloadKbps: Math.round(downloadKbps),
+        uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
+        dataCapBytes,
+        radiusGroup: group,
+        radiusVendor: "mikrotik",
+        sessionTimeoutSeconds,
+        isHotspot: form.get("isHotspot") === "on",
+      },
+    }),
+  );
+
+  await audit(
+    auditContext(session, req),
+    "plan.created",
+    "plan",
+    plan.id,
+    {
+      after: {
+        name: plan.name,
+        slug: plan.slug,
+        priceMinor: plan.priceMinor.toString(),
+        downloadKbps: plan.downloadKbps,
+        uploadKbps: plan.uploadKbps,
+        radiusGroup: plan.radiusGroup,
+        isHotspot: plan.isHotspot,
+      },
+    },
+  );
+
+  return json(
+    {
+      id: plan.id,
+      name: plan.name,
+      slug: plan.slug,
+      priceMinor: plan.priceMinor.toString(),
+      radiusGroup: plan.radiusGroup,
+    },
+    { status: 201 },
+  );
 }
 
 /**

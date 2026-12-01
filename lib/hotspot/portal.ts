@@ -44,11 +44,16 @@ import { withTenant } from "@/lib/db";
 import { normalisePhone, samePhone } from "@/lib/phone";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
-import { voucherAccountName } from "@/lib/billing/vouchers";
+import {
+  normaliseVoucherCode,
+  voucherAccountName,
+} from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { limitForPlan } from "@/lib/network/accounts";
-import { appUrl } from "@/lib/app-url";
+import { appUrl, appUrlOrNull } from "@/lib/app-url";
+import { advancePeriod } from "@/lib/billing/proration";
+import { systemContext, writeAudit } from "@/lib/audit";
 
 /** How long a hotspot packet lasts, in hours. */
 export const HOTSPOT_PACKET_HOURS = 24;
@@ -160,6 +165,21 @@ export function portalOrigin(): string {
 /** The URL of the operator's portal. */
 export function portalUrl(tenantSlug: string): string {
   return `${portalOrigin()}/hotspot/${tenantSlug}`;
+}
+
+/**
+ * The portal's address, or null when this deployment has no public address.
+ *
+ * The payment path throws when APP_URL is missing — see lib/app-url.ts —
+ * because a payment sent to the wrong address is money that moves and never
+ * settles. A console page is not that: it is a page that SHOWS an address
+ * and copies it to a router. When there is no address to show, the honest
+ * answer is "there is none yet", and the page says so instead of failing.
+ */
+export function portalUrlOrNull(tenantSlug: string): string | null {
+  const origin = appUrlOrNull();
+  if (!origin) return null;
+  return `${origin}/hotspot/${tenantSlug}`;
 }
 
 /**
@@ -746,4 +766,228 @@ export function destination(params: URLSearchParams): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Redeem a voucher code.
+ *
+ * A customer bought a code at the counter and is standing there with it.
+ * They type the code, and the platform does the rest: the account is
+ * created, the router is written to, and the credentials come back so the
+ * phone can log in.
+ *
+ * The voucher is marked used in the same transaction that creates the
+ * subscription, so a code cannot be redeemed twice even if the router
+ * write that follows fails — the sale happened, and the platform's record
+ * of it is right.
+ *
+ * THE PHONE NUMBER IS OPTIONAL HERE
+ *
+ * The portal asks for one thing: a code or a number. A customer with a
+ * code and no phone number is a customer at the counter who wants to be
+ * online, and refusing them over a phone number they were never asked for
+ * is a refusal that helps nobody. The account is created without one, and
+ * the operator can fill it in later.
+ */
+export async function redeemVoucherAccess(options: {
+  tenantId: string;
+  code: string;
+  phone?: string | null;
+  fullName?: string | null;
+  routerId?: string | null;
+}): Promise<
+  | {
+      ok: true;
+      username: string;
+      password: string;
+      planName: string;
+      expiresAt: Date;
+      customerId: string;
+      subscriptionId: string;
+      router: unknown;
+    }
+  | { ok: false; error: string; reason: string }
+> {
+  const { tenantId, code } = options;
+  const normalised = normaliseVoucherCode(code);
+
+  const phone = options.phone ? normalisePhone(options.phone) : "";
+
+  const found = await withTenant(tenantId, (tx) =>
+    tx.voucher.findMany({
+      where: { tenantId },
+      include: { plan: true },
+    }),
+  ).then((rows) =>
+    rows.find((v) => normaliseVoucherCode(v.code) === normalised) ?? null,
+  );
+
+  if (!found) {
+    return {
+      ok: false,
+      error: "there is no voucher with that code",
+      reason: "unknown_code",
+    };
+  }
+  if (found.status !== "unused") {
+    return {
+      ok: false,
+      error: `that voucher has already been ${found.status}`,
+      reason: "used_code",
+    };
+  }
+  if (found.expiresAt.getTime() < Date.now()) {
+    return {
+      ok: false,
+      error: "that voucher has expired",
+      reason: "expired_code",
+    };
+  }
+
+  const username = voucherAccountName(found.code);
+  const password = generateRadiusPassword();
+  const now = new Date();
+  const { start, end } = advancePeriod(now, "month");
+
+  const result = await withTenant(
+    tenantId,
+    async (tx): Promise<
+      | { ok: false; error: string; reason: string }
+      | {
+          ok: true;
+          customer: { id: string };
+          subscription: { id: string; currentPeriodEnd: Date };
+          plan: {
+            id: string;
+            name: string;
+            priceMinor: bigint;
+            downloadKbps: number;
+            uploadKbps: number;
+            dataCapBytes: bigint;
+          };
+        }
+    > => {
+      const existing = await tx.customer.findFirst({
+        where: { tenantId, accountNumber: `voucher-${normalised}` },
+        select: { id: true },
+      });
+      if (existing) {
+        return {
+          ok: false,
+          error: "that voucher has already been redeemed",
+          reason: "used_code",
+        };
+      }
+
+      const customer = await tx.customer.create({
+        data: {
+          tenantId,
+          accountNumber: `voucher-${normalised}`,
+          fullName:
+            options.fullName?.trim() || `Voucher ${normalised.slice(-4)}`,
+          phone: phone.length >= 9 ? `254${phone.slice(-9)}` : null,
+          status: "active",
+        },
+        select: { id: true },
+      });
+
+      const subscription = await tx.subscription.create({
+        data: {
+          tenantId,
+          customerId: customer.id,
+          planId: found.planId,
+          status: "active",
+          cycleAnchor: now,
+          currentPeriodStart: start,
+          currentPeriodEnd: end,
+          radiusUsername: username,
+          radiusPassword: encryptCredential(
+            tenantId,
+            "radius_password",
+            password,
+          ),
+          accessType: found.accessType,
+          connectionType: found.accessType === "hotspot" ? "hotspot" : null,
+          autoRenew: false,
+        },
+        select: { id: true, currentPeriodEnd: true },
+      });
+
+      await tx.voucher.update({
+        where: { id: found.id },
+        data: {
+          status: "active",
+          usedAt: now,
+          usedById: customer.id,
+          radiusUsername: username,
+        },
+      });
+
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          kind: "provision_subscription",
+          payload: { subscriptionId: subscription.id },
+          idempotencyKey: `provision:${subscription.id}`,
+          tenantId,
+        },
+      });
+
+      // The sale, in the log.
+      //
+      // There is no staff member here — a customer on a phone redeemed a
+      // code — so the row is written as the system's own action, with the
+      // customer in the payload. It is the same transaction as the sale,
+      // so the two cannot disagree.
+      await writeAudit(
+        tx,
+        systemContext(tenantId),
+        "voucher.redeemed",
+        "voucher",
+        found.id,
+        {
+          after: {
+            planId: found.planId,
+            planName: found.plan.name,
+            customerId: customer.id,
+            subscriptionId: subscription.id,
+            phone: phone.length >= 9 ? `254${phone.slice(-9)}` : null,
+            priceMinor: found.priceMinor.toString(),
+          },
+        },
+      );
+
+      return { ok: true, customer, subscription, plan: found.plan };
+    },
+  );
+
+  if (!result.ok) {
+    return { ok: false, error: result.error, reason: result.reason };
+  }
+
+  // The router account, outside the transaction on purpose: a router that
+  // cannot be reached must not roll back a sale that has already been made.
+  const limits = limitForPlan(
+    result.plan.downloadKbps,
+    result.plan.uploadKbps,
+  );
+  const router = await writeHotspotAccount(
+    tenantId,
+    found.accessType as "hotspot" | "pppoe",
+    username,
+    password,
+    limits,
+    options.routerId ?? null,
+  );
+
+  return {
+    ok: true,
+    username,
+    password,
+    planName: result.plan.name,
+    expiresAt: result.subscription.currentPeriodEnd,
+    customerId: result.customer.id,
+    subscriptionId: result.subscription.id,
+    router,
+  };
 }

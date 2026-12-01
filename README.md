@@ -17,217 +17,339 @@ Tenvik runs an internet service provider's business and its network from one
 place. It bills subscribers, takes their money, and pushes that state out to
 the routers, the RADIUS server and the customers themselves.
 
-It is built for the way an ISP in Kenya actually works: **M-Pesa Daraja** with
-the STK push wired end to end, **eTIMS** e-invoicing to the Kenya Revenue
-Authority, a **double-entry ledger the database itself refuses to let go
-unbalanced**, and **FreeRADIUS** written into with the stock tables so you can
-drop back to stock FreeRADIUS whenever you want.
+It is built for the way an ISP in Kenya actually works: **M-Pesa Daraja**
+with the STK push wired end to end and **Airtel Money** beside it, **eTIMS**
+e-invoicing to the Kenya Revenue Authority, a **double-entry ledger the
+database itself refuses to let go unbalanced**, and **FreeRADIUS** written
+into with the stock tables, so you can drop back to stock FreeRADIUS whenever
+you want.
+
+Three surfaces sit on that one platform, and they are three products rather
+than three pages: the **operator console** the staff work in, the
+**customer portal** the subscriber works in, and the **hotspot portal** a
+walk-in customer works in on their phone.
 
 ![The operator console](artifacts/readme/02-console-dashboard.png)
 
 ## Who it is for
 
 An ISP operator with subscribers, plans, a router or two, and staff who need
-to know what happened to Grace Wanjiru's account without reading a database.
+to know what happened to a customer's account without reading a database.
 
 - **Billing** — recurring and prepaid charges, proration on a plan change,
   invoices, credit notes, taxes, and a ledger where every shilling is a
   journal entry that cannot be edited — only reversed, pointing back at the
   original.
 - **Collection** — M-Pesa STK push from the console and from the customer's
-  own portal, C2B callbacks, reconciliation against the paybill, arrears and
-  dunning, and automatic suspension and reactivation on the network.
-- **Network** — MikroTik driven directly over its own API, RADIUS written into
-  the standard FreeRADIUS tables, PPPoE secrets, hotspot vouchers, simple
-  queues, DHCP, walled garden, and CoA to push a throttle or a disconnect.
-- **Discovery** — find the MikroTiks on your network, prove what they are, and
-  adopt them. Not an add-on. Part of the product.
+  own portal, Airtel Money, C2B callbacks, reconciliation against the
+  paybill, arrears and dunning, and automatic suspension and reactivation on
+  the network.
+- **Network** — MikroTik driven directly over its own API, RADIUS written
+  into the standard FreeRADIUS tables, PPPoE secrets, hotspot vouchers,
+  simple queues, DHCP, walled garden, and CoA to push a throttle or a
+  disconnect.
+- **Discovery** — find the MikroTiks on your network, prove what they are,
+  and adopt them. Not an add-on. Part of the product.
 - **The people** — one account each, with their own organisations, their own
   sessions, and their own place to change their password.
 
 ![Subscribers](artifacts/readme/03-console-subscribers.png)
 
-## The three things worth looking at
+## What an operator actually does with it
 
-### The ledger cannot be wrong
+### The operator console
 
-Every shilling that moves becomes a journal entry. A mistake is corrected by
-posting a **reversal** that points back at the original — so the history of
-what you billed and why survives every correction an accountant makes in month
-three.
+The console is the working surface. Its screens are grouped the way the work
+is, and every one of them answers a question an operator is holding.
 
-And the database refuses to commit an entry whose debits do not equal its
-credits. That is not a rule the code follows and might forget. It is the
-database declining the write.
+| | |
+|---|---|
+| **Setup guide** | one clear path from an empty account to a working MikroTik-backed ISP |
+| **Dashboard** | the state of the business, in one sheet: cash collected, subscriptions still paying, arrears by age |
+| **Action centre** | everything that needs a decision, worst first |
+| **Reports** | revenue, subscriber movement, collections |
+| **Platform analytics** | what the system did, whether it worked, and who used it |
+| **Capability map** | every surface the platform has, and where it lives — one list, in `lib/console/features.ts`, not two |
+| **Subscribers, Subscriptions, Plans** | the service relationship: who is on what, and what each plan becomes on the router |
+| **Customers** | one customer's history — contacts, service changes, notes, payments, network events — in the order they happened |
+| **Tickets, Work orders** | subscriber issues, and the installations and repairs behind them, assigned and tracked to the subscriber record |
+| **Invoices, Payments, Arrears, Plan economics** | the bill, the collection, what is owed and how old it is, and what each plan is worth against what it is not collecting |
+| **MikroTik & RADIUS, Networking desk** | the routers themselves, the RADIUS server, the queues, DHCP and the walled garden |
+| **Router accounts, Access accounts** | the usernames and secrets read back off the routers compared against the ones being billed, and the platform's own copy of every subscriber's login |
+| **Sites, Equipment, Warehouse and inventory** | where the service is delivered, what the ISP owns, and what is in stock or out with a customer |
+| **Usage & FUP** | who is close to their cap, who has been throttled and why, what the CoA actually did, and what the network carried |
+| **IP pools, Provisioning health** | the address space, and which subscribers can actually connect |
+| **Hotspot vouchers, Hotspot portal** | prepaid codes for walk-in customers, the counter where they are sold, and the page the customer lands on |
+| **Settings, Automation, Integrations** | trials, dunning, branding, tax, security, notifications, the portal, the hotspot, plan defaults, payments, support and access — each with its defaults; the platform's own background work; scoped API keys and webhook destinations |
 
-### Kenya is not a footnote
+![Billing](artifacts/readme/04-console-billing.png)
 
-Most ISP billing platforms treat local rails as an afterthought. Tenvik treats
-them as the product.
+### The customer portal
 
-**M-Pesa Daraja** is implemented properly: the STK push, the callback, the
-settlement path and the reconciliation — not a gateway plugin with a one-line
-description. **eTIMS** is a full client against the Kenya Revenue Authority:
-invoice initiation, document packing, the receipt QR, an explicit
-production/sandbox switch, and a certification check that refuses to send a
-document to KRA for a tenant that has not been certified.
+The subscriber's own place. They sign in with an account number and the phone
+number on the account, and a PIN by SMS — never with a password — and from
+there they can check their usage against the plan's cap, read their
+invoices, pay a bill, change their plan, buy a top-up and raise a ticket.
 
-![Invoicing](artifacts/readme/04-console-billing.png)
+![The subscriber portal](artifacts/readme/13-portal.png)
 
-### There is no back office
+### The hotspot portal
 
-This is the part that is different, and it is architectural rather than
-cosmetic.
+The page a phone opens when it joins the wifi. It is public, it is on the
+operator's own domain, and it carries the operator's own branding. The
+customer buys a package or redeems a voucher, and the session is handed back
+to the router at the end — so they end up connected rather than on a page
+that says they are.
 
-There is no admin panel, no `/admin` URL, no operator console and no platform
-superuser. There is no flag on an identity that says "this person can see
-everything", because there is nothing to set. An organisation's administrator
-is an administrator **of that organisation** — granted by one membership, and
+### The public site
+
+Five pages: `/`, `/platform`, `/pricing`, `/docs` and `/contact`. The site
+is its own thing — a near-black ground, hairline structure and one accent —
+and it has its own component kit in `components/site.tsx`; the console's kit
+is a different set of components.
+
+## There is no back office
+
+This part is architectural rather than cosmetic.
+
+There is no `/admin` URL, no cross-tenant console and no platform superuser.
+There is no flag on an identity that says "this person can see everything",
+because there is nothing to set. An organisation's administrator is an
+administrator **of that organisation** — granted by one membership, and
 nobody at all in the next one.
 
 What a person may see comes from their memberships and from nothing else. Not
 from the shape of the URL they typed, and not from a role that outranks a
-tenant.
+tenant. The route registry in `lib/routes.ts` decides which role may open
+which screen and which endpoint, and the same decision is applied at both
+doors: hiding a page from the sidebar is not access control.
 
-![Members and invitations](artifacts/readme/11-members.png)
+The database agrees. Every tenant-scoped table carries a row-level security
+policy bound to a transaction-local setting, so a query that forgets its
+tenant clause returns nothing rather than another operator's subscribers.
 
-## The platform area
+## The stack
 
-An organisation is a first-class thing a person belongs to, rather than a
-property of a staff row. You sign up, you land in the platform home with no
-organisation, and from there you create one or accept an invitation into one.
+Next.js 15 on the App Router, React 19, TypeScript in strict mode, Tailwind
+for the styling, Prisma 6 against PostgreSQL, and Zod for the request
+bodies. One database, one schema, one migration runner.
 
-![Your organisations](artifacts/readme/10-organisations.png)
+The console, the customer portal, the hotspot portal and the public site are
+the same application on the same deployment, reading the same tables. The
+only thing that separates them is which session they will accept.
 
-An invitation is a **link, and the link is the secret**. It works once, it
-expires, it can be revoked, and the address it was sent to is only where the
-link went — anybody who is signed in when they click it may accept, and the
-membership belongs to *them*, not to whoever the email was addressed to.
+Money is `BigInt` minor units and never a float. Bytes are `BigInt` too: a
+month of traffic overflows a double's byte precision, and the platform has
+no idea how big a petabyte is until somebody's customers have used one.
 
-## The subscriber's side
-
-The customer portal is where a subscriber pays a bill, checks their usage,
-changes their plan, buys a top-up, raises a ticket, and redeems a voucher.
-
-![The subscriber portal](artifacts/readme/13-portal.png)
-
-## The network
+## The data model
 
 | | |
 |---|---|
-| **MikroTik** | Driven directly over the RouterOS API — the client speaks the wire protocol itself, with no third-party dependency, TLS for `api-ssl`, and a fallback for routers old enough to answer a login with a challenge. |
-| **RADIUS** | The standard FreeRADIUS tables, written with the platform's own writer and verified against the unmodified schema. |
-| **Discovery** | MNDP, SNMP, port scanning and the web interface, then an adopt flow that proves what the device is before it is trusted. |
-| **Queues, vouchers, DHCP, walled garden** | Written to the router, idempotently, so "apply" can be run as often as you like. |
-
-![The network](artifacts/readme/06-console-network.png)
-
-## The honest feature list
-
-The product keeps its own ledger of what is live, what is being connected and
-where it is headed — and the console shows it rather than hiding it.
-
-**Live:** subscriber records, plans and pricing, subscriptions and trials,
-invoicing, M-Pesa collection, arrears and dunning, plan economics, the
-double-entry ledger, tickets, hotspot vouchers, the customer portal, the
-hotspot portal, staff and roles, the audit trail, API keys and webhooks, and
-network sites.
-
-**Partial:** RADIUS authentication and accounting, IPv4 addressing and IPAM,
-the MikroTik API, fair-use policy, the hardware estate, NAS types, stock and
-movements.
-
-**Planned:** RADIUS failover, IPv6 addressing, CPE management, NetFlow
-accounting, IP host categories, pre-shared keys, traffic classes, coverage
-maps, field work orders.
-
-There are no pretend buttons and no mock numbers on the other side of this
-list.
-
-![Plans](artifacts/readme/05-console-plans.png)
-
-## Where it stands against the field
-
-The comparison against [Splynx](docs/splynx-comparison.md) is written out in
-full, feature by feature, at operational depth — including the places where
-Splynx is ahead and the three places where Tenvik is genuinely better.
-
-Short version: **billing, subscribers and support are done; the network pillar
-is where the remaining work is.** And on Kenyan rails and on the ledger,
-Tenvik is ahead.
-
-## The website
-
-The public site is its own thing: a near-black ground, hairline structure and
-one accent, drawn in the arrangement a good technical site uses rather than
-the arrangement a brochure uses.
-
-**Five pages, not nine.** `/about`, `/security` and `/integrations` were
-folded into the pages they belonged to — the story and the security model
-into `/platform`, the MikroTik procedure into `/docs` — and their URLs still
-work as permanent redirects.
-
-**One place decides how it looks.** Every colour on the site is in
-`tailwind.config.ts` under `colors.site`; the structure is in
-`app/globals.css`; the kit is in `components/site.tsx`; the navigation and
-the list of what exists is in `lib/site-content.ts`. No page owns a colour or
-a link, so the whole site can be re-skinned from a single edit.
-
-**The centrepiece** is `components/network-canvas.tsx`: a bundle of fibre
-drawn on a canvas, with light running along it. It is about 6 KB of
-JavaScript instead of a video file, it stops when it scrolls out of view,
-and it draws one still frame when the reader has asked for no motion.
-
-The operator console and the customer portal keep their own surfaces. They
-are products, not brochures, and a subscriber's phone screen is not a
-marketing surface.
+| `tenants`, `identities`, `tenant_memberships`, `staff_users`, `invitations`, `sessions` | the organisation, the person, the one credential, and the memberships that decide what they may see |
+| `customers`, `plans`, `price_list_versions`, `subscriptions`, `vouchers` | the service relationship and what it costs |
+| `invoices`, `payment_intents`, `payment_events`, `payment_allocations`, `refunds`, `credit_notes`, `tax_rates`, `fiscal_periods` | the bills and the money behind them |
+| `ledger_accounts`, `journal_entries`, `journal_lines` | the journal. A deferred constraint trigger refuses to commit an entry whose debits do not equal its credits, so a bug in the application cannot produce an unbalanced ledger |
+| `nas_devices`, `radius_provisions`, `ip_pools`, `ip_allocations`, `sites`, `router_health`, `network_session_logs`, `usage_rollups` | the network, and what it carried |
+| `equipment`, `equipment_movements`, `discovered_devices`, `discovery_jobs`, `site_collectors` | the estate, and the finding of it |
+| `tickets`, `technician_jobs`, `leads`, `notifications`, `notification_templates`, `usage_alerts`, `dunning_actions` | the work around the subscriber |
+| `job_queue`, `audit_logs`, `api_keys`, `webhook_endpoints`, `webhook_deliveries`, `tenant_settings`, `etims_configs`, `portal_sessions`, `portal_otps` | the platform itself: its background work, its record of who did what, and the settings that make it this operator's |
 
 ## Running it
 
-For the people who are going to change the code rather than use it:
+For the people who are going to change the code rather than use it.
 
-```bash
-pnpm install
-pnpm db:setup          # push the schema, apply the migrations, verify the RLS
-pnpm dev               # http://localhost:3000
-```
+### The environment
 
-The database is the one thing it needs. `scripts/pg-bootstrap.sh` brings a
-local PostgreSQL up on port 5433 with the stock FreeRADIUS schema alongside it,
-so the RADIUS writer can be exercised against a real FreeRADIUS database
-rather than a fake one.
-
-```bash
-pnpm gate                                   # the deployment gate
-```
-
-The checks worth knowing about:
+Copy `.env.example` to `.env` and fill it in. The four that are not optional:
 
 | | |
 |---|---|
-| `pnpm db:verify` | proves the row-level security is actually there, and that it was not widened |
-| `pnpm db:backfill-clerk` | migrates the three legacy account cohorts and reports the count for each |
-| `node scripts/verify-radius-live.ts` | writes to a real FreeRADIUS database and checks what FreeRADIUS would read |
-| `node scripts/verify-routeros-live.ts` | the same for a real router |
-| `node scripts/shoot-readme.mjs` | regenerates the pictures in this file |
+| `POSTGRES_PRISMA_URL` | the application database. The Prisma schema reads this name — `DATABASE_URL` is an alias the platform's own scripts accept, so setting only that one leaves the application unable to connect |
+| `APP_ENCRYPTION_KEY` | 32 bytes of hex, for the personal data at rest. It encrypts, and it is not a password you can change without re-encrypting what it protects |
+| `APP_URL` | the public origin of the deployment: the links in the reset mail, the payment callbacks, the M-Pesa redirect |
+| `DEFAULT_VAT_RATE` | the tax rate as a fraction — `0.16`, not `16`. Zero is a valid setting for a tax-exempt operator, and it is also what you get by accident, and an invoice raised at zero VAT is under-billed without ever looking wrong |
+
+The ones that turn features on rather than switch them off: `RADIUS_DB_URL`
+for the FreeRADIUS accounting database, `ROUTEROS_USER` and
+`ROUTEROS_PASSWORD` for the routers, `HOTSPOT_SESSION_SECRET` for the
+captive portal, `CRON_SECRET` for the worker, `APP_BACKUP_KEY` for the
+backups, `REDIS_URL` for the shared cache, `ETIMS_ENVIRONMENT`,
+`ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA, `RESEND_API_KEY`,
+`AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY` and
+`WHATSAPP_SENDER_ID` for the notices, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
+for the address customers are given, `DIAGNOSTIC_TOKEN` for the endpoint
+that says why the database is unreachable, and `PORTAL_DEFAULT_TENANT_SLUG`
+for a deployment that hosts more than one operator.
+
+`APP_BACKUP_KEY` must be different from `APP_ENCRYPTION_KEY` and must be
+stored somewhere else: a backup encrypted with the key that sits beside the
+data is a copy, and a copy does not survive the thing that destroyed the
+original.
+
+`.env.example` is the whole list, and every entry in it says what it is for.
+
+### The database
+
+```bash
+pnpm install
+pnpm db:setup          # push the schema, apply the migrations, verify the RLS, check the schema
+pnpm dev               # http://localhost:3000
+```
+
+`scripts/pg-bootstrap.sh` brings a local PostgreSQL up on port 5433 with the
+stock FreeRADIUS schema alongside it, so the RADIUS writer can be exercised
+against a real FreeRADIUS database rather than a fake one.
+
+### The migrations
+
+The migrations are plain SQL in `prisma/migrations/`, applied in sorted order
+by `scripts/apply-migrations.mjs` and recorded in a ledger in the database,
+so a second run is a no-op and three replicas starting together take turns
+instead of racing.
+
+```bash
+pnpm db:migrate        # apply every pending migration
+pnpm db:status         # what this database has, and what is pending
+```
+
+`pnpm db:push` pushes the Prisma schema instead. That is what you want on a
+scratch database, and not what you want on one with customers in it.
+
+### The seed
+
+`scripts/seed-console.ts` fills a tenant with a sample operator, sites, price
+lists and subscribers in every state the console knows about — online,
+active, dormant, expiring, expired, trial, suspended, staff. A page that
+only looks right when it is empty is not a page that looks right.
+
+It is run with `tsx` from a checkout. It writes a known password, which is
+why the Dockerfile's script allowlist keeps it out of the production
+image.
+
+### The build
+
+```bash
+pnpm build             # prisma generate, then next build
+pnpm start             # serve the build
+```
+
+### The gate
+
+```bash
+pnpm gate
+```
+
+One command, one answer. The deployment configuration, the typecheck, the
+tests, the row-level security, the tenant isolation, the database against
+the schema and the migration ledger, the deployment artefact, the public
+pages, a production build, and the live behaviour of a signup, an
+organisation, the console and the portal against a running server.
+
+The isolation step is worth singling out: it does not ask whether the
+policies exist, it tries to cross them. PostgreSQL does not apply a table's
+policies to the role that owns the table, so a check that only reports "RLS
+is enabled" cannot see that the only role that ever connects was exempt.
+
+## The scripts
+
+| | |
+|---|---|
+| `pnpm dev` | the development server |
+| `pnpm build` | generate the Prisma client, then build the application |
+| `pnpm start` | serve a build |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | the unit and integration suite, on the Node test runner |
+| `pnpm lint` / `pnpm lint:fix` | ESLint over the whole tree |
+| `pnpm gate` | the deployment gate |
+| `pnpm db:setup` | encrypt any legacy secrets, push the schema, apply the migrations, verify the RLS, check the schema |
+| `pnpm db:migrate` | apply every pending migration |
+| `pnpm db:status` | what this database has applied, and what is pending |
+| `pnpm db:push` | push the Prisma schema to the database |
+| `pnpm db:verify` | prove that row-level security is switched on, and that it was not widened |
+| `pnpm db:check` | compare the database against the Prisma schema, column by column |
+| `pnpm db:studio` | Prisma Studio |
+| `pnpm db:generate` | regenerate the Prisma client |
+| `pnpm db:encrypt-secrets` | move credentials that are stored in the clear into the encrypted form |
+| `pnpm db:backup` | take an encrypted backup of the platform database |
+| `pnpm db:restore-drill` | restore the most recent backup into a throwaway database and check the row-level security survived |
+| `pnpm db:backfill-identities` | backfill the identity layer for rows created before it existed |
+| `pnpm db:backfill-clerk` | migrate the legacy account cohorts, and report the count for each |
+| `pnpm verify:radius` | write to a real FreeRADIUS database and check what FreeRADIUS would read |
+| `pnpm verify:routeros` | the same, against a real router |
+| `pnpm discover:mndp` | listen for MikroTik neighbours on the segment, without the API |
+| `pnpm test:e2e-isolation` | prove that one operator cannot read or write another operator's data |
+| `pnpm test:e2e-radius` | prove end to end that a subscriber can authenticate against a real FreeRADIUS database |
+
+## Deployment
+
+**The image.** `Dockerfile` is multi-stage: the dependencies are installed
+once in a stage that is thrown away, the Prisma client is generated at build
+time where a failure breaks the build instead of the first request, and the
+runtime stage carries only what it runs. It runs as a non-root user, with
+`tini` reaping the processes Node leaves behind, and its health check is the
+platform's own `/api/health` — a static file answers even when the database
+is down, and an orchestrator that keeps a broken container in the load
+balancer is worse than one that restarts it.
+
+**The migrations run in the container.** The entrypoint applies them before
+the application serves its first request, records what it applied, takes an
+advisory lock so replicas take turns, and refuses to start if a migration
+fails — a container whose schema does not match its code serves errors on
+half its pages, and that is much harder to diagnose than a container that
+will not come up. `SKIP_MIGRATIONS=1` is there for the operator who manages
+the schema themselves.
+
+**Compose is the deployment most readers will run.** `docker-compose.yml` is
+Postgres, Redis, the web container, the worker and nginx, on one machine.
+An ISP does not need Kubernetes; it needs one server, a database, and
+something that keeps running. The worker is a separate service because a
+long job — a month of invoices for five thousand subscribers — must not
+compete with the dashboard for the same event loop. `deploy/k8s/tenvik.yaml`
+is the same platform for somebody who already has a cluster.
+
+**Vercel is the other road.** `vercel.json` builds with
+`scripts/vercel-build.mjs`, which applies the pending migrations before a
+production build and never touches the database on a preview build.
+
+**Redis is optional.** Without it the platform uses Postgres for the cache
+and the rate limiter's fast path, which is correct and one round trip
+slower.
+
+**Backups are encrypted, and the drill is rehearsed.** `pnpm db:backup` is
+the scheduler's command. `pnpm db:restore-drill` restores the most recent
+backup into a throwaway database and checks that the row-level security
+survived the restore, because a restore without them is a database where one
+operator can read another operator's subscribers. The drill refuses to
+restore into the live database, so `RESTORE_DRILL_DATABASE_URL` must point
+somewhere else.
+
+**The worker has two credentials.** A Vercel Cron job presents
+`CRON_SECRET` as a bearer token for one endpoint — a secret that exists
+only to be presented to the worker, deliberately separate from any staff
+password. A self-hosted worker signs in with a staff account instead, and
+runs every request it makes as that person.
 
 ## Where things are
 
 | | |
 |---|---|
 | `lib/auth.ts` | the session: one identity, an optional organisation, re-validated on every request |
-| `lib/identity.ts` | the person, the one credential, and the only function that writes a membership |
-| `lib/invitations.ts` | the token: hashed at rest, single use, expiring, revocable |
-| `lib/organisations.ts` | the organisation: creation, archiving, the platform home |
+| `lib/routes.ts` | the registry: which role may open which screen and which endpoint |
+| `lib/db.ts` | the Prisma client and `withTenant()`, which is the only way business data is read |
+| `lib/audit.ts` | the append-only record of who did what |
 | `lib/billing/`, `lib/ledger/` | charges, invoices, the journal |
-| `lib/payments/` | M-Pesa Daraja, C2B, settlement, Airtel |
+| `lib/payments/` | M-Pesa Daraja, Airtel Money, C2B, settlement |
+| `lib/etims/` | the Kenya Revenue Authority |
 | `lib/radius/` | the FreeRADIUS writer, per vendor, plus CoA |
+| `lib/usage/` | the usage rollups and the fair-use policy |
 | `lib/network/routeros.ts` | the MikroTik client, written against the protocol |
 | `lib/network/discovery/` | MNDP, SNMP, scanning, and adoption |
-| `lib/etims/` | the Kenya Revenue Authority |
-| `components/site.tsx` | the marketing site kit: header, footer, buttons, cards, tables |
-| `components/network-canvas.tsx` | the fibre bundle on the home page |
-| `lib/site-content.ts` | the site's navigation, its footer and its page inventory |
+| `lib/network/session-log.ts` | the session log: what connected, from where, for how long |
+| `lib/settings.ts` | the settings system, with its defaults |
+| `lib/hotspot/` | the captive portal |
+| `components/ui.tsx` | the console's kit: the panels, the tables, the badges, the figures |
+| `components/charts.tsx` | the charts, drawn as SVG and rendered on the server |
 | `tailwind.config.ts` → `colors.site` | every colour the public site uses |
 | `docs/multi-tenancy.md` | the account model, and the three rules it does not break |
 | `docs/splynx-comparison.md` | the comparison, feature by feature |

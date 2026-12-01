@@ -301,6 +301,15 @@ export type AuditAction =
   | "equipment.replaced"
   | "technician_job.created"
   | "technician_job.completed"
+  // The work-order state machine. Every move is a move, and a move that
+  // is not in this list is a move nobody can account for afterwards.
+  | "technician_job.assigned"
+  | "technician_job.dispatched"
+  | "technician_job.started"
+  | "technician_job.cancelled"
+  // A note about a customer. It IS an audit row, so it is attributed and
+  // timestamped the moment it is written.
+  | "customer.note_added"
   // Vouchers
   | "voucher.batch_generated"
   | "voucher.redeemed"
@@ -310,8 +319,14 @@ export type AuditAction =
   | "settings.updated"
   | "notification.dispatched"
   | "webhook.created"
+  | "webhook.revoked"
+  | "webhook.redelivered"
   | "api_key.created"
   | "api_key.revoked"
+  // The job queue. A job that is re-run by hand is a job somebody ran by
+  // hand, and that has to be answerable.
+  | "job.requeued"
+  | "job.ran_now"
   | "backup.created"
   | "tenant.exported"
   | "system"

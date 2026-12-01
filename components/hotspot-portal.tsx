@@ -5,32 +5,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 /**
  * The hotspot portal.
  *
- * This is the screen a customer sees on their phone, standing in a hotel
- * lobby with a voucher code, or sitting in a café with no data bundle. It
- * has one job: get them online, and get them back online when they fall
- * off.
+ * ONE FIELD.
  *
- * So it is one column, it is short, the buttons are large, and the words
- * on it are the words a customer would use. "Enter your code", not "redeem
- * a prepaid access credential".
+ * The customer has a code from the counter, or a phone number they paid
+ * with. They do not know that one of those is called "redeeming" and the
+ * other is called "restoring", and they should not have to. So there is
+ * one box, one button, and the platform works out which it is.
  *
- * THREE WAYS IN
+ * THE DEAD END IS A SHELF
  *
- *   - a code they bought at the counter
- *   - a package they pay for with M-Pesa, right now
- *   - the phone number they paid with, when they have nothing else
+ * A number with nothing on it is not an error and a grey box. It is the
+ * moment the customer is told what the packages cost, so the platform
+ * says so and shows the shelf. The answer to "I have no package" is a
+ * package, and the page that says "no package" without showing one has
+ * failed the customer.
  *
- * THE HAND-BACK
+ * THE MATERIAL
  *
- * The portal is not the router. When the router sent the customer here, it
- * left the address it wanted them to reach in the URL, and the portal hands
- * them back to the router's own login with the credentials filled in. The
- * customer ends up with a real session on the access point, with the right
- * speed limit, and the platform's books match what the router is doing.
- *
- * When there is no router to hand back to — the customer opened the portal
- * from a browser instead of from the wifi network — the credentials are
- * shown instead, with instructions.
+ * The same near-black ground and hairline structure as the rest of the
+ * product, with the operator's own accent carrying the action. A
+ * customer on a phone in a hotel lobby is looking at this in bright
+ * daylight, so the type is large and the target is a finger's size.
  */
 
 export interface PortalPackage {
@@ -63,7 +58,7 @@ export interface PortalGrant {
   destination: string | null;
 }
 
-type Step = "choose" | "code" | "buy" | "paying" | "restore" | "connected";
+type Step = "connect" | "buy" | "paying" | "connected";
 
 export function HotspotPortal({
   tenant,
@@ -76,10 +71,10 @@ export function HotspotPortal({
   packages: PortalPackage[];
   grant: PortalGrant | null;
 }) {
-  const [step, setStep] = useState<Step>(grant ? "connected" : "choose");
-  const [code, setCode] = useState("");
-  const [phone, setPhone] = useState("");
+  const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
+  const [input, setInput] = useState("");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [chosen, setChosen] = useState<PortalPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,9 +103,13 @@ export function HotspotPortal({
     });
     const payload = (await response.json().catch(() => ({}))) as {
       error?: string;
+      reason?: string;
     } & Record<string, unknown>;
     if (!response.ok) {
-      throw new Error(payload.error ?? "that did not work. try again.");
+      throw Object.assign(
+        new Error(payload.error ?? "that did not work. try again."),
+        { reason: payload.reason },
+      );
     }
     return payload;
   }
@@ -130,32 +129,40 @@ export function HotspotPortal({
     setNotice(null);
   }
 
-  async function redeem() {
+  /**
+   * The one button.
+   *
+   * A code and a phone number are different things, and the platform
+   * tells them apart. When it says the number has nothing on it, the
+   * shelf opens underneath instead of the page ending there.
+   */
+  async function connect() {
     setBusy(true);
     setError(null);
     setNotice(null);
-    try {
-      const payload = await post("/redeem", { code, phone, fullName: name });
-      land(payload);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "that did not work.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
-  async function restore() {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
-      const payload = await post("/restore", { phone });
+      const payload = await post("/connect", { input, fullName: name });
       land(payload);
-      setNotice("You are back on your package.");
+      setNotice("You are online.");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "we could not find that payment.",
-      );
+      const reason =
+        err instanceof Error && "reason" in err
+          ? String((err as { reason?: string }).reason ?? "")
+          : "";
+
+      if (reason === "no_package") {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "we do not have a package on that number yet",
+        );
+        setPhone(input);
+        setStep("buy");
+        return;
+      }
+
+      setError(err instanceof Error ? err.message : "that did not work.");
     } finally {
       setBusy(false);
     }
@@ -187,8 +194,8 @@ export function HotspotPortal({
    *
    * The customer is looking at their phone, approving a prompt. The portal
    * asks the platform every couple of seconds whether the payment landed,
-   * and gives up after a minute and a half — long enough for a queue at the
-   * counter, short enough that the page does not spin forever.
+   * and gives up after a minute and a half — long enough for a queue at
+   * the counter, short enough that the page does not spin forever.
    */
   async function poll(intentId: string) {
     const deadline = Date.now() + 90_000;
@@ -237,26 +244,22 @@ export function HotspotPortal({
     });
   }, [access]);
 
+  const shelf = branding.showPackages ? packages : [];
+
   return (
-    <div
-      className="min-h-screen"
-      style={{ background: "#F4F2EC", color: "#14181B" }}
-    >
-      <header
-        className="border-b"
-        style={{ borderColor: "#E3DED2", background: "#FBFAF7" }}
-      >
-        <div className="mx-auto flex max-w-md items-center gap-3 px-5 py-4">
+    <div className="site-grain min-h-screen bg-site-ground text-site-ink">
+      <header className="border-b border-site-hair">
+        <div className="mx-auto flex max-w-lg items-center gap-3 px-gutter py-4">
           {branding.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={branding.logoUrl}
               alt=""
-              className="h-9 w-9 rounded-panel object-cover"
+              className="h-10 w-10 rounded-xl object-cover"
             />
           ) : (
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-panel text-sm font-bold text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold text-white"
               style={{ background: accent }}
             >
               {branding.portalTitle.slice(0, 1).toUpperCase()}
@@ -266,197 +269,223 @@ export function HotspotPortal({
             <p className="truncate text-[15px] font-semibold leading-tight">
               {branding.portalTitle}
             </p>
-            <p className="truncate text-[12px] leading-tight text-[#6C7580]">
-              {branding.tagline}
+            <p className="truncate text-[12px] leading-tight text-site-faint">
+              {branding.tagline || "Connect to the internet."}
             </p>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-5 pb-16 pt-6">
+      <main className="mx-auto max-w-lg px-gutter pb-16 pt-10 sm:pt-14">
         {error && (
           <div
-            className="mb-4 rounded-panel px-4 py-3 text-[14px]"
-            style={{ background: "#FBE9E6", color: "#8C2F26" }}
+            className="mb-6 rounded-xl border px-4 py-3 text-[14px]"
+            style={{
+              borderColor: `${accent}55`,
+              background: `${accent}14`,
+              color: "#F3F6FA",
+            }}
           >
             {error}
           </div>
         )}
         {notice && (
           <div
-            className="mb-4 rounded-panel px-4 py-3 text-[14px]"
-            style={{ background: "#E4F2EC", color: "#1D6B54" }}
+            className="mb-6 rounded-xl border px-4 py-3 text-[14px]"
+            style={{
+              borderColor: `${accent}55`,
+              background: `${accent}14`,
+              color: "#F3F6FA",
+            }}
           >
             {notice}
           </div>
         )}
 
-        {/* ---- Choose what to do ---- */}
-        {step === "choose" && (
-          <div className="space-y-3">
-            <Choice
-              accent={accent}
-              title="I have a code"
-              detail="You bought a voucher at the counter"
-              onClick={() => setStep("code")}
-            />
-            {branding.showPackages && packages.length > 0 && (
-              <Choice
-                accent={accent}
-                title="Buy internet"
-                detail="Pay with M-Pesa, right now"
-                onClick={() => setStep("buy")}
+        {/* ---- The one field ---- */}
+        {step === "connect" && (
+          <div>
+            <p className="site-label" style={{ color: accent }}>
+              WiFi
+            </p>
+            <h1 className="display mt-3 text-[32px] leading-[1.1] sm:text-[40px]">
+              Get online.
+            </h1>
+            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-site-muted">
+              Type the code from your voucher, or the number you paid with.
+              That is all we need.
+            </p>
+
+            <label className="mt-8 block">
+              <span className="mb-2 block text-[13px] text-site-faint">
+                Code or phone number
+              </span>
+              <input
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder="ABCD-2345 or 07XX XXX XXX"
+                inputMode="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+                className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[16px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
               />
+            </label>
+
+            <label className="mt-3 block">
+              <span className="mb-2 block text-[13px] text-site-faint">
+                Your name (optional)
+              </span>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Grace Wanjiru"
+                autoComplete="name"
+                className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-3 text-[15px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={connect}
+              disabled={busy || input.trim().length < 4}
+              className="mt-5 w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40 [@media(pointer:coarse)]:min-h-[44px]"
+              style={{ background: accent }}
+            >
+              {busy ? "Working…" : "Connect me"}
+            </button>
+
+            {shelf.length > 0 && (
+              <p className="mt-6 text-center text-[13px] text-site-faint">
+                No code?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("buy");
+                    setError(null);
+                  }}
+                  className="underline underline-offset-4"
+                  style={{ color: accent }}
+                >
+                  Buy a package
+                </button>
+              </p>
             )}
-            <Choice
-              accent={accent}
-              title="I paid before"
-              detail="Get back on with your phone number"
-              onClick={() => setStep("restore")}
-              muted
-            />
           </div>
         )}
 
-        {/* ---- Redeem a code ---- */}
-        {step === "code" && (
-          <Panel
-            title="Enter your code"
-            detail="The code is on the voucher you bought."
-            onBack={() => setStep("choose")}
-          >
-            <Field
-              label="Voucher code"
-              value={code}
-              onChange={setCode}
-              placeholder="ABCD-2345"
-              autoCapitalize="characters"
-            />
-            <Field
-              label="Phone number"
-              value={phone}
-              onChange={setPhone}
-              placeholder="07XX XXX XXX"
-              inputMode="tel"
-            />
-            <Field
-              label="Your name (optional)"
-              value={name}
-              onChange={setName}
-              placeholder="Grace Wanjiru"
-            />
-            <Button
-              accent={accent}
-              busy={busy}
-              onClick={redeem}
-              disabled={!code || phone.length < 6}
-            >
-              Connect me
-            </Button>
-          </Panel>
-        )}
-
-        {/* ---- Buy a packet ---- */}
+        {/* ---- The shelf ---- */}
         {step === "buy" && (
-          <Panel
-            title="Choose a package"
-            detail="Pay with M-Pesa. You will get a prompt on your phone."
-            onBack={() => setStep("choose")}
-          >
-            <ul className="space-y-3">
-              {packages.map((pack) => (
-                <li key={pack.id}>
-                  <button
-                    type="button"
-                    onClick={() => setChosen(pack)}
-                    className={`w-full rounded-panel border p-4 text-left transition-colors ${
-                      chosen?.id === pack.id
-                        ? "border-transparent"
-                        : "border-[#E3DED2] bg-white"
-                    }`}
-                    style={
-                      chosen?.id === pack.id
-                        ? { background: accent, color: "#fff" }
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[16px] font-semibold">
-                        {pack.name}
-                      </span>
-                      <span className="font-mono text-[16px] font-semibold">
-                        {money(pack.priceMinor)}
-                      </span>
-                    </div>
-                    <div
-                      className="mt-1 text-[13px]"
-                      style={{
-                        color: chosen?.id === pack.id ? "#EAF6F1" : "#6C7580",
-                      }}
+          <div>
+            <p className="site-label" style={{ color: accent }}>
+              Packages
+            </p>
+            <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
+              Pick one.
+            </h1>
+            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-site-muted">
+              Pay with M-Pesa. You will get a prompt on your phone, and you
+              are online the moment it lands.
+            </p>
+
+            {shelf.length === 0 ? (
+              <p className="mt-8 rounded-xl border border-site-rule bg-site-panel px-4 py-5 text-[14px] text-site-muted">
+                There are no packages on sale right now. Please ask at the
+                counter.
+              </p>
+            ) : (
+              <ul className="mt-7 space-y-3">
+                {shelf.map((pack) => (
+                  <li key={pack.id}>
+                    <button
+                      type="button"
+                      onClick={() => setChosen(pack)}
+                      className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                        chosen?.id === pack.id
+                          ? "border-transparent"
+                          : "border-site-rule bg-site-panel hover:border-site-accent/50"
+                      }`}
+                      style={
+                        chosen?.id === pack.id
+                          ? { background: accent, color: "#fff" }
+                          : undefined
+                      }
                     >
-                      {pack.description ??
-                        `${Math.round(pack.downloadKbps / 1000)} Mbps · 24 hours`}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-[16px] font-semibold">
+                          {pack.name}
+                        </span>
+                        <span className="font-mono text-[16px] font-semibold">
+                          {money(pack.priceMinor)}
+                        </span>
+                      </div>
+                      <div
+                        className="mt-1 text-[13px]"
+                        style={{
+                          color: chosen?.id === pack.id ? "#EAF6F1" : "#7A8391",
+                        }}
+                      >
+                        {pack.description ??
+                          `${Math.round(pack.downloadKbps / 1000)} Mbps · 24 hours`}
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {chosen && (
-              <div className="mt-4 space-y-3">
-                <Field
-                  label="Phone number"
-                  value={phone}
-                  onChange={setPhone}
-                  placeholder="07XX XXX XXX"
-                  inputMode="tel"
-                />
-                <Button accent={accent} busy={busy} onClick={buy}>
-                  Pay {money(chosen.priceMinor)} with M-Pesa
-                </Button>
+              <div className="mt-6 space-y-3">
+                <label className="block">
+                  <span className="mb-2 block text-[13px] text-site-faint">
+                    Phone number
+                  </span>
+                  <input
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="07XX XXX XXX"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[16px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={buy}
+                  disabled={busy || phone.trim().length < 9}
+                  className="w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40"
+                  style={{ background: accent }}
+                >
+                  {busy ? "Working…" : `Pay ${money(chosen.priceMinor)} with M-Pesa`}
+                </button>
               </div>
             )}
-          </Panel>
+
+            <button
+              type="button"
+              onClick={() => {
+                setStep("connect");
+                setError(null);
+              }}
+              className="mt-6 text-[14px] text-site-muted underline-offset-4 hover:underline"
+            >
+              ← I have a code
+            </button>
+          </div>
         )}
 
         {/* ---- Waiting for the payment ---- */}
         {step === "paying" && (
-          <div className="rounded-panel border border-[#E3DED2] bg-white p-6 text-center">
+          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
             <span
-              className="mx-auto mb-4 block h-10 w-10 animate-spin rounded-full border-4 border-[#E3DED2]"
+              className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-site-rule"
               style={{ borderTopColor: accent }}
             />
-            <p className="text-[17px] font-semibold">Check your phone</p>
-            <p className="mt-1.5 text-[14px] leading-relaxed text-[#6C7580]">
+            <p className="display text-[22px]">Check your phone</p>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
               Approve the M-Pesa prompt. You will be connected the moment the
               payment lands.
             </p>
           </div>
-        )}
-
-        {/* ---- Get back on ---- */}
-        {step === "restore" && (
-          <Panel
-            title="Get back online"
-            detail="Enter the phone number you paid with. We will find your payment and reconnect you."
-            onBack={() => setStep("choose")}
-          >
-            <Field
-              label="Phone number"
-              value={phone}
-              onChange={setPhone}
-              placeholder="07XX XXX XXX"
-              inputMode="tel"
-            />
-            <Button
-              accent={accent}
-              busy={busy}
-              onClick={restore}
-              disabled={phone.length < 6}
-            >
-              Reconnect me
-            </Button>
-          </Panel>
         )}
 
         {/* ---- Online ---- */}
@@ -469,19 +498,19 @@ export function HotspotPortal({
             supportEmail={branding.supportEmail}
             onRestart={() => {
               setAccess(null);
-              setStep("choose");
-              setCode("");
+              setStep("connect");
+              setInput("");
               setPhone("");
             }}
           />
         )}
 
-        {branding.supportPhone && (
-          <p className="mt-8 text-center text-[13px] text-[#6C7580]">
+        {branding.supportPhone && step !== "connected" && (
+          <p className="mt-10 text-center text-[13px] text-site-faint">
             Need help?{" "}
             <a
               href={`tel:${branding.supportPhone}`}
-              className="font-medium underline"
+              className="underline underline-offset-4"
               style={{ color: accent }}
             >
               {branding.supportPhone}
@@ -490,129 +519,6 @@ export function HotspotPortal({
         )}
       </main>
     </div>
-  );
-}
-
-function Choice({
-  title,
-  detail,
-  onClick,
-  accent,
-  muted,
-}: {
-  title: string;
-  detail: string;
-  onClick: () => void;
-  accent: string;
-  muted?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center justify-between rounded-panel border border-[#E3DED2] bg-white p-5 text-left transition-transform active:scale-[0.99]"
-    >
-      <span>
-        <span
-          className="block text-[17px] font-semibold"
-          style={{ color: muted ? "#14181B" : accent }}
-        >
-          {title}
-        </span>
-        <span className="mt-0.5 block text-[13.5px] text-[#6C7580]">
-          {detail}
-        </span>
-      </span>
-      <span className="text-[20px] text-[#A9B1B9]">→</span>
-    </button>
-  );
-}
-
-function Panel({
-  title,
-  detail,
-  onBack,
-  children,
-}: {
-  title: string;
-  detail: string;
-  onBack: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-4 text-[14px] font-medium text-[#6C7580]"
-      >
-        ← Back
-      </button>
-      <h1 className="text-[22px] font-semibold leading-tight">{title}</h1>
-      <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#6C7580]">
-        {detail}
-      </p>
-      <div className="mt-5 space-y-4">{children}</div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-  inputMode,
-  autoCapitalize,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  inputMode?: "tel" | "text" | "numeric";
-  autoCapitalize?: "characters" | "none";
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-[#6C7580]">
-        {label}
-      </span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        inputMode={inputMode}
-        autoCapitalize={autoCapitalize}
-        autoComplete="off"
-        className="w-full rounded-panel border border-[#E3DED2] bg-white px-4 py-3.5 text-[16px] focus-visible:outline-[2px_solid_#5A6470] focus-visible:outline-offset-2 focus:border-[#A9B1B9]"
-      />
-    </label>
-  );
-}
-
-function Button({
-  children,
-  onClick,
-  busy,
-  disabled,
-  accent,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  busy?: boolean;
-  disabled?: boolean;
-  accent: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || busy}
-      className="w-full rounded-panel px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40"
-      style={{ background: accent }}
-    >
-      {busy ? "Working…" : children}
-    </button>
   );
 }
 
@@ -638,114 +544,85 @@ function Connected({
   supportEmail: string | null;
   onRestart: () => void;
 }) {
-  const [handedOff, setHandedOff] = useState(false);
+  const signIn = access.routerLoginUrl;
 
   return (
     <div>
-      <div
-        className="rounded-panel p-6 text-center"
-        style={{ background: "#E4F2EC" }}
-      >
-        <span
-          className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full text-[22px] text-white"
+      <p className="site-label" style={{ color: accent }}>
+        Connected
+      </p>
+      <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
+        You are online.
+      </h1>
+      <p className="mt-3 text-[15px] text-site-muted">
+        {access.planName}
+        {expiry ? ` · until ${expiry}` : ""}
+      </p>
+
+      {signIn ? (
+        <a
+          href={signIn}
+          className="mt-8 block rounded-xl px-5 py-4 text-center text-[16px] font-semibold text-white"
           style={{ background: accent }}
         >
-          ✓
-        </span>
-        <p className="text-[19px] font-semibold" style={{ color: "#1D6B54" }}>
-          You are online
-        </p>
-        {access.planName && (
-          <p className="mt-1 text-[14px] text-[#2F6E5C]">{access.planName}</p>
-        )}
-        {expiry && (
-          <p className="mt-0.5 text-[13px] text-[#4E8272]">
-            Access until {expiry}
-          </p>
-        )}
-      </div>
-
-      {access.routerLoginUrl ? (
-        <form
-          action={access.routerLoginUrl}
-          method="post"
-          className="mt-5"
-          onSubmit={() => setHandedOff(true)}
-        >
-          <input type="hidden" name="username" value={access.username} />
-          <input type="hidden" name="password" value={access.password} />
-          <input type="hidden" name="dst" value={access.destination ?? ""} />
-          <input type="hidden" name="popup" value="false" />
-          <button
-            type="submit"
-            className="w-full rounded-panel px-5 py-4 text-[16px] font-semibold text-white"
-            style={{ background: accent }}
-          >
-            {handedOff ? "Connecting you…" : "Connect me to the wifi"}
-          </button>
-          <p className="mt-2.5 text-center text-[13px] leading-relaxed text-[#6C7580]">
-            This signs you in to the access point. It happens once, and you
-            will not see it again.
-          </p>
-        </form>
+          Finish connecting
+        </a>
       ) : (
-        <div className="mt-5 rounded-panel border border-[#E3DED2] bg-white p-5">
-          <p className="text-[14px] font-semibold">Your wifi login</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-[#6C7580]">
-            Open the wifi network on your phone and enter these.
+        <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
+          <p className="text-[14px] leading-relaxed text-site-muted">
+            Open the wifi network on your phone and sign in with these:
           </p>
-          <dl className="mt-3 space-y-2.5">
-            <div>
-              <dt className="text-[12px] font-medium uppercase tracking-wide text-[#8B949E]">
-                Username
-              </dt>
-              <dd className="mt-0.5 font-mono text-[15px] select-all">
-                {access.username}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] font-medium uppercase tracking-wide text-[#8B949E]">
-                Password
-              </dt>
-              <dd className="mt-0.5 font-mono text-[15px] select-all">
-                {access.password}
-              </dd>
-            </div>
+          <dl className="mt-4 space-y-3">
+            <Row label="Username" value={access.username} />
+            <Row label="Password" value={access.password} />
           </dl>
+          <p className="mt-4 text-[13px] text-site-faint">
+            Keep this page open until the phone says it is connected.
+          </p>
         </div>
       )}
-
-      <div className="mt-5 rounded-panel border border-[#E3DED2] bg-white p-5">
-        <p className="text-[14px] font-semibold">If you get dropped</p>
-        <p className="mt-1 text-[13.5px] leading-relaxed text-[#6C7580]">
-          Come back to this page and choose &ldquo;I paid before&rdquo;. Your
-          phone number is all you need.
-        </p>
-      </div>
 
       <button
         type="button"
         onClick={onRestart}
-        className="mt-5 w-full rounded-panel border border-[#E3DED2] bg-white px-5 py-3.5 text-[15px] font-medium"
+        className="mt-6 text-[14px] text-site-muted underline-offset-4 hover:underline"
       >
-        Start again
+        Use a different code or number
       </button>
 
       {(supportPhone || supportEmail) && (
-        <p className="mt-6 text-center text-[13px] text-[#6C7580]">
-          {supportPhone ? (
-            <a href={`tel:${supportPhone}`} className="underline">
+        <p className="mt-10 text-center text-[13px] text-site-faint">
+          Need help?{" "}
+          {supportPhone && (
+            <a
+              href={`tel:${supportPhone}`}
+              className="underline underline-offset-4"
+              style={{ color: accent }}
+            >
               {supportPhone}
             </a>
-          ) : null}
-          {supportPhone && supportEmail ? " · " : null}
-          {supportEmail ? (
-            <a href={`mailto:${supportEmail}`} className="underline">
+          )}
+          {supportPhone && supportEmail ? " · " : ""}
+          {supportEmail && (
+            <a
+              href={`mailto:${supportEmail}`}
+              className="underline underline-offset-4"
+              style={{ color: accent }}
+            >
               {supportEmail}
             </a>
-          ) : null}
+          )}
         </p>
       )}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-[13px] text-site-faint">{label}</dt>
+      <dd className="break-all font-mono text-[15px] text-site-ink">{value}</dd>
     </div>
   );
 }

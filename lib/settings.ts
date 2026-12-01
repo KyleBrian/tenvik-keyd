@@ -218,6 +218,169 @@ export const DEFAULT_PLAN_DEFAULTS = {
   fupEnabled: true,
 };
 
+/**
+ * The M-Pesa till.
+ *
+ * ONE set of credentials, ONE paybill/till number, used by the hotspot and
+ * by the fixed-line side alike.
+ *
+ * That is a deliberate decision and not an omission. An operator running
+ * hotspot and fixed broadband off the same Daraja account has one consumer
+ * key, one consumer secret, one passkey and one initiator account. The
+ * platform used to have room for two, which read as "you must configure
+ * this twice" on the settings page for something that is only ever one
+ * thing.
+ *
+ * So the hotspot products and the fixed products pay into the SAME
+ * paybill. The number is `paybill` below, whatever the operator calls it —
+ * Safaricom calls a paybill number a paybill and a till number a till
+ * number, and the platform accepts either.
+ *
+ * The secret fields (the consumer secret, the passkey, the initiator
+ * password) are encrypted before they are written, and they are never
+ * returned by an endpoint. See lib/mpesa-settings.ts.
+ */
+export const DEFAULT_MPESA = {
+  /** sandbox | production. */
+  environment: "sandbox",
+  /** paybill | till. Safaricom's word for the same field. */
+  accountType: "paybill" as "paybill" | "till",
+  /**
+   * The number customers pay to. One number serves hotspot and fixed.
+   */
+  paybill: "",
+  /**
+   * The head office short code, when the operator's till is a till and
+   * Safaricom issued a short code for it.
+   */
+  headOfficeShortCode: "",
+  /** The store short code, when the operator has store tills. */
+  storeShortCode: "",
+  /** The store till number. */
+  storeTillNumber: "",
+  /** The consumer key from the Daraja portal. Not a secret. */
+  consumerKey: "",
+  /** The consumer secret. A secret — encrypted, never returned. */
+  consumerSecret: "",
+  /** The passkey used to sign the callback URL. A secret. */
+  passkey: "",
+  /** The initiator username — usually the operator's Safaricom shortcode. */
+  initiatorUsername: "",
+  /** The initiator password. A secret — encrypted, never returned. */
+  initiatorPassword: "",
+  /** The phone number Safaricom sends the settlement notifications to. */
+  nominatedPhoneNumber: "",
+  /** The Daraja API version. v2 is the current one. */
+  apiVersion: "v2",
+  /**
+   * Whether the platform asks Safaricom to register the C2B confirmation
+   * URL against this account, and to deregister it when it is switched off.
+   */
+  autoRegisterCallback: true,
+};
+
+/**
+ * The support policy.
+ *
+ * How long a ticket may take, who answers it, and what the customer and
+ * the agent are told when it is opened.
+ *
+ * The templates use the placeholder names the platform substitutes:
+ * `<TicketNo>`, `<Subject>`, `<RefNo>`, `<FullName>`, `<FirstName>`,
+ * `<Surname>`, `<Phone>`, `<Email>`, `<AccountNo>`, `<FromAgent>` and
+ * `<FromGroup>`. A template with an unknown placeholder is left alone
+ * rather than blanked, so a typo shows up in the message the operator
+ * reads instead of vanishing.
+ */
+export const DEFAULT_SUPPORT = {
+  /** Target hours to resolve a ticket. */
+  targetResolutionHours: 24,
+  /** Target hours for the first response. */
+  firstResponseHours: 2,
+  /**
+   * What happens to an incoming customer query.
+   *
+   *   ticket  it becomes a ticket in the queue
+   *   forward  it is forwarded to an address and no ticket is opened
+   *   both    it is forwarded AND a ticket is opened
+   */
+  preferredAction: "ticket" as "ticket" | "forward" | "both",
+  /** Where a forwarded query goes. */
+  forwardToEmail: "",
+  /** Whether the customer is told when their ticket is opened. */
+  notifyCustomerOnCreate: true,
+  notifyCustomerSubject:
+    "Ticket was created for you. Use ticket number <TicketNo> to follow up",
+  notifyCustomerBody:
+    "Dear <FirstName>\nTicket was created for you. Use ticket number <TicketNo> to follow up",
+  /** Whether the acknowledgement is also sent as an SMS. */
+  acknowledgeBySms: true,
+  acknowledgeSmsBody:
+    "Dear <FirstName>, your ticket <TicketNo> — <Subject> — has been received.",
+  /** Whether the assigned agent is told when a ticket is opened. */
+  notifyAgentOnCreate: true,
+  notifyAgentSubject:
+    "Ticket <TicketNo> for customer <RefNo> was assigned to you. Login for more details",
+  notifyAgentBody:
+    "Dear <FirstName>\nTicket <TicketNo> for customer <RefNo> was assigned to you. Login for more details",
+  notifyAgentBySms: true,
+  notifyAgentSmsBody:
+    "Ticket <TicketNo> for customer <RefNo> was assigned to you. Login for more details",
+  /** Whether the agent is told when a ticket is reassigned to them. */
+  notifyAgentOnAssignment: true,
+  /** Whether the new agent is told when a ticket moves away from them. */
+  notifyAgentOnReassignment: true,
+  reassignmentNoticeBody:
+    "Ticket <TicketNo> for customer <RefNo> was reassigned from <FromAgent> (<FromGroup>). Login for more details",
+  /**
+   * How a ticket finds its agent.
+   *
+   * Each rule is a keyword and an agent. The first rule whose keyword
+   * appears in the ticket's subject or reference wins; `all` is the
+   * fallback, and it is the one that catches everything no other rule did.
+   */
+  agentRules: [{ keyword: "all", agent: "" }],
+  /** Where tickets come from. */
+  sources: ["portal", "phone", "email", "whatsapp"] as string[],
+};
+
+/**
+ * The guest and rogue device policy.
+ *
+ * Three profiles that are not products, so they are not plans:
+ *
+ *   fixedGuest   a fixed-line customer who has not paid yet
+ *   hotspotGuest a hotspot customer who has not bought a package
+ *   rogue        a device on the network that nobody has claimed
+ *
+ * The rogue profile is the interesting one. A rogue device gets the
+ * smallest speed the platform will write and a short session, so it cannot
+ * sit on the link and cost the operator money while being unaccounted for.
+ */
+export const DEFAULT_ACCESS = {
+  fixedGuest: {
+    /** The MikroTik PPP profile this policy is written to. */
+    profileName: "guest",
+    downloadKbps: 1000,
+    uploadKbps: 1000,
+    sessionTimeoutMinutes: 15,
+  },
+  hotspotGuest: {
+    /** The MikroTik hotspot user profile this policy is written to. */
+    profileName: "guest",
+    downloadKbps: 1000,
+    uploadKbps: 1000,
+    sessionTimeoutMinutes: 15,
+  },
+  rogue: {
+    /** The profile an unclaimed device is put on. */
+    profileName: "quarantine",
+    downloadKbps: 1,
+    uploadKbps: 1,
+    sessionTimeoutMinutes: 15,
+  },
+};
+
 // ---------------------------------------------------------------------------
 // The sections
 // ---------------------------------------------------------------------------
@@ -231,7 +394,10 @@ export type SettingsSection =
   | "notifications"
   | "portal"
   | "hotspot"
-  | "plan_defaults";
+  | "plan_defaults"
+  | "mpesa"
+  | "support"
+  | "access";
 
 const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   trial: DEFAULT_TRIAL,
@@ -243,6 +409,9 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   portal: DEFAULT_PORTAL,
   hotspot: DEFAULT_HOTSPOT,
   plan_defaults: DEFAULT_PLAN_DEFAULTS,
+  mpesa: DEFAULT_MPESA,
+  support: DEFAULT_SUPPORT,
+  access: DEFAULT_ACCESS,
 };
 
 /**
@@ -260,6 +429,44 @@ export function defaultFor<T extends SettingsSection>(
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------
+
+/**
+ * Merge a stored document over the defaults.
+ *
+ * The documents are mostly flat, so a shallow merge would do — except for
+ * the ones that are not. The access policy is three nested profiles, and a
+ * shallow merge would replace a whole profile when the operator changed one
+ * number in it, silently resetting the other two to their defaults.
+ *
+ * So plain objects are merged one level deep. ARRAYS ARE REPLACED
+ * WHOLESALE: merging an array by index is never what an operator means, and
+ * a rule list edited in the middle would otherwise keep its old tail.
+ */
+function mergeSection(
+  defaults: Record<string, unknown>,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...defaults };
+
+  for (const [key, value] of Object.entries(stored)) {
+    if (value === undefined) continue;
+
+    const base = defaults[key];
+    const bothObjects =
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      typeof base === "object" &&
+      base !== null &&
+      !Array.isArray(base);
+
+    merged[key] = bothObjects
+      ? mergeSection(base as Record<string, unknown>, value as Record<string, unknown>)
+      : value;
+  }
+
+  return merged;
+}
 
 /**
  * Read a settings section.
@@ -285,16 +492,10 @@ export async function readSettings<T extends SettingsSection>(
 
   const stored = (row.data ?? {}) as Record<string, unknown>;
 
-  // A shallow merge is enough because the documents are flat. The one
-  // exception is `locales`, an array, which is replaced wholesale rather
-  // than merged — merging arrays by index is never what an operator means.
-  const merged: Record<string, unknown> = { ...defaults };
-  for (const [key, value] of Object.entries(stored)) {
-    if (value === undefined) continue;
-    merged[key] = value;
-  }
-
-  return merged as (typeof DEFAULTS)[T];
+  return mergeSection(
+    defaults as Record<string, unknown>,
+    stored,
+  ) as (typeof DEFAULTS)[T];
 }
 
 /**
@@ -317,12 +518,10 @@ export async function readAllSettings(
     const defaults = defaultFor(section);
     const stored = (row?.data ?? {}) as Record<string, unknown>;
 
-    const merged: Record<string, unknown> = { ...defaults };
-    for (const [key, value] of Object.entries(stored)) {
-      if (value === undefined) continue;
-      merged[key] = value;
-    }
-    out[section] = merged;
+    out[section] = mergeSection(
+      defaults as Record<string, unknown>,
+      stored,
+    );
   }
 
   return out;
@@ -348,11 +547,10 @@ export async function saveSettings(
 ): Promise<Record<string, unknown>> {
   const current = await readSettings(tenantId, section);
 
-  const merged: Record<string, unknown> = { ...current };
-  for (const [key, value] of Object.entries(values)) {
-    if (value === undefined) continue;
-    merged[key] = value;
-  }
+  const merged = mergeSection(
+    current as Record<string, unknown>,
+    values,
+  );
 
   const hot = hotColumnsFor(section, merged);
 
@@ -424,11 +622,10 @@ export async function saveSettingsIn(
 ): Promise<Record<string, unknown>> {
   const current = await readSettings(tenantId, section);
 
-  const merged: Record<string, unknown> = { ...current };
-  for (const [key, value] of Object.entries(values)) {
-    if (value === undefined) continue;
-    merged[key] = value;
-  }
+  const merged = mergeSection(
+    current as Record<string, unknown>,
+    values,
+  );
 
   await tx.tenantSettings.upsert({
     where: { tenantId_section: { tenantId, section } },

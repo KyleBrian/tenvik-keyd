@@ -55,12 +55,17 @@ step "3. unit and integration tests"
 # The production package ships no test files, so the suite is optional. When
 # one is present it is run; when it is absent the step is skipped rather
 # than failed, because "no tests" is not the same as "tests failed".
-if ! ls lib/**/*.test.ts >/dev/null 2>&1 && [ -z "$(find . -name '*.test.ts' -not -path './node_modules/*' -print -quit)" ]; then
+#
+# The runner is the PROJECT's runner, not vitest. This package runs its
+# tests with `tsx --test`, and vitest is not a dependency of it — so a
+# gate that called `node_modules/.bin/vitest` reported a failure for a
+# tool that was never going to be there, and the real suite never ran.
+if ! find . -name '*.test.ts' -not -path './node_modules/*' -print -quit | grep -q .; then
   skip "unit and integration tests (none in this package)"
-elif "$BIN/vitest" run >/tmp/gate-vitest.log 2>&1; then
-  ok "$(grep -oE 'Tests +[0-9]+ passed \([0-9]+\)' /tmp/gate-vitest.log | tail -1)"
+elif npm test >/tmp/gate-tests.log 2>&1; then
+  ok "the test suite passed ($(grep -coE '^ok [0-9]+' /tmp/gate-tests.log || true) assertions)"
 else
-  bad "vitest"; grep -E "FAIL|×" /tmp/gate-vitest.log | head -10
+  bad "the test suite"; grep -E "not ok|FAIL|×" /tmp/gate-tests.log | head -10
 fi
 
 step "4. tenant isolation is switched on in the database"
@@ -147,10 +152,10 @@ fi
 step "5. the public pages publish nothing they should not"
 if [ ! -f lib/public-disclosure.test.ts ]; then
   skip "public disclosure (no test in this package)"
-elif "$BIN/vitest" run lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
+elif npm test -- lib/public-disclosure.test.ts >/tmp/gate-disclosure.log 2>&1; then
   ok "no secret names, table names, API paths or build-time file reads"
 else
-  bad "a public page publishes internals"; grep -E "FAIL|×" /tmp/gate-disclosure.log | head -10
+  bad "a public page publishes internals"; grep -E "not ok|FAIL|×" /tmp/gate-disclosure.log | head -10
 fi
 
 step "6. production build"

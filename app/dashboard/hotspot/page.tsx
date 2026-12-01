@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { listNasDevices, listPlans } from "@/lib/data";
 import { withTenant } from "@/lib/db";
-import { hotspotBranding, portalUrl } from "@/lib/hotspot/portal";
+import { hotspotBranding, portalUrlOrNull } from "@/lib/hotspot/portal";
 import { Card, PageHeader } from "@/components/ui";
 import { HotspotSettings } from "@/components/hotspot-settings";
 
@@ -35,6 +35,8 @@ export default async function HotspotPortalPage() {
     ),
   ]);
 
+  const portal = portalUrlOrNull(tenant?.slug ?? "");
+
   return (
     <>
       <PageHeader
@@ -42,8 +44,20 @@ export default async function HotspotPortalPage() {
         description="The page your customers see on their phone when they join the wifi"
       />
 
+      {/* No public address means no portal address to copy to a router and
+          no callback address for Safaricom to call. Saying so is more use
+          to the operator than a page that failed to render. */}
+      {portal === null ? (
+        <div className="mb-4 rounded-panel border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          This deployment has no public address set, so the address of the
+          portal cannot be shown and M-Pesa cannot call back to confirm a
+          payment. Set the public URL of this deployment and this page will
+          fill in.
+        </div>
+      ) : null}
+
       <HotspotSettings
-        portalUrl={portalUrl(tenant?.slug ?? "")}
+        portalUrl={portal ?? ""}
         operatorName={tenant?.name ?? ""}
         branding={{
           portalTitle: branding.portalTitle,

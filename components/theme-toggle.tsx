@@ -44,7 +44,16 @@ export type Theme = "light" | "dark";
 function apply(theme: Theme) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
-  root.style.colorScheme = theme;
+  // The colour scheme is NOT set inline here.
+  //
+  // The stylesheet already says it — `:root` is light and `.dark` is dark —
+  // so writing `style.colorScheme` only duplicated what CSS had already
+  // decided. And it did it in the one place that must not be touched: the
+  // `<html>` element, which React had already rendered on the server. A
+  // mutation there is a changed document, and React reads a changed
+  // document as a hydration mismatch — on the pages that hydrate slowest.
+  //
+  // The class is the whole of the theme now.
 }
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
@@ -111,4 +120,4 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
  * preference and flip it. One line of JavaScript in the document head fixes
  * that, and it is the reason this is a script and not only a React effect.
  */
-export const themeScript = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");if(t==="dark"){var r=document.documentElement;r.classList.add("dark");r.style.colorScheme="dark";}}catch(e){}})();`;
+export const themeScript = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");if(t==="dark"){var r=document.documentElement;r.classList.add("dark");}}catch(e){}})();`;

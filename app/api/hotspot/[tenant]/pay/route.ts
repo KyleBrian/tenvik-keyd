@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { json } from "@/lib/http";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 import { withTenant } from "@/lib/db";
 import { normalisePhone } from "@/lib/phone";
 import { resolveHotspotTenant, HOTSPOT_PACKET_HOURS } from "@/lib/hotspot/portal";
@@ -59,6 +60,12 @@ export async function POST(
   if (phone.length < 9) {
     return json({ error: "that phone number is not complete" }, { status: 400 });
   }
+
+  const limited = await limit(req, BUDGETS.stkInitiate, {
+    account: phone,
+    tenantId: tenant.id,
+  });
+  if (limited) return limited;
 
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
