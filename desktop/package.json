@@ -1,0 +1,52 @@
+{
+  "name": "tenvik-desktop",
+  "version": "1.0.0",
+  "productName": "Tenvik",
+  "description": "Tenvik desktop client",
+  "author": "Tenvik",
+  "main": "main.cjs",
+  "private": true,
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.5.0"
+  },
+  "build": {
+    "appId": "ke.co.tenvik.desktop",
+    "productName": "Tenvik",
+    "directories": {
+      "output": "../release"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "../public/favicon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "../public/android-chrome-512x512.png",
+      "category": "Network"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "KyleBrian",
+        "repo": "tenvik-keyd"
+      }
+    ]
+  }
+}

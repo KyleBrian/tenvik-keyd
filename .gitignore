@@ -57,3 +57,11 @@ yarn-error.log*
 
 # Local redesign workspace
 .gitignore.local
+
+# Native Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+release/
