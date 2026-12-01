@@ -263,10 +263,6 @@ export default function HomePage() {
         <div className="relative mt-auto sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0">
           <div className="mx-auto max-w-site px-gutter pb-9 pt-10 sm:pb-12 sm:pt-28">
             <div className="relative z-30 w-fit max-w-[38rem]">
-              <p className="site-label text-site-accent">
-                Billing software for ISPs
-              </p>
-
               <h1 className="display mt-4 max-w-[15ch] text-[34px] font-extrabold leading-[1.1] text-site-ink sm:text-[40px] md:text-[46px]">
                 Everything an ISP runs on.
               </h1>
