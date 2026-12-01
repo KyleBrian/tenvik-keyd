@@ -39,6 +39,24 @@ jobs:
             exit 1
           fi
 
+      - name: Prepare Windows code-signing certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
+            throw "Repository secret WINDOWS_CERTIFICATE_BASE64 is required for signed desktop releases."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            throw "Repository secret WINDOWS_CERTIFICATE_PASSWORD is required for signed desktop releases."
+          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP "tenvik-code-signing.pfx"
+          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          if ((Get-Item $certificatePath).Length -eq 0) { throw "The decoded signing certificate is empty." }
+          "CSC_LINK=$certificatePath" >> $env:GITHUB_ENV
+          "CSC_KEY_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
+
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
 
@@ -47,5 +65,45 @@ jobs:
 
       - name: Build and publish the Windows installer
         run: pnpm exec electron-builder --projectDir desktop --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Verify Authenticode signature
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path release -Filter "*.exe" -File
+          if (-not $installers) { throw "No Windows installer was produced." }
+          foreach ($installer in $installers) {
+            $signature = Get-AuthenticodeSignature $installer.FullName
+            if ($signature.Status -ne "Valid") {
+              throw "Installer signature status is $($signature.Status): $($installer.Name)"
+            }
+          }
+
+  linux:
+    name: Build and publish Linux AppImage
+    runs-on: ubuntu-latest
+    needs: windows
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install web workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install desktop package dependencies
+        run: pnpm desktop:install
+
+      - name: Build and publish the Linux AppImage
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish always
         env:
           GH_TOKEN: ${{ github.token }}

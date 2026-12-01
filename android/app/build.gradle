@@ -7,11 +7,19 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-def androidKeystorePath = providers.gradleProperty('androidKeystorePath').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PATH')).getOrNull()
-def androidKeystorePassword = providers.gradleProperty('androidKeystorePassword').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')).getOrNull()
-def androidKeyAlias = providers.gradleProperty('androidKeyAlias').orElse(providers.environmentVariable('ANDROID_KEY_ALIAS')).getOrNull()
-def androidKeyPassword = providers.gradleProperty('androidKeyPassword').orElse(providers.environmentVariable('ANDROID_KEY_PASSWORD')).getOrNull()
+def localSigningProperties = new Properties()
+def localSigningPropertiesFile = rootProject.file('signing.properties')
+if (localSigningPropertiesFile.exists()) {
+    localSigningPropertiesFile.withInputStream { localSigningProperties.load(it) }
+}
+
+def androidKeystorePath = providers.gradleProperty('androidKeystorePath').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PATH')).orElse(localSigningProperties.getProperty('androidKeystorePath', '')).getOrNull()
+def androidKeystorePassword = providers.gradleProperty('androidKeystorePassword').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')).orElse(localSigningProperties.getProperty('androidKeystorePassword', '')).getOrNull()
+def androidKeyAlias = providers.gradleProperty('androidKeyAlias').orElse(providers.environmentVariable('ANDROID_KEY_ALIAS')).orElse(localSigningProperties.getProperty('androidKeyAlias', '')).getOrNull()
+def androidKeyPassword = providers.gradleProperty('androidKeyPassword').orElse(providers.environmentVariable('ANDROID_KEY_PASSWORD')).orElse(localSigningProperties.getProperty('androidKeyPassword', '')).getOrNull()
 def hasAndroidSigningConfig = [androidKeystorePath, androidKeystorePassword, androidKeyAlias, androidKeyPassword].every { it }
+def androidVersionCode = providers.environmentVariable('ANDROID_VERSION_CODE').map { Integer.parseInt(it) }.getOrElse(1)
+def androidVersionName = providers.environmentVariable('ANDROID_VERSION_NAME').getOrElse('1.0')
 
 android {
     namespace = "ke.co.tenvik.app"
@@ -19,8 +27,8 @@ android {
     defaultConfig {
         applicationId "ke.co.tenvik.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode androidVersionCode
+        versionName androidVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

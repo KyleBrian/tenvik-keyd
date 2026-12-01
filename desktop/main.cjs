@@ -52,7 +52,7 @@ function createWindow() {
 app.whenReady().then(() => {
   createWindow();
 
-  if (app.isPackaged && process.platform === "win32") {
+  if (app.isPackaged && ["win32", "linux"].includes(process.platform)) {
     setTimeout(() => {
       void autoUpdater.checkForUpdatesAndNotify().catch(() => {});
     }, 5000);
