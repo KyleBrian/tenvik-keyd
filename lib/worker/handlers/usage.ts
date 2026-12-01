@@ -34,6 +34,7 @@ import {
   radiusDatabaseUrl,
   RadiusAccountingSource,
   totalBytes,
+  type AccountingRow,
   type SubscriptionWindow,
   type UsagePeriod,
 } from "@/lib/usage/rollup";
@@ -79,14 +80,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   const url = radiusDatabaseUrl();
-
-  if (!url) {
-    return degrade(
-      ctx,
-      "ingest_usage: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
-        "FreeRADIUS accounting database. No usage rollups were written.",
-    );
-  }
+  const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
 
   const now = new Date();
   const lookbackDays = envInt("USAGE_LOOKBACK_DAYS", DEFAULT_LOOKBACK_DAYS);
@@ -114,20 +108,53 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  const source = RadiusAccountingSource.forUrl(url);
+  let rows: AccountingRow[];
+  const from = windows.reduce(
+    (earliest, w) =>
+      w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
+    windows[0]!.periods[0]!.periodStart,
+  );
 
-  let rows;
   try {
-    const from = windows.reduce(
-      (earliest, w) =>
-        w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
-      windows[0]!.periods[0]!.periodStart,
-    );
-    rows = await source.readRows({ from, to: now });
+    if (url) {
+      rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+    } else {
+      rows = await withTenant(ctx.tenantId, async (tx) => {
+        const snapshots = await tx.networkSessionLog.findMany({
+          where: {
+            tenantId: ctx.tenantId,
+            startedAt: { gte: from, lt: now },
+            username: { not: null },
+            accessType: { in: ["pppoe", "hotspot"] },
+          },
+          select: {
+            sessionKey: true,
+            username: true,
+            startedAt: true,
+            endedAt: true,
+            bytesIn: true,
+            bytesOut: true,
+            seconds: true,
+          },
+        });
+
+        return snapshots.map((session) => ({
+          acctsessionid: session.sessionKey ?? "",
+          username: session.username ?? "",
+          nasipaddress: null,
+          starttime: session.startedAt,
+          stoptime: session.endedAt,
+          acctinputoctets: session.bytesIn,
+          acctoutputoctets: session.bytesOut,
+          acctsessiontime: Number(session.seconds),
+          acctterminatecause: null,
+        }));
+      });
+    }
   } catch (error) {
     return degrade(
       ctx,
-      `ingest_usage: the FreeRADIUS accounting table could not be read: ${message(error)}`,
+      `ingest_usage: the ${sourceName} source could not be read: ${message(error)}`,
     );
   }
 
@@ -157,7 +184,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   return {
     ok: true,
     detail:
-      `ingest_usage: ${rows.length} accounting rows read, ${writes.length} rollups written ` +
+      `ingest_usage: ${rows.length} ${sourceName} rows read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
