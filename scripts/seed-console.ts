@@ -24,6 +24,12 @@ function daysFromNow(days: number): Date {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error(
+      "Demo records are disabled by default. Set ALLOW_DEMO_SEED=true only for an isolated development database.",
+    );
+  }
+
   const passwordHash = await hashPassword("Tenvik#2026");
 
   const tenant = await prisma.tenant.upsert({

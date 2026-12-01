@@ -32,6 +32,13 @@
   },
   "scripts": {
     "dev": "next dev",
+    "desktop:install": "pnpm --dir desktop install --ignore-workspace --config.node-linker=isolated --frozen-lockfile",
+    "desktop:dev": "pnpm desktop:install && pnpm --dir desktop exec electron .",
+    "desktop:dist:win": "pnpm desktop:install && electron-builder --projectDir desktop --win nsis",
+    "desktop:dist:linux": "pnpm desktop:install && electron-builder --projectDir desktop --linux AppImage",
+    "mobile:sync": "cap sync android",
+    "mobile:open": "cap open android",
+    "mobile:build": "cap sync android && cap build android",
     "postinstall": "prisma generate",
     "build": "prisma generate && next build",
     "start": "next start",
@@ -69,6 +76,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
     "@prisma/client": "^6.2.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -79,12 +88,14 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
     "@types/node": "^22.10.5",
     "@types/react": "^19.0.4",
     "@types/react-dom": "^19.0.2",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
     "autoprefixer": "^10.4.20",
+    "electron-builder": "^26.18.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.1.6",
     "postcss": "^8.4.49",

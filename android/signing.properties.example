@@ -1,0 +1,8 @@
+# Copy these settings into your shell environment or an untracked local Gradle properties file.
+# Keep the keystore outside version control and never commit passwords.
+# Environment variable equivalents:
+# ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+androidKeystorePath=/secure/path/to/release-key.jks
+androidKeystorePassword=replace-me
+androidKeyAlias=replace-me
+androidKeyPassword=replace-me
