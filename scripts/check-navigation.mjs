@@ -24,8 +24,11 @@ import { mkdirSync } from "node:fs";
 
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = "artifacts/navigation";
-const EMAIL = process.env.CONSOLE_EMAIL ?? "operator@riverside.co.ke";
-const PASSWORD = process.env.CONSOLE_PASSWORD ?? "Tenvik#2026";
+const EMAIL = process.env.CONSOLE_EMAIL;
+const PASSWORD = process.env.CONSOLE_PASSWORD;
+if (!EMAIL || !PASSWORD) {
+  throw new Error("Set CONSOLE_EMAIL and CONSOLE_PASSWORD for an existing local test account.");
+}
 
 const WIDTHS = [
   { label: "mobile-390", width: 390, height: 844 },
@@ -66,9 +69,7 @@ for (const size of WIDTHS) {
   const rail = page.locator("aside").first();
   const hasRail = (await rail.count()) > 0 && (await rail.isVisible());
 
-  const brandBefore = hasRail
-    ? await rail.locator("text=Riverside Broadband").first().boundingBox()
-    : null;
+  const railBefore = hasRail ? await rail.boundingBox() : null;
 
   await page.screenshot({ path: `${OUT}/${size.label}-top.png` });
 
@@ -79,9 +80,7 @@ for (const size of WIDTHS) {
 
   await page.screenshot({ path: `${OUT}/${size.label}-scrolled.png` });
 
-  const brandAfter = hasRail
-    ? await rail.locator("text=Riverside Broadband").first().boundingBox()
-    : null;
+  const railAfter = hasRail ? await rail.boundingBox() : null;
 
   // Does anything overflow sideways?
   const overflow = await page.evaluate(
@@ -94,7 +93,7 @@ for (const size of WIDTHS) {
     (await drawerButton.count()) > 0 && (await drawerButton.first().isVisible());
 
   const railMoved =
-    brandBefore && brandAfter ? Math.abs(brandBefore.y - brandAfter.y) > 2 : false;
+    railBefore && railAfter ? Math.abs(railBefore.y - railAfter.y) > 2 : false;
 
   const verdict = [];
   if (railMoved) verdict.push("RAIL MOVED WITH THE CONTENT");
