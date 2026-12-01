@@ -127,21 +127,7 @@ else
   bad "the database is behind the migrations"; grep -E "pending|CHANGED" /tmp/gate-migrations.log | head -10
 fi
 
-# 4e. THE IMAGE SHIPS THE PRODUCT, NOT THE REPOSITORY.
-#
-# The production image used to copy the whole scripts directory, which put
-# the console seeder into it — and that seeder creates an operator called
-# "operator@riverside.co.ke" with the password "Tenvik#2026". One
-# `npm run db:seed` away from being a real, signed-in administrator of a
-# real tenant, in an image that ships the means to do it.
-#
-# The same directory holds the end-to-end harnesses, the live verification
-# scripts, the sandbox Postgres bootstrap and the deployment gate. None of
-# them belong in a running product either.
-#
-# The check is an allowlist in two places — the Dockerfile's runner stage
-# and package.json's "files" — so a new script does not ship until
-# somebody has decided that it should.
+# 4e. Runtime artifact allowlist.
 if node scripts/check-deployment-artifact.mjs >/tmp/gate-artefact.log 2>&1; then
   ok "the deployment artefact carries the product, not the repository"
 else
@@ -174,6 +160,7 @@ BAD=3201
 # same database fails with "that email is already registered" — and a gate
 # that only passes the first time it is run is a gate nobody trusts.
 RUN_ID=$(date +%s)
+GATE_PASSWORD=$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('base64url'))")
 
 # The wrong-password URL is derived from the real connection string rather
 # than written out by hand. A hardcoded one tests a different database than
@@ -219,7 +206,7 @@ code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -D /tmp/gate-reg.hdr \
   -X POST "http://localhost:$GOOD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
   --data-urlencode "phone=+254700000001" --max-time 45)
 regloc=$(grep -i "^location:" /tmp/gate-reg.hdr | tr -d '\r' | awk '{print $2}')
 
@@ -326,7 +313,7 @@ fi
 loc=$(curl -s -o /dev/null -D - -c /tmp/gate-flow.cookies \
   -X POST "http://localhost:$GOOD/api/auth/login" \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
   --max-time 45 | grep -i "^location:" | tr -d '\r' | awk '{print $2}')
 case "$loc" in
   */dashboard/network*) ok "a new operator lands on the router step" ;;
@@ -348,7 +335,7 @@ fi
 code=$(curl -s -o /tmp/gate-badreg.txt -w "%{http_code}" -X POST "http://localhost:$BAD/api/auth/register" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=Str0ng!Passw0rd#2026" \
+  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
   --data-urlencode "phone=+254700000001" --max-time 45)
 if [ "$code" = "503" ] && grep -q "credentials_rejected" /tmp/gate-badreg.txt; then
   ok "a broken database answers 503 and says why (not 500 with an empty body)"
