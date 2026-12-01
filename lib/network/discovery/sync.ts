@@ -51,6 +51,7 @@ import { readCredential } from "@/lib/credentials";
 import { RouterOsClient } from "../routeros";
 import { readRouterFacts } from "./adopt";
 import { normaliseMac } from "./identity";
+import { collectRouterSessions } from "../session-log";
 
 /** How long a device may be unseen before the platform stops caring. */
 export const DEVICE_RETENTION_DAYS = 30;
@@ -140,6 +141,22 @@ async function syncRouter(
   try {
     await client.login();
     const facts = await readRouterFacts(client, device.ipAddress);
+
+    // Session polling is independent of router identity/health. A failure
+    // to read the active-session menus must not mark a reachable router
+    // offline, but a successful poll records per-subscriber counters for
+    // usage reporting when this operator does not use FreeRADIUS.
+    try {
+      await collectRouterSessions({
+        tenantId,
+        client,
+        nasDeviceId: device.id,
+      });
+    } catch (sessionError) {
+      console.warn(
+        `[network-sync] could not collect sessions from ${device.name}: ${sessionError instanceof Error ? sessionError.message : String(sessionError)}`,
+      );
+    }
 
     await withTenant(tenantId, (tx) =>
       tx.nasDevice.update({
