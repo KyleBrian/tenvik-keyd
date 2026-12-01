@@ -1,8 +1,13 @@
-# Copy these settings into your shell environment or an untracked local Gradle properties file.
-# Keep the keystore outside version control and never commit passwords.
-# Environment variable equivalents:
-# ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Copy this file to android/signing.properties and replace the values.
+# The destination is git-ignored; never commit a keystore or real passwords.
 androidKeystorePath=/secure/path/to/release-key.jks
 androidKeystorePassword=replace-me
 androidKeyAlias=replace-me
 androidKeyPassword=replace-me
+
+# For GitHub Actions, add repository secrets:
+# ANDROID_KEYSTORE_BASE64 (base64-encoded JKS keystore)
+# ANDROID_KEYSTORE_PASSWORD
+# ANDROID_KEY_ALIAS
+# ANDROID_KEY_PASSWORD
+# Android releases are built from android-v* tags or workflow_dispatch.
