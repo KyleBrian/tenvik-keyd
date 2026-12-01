@@ -11,7 +11,6 @@ import {
   Wordmark,
 } from "@/components/site";
 import { NetworkCanvas } from "@/components/network-canvas";
-import { MetricRing } from "@/components/metric-ring";
 import { MODULES } from "@/lib/site-content";
 
 export const metadata: Metadata = {
@@ -442,38 +441,30 @@ export default function HomePage() {
       </section>
 
       {/* -------------------------------------------------------------------
-          THE RING.
-
-          The one instrument on the page. The number in the middle is the
-          product's whole claim, and the light going round it is the only
-          ornament the page allows itself.
+          LEDGER CONTROLS.
           ------------------------------------------------------------------- */}
       <section className="relative overflow-hidden border-y border-site-hair bg-site-panel/40">
         <ColumnLines fade />
-        <div className="relative mx-auto max-w-site px-gutter py-section">
-          <div className="grid items-center gap-12 lg:grid-cols-[1fr_auto_1fr] lg:gap-16">
-            <div className="lg:text-right">
-              <Eyebrow>Balance</Eyebrow>
-              <p className="mt-4 text-[17px] leading-relaxed text-site-muted">
-                A correction is a reversal, not an edit. The wrong entry stays
-                on the record.
-              </p>
-            </div>
-
-            <MetricRing
-              value="100%"
-              label="Ledger integrity"
-              size={280}
-              className="mx-auto"
-            />
-
-            <div>
-              <Eyebrow>Enforced</Eyebrow>
-              <p className="mt-4 text-[17px] leading-relaxed text-site-muted">
-                The check is in the database. An unbalanced entry is refused at
-                commit.
-              </p>
-            </div>
+        <div className="relative mx-auto grid max-w-site gap-10 px-gutter py-section md:grid-cols-2 md:gap-16">
+          <div>
+            <Eyebrow>Corrections</Eyebrow>
+            <h2 className="display mt-4 max-w-[15ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
+              A correction is a reversal, not an edit.
+            </h2>
+            <p className="mt-4 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
+              The original entry stays on the record. A correcting entry points
+              back to it, preserving the audit trail.
+            </p>
+          </div>
+          <div>
+            <Eyebrow>Enforced</Eyebrow>
+            <h2 className="display mt-4 max-w-[15ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
+              The database checks every posting.
+            </h2>
+            <p className="mt-4 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
+              Debits must equal credits. An unbalanced journal entry is rejected
+              when the transaction is committed.
+            </p>
           </div>
         </div>
       </section>
