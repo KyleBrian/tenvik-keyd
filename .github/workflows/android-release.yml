@@ -217,9 +217,9 @@ jobs:
 
           | File | What it is | Who should use it |
           | --- | --- | --- |
-          | `Tenvik-Android-v${ANDROID_VERSION_NAME}.apk` | Android installation package | Most users installing Tenvik directly on an Android phone or tablet. |
-          | `Tenvik-Android-v${ANDROID_VERSION_NAME}.aab` | Android App Bundle | Google Play distribution; this is not the normal direct-install file. |
-          | `SHA256SUMS.txt` | SHA-256 checksums | Verify that a downloaded package has not changed. |
+          | Tenvik-Android-v${ANDROID_VERSION_NAME}.apk | Android installation package | Most users installing Tenvik directly on an Android phone or tablet. |
+          | Tenvik-Android-v${ANDROID_VERSION_NAME}.aab | Android App Bundle | Google Play distribution; this is not the normal direct-install file. |
+          | SHA256SUMS.txt | SHA-256 checksums | Verify that a downloaded package has not changed. |
 
           ## Install on Android
 
