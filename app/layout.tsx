@@ -24,7 +24,7 @@ import { themeScript } from "@/components/theme-toggle";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke",
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik-keyd.vercel.app",
   ),
   title: {
     default: "Tenvik — billing software for internet service providers",
