@@ -12,11 +12,8 @@ export const dynamic = "force-dynamic";
  *
  * THE SHELF IS THEIRS
  *
- * There are no built-in packages here any more. The platform used to
- * create five of them for every new operator — "Home 5 Mbps", "Home 10
- * Mbps", "Business 20 Mbps", "Hotspot Daily", "Free Trial 14 Days" —
- * which is a set of prices for somebody else's market, sitting on the
- * shelf of an operator who sells something else entirely.
+ * There are no built-in packages. Each operator starts with an empty
+ * catalogue and defines the products, prices and service limits they sell.
  *
  * So the shelf starts empty and the operator writes down what they
  * actually sell. The chart of accounts their ledger posts into is still
