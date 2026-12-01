@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Bring the local verification stack back up.
 #
-# The sandbox is reset between sessions, which takes PostgreSQL with it —
-# the data directory lives in /workspace so the seed survives, but the
-# server and its user do not. This puts it back.
+# The sandbox is reset between sessions, which takes PostgreSQL with it.
+# This restores the local database service without inserting application data.
 #
 #   bash scripts/dev-up.sh
 #
@@ -61,4 +60,4 @@ fi
 
 echo
 echo "console:  http://127.0.0.1:3100"
-echo "sign in:  operator@riverside.co.ke / Tenvik#2026"
+echo "sign in:  use an account registered in this local environment"
