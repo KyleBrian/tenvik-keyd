@@ -14,8 +14,11 @@ import { mkdirSync } from "node:fs";
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = "artifacts/console";
 
-const EMAIL = process.env.CONSOLE_EMAIL ?? "operator@riverside.co.ke";
-const PASSWORD = process.env.CONSOLE_PASSWORD ?? "Tenvik#2026";
+const EMAIL = process.env.CONSOLE_EMAIL;
+const PASSWORD = process.env.CONSOLE_PASSWORD;
+if (!EMAIL || !PASSWORD) {
+  throw new Error("Set CONSOLE_EMAIL and CONSOLE_PASSWORD for an existing local test account.");
+}
 
 const SHOTS = [
   { name: "dashboard", path: "/dashboard" },
