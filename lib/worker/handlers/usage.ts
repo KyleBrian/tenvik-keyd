@@ -27,11 +27,11 @@ import { createSocket } from "node:dgram";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
+import { resolveRadiusTarget } from "@/lib/radius/database";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import {
   persistRollups,
   planRollups,
-  radiusDatabaseUrl,
   RadiusAccountingSource,
   totalBytes,
   type AccountingRow,
@@ -79,7 +79,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * lost.
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
-  const url = radiusDatabaseUrl();
+  let url: string | null;
+  try {
+    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
+    );
+  }
   const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
 
   const now = new Date();
@@ -287,13 +295,23 @@ async function enqueueFupEnforcement(
  * throttle; that is reported rather than passed over.
  */
 export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
-  const url = radiusDatabaseUrl();
+  let url: string | null;
+  try {
+    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+  } catch (error) {
+    return degrade(
+      ctx,
+      `fup_enforce: could not resolve the tenant's accounting source: ${message(error)}`,
+    );
+  }
 
   if (!url) {
     return degrade(
       ctx,
-      "fup_enforce: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
-        "FreeRADIUS accounting database. No fair-use throttle was applied.",
+      "fup_enforce: this tenant has no FreeRADIUS accounting source. " +
+        "RouterOS usage snapshots can populate usage rollups, but live fair-use " +
+        "throttling for local-authentication routers is not implemented yet. " +
+        "No fair-use throttle was applied.",
     );
   }
 
