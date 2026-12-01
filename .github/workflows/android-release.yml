@@ -83,7 +83,9 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Verify APK signature
-        run: apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
 
   release:
     name: Build, sign and publish Android release
@@ -189,7 +191,7 @@ jobs:
       - name: Verify APK and app bundle signatures
         run: |
           set -euo pipefail
-          apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
           jarsigner -verify -verbose -certs android/app/build/outputs/bundle/release/app-release.aab
 
       - name: Upload Android packages
