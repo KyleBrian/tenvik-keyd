@@ -206,6 +206,7 @@ export function PlanCreateForm() {
  * hardware that can fail, and it says so when it does.
  */
 export function PlanRowActions({ plan }: { plan: PlanFormValues }) {
+  const router = useRouter();
   const { state, onSubmit } = usePlanForm(`/api/plans/${plan.id}`, "POST");
   const [push, setPush] = useState<
     | { kind: "idle" }
@@ -213,6 +214,47 @@ export function PlanRowActions({ plan }: { plan: PlanFormValues }) {
     | { kind: "done"; message: string }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+  const [removal, setRemoval] = useState<
+    | { kind: "idle" }
+    | { kind: "working" }
+    | { kind: "done" }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  async function deletePlan() {
+    if (
+      !window.confirm(
+        `Permanently delete “${plan.name}” from the database? This only works when no service, voucher, or price-history records use it.`,
+      )
+    ) {
+      return;
+    }
+
+    setRemoval({ kind: "working" });
+    try {
+      const response = await fetch(`/api/plans/${plan.id}`, {
+        method: "DELETE",
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        setRemoval({
+          kind: "error",
+          message: payload.error ?? "The package could not be deleted.",
+        });
+        return;
+      }
+
+      setRemoval({ kind: "done" });
+      router.refresh();
+    } catch {
+      setRemoval({
+        kind: "error",
+        message: "The platform could not be reached. The package was not confirmed deleted.",
+      });
+    }
+  }
 
   async function pushToNetwork() {
     setPush({ kind: "working" });
@@ -272,11 +314,25 @@ export function PlanRowActions({ plan }: { plan: PlanFormValues }) {
             type="button"
             variant="secondary"
             onClick={pushToNetwork}
-            disabled={push.kind === "working"}
+            disabled={push.kind === "working" || removal.kind === "working"}
           >
             {push.kind === "working" ? "Writing…" : "Push to the routers"}
           </Button>
+          <Button
+            type="button"
+            variant="danger"
+            onClick={deletePlan}
+            disabled={removal.kind === "working" || removal.kind === "done"}
+          >
+            {removal.kind === "working" ? "Deleting…" : "Delete package"}
+          </Button>
         </div>
+
+        {removal.kind === "error" && (
+          <p role="alert" className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+            {removal.message}
+          </p>
+        )}
 
         {push.kind === "done" && (
           <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">

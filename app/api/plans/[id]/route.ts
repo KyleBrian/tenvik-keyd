@@ -226,3 +226,74 @@ async function pushToRouters(
 
   return { notes, failures };
 }
+
+/**
+ * Permanently remove an unused package from this operator's database.
+ * Packages with subscriptions, vouchers, or price history remain intact so
+ * their financial and service records keep their original meaning.
+ */
+export async function DELETE(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await apiPermission("managePlans");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const { id } = await params;
+  const result = await withTenant(auth.session.tenantId, async (tx) => {
+    const plan = await tx.plan.findFirst({
+      where: { id, tenantId: auth.session.tenantId },
+      select: {
+        id: true,
+        name: true,
+        _count: {
+          select: {
+            subscriptions: true,
+            vouchers: true,
+            priceListVersions: true,
+          },
+        },
+      },
+    });
+
+    if (!plan) return { kind: "missing" as const };
+
+    const usage = {
+      subscriptions: plan._count.subscriptions,
+      vouchers: plan._count.vouchers,
+      priceHistory: plan._count.priceListVersions,
+    };
+    if (Object.values(usage).some((count) => count > 0)) {
+      return { kind: "in-use" as const, usage };
+    }
+
+    await tx.plan.delete({ where: { id: plan.id } });
+    return { kind: "deleted" as const, id: plan.id, name: plan.name };
+  });
+
+  if (result.kind === "missing") {
+    return json({ error: "That package does not exist." }, { status: 404 });
+  }
+  if (result.kind === "in-use") {
+    return json(
+      {
+        error:
+          "This package is still linked to service, voucher, or price-history records. Withdraw it instead to preserve those records.",
+        usage: result.usage,
+      },
+      { status: 409 },
+    );
+  }
+
+  await audit(
+    auditContext(auth.session, req),
+    "plan.deleted",
+    "plan",
+    result.id,
+    { before: { name: result.name } },
+  );
+
+  return json({ ok: true, id: result.id });
+}
