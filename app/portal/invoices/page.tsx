@@ -73,8 +73,6 @@ export default async function PortalInvoicesPage() {
                       Date.now() + 30 * 24 * 60 * 60 * 1000,
                     ),
                   )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="text-xs text-viridian underline underline-offset-2 hover:text-viridian-dark"
                 >
                   Receipt

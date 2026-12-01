@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 
@@ -21,6 +21,10 @@ import { themeScript } from "@/components/theme-toggle";
  * use it, and the customer portal keeps its own SMS PIN because a
  * subscriber is not an operator.
  */
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(

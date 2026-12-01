@@ -177,8 +177,6 @@ export function HotspotSettings({
           </Button>
           <a
             href={portalUrl}
-            target="_blank"
-            rel="noreferrer"
             className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
           >
             Open it →

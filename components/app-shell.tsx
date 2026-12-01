@@ -196,7 +196,7 @@ export function AppShell({
           the drawer is also rendered in a portal, so no future ancestor
           can trap it.
         */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-4 py-3 lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950 px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-3 lg:hidden">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <MobileNav
               groups={groups.map((g) => ({ group: g.group, items: g.items }))}
@@ -214,7 +214,7 @@ export function AppShell({
             <ThemeToggle />
           </div>
         </header>
-        <main className="px-4 py-5 sm:px-5 sm:py-6 lg:px-8">{children}</main>
+        <main className="px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:pt-6 lg:px-8">{children}</main>
       </div>
     </div>
   );
