@@ -14,21 +14,6 @@ Only assets actually attached to a published Release are official downloads. An 
 
 ---
 
-## Official downloads
-
-**Download Tenvik from [GitHub Releases](https://github.com/KyleBrian/tenvik-keyd/releases).** Each release identifies its platform and version. The release notes explain which file to choose and how to install it.
-
-| Platform / file | Use |
-|---|---|
-| **Android APK** (`.apk`) | Install directly on an Android phone or tablet. This is the normal Android download. |
-| **Android App Bundle** (`.aab`) | Google Play distribution. It is not the normal file for direct installation. |
-| **Windows installer** (`.exe` / `.msi`) | Windows desktop installation, when published in a desktop release. |
-| **Linux package** (`.AppImage` / `.deb`) | Linux desktop installation, when published in a desktop release. |
-
-Only assets actually attached to a published Release are official downloads. An Actions build artifact is a temporary CI download and is not a public product release.
-
----
-
 <div align="center">
 
 <img src="artifacts/readme/01-platform.png" alt="The Tenvik platform: billing, collection, provisioning and the subscriber portal" width="900" />
