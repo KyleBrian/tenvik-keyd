@@ -114,25 +114,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 
-# The scripts, one by one.
-#
-# This used to copy the whole `scripts/` directory, and that put the
-# development tooling into the production image: the console seeder
-# (which creates an operator with a KNOWN PASSWORD), the end-to-end
-# harnesses, the live verification scripts, the sandbox Postgres
-# bootstrap, the deployment gate and the console screenshotter.
-#
-# None of them belong in a running product. The seeder is the one that
-# matters: `scripts/seed-console.ts` creates an operator called
-# "operator@riverside.co.ke" with the password "Tenvik#2026". One
-# `npm run db:seed` away from being a real, signed-in administrator of a
-# real tenant, in an image that ships it.
-#
-# So the list is an ALLOWLIST rather than a blocklist. A blocklist has to
-# be updated every time a script is added, and the failure mode is
-# silent: the new script ships, and nobody notices until somebody reads
-# the Dockerfile. An allowlist fails closed — a new script does not ship
-# until somebody has decided that it should.
+# Runtime scripts are copied individually. Development utilities,
+# test harnesses and data-generation scripts are deliberately excluded.
+# This is an allowlist: newly added scripts do not enter the production
+# image unless they are explicitly added here.
 #
 # What is here is what the container actually runs:
 #
