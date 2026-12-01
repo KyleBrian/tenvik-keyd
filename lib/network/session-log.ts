@@ -192,7 +192,9 @@ export async function recordSessions(
 
   await withTenant(tenantId, async (tx) => {
     const seenSessionKeys = new Set(
-      sessions.map((session) => session.sessionKey).filter((key): key is string => Boolean(key)),
+      sessions
+        .filter((session) => session.sessionKey)
+        .map((session) => `${session.accessType}:${session.sessionKey}`),
     );
 
     for (const session of sessions) {
@@ -205,6 +207,7 @@ export async function recordSessions(
             where: {
               tenantId,
               ...(options.nasDeviceId ? { nasDeviceId: options.nasDeviceId } : {}),
+              accessType: session.accessType,
               sessionKey: session.sessionKey,
               endedAt: null,
             },
@@ -259,11 +262,12 @@ export async function recordSessions(
           endedAt: null,
           sessionKey: { not: null },
         },
-        select: { id: true, sessionKey: true },
+        select: { id: true, sessionKey: true, accessType: true },
       });
       const endedAt = new Date();
       for (const open of openSessions) {
-        if (open.sessionKey && !seenSessionKeys.has(open.sessionKey)) {
+        const key = open.sessionKey ? `${open.accessType}:${open.sessionKey}` : null;
+        if (key && !seenSessionKeys.has(key)) {
           await tx.networkSessionLog.update({
             where: { id: open.id },
             data: { endedAt },
