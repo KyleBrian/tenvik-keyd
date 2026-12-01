@@ -85,9 +85,8 @@ Redirects (permanent, in `next.config.ts`): `/about` → `/platform`,
    animating, and stops entirely when it scrolls out of view.
 5. **Content is never hidden by an animation.** The reveal has a `<noscript>`
    escape in the root layout, and it fails open.
-6. **Real claims only.** The journal on the landing page is computed from the
-   demo month's postings. The ring says 100% because the database refuses an
-   unbalanced entry. No invented testimonials, no invented customers.
+6. **Real claims only.** The landing page explains ledger rules without
+   presenting fabricated transactions, subscriber counts or customer records.
 7. **No photographs.** A picture of the product is worth having on the
    platform page, where a reader is deciding whether to look, and worth
    nothing on the home page, where they are deciding whether to stay.
