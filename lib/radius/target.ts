@@ -4,13 +4,14 @@
  * THE QUESTION
  *
  * A subscriber dials in. Something has to answer. That something is either
- * a FreeRADIUS database the platform writes into, or a MikroTik that is
- * running its own RADIUS server and holds the account in its own tables.
+ * a FreeRADIUS database the platform writes into, or a MikroTik where
+ * the platform writes the account into RouterOS local authentication tables.
  *
  * Both are real. An operator with a FreeRADIUS box has one; an operator
- * whose MikroTik carries a RADIUS service for `ppp hotspot` — the router
- * answering for itself — has the other, and there is no FreeRADIUS
- * database in that picture at all.
+ * using local PPP/Hotspot authentication on MikroTik has the other, and
+ * there is no FreeRADIUS database in that picture at all. MikroTik User
+ * Manager is a separate RADIUS-server package; RouterOS's `/radius`
+ * configuration makes the router a RADIUS client.
  *
  * The platform used to know only the first shape, and an operator in the
  * second shape was told "No FreeRADIUS database is configured for this
@@ -19,11 +20,11 @@
  *
  * THE ORDER
  *
- *   1. A FreeRADIUS database, if one is configured. The platform's RADIUS
- *      server is a real thing and when it exists it is the answer — the
- *      routers are pointed at it.
- *   2. Otherwise, an adopted MikroTik. The router is where the customer
- *      actually connects, so the router is where the account goes.
+ *   1. A FreeRADIUS database, if one is configured. The platform writes
+ *      subscriber credentials there when the ISP has configured its routers
+ *      to authenticate against that RADIUS server.
+ *   2. Otherwise, an adopted MikroTik using local PPP/Hotspot authentication.
+ *      The platform writes the account directly into RouterOS local tables.
  *   3. Otherwise, nothing, and a sentence saying what to do about it.
  *
  * The order matters because a deployment can have both. When it does, the

@@ -27,13 +27,14 @@ import { createSocket } from "node:dgram";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
+import { resolveRadiusTarget } from "@/lib/radius/database";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import {
   persistRollups,
   planRollups,
-  radiusDatabaseUrl,
   RadiusAccountingSource,
   totalBytes,
+  type AccountingRow,
   type SubscriptionWindow,
   type UsagePeriod,
 } from "@/lib/usage/rollup";
@@ -78,15 +79,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * lost.
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
-  const url = radiusDatabaseUrl();
-
-  if (!url) {
+  let url: string | null;
+  try {
+    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+  } catch (error) {
     return degrade(
       ctx,
-      "ingest_usage: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
-        "FreeRADIUS accounting database. No usage rollups were written.",
+      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
     );
   }
+  const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
 
   const now = new Date();
   const lookbackDays = envInt("USAGE_LOOKBACK_DAYS", DEFAULT_LOOKBACK_DAYS);
@@ -114,20 +116,53 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  const source = RadiusAccountingSource.forUrl(url);
+  let rows: AccountingRow[];
+  const from = windows.reduce(
+    (earliest, w) =>
+      w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
+    windows[0]!.periods[0]!.periodStart,
+  );
 
-  let rows;
   try {
-    const from = windows.reduce(
-      (earliest, w) =>
-        w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
-      windows[0]!.periods[0]!.periodStart,
-    );
-    rows = await source.readRows({ from, to: now });
+    if (url) {
+      rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+    } else {
+      rows = await withTenant(ctx.tenantId, async (tx) => {
+        const snapshots = await tx.networkSessionLog.findMany({
+          where: {
+            tenantId: ctx.tenantId,
+            startedAt: { gte: from, lt: now },
+            username: { not: null },
+            accessType: { in: ["pppoe", "hotspot"] },
+          },
+          select: {
+            sessionKey: true,
+            username: true,
+            startedAt: true,
+            endedAt: true,
+            bytesIn: true,
+            bytesOut: true,
+            seconds: true,
+          },
+        });
+
+        return snapshots.map((session) => ({
+          acctsessionid: session.sessionKey ?? "",
+          username: session.username ?? "",
+          nasipaddress: null,
+          starttime: session.startedAt,
+          stoptime: session.endedAt,
+          acctinputoctets: session.bytesIn,
+          acctoutputoctets: session.bytesOut,
+          acctsessiontime: Number(session.seconds),
+          acctterminatecause: null,
+        }));
+      });
+    }
   } catch (error) {
     return degrade(
       ctx,
-      `ingest_usage: the FreeRADIUS accounting table could not be read: ${message(error)}`,
+      `ingest_usage: the ${sourceName} source could not be read: ${message(error)}`,
     );
   }
 
@@ -157,7 +192,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   return {
     ok: true,
     detail:
-      `ingest_usage: ${rows.length} accounting rows read, ${writes.length} rollups written ` +
+      `ingest_usage: ${rows.length} ${sourceName} rows read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
@@ -260,13 +295,23 @@ async function enqueueFupEnforcement(
  * throttle; that is reported rather than passed over.
  */
 export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
-  const url = radiusDatabaseUrl();
+  let url: string | null;
+  try {
+    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+  } catch (error) {
+    return degrade(
+      ctx,
+      `fup_enforce: could not resolve the tenant's accounting source: ${message(error)}`,
+    );
+  }
 
   if (!url) {
     return degrade(
       ctx,
-      "fup_enforce: no FreeRADIUS database is configured. Set RADIUS_DB_URL to the " +
-        "FreeRADIUS accounting database. No fair-use throttle was applied.",
+      "fup_enforce: this tenant has no FreeRADIUS accounting source. " +
+        "RouterOS usage snapshots can populate usage rollups, but live fair-use " +
+        "throttling for local-authentication routers is not implemented yet. " +
+        "No fair-use throttle was applied.",
     );
   }
 
