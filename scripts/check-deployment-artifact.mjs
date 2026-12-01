@@ -2,15 +2,8 @@
 /**
  * The deployment artefact is the product, not the repository.
  *
- * A production image that carries the test suite also carries the console
- * seeder, which creates an operator with a KNOWN PASSWORD:
- *
- *     operator@riverside.co.ke / Tenvik#2026
- *
- * That is one `npm run db:seed` away from being a signed-in administrator
- * of a real tenant, in an image that ships it. The verification harnesses
- * and the sandbox database bootstrap are less dangerous, and just as wrong:
- * they are development tools, and a running product has no use for them.
+ * Production images contain runtime code only. Development utilities,
+ * test harnesses and data-generation tools are excluded.
  *
  * So this checks that the artefact is clean, and it checks the two places
  * that decide what is in it:
@@ -64,8 +57,7 @@ const RUNTIME_SCRIPTS = [
 /**
  * The scripts that must never ship.
  *
- * `seed-console.ts` is the important one — it is the console seeder, and
- * it creates a known-password operator.
+ * Data-generation scripts are explicitly forbidden from production artifacts.
  */
 const FORBIDDEN = [
   "seed-console.ts",
