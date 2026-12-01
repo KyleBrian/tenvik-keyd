@@ -7,6 +7,12 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def androidKeystorePath = providers.gradleProperty('androidKeystorePath').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PATH')).getOrNull()
+def androidKeystorePassword = providers.gradleProperty('androidKeystorePassword').orElse(providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')).getOrNull()
+def androidKeyAlias = providers.gradleProperty('androidKeyAlias').orElse(providers.environmentVariable('ANDROID_KEY_ALIAS')).getOrNull()
+def androidKeyPassword = providers.gradleProperty('androidKeyPassword').orElse(providers.environmentVariable('ANDROID_KEY_PASSWORD')).getOrNull()
+def hasAndroidSigningConfig = [androidKeystorePath, androidKeystorePassword, androidKeyAlias, androidKeyPassword].every { it }
+
 android {
     namespace = "ke.co.tenvik.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -22,8 +28,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasAndroidSigningConfig) {
+                storeFile file(androidKeystorePath)
+                storePassword androidKeystorePassword
+                keyAlias androidKeyAlias
+                keyPassword androidKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasAndroidSigningConfig) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
