@@ -22,8 +22,11 @@ import { mkdirSync } from "node:fs";
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = process.env.SHOT_OUT ?? "artifacts/readme";
 
-const EMAIL = process.env.CONSOLE_EMAIL ?? "operator@riverside.co.ke";
-const PASSWORD = process.env.CONSOLE_PASSWORD ?? "Tenvik#2026";
+const EMAIL = process.env.CONSOLE_EMAIL;
+const PASSWORD = process.env.CONSOLE_PASSWORD;
+if (!EMAIL || !PASSWORD) {
+  throw new Error("Set CONSOLE_EMAIL and CONSOLE_PASSWORD for an existing local test account.");
+}
 
 /**
  * What to shoot, and where it goes.
@@ -31,6 +34,8 @@ const PASSWORD = process.env.CONSOLE_PASSWORD ?? "Tenvik#2026";
  * `auth` says whether the shot needs the console session. The marketing
  * pages and the invitation page are public, and the rest are not.
  */
+const ORGANISATION_SLUG = process.env.ORGANISATION_SLUG;
+
 const SHOTS = [
   { name: "01-platform", path: "/platform", width: 1600 },
   { name: "02-console-dashboard", path: "/dashboard", auth: true, width: 1600 },
@@ -42,11 +47,13 @@ const SHOTS = [
   { name: "08-console-tickets", path: "/dashboard/tickets", auth: true, width: 1600 },
   { name: "09-console-vouchers", path: "/dashboard/vouchers", auth: true, width: 1600 },
   { name: "10-organisations", path: "/organisations", auth: true, width: 1600 },
-  { name: "11-members", path: "/organisations/riverside/members", auth: true, width: 1600 },
   { name: "12-account", path: "/account", auth: true, width: 1600 },
   { name: "13-portal", path: "/portal/login", width: 1600 },
   { name: "14-pricing", path: "/pricing", width: 1600 },
 ];
+if (ORGANISATION_SLUG) {
+  SHOTS.push({ name: "11-members", path: `/organisations/${encodeURIComponent(ORGANISATION_SLUG)}/members`, auth: true, width: 1600 });
+}
 
 mkdirSync(OUT, { recursive: true });
 
