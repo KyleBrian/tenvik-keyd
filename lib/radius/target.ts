@@ -22,8 +22,8 @@
  *   1. A FreeRADIUS database, if one is configured. The platform's RADIUS
  *      server is a real thing and when it exists it is the answer — the
  *      routers are pointed at it.
- *   2. Otherwise, an adopted MikroTik. The router is where the customer
- *      actually connects, so the router is where the account goes.
+ *   2. Otherwise, an adopted MikroTik using local PPP/Hotspot authentication.
+ *      The platform writes the account directly into RouterOS local tables.
  *   3. Otherwise, nothing, and a sentence saying what to do about it.
  *
  * The order matters because a deployment can have both. When it does, the
