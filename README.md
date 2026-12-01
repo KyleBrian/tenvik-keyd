@@ -16,8 +16,6 @@ Only assets actually attached to a published Release are official downloads. An 
 
 <div align="center">
 
-<img src="artifacts/readme/01-platform.png" alt="The Tenvik platform: billing, collection, provisioning and the subscriber portal" width="900" />
-
 # Tenvik
 
 **The operating system for a Kenyan ISP.**
@@ -231,17 +229,6 @@ pnpm db:status         # what this database has, and what is pending
 
 `pnpm db:push` pushes the Prisma schema instead. That is what you want on a
 scratch database, and not what you want on one with customers in it.
-
-### The seed
-
-`scripts/seed-console.ts` fills a tenant with a sample operator, sites, price
-lists and subscribers in every state the console knows about — online,
-active, dormant, expiring, expired, trial, suspended, staff. A page that
-only looks right when it is empty is not a page that looks right.
-
-It is run with `tsx` from a checkout. It writes a known password, which is
-why the Dockerfile's script allowlist keeps it out of the production
-image.
 
 ### The build
 
