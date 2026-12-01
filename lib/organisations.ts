@@ -223,8 +223,8 @@ export type CreateOrganisationResult =
 /**
  * Create an organisation.
  *
- * The tenant, the membership, the staff row and the starter data are
- * written in ONE transaction. A tenant without a chart of accounts is a
+ * The tenant, the membership, the staff row and the structural ledger
+ * accounts are written in ONE transaction. A tenant without a chart of accounts is a
  * tenant whose first invoice fails; a tenant without an administrator
  * is a tenant nobody can log into — so either both exist or neither
  * does.
@@ -237,8 +237,9 @@ export type CreateOrganisationResult =
  *   - a tenant, with a slug derived from the organisation name
  *   - an administrator staff row, and the membership that grants it
  *   - the chart of accounts the ledger posts into
- *   - five starter plans they can rename or delete
- *   - a 14-day trial plan, already there
+ *
+ * It gets NO packages, sample subscribers, vouchers, or assumed service
+ * limits. The operator creates the products and policies their business sells.
  *
  * What it does NOT get: a Daraja paybill, a FreeRADIUS secret, a KRA
  * taxpayer registration or an eTIMS certificate. Those are the operator's
@@ -291,8 +292,8 @@ export async function createOrganisation(params: {
       // The tenant context is set the moment the tenant exists.
       //
       // Everything after this point in the transaction is work FOR that
-      // tenant — the staff row, the membership, the chart of accounts,
-      // the plans — and the database enforces that with row-level
+      // tenant — the staff row, the membership, and the chart of accounts
+      // — and the database enforces that with row-level
       // security.
       //
       // It is set with `true`, which makes it transaction-local: it is
