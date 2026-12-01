@@ -12,7 +12,6 @@ import {
 } from "@/components/site";
 import { NetworkCanvas } from "@/components/network-canvas";
 import { MetricRing } from "@/components/metric-ring";
-import { Ledger } from "@/components/ledger";
 import { MODULES } from "@/lib/site-content";
 
 export const metadata: Metadata = {
@@ -344,31 +343,25 @@ export default function HomePage() {
       </Section>
 
       {/* -------------------------------------------------------------------
-          THE JOURNAL.
-
-          The signature of the page, and the one thing no other ISP
-          platform can put on their homepage: a real month of a real
-          operator's postings, and the difference at the bottom, which is
-          zero because the database refuses to commit anything else.
+          THE LEDGER.
           ------------------------------------------------------------------- */}
       <section className="relative border-y border-site-hair bg-site-panel/40">
         <ColumnLines fade />
         <div className="relative mx-auto max-w-site px-gutter py-section">
-          <div className="grid items-start gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
+          <div className="grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
             <div>
               <Eyebrow>The ledger</Eyebrow>
               <h2 className="display mt-4 max-w-[15ch] text-[30px] leading-[1.1] text-site-ink md:text-[38px]">
-                Every shilling is a journal entry.
+                Every shilling has two sides.
               </h2>
               <p className="mt-5 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
-                A mistake is corrected by posting a reversal that points back at
-                the original, so the history of what you billed and why survives
-                every correction an accountant makes in month three.
+                Every invoice, collection and adjustment is recorded through
+                double-entry accounting. Debits and credits must balance before
+                the database accepts a posting.
               </p>
               <p className="mt-4 max-w-[46ch] text-[16.5px] leading-relaxed text-site-muted">
-                And the database refuses to commit an entry whose debits do not
-                equal its credits. That is not a rule the code follows and might
-                forget.
+                Corrections are recorded as reversals, preserving the original
+                transaction and its audit trail.
               </p>
               <div className="mt-8">
                 <SiteButton href="/platform#billing" variant="secondary">
@@ -377,7 +370,26 @@ export default function HomePage() {
               </div>
             </div>
 
-            <Ledger />
+            <div className="rounded-[14px] border border-site-hair bg-site-panel p-6 sm:p-8">
+              <Eyebrow>Double-entry accounting</Eyebrow>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-site-hair p-4">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-site-faint">Debit</p>
+                  <p className="mt-2 text-sm text-site-ink">Account receiving the entry</p>
+                </div>
+                <div className="rounded-lg border border-site-hair p-4">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-site-faint">Credit</p>
+                  <p className="mt-2 text-sm text-site-ink">Corresponding account</p>
+                </div>
+              </div>
+              <div className="mt-4 border-t border-site-hair pt-4">
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-site-faint">Database constraint</p>
+                <p className="mt-2 text-lg text-site-ink">Total debits = total credits</p>
+                <p className="mt-2 text-sm leading-relaxed text-site-muted">
+                  Unbalanced journal entries are rejected at commit.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
