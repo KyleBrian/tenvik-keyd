@@ -729,7 +729,10 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/settings", label: "Operator settings", access: "authenticated" },
   { path: "/api/settings/backup", label: "Backup and export", access: "authenticated" },
   { path: "/api/trial/check", label: "Trial expiry check", access: "authenticated" },
-  { path: "/api/jobs/run", label: "Worker tick", access: "authenticated" },
+  // The worker authenticates its own bearer CRON_SECRET (or staff session).
+  // Mark it public here so middleware does not reject scheduler requests
+  // before the route handler can validate the bearer token.
+  { path: "/api/jobs/run", label: "Worker tick", access: "public" },
   { path: "/api/analytics/overview", label: "Overview analytics", access: "authenticated" },
   { path: "/api/attention", label: "Action centre summary", access: "authenticated" },
   { path: "/api/arrears", label: "Invoice ageing", access: "authenticated" },
