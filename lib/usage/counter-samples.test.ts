@@ -92,7 +92,7 @@ test("interval crossing a billing boundary conserves all observed counters", () 
   assert.equal(result[1]!.estimated, true);
 });
 
-test("a synthetic session-start baseline marks the first observation estimated", () => {
+test("a synthetic session-start baseline is exact when wholly inside one period", () => {
   const baseline = {
     ...sample(jan, 0n, 0n, 0n),
     isBaseline: true,
@@ -105,7 +105,7 @@ test("a synthetic session-start baseline marks the first observation estimated",
   );
 
   assert.equal(result[0]!.inputOctets, 100n);
-  assert.equal(result[0]!.estimated, true);
+  assert.equal(result[0]!.estimated, false);
 });
 
 test("interval time outside supplied billing periods is not assigned to them", () => {
