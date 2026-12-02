@@ -703,6 +703,8 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/account/sessions", label: "Your sessions", access: "authenticated" },
   { path: "/api/account/leave", label: "Leave an organisation", access: "authenticated" },
   { path: "/api/account/delete", label: "Delete your account", access: "authenticated" },
+  { path: "/api/account/delete/reauth", label: "Re-authenticate before account deletion", access: "authenticated" },
+  { path: "/api/account/delete/confirm", label: "Confirm Auth0 account deletion", access: "authenticated" },
   { path: "/api/subscriptions/renew", label: "Renew a subscription", access: "authenticated" },
   { path: "/api/network/test", label: "Equipment connectivity test", access: "authenticated" },
   { path: "/api/settings/mpesa", label: "M-Pesa credentials", access: "authenticated" },
