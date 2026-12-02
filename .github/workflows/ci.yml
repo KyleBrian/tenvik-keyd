@@ -224,6 +224,7 @@ jobs:
             Get-FileHash -Path $installer.FullName -Algorithm SHA256
           }
           if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
+          if (-not (Get-ChildItem -Path release -Filter "*.blockmap" -File)) { throw "Windows NSIS blockmap was not generated." }
 
       - name: Verify Linux AppImage and update metadata
         if: runner.os == 'Linux'
