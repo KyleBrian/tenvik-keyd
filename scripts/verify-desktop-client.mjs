@@ -21,6 +21,11 @@ function readPngDimensions(filePath) {
 }
 
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.match(
+  offline,
+  /https:\/\/tenvik-keyd\.vercel\.app\//,
+  "Desktop offline retry must default to the canonical Tenvik production URL.",
+);
 assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
 assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
