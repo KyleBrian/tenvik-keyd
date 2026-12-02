@@ -140,16 +140,19 @@ export async function GET(req: Request) {
     throw error;
   }
 
+  const native = await nativeIntent();
   const identity = await getPrisma().identity.findUnique({
     where: { id: identityId },
     select: { phone: true },
   });
   if (!identity?.phone) {
-    return seeOther(phoneOnboardingUrl(req, next));
+    return seeOther(phoneOnboardingUrl(
+      req,
+      native ? "/api/auth/bridge" : next,
+    ));
   }
 
   const ctx = await requestContext();
-  const native = await nativeIntent();
 
   const organisations = await organisationsFor(identityId);
   const chosen = chooseOrganisation(
