@@ -11,6 +11,7 @@
 
 export interface CounterSample {
   username: string;
+  sourceKey: string;
   sessionKey: string;
   sessionStartedAt: Date;
   sampledAt: Date;
@@ -111,6 +112,7 @@ export function allocateCounterInterval(
 ): CounterPeriodDelta[] {
   if (
     previous.username !== current.username ||
+    previous.sourceKey !== current.sourceKey ||
     previous.sessionKey !== current.sessionKey ||
     current.sampledAt.getTime() <= previous.sampledAt.getTime()
   ) return [];
