@@ -117,6 +117,9 @@ jobs:
       - name: Verify mobile assets
         run: pnpm mobile:verify
 
+      - name: Verify desktop client
+        run: pnpm desktop:verify
+
       - name: Generate the Prisma client
         run: pnpm prisma generate
 
