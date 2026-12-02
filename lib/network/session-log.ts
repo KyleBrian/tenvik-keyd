@@ -208,6 +208,7 @@ export async function recordSessions(
       inputOctets: bigint;
       outputOctets: bigint;
       sessionSeconds: bigint;
+      isBaseline: boolean;
     }> = [];
     const seenSessionKeys = new Set(
       sessions
@@ -252,19 +253,36 @@ export async function recordSessions(
             session.sessionKey,
             existing.startedAt.toISOString(),
           ].join(":");
-          counterSamples.push({
-            tenantId,
-            source: "routeros",
-            sourceKey,
-            username: session.username ?? "",
-            nasAddress: null,
-            sessionKey: session.sessionKey,
-            sessionStartedAt: existing.startedAt,
-            sampledAt,
-            inputOctets: session.bytesIn,
-            outputOctets: session.bytesOut,
-            sessionSeconds: session.seconds,
-          });
+          counterSamples.push(
+            {
+              tenantId,
+              source: "routeros",
+              sourceKey,
+              username: session.username ?? "",
+              nasAddress: null,
+              sessionKey: session.sessionKey,
+              sessionStartedAt: existing.startedAt,
+              sampledAt: existing.startedAt,
+              inputOctets: 0n,
+              outputOctets: 0n,
+              sessionSeconds: 0n,
+              isBaseline: true,
+            },
+            {
+              tenantId,
+              source: "routeros",
+              sourceKey,
+              username: session.username ?? "",
+              nasAddress: null,
+              sessionKey: session.sessionKey,
+              sessionStartedAt: existing.startedAt,
+              sampledAt,
+              inputOctets: session.bytesIn,
+              outputOctets: session.bytesOut,
+              sessionSeconds: session.seconds,
+              isBaseline: false,
+            },
+          );
         }
         updated++;
         continue;
@@ -293,19 +311,36 @@ export async function recordSessions(
           session.sessionKey,
           created.startedAt.toISOString(),
         ].join(":");
-        counterSamples.push({
-          tenantId,
-          source: "routeros",
-          sourceKey,
-          username: session.username ?? "",
-          nasAddress: null,
-          sessionKey: session.sessionKey,
-          sessionStartedAt: created.startedAt,
-          sampledAt,
-          inputOctets: session.bytesIn,
-          outputOctets: session.bytesOut,
-          sessionSeconds: session.seconds,
-        });
+        counterSamples.push(
+          {
+            tenantId,
+            source: "routeros",
+            sourceKey,
+            username: session.username ?? "",
+            nasAddress: null,
+            sessionKey: session.sessionKey,
+            sessionStartedAt: created.startedAt,
+            sampledAt: created.startedAt,
+            inputOctets: 0n,
+            outputOctets: 0n,
+            sessionSeconds: 0n,
+            isBaseline: true,
+          },
+          {
+            tenantId,
+            source: "routeros",
+            sourceKey,
+            username: session.username ?? "",
+            nasAddress: null,
+            sessionKey: session.sessionKey,
+            sessionStartedAt: created.startedAt,
+            sampledAt,
+            inputOctets: session.bytesIn,
+            outputOctets: session.bytesOut,
+            sessionSeconds: session.seconds,
+            isBaseline: false,
+          },
+        );
       }
       inserted++;
     }
