@@ -95,9 +95,9 @@ export async function withIdentity<T>(
  * Run a unit of work as an explicitly allow-listed platform administrator.
  *
  * The identity is verified against platform_admins inside the same
- * transaction before the platform-admin context is set. The RLS policy
- * independently checks that allow-list row, so a tenant session cannot
- * obtain global audit access by supplying an arbitrary identity id.
+ * transaction using the trusted database connection. Only after that check
+ * does the transaction switch into platform_audit_reader. app_user is not a
+ * member of that role, so forged session settings cannot grant global access.
  */
 export async function withPlatformAdmin<T>(
   identityId: string,
@@ -106,15 +106,17 @@ export async function withPlatformAdmin<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+    // The allow-list is deliberately checked before switching to app_user:
+    // platform_admins is not readable by the tenant application role.
     const admin = await tx.platformAdmin.findUnique({
       where: { identityId },
       select: { identityId: true },
     });
     if (!admin) throw new Error("platform_admin_required");
 
-    await tx.$queryRaw`SELECT set_config('app.platform_admin_id', ${identityId}, true)`;
+    // This role has SELECT access only to null-tenant audit and login records.
+    // app_user is not a member and cannot SET ROLE into it.
+    await tx.$executeRaw`SET LOCAL ROLE platform_audit_reader`;
     return fn(tx);
   });
 }
