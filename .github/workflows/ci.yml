@@ -166,3 +166,83 @@ jobs:
       - name: Check the schema
         run: pnpm db:check
 
+
+  # -------------------------------------------------------------------------
+  # Desktop distribution builds
+  # -------------------------------------------------------------------------
+  desktop-build:
+    name: Build desktop app (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install web workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
+
+      - name: Install desktop package dependencies
+        run: pnpm desktop:install
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Build Linux AppImage
+        if: runner.os == 'Linux'
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
+
+      - name: Verify Windows installer and update metadata
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path release -Filter "*.exe" -File
+          if (-not $installers) { throw "No Windows installer was produced." }
+          foreach ($installer in $installers) {
+            Get-FileHash -Path $installer.FullName -Algorithm SHA256
+          }
+          if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
+
+      - name: Verify Linux AppImage and update metadata
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          artifacts=(release/*.AppImage)
+          if [ "${#artifacts[@]}" -eq 0 ]; then
+            echo "No Linux AppImage was produced." >&2
+            exit 1
+          fi
+          chmod +x "${artifacts[@]}"
+          sha256sum "${artifacts[@]}"
+          test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
+
+      - name: Upload desktop build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-desktop-${{ matrix.platform }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
