@@ -4,6 +4,7 @@ import { json } from "@/lib/http";
 import { apiIdentity, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
+import { writeAudit } from "@/lib/audit";
 import { normaliseEmail } from "@/lib/identity";
 import { consumeIdentityToken, issueIdentityToken } from "@/lib/auth/tokens";
 import { blockAuth0User, deleteAuth0User, unblockAuth0User } from "@/lib/auth0-management";
@@ -168,20 +169,18 @@ export async function POST(request: Request) {
     await tx.staffUser.deleteMany({ where: { identityId: identity.id } });
     await tx.tenantMembership.deleteMany({ where: { identityId: identity.id } });
 
-    // The audit row is written FIRST, because the identity it names is
-    // about to be deleted — and a row that names a person who no longer
-    // exists is the only record that they ever did.
-    await tx.auditLog.create({
-      data: {
-        tenantId: null,
-        actorIdentityId: null,
-        actorStaffId: null,
-        actorRole: null,
-        action: "account.deleted",
-        entity: "identity",
-        entityId: null,
-        after: { organisations: tenantIds.length },
-      },
+    // Record deletion without retaining the deleted identity's contact details.
+    // writeAudit uses a non-RETURNING insert for null-tenant events.
+    await writeAudit(tx, {
+      tenantId: null,
+      actorIdentityId: null,
+      actorStaffId: null,
+      actorRole: null,
+      ip: null,
+      userAgent: null,
+      requestId: null,
+    }, "account.deleted", "identity", null, {
+      after: { organisations: tenantIds.length },
     });
 
     // Remove the deleted person's email from retained sign-in telemetry.
