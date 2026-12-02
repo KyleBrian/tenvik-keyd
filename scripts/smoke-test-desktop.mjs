@@ -100,6 +100,13 @@ try {
   assert.equal(pageState.desktopBridgeAvailable, true, "The packaged desktop preload bridge must be available in the renderer.");
   assert.equal(pageState.updateCentreAvailable, true, "The desktop update centre must render over the bundled offline fallback.");
   assert.match(pageState.updateToggleText, /Updates/, "The desktop update centre must expose its persistent Updates control.");
+  await evaluate('document.getElementById("tenvik-update-toggle")?.click()');
+  const updatePanel = await evaluate(`({
+    visible: document.getElementById("tenvik-update-panel")?.hidden === false,
+    checkAvailable: document.getElementById("tenvik-update-check")?.hidden === false
+  })`);
+  assert.equal(updatePanel.visible, true, "The Updates control must open the update centre.");
+  assert.equal(updatePanel.checkAvailable, true, "The update centre must offer a manual update check.");
   assert.ok(
     pageState.retryHref.startsWith(expectedRetryPrefix),
     `Offline retry link did not use the configured app URL: ${pageState.retryHref}`,
