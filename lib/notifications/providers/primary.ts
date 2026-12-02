@@ -10,12 +10,13 @@ import { createMobileSasaSender } from "./mobile-sasa";
 import type { NotificationRequest, NotificationSender } from "../types";
 
 export function createPrimaryNotificationSender(): NotificationSender {
-  const smsSender = createMobileSasaSender();
+  let smsSender: ReturnType<typeof createMobileSasaSender> | undefined;
   let whatsappSender: ReturnType<typeof createAfricasTalkingSender> | undefined;
 
   return {
     send(request: NotificationRequest) {
       if (request.channel === "sms") {
+        smsSender ??= createMobileSasaSender();
         return smsSender.send(request);
       }
 
