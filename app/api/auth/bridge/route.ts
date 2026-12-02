@@ -23,8 +23,11 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function signInFailure(req: Request, message: string) {
-  return seeOther(new URL(`/login?error=${encodeURIComponent(message)}`, req.url));
+function signInFailure(req: Request, message: string, next: string | null) {
+  const url = new URL("/login", req.url);
+  url.searchParams.set("error", message);
+  if (next) url.searchParams.set("next", next);
+  return seeOther(url);
 }
 
 function phoneOnboardingUrl(req: Request, next: string | null): URL {
@@ -53,6 +56,7 @@ export async function GET(req: Request) {
     return signInFailure(
       req,
       "Verify your email address first. Check your inbox for the link, then sign in again.",
+      next,
     );
   }
 
@@ -99,7 +103,11 @@ export async function GET(req: Request) {
       ok: false,
       reason: "disabled",
     });
-    return signInFailure(req, "Your access to that organisation is not active.");
+    return signInFailure(
+      req,
+      "Your access to that organisation is not active.",
+      next,
+    );
   }
 
   const { token, expiresAt } = await createSession({
