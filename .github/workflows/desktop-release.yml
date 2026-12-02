@@ -253,5 +253,6 @@ jobs:
           files: |
             release/*.AppImage
             release/latest-linux.yml
+            release/SHA256SUMS-Linux.txt
         env:
           GITHUB_TOKEN: ${{ github.token }}
