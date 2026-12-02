@@ -218,7 +218,7 @@ export async function GET(req: Request) {
       ok: true,
     });
 
-    return clearNativeIntent(seeOther(nativeCallback(code, native.state)));
+    return nativeHandoffRedirect(req, code, native.state);
   }
 
   const { token, expiresAt } = await createSession({
