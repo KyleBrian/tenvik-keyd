@@ -55,6 +55,21 @@ function createWindow() {
   };
 
   window.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const target = new URL(url);
+      if (target.origin === trustedOrigin) {
+        // Keep same-origin target=_blank links inside the existing app window.
+        showingOfflinePage = false;
+        void window.loadURL(target.toString()).catch((error) => {
+          console.error("Unable to navigate to an internal Tenvik page:", error);
+          showOfflinePage();
+        });
+        return { action: "deny" };
+      }
+    } catch {
+      // Unsupported window targets are denied below.
+    }
+
     openExternalIfSafe(url);
     return { action: "deny" };
   });
