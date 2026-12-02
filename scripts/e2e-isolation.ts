@@ -275,6 +275,31 @@ async function main() {
     update: {},
     create: { identityId: PLATFORM_ADMIN },
   });
+  let appUserCannotReadAllowlist = false;
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
+      await tx.platformAdmin.findUnique({ where: { identityId: PLATFORM_ADMIN } });
+    });
+  } catch {
+    appUserCannotReadAllowlist = true;
+  }
+  if (!appUserCannotReadAllowlist) {
+    problems.push("app_user can read the platform administrator allow-list");
+  }
+  let appUserCannotAssumePlatformReader = false;
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
+      await tx.$executeRaw`SET LOCAL ROLE platform_audit_reader`;
+    });
+  } catch {
+    appUserCannotAssumePlatformReader = true;
+  }
+  if (!appUserCannotAssumePlatformReader) {
+    problems.push("app_user can assume the platform audit reader role");
+  }
+
   const platformAdminEvents = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
     tx.auditLog.findMany({
       where: { tenantId: null, action: platformAuditAction },
