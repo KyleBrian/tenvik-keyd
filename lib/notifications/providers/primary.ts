@@ -26,7 +26,7 @@ export function createPrimaryNotificationSender(options: {
 
   return {
     prepare(request: NotificationRequest) {
-      if (request.channel === "sms") getSmsSender();
+      if (request.channel === "sms") getSmsSender().prepare(request);
       else if (request.channel === "whatsapp") getWhatsAppSender();
     },
     send(request: NotificationRequest) {
