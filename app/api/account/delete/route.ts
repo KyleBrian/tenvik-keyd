@@ -231,7 +231,7 @@ export async function POST(request: Request) {
       await tx.$executeRaw`
         UPDATE login_attempts
            SET email = NULL
-         WHERE email = ${identity.email}
+         WHERE lower(email) = lower(${identity.email})
       `;
 
       // Invitations addressed to this identity are no longer actionable after
@@ -242,7 +242,7 @@ export async function POST(request: Request) {
         UPDATE invitations
            SET email = ${deletedEmail},
                status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
-         WHERE email = ${identity.email}
+         WHERE lower(email) = lower(${identity.email})
       `;
 
       await tx.identity.delete({ where: { id: identity.id } });
