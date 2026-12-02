@@ -2,11 +2,18 @@ import { redirect } from "next/navigation";
 import { auth0 } from "@/lib/auth0";
 import { getPrisma } from "@/lib/db";
 import { normaliseEmail } from "@/lib/identity";
+import { safeReturnTo } from "@/lib/return-to";
 import { PhoneForm } from "@/components/phone-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function PhoneOnboardingPage() {
+export default async function PhoneOnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const params = await searchParams;
+  const next = safeReturnTo(params.next);
   const auth = await auth0.getSession();
   const user = auth?.user;
   if (!user?.email || !user.email_verified) {
@@ -18,23 +25,25 @@ export default async function PhoneOnboardingPage() {
     select: { phone: true },
   });
   if (identity?.phone) {
-    redirect("/api/auth/bridge");
+    const bridge = new URL("/api/auth/bridge", "https://tenvik.invalid");
+    if (next) bridge.searchParams.set("next", next);
+    redirect(`${bridge.pathname}${bridge.search}`);
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 p-6">
+    <main className="flex min-h-svh items-center justify-center bg-site-raised p-6">
       <section
         aria-labelledby="phone-title"
-        className="w-full max-w-sm rounded-lg border bg-card p-6 shadow-sm"
+        className="w-full max-w-sm rounded-xl border border-site-hair bg-site-panel p-6 shadow-site"
       >
-        <h1 id="phone-title" className="text-xl font-semibold text-card-foreground">
+        <h1 id="phone-title" className="text-xl font-semibold text-site-ink">
           Add your phone number
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-site-muted">
           We use it to match M-Pesa payments to your account.
         </p>
         <div className="mt-6">
-          <PhoneForm />
+          <PhoneForm next={next} />
         </div>
       </section>
     </main>

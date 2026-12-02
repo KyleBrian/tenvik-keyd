@@ -2,7 +2,7 @@ import { z } from "zod";
 import { auth0 } from "@/lib/auth0";
 import { json } from "@/lib/http";
 import { getPrisma } from "@/lib/db";
-import { ensureIdentity, normaliseEmail } from "@/lib/identity";
+import { Auth0IdentityConflict, ensureAuth0Identity, normaliseEmail } from "@/lib/identity";
 import { normalisePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ const Body = z.object({
 export async function POST(request: Request) {
   const auth = await auth0.getSession();
   const user = auth?.user;
-  if (!user?.email || !user.email_verified) {
+  if (!user?.email || !user.sub || !user.email_verified) {
     return json({ error: "unauthorised" }, { status: 401 });
   }
 
@@ -45,10 +45,19 @@ export async function POST(request: Request) {
   }
 
   const email = normaliseEmail(user.email);
-  const identityId = await ensureIdentity({
-    email,
-    fullName: user.name ?? email,
-  });
+  let identityId: string;
+  try {
+    identityId = await ensureAuth0Identity({
+      auth0UserId: user.sub,
+      email,
+      fullName: user.name ?? email,
+    });
+  } catch (error) {
+    if (error instanceof Auth0IdentityConflict) {
+      return json({ error: "identity_conflict", message: error.message }, { status: 409 });
+    }
+    throw error;
+  }
 
   await getPrisma().identity.update({
     where: { id: identityId },

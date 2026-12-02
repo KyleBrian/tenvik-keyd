@@ -11,9 +11,11 @@ import { getPrisma } from "@/lib/db";
 import { landingFor } from "@/lib/landing";
 import { seeOther } from "@/lib/http";
 import { clientAddress } from "@/lib/rate-limit";
+import { safeReturnTo } from "@/lib/return-to";
 import {
   chooseOrganisation,
-  ensureIdentity,
+  Auth0IdentityConflict,
+  ensureAuth0Identity,
   normaliseEmail,
   organisationsFor,
   recordOrganisationUse,
@@ -22,8 +24,17 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function signInFailure(req: Request, message: string) {
-  return seeOther(new URL(`/login?error=${encodeURIComponent(message)}`, req.url));
+function signInFailure(req: Request, message: string, next: string | null) {
+  const url = new URL("/login", req.url);
+  url.searchParams.set("error", message);
+  if (next) url.searchParams.set("next", next);
+  return seeOther(url);
+}
+
+function phoneOnboardingUrl(req: Request, next: string | null): URL {
+  const url = new URL("/onboarding/phone", req.url);
+  if (next) url.searchParams.set("next", next);
+  return url;
 }
 
 /**
@@ -34,10 +45,11 @@ function signInFailure(req: Request, message: string) {
  * verified email, and then applies the platform's organisation rules.
  */
 export async function GET(req: Request) {
+  const next = safeReturnTo(new URL(req.url).searchParams.get("next"));
   const auth = await auth0.getSession();
   const user = auth?.user;
 
-  if (!user?.email) {
+  if (!user?.email || !user.sub) {
     return seeOther(new URL("/login", req.url));
   }
 
@@ -45,23 +57,33 @@ export async function GET(req: Request) {
     return signInFailure(
       req,
       "Verify your email address first. Check your inbox for the link, then sign in again.",
+      next,
     );
   }
 
   const email = normaliseEmail(user.email);
   const ip = clientAddress(req);
   const userAgent = req.headers.get("user-agent");
-  const identityId = await ensureIdentity({
-    email,
-    fullName: user.name ?? email,
-  });
+  let identityId: string;
+  try {
+    identityId = await ensureAuth0Identity({
+      auth0UserId: user.sub,
+      email,
+      fullName: user.name ?? email,
+    });
+  } catch (error) {
+    if (error instanceof Auth0IdentityConflict) {
+      return signInFailure(req, error.message, next);
+    }
+    throw error;
+  }
 
   const identity = await getPrisma().identity.findUnique({
     where: { id: identityId },
     select: { phone: true },
   });
   if (!identity?.phone) {
-    return seeOther(new URL("/onboarding/phone", req.url));
+    return seeOther(phoneOnboardingUrl(req, next));
   }
 
   const ctx = await requestContext();
@@ -76,7 +98,7 @@ export async function GET(req: Request) {
     const { token, expiresAt } = await createSession({ identityId, ...ctx });
     await recordLoginAttempt({ email, ip, userAgent, ok: true });
 
-    const res = seeOther(new URL("/organisations", req.url));
+    const res = seeOther(new URL(next ?? "/organisations", req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;
   }
@@ -91,7 +113,11 @@ export async function GET(req: Request) {
       ok: false,
       reason: "disabled",
     });
-    return signInFailure(req, "Your access to that organisation is not active.");
+    return signInFailure(
+      req,
+      "Your access to that organisation is not active.",
+      next,
+    );
   }
 
   const { token, expiresAt } = await createSession({
@@ -114,7 +140,9 @@ export async function GET(req: Request) {
     ok: true,
   });
 
-  const res = seeOther(new URL(await landingFor(chosen.tenantId), req.url));
+  const res = seeOther(
+    new URL(next ?? (await landingFor(chosen.tenantId)), req.url),
+  );
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
   return res;
 }

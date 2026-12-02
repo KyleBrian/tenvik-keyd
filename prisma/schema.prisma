@@ -840,6 +840,8 @@ model Identity {
   // path may go "find person by email, therefore give them access to
   // this organisation".
   email    String  @unique
+  // Stable Auth0 subject. Email is mutable contact data, never the identity key.
+  auth0UserId String? @unique @map("auth0_user_id")
   fullName String  @map("full_name")
   phone    String?
 
@@ -922,17 +924,19 @@ model IdentityToken {
   id         String @id @default(uuid()) @db.Uuid
   identityId String @map("identity_id") @db.Uuid
 
-  // password_reset | claim_password | verify_email | change_email
+  // password_reset | claim_password | verify_email | change_email_old | change_email_new | delete_account_reauth | delete_account_confirm
   purpose String
 
   // SHA-256 of the token. The raw token exists only in the emailed link.
   tokenHash String @unique @map("token_hash")
 
-  // The address a change_email token is moving TO. Null for the others.
+  // Request-bound JSON payload for the two email-change proofs. Null for other purposes.
   payload String?
 
   expiresAt   DateTime  @map("expires_at")
   usedAt      DateTime? @map("used_at")
+  // Revocation is distinct from consumption: a canceled link is never proof.
+  revokedAt   DateTime? @map("revoked_at")
   requestedIp String?   @map("requested_ip")
 
   createdAt DateTime @default(now()) @map("created_at")

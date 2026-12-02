@@ -1,42 +1,33 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { apiIdentity } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { platformContext } from "@/lib/audit";
 import { normaliseEmail } from "@/lib/identity";
-import { issueIdentityToken } from "@/lib/auth/tokens";
+import {
+  issueIdentityToken,
+  revokePendingEmailChangeTokens,
+} from "@/lib/auth/tokens";
 import { sendMail, emailChangeEmail } from "@/lib/mailer";
 import { getPrisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  email: z.string().trim().min(3).max(254),
+  email: z.string().trim().email().max(254),
 });
 
 /**
- * Ask to change your email address.
+ * Start a two-mailbox email change.
  *
- * THE TOKEN GOES TO BOTH ADDRESSES
- *
- * The old one and the new one. That is what makes the change safe:
- * somebody who controls only the new address cannot finish the change
- * on their own, and somebody who controls only the old address cannot
- * move the account away from its owner.
- *
- * The token is single use and expires, like every other token here.
- *
- * THE RESPONSE IS THE SAME WHATEVER HAPPENS
- *
- * Whether the address is already taken, whether the account exists —
- * the same answer. A different answer is a way to find out which
- * addresses have accounts.
+ * The current and proposed addresses receive different random tokens with
+ * different purposes. Both proofs carry the same unguessable changeId, so
+ * proofs from separate requests cannot be combined.
  */
 export async function POST(request: Request) {
   const session = await apiIdentity();
-  if (!session) {
-    return json({ error: "unauthorised" }, { status: 401 });
-  }
+  if (!session) return json({ error: "unauthorised" }, { status: 401 });
 
   let body: unknown;
   try {
@@ -47,10 +38,7 @@ export async function POST(request: Request) {
 
   const parsed = Body.safeParse(body);
   if (!parsed.success) {
-    return json(
-      { error: "invalid_request", message: "Enter a valid email address." },
-      { status: 400 },
-    );
+    return json({ error: "invalid_request", message: "Enter a valid email address." }, { status: 400 });
   }
 
   const limited = await limit(request, BUDGETS.forgotPassword, {});
@@ -61,62 +49,78 @@ export async function POST(request: Request) {
     where: { id: session.identityId },
     select: { id: true, email: true, fullName: true },
   });
-
-  if (!identity) {
-    return json({ error: "unauthorised" }, { status: 401 });
-  }
+  if (!identity) return json({ error: "unauthorised" }, { status: 401 });
 
   const nextEmail = normaliseEmail(parsed.data.email);
+  if (nextEmail === identity.email) return json({ ok: true, sent: true });
 
-  if (nextEmail === identity.email) {
-    return json({ ok: true, sent: true });
-  }
-
-  // An address that already has an account cannot be moved to. It is
-  // not said so — the answer is the same either way — but the change is
-  // simply not issued.
   const taken = await prisma.identity.findUnique({
     where: { email: nextEmail },
     select: { id: true },
   });
 
   if (!taken) {
-    const issued = await issueIdentityToken({
-      identityId: identity.id,
-      purpose: "change_email",
-      payload: nextEmail,
-      ttlMinutes: 30,
-      requestedIp:
-        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-    });
+    // A newer request invalidates every uncompleted older request.
+    await revokePendingEmailChangeTokens(identity.id);
 
-    const base = new URL("/account/email", request.url);
-    base.searchParams.set("token", issued.token);
+    const changeId = randomUUID();
+    const payload = JSON.stringify({ changeId, currentEmail: identity.email, nextEmail });
+    const [oldProof, newProof] = await Promise.all([
+      issueIdentityToken({
+        identityId: identity.id,
+        purpose: "change_email_old",
+        payload,
+        ttlMinutes: 30,
+        requestedIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      }),
+      issueIdentityToken({
+        identityId: identity.id,
+        purpose: "change_email_new",
+        payload,
+        ttlMinutes: 30,
+        requestedIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      }),
+    ]);
 
-    // Both addresses. The old one so the owner knows it is happening,
-    // the new one so the owner can confirm it.
-    for (const to of [identity.email, nextEmail]) {
-      try {
-        await sendMail(
-          emailChangeEmail({
-            to,
-            fullName: identity.fullName,
-            currentEmail: identity.email,
-            nextEmail,
-            confirmUrl: base.toString(),
-            expiresAt: issued.expiresAt,
-          }),
-        );
-      } catch (error) {
-        console.error("[account/email] the confirmation email failed", error);
-      }
+    const oldUrl = new URL("/email-change", request.url);
+    oldUrl.searchParams.set("token", oldProof.token);
+    const newUrl = new URL("/email-change", request.url);
+    newUrl.searchParams.set("token", newProof.token);
+
+    const [oldMail, newMail] = await Promise.all([
+      sendMail(emailChangeEmail({
+        to: identity.email,
+        fullName: identity.fullName,
+        currentEmail: identity.email,
+        nextEmail,
+        confirmUrl: oldUrl.toString(),
+        expiresAt: oldProof.expiresAt,
+        mailbox: "current",
+      })),
+      sendMail(emailChangeEmail({
+        to: nextEmail,
+        fullName: identity.fullName,
+        currentEmail: identity.email,
+        nextEmail,
+        confirmUrl: newUrl.toString(),
+        expiresAt: newProof.expiresAt,
+        mailbox: "new",
+      })),
+    ]);
+
+    // If delivery to either mailbox failed, do not report successful delivery.
+    if (oldMail.status !== "sent" || newMail.status !== "sent") {
+      return json({
+        error: "email_delivery_incomplete",
+        message: "We could not deliver both verification emails. Check the addresses or try again.",
+      }, { status: 503 });
     }
   }
 
   const { audit } = await import("@/lib/audit");
   await audit(
     platformContext(identity.id, identity.email, request),
-    "account.email_changed",
+    "account.email_change_requested",
     "identity",
     identity.id,
     { after: { requested: nextEmail } },

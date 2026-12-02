@@ -29,6 +29,7 @@ export default async function InvitationPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  const next = `/invitations/${encodeURIComponent(token)}`;
 
   // getSession(), not requireIdentity(): the redirect inside
   // requireIdentity() is a thrown control-flow signal, and catching it
@@ -58,13 +59,13 @@ export default async function InvitationPage({
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Link
-              href={`/login?next=${encodeURIComponent(`/invitations/${token}`)}`}
+              href={`/login?next=${encodeURIComponent(next)}`}
               className="rounded-panel bg-emerald-500 px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-emerald-600"
             >
               Sign in
             </Link>
             <Link
-              href="/sign-up"
+              href={`/sign-up?next=${encodeURIComponent(next)}`}
               className="rounded-panel border border-zinc-800 px-4 py-2 text-[13px] font-medium text-zinc-300 transition-colors hover:border-zinc-700"
             >
               Create an account

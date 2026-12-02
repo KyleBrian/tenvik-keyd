@@ -1,4 +1,15 @@
-export function OperatorSignIn({ error }: { error?: string }) {
+import { auth0BridgeReturnTo } from "@/lib/return-to";
+
+export function OperatorSignIn({
+  error,
+  next,
+}: {
+  error?: string;
+  next?: string | null;
+}) {
+  const auth0Url = new URL("/auth/login", "https://tenvik.invalid");
+  auth0Url.searchParams.set("returnTo", auth0BridgeReturnTo(next ?? null));
+
   return (
     <div className="space-y-5">
       {error ? (
@@ -11,7 +22,7 @@ export function OperatorSignIn({ error }: { error?: string }) {
       ) : null}
 
       <a
-        href="/auth/login"
+        href={`${auth0Url.pathname}${auth0Url.search}`}
         className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl bg-site-accent px-4 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight [@media(pointer:coarse)]:min-h-control-touch"
       >
         Sign in to the console

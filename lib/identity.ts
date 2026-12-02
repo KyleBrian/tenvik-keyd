@@ -107,6 +107,11 @@ export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Compare the Auth0 session claim with the platform's confirmed address. */
+export function auth0EmailMatchesIdentity(identityEmail: string, auth0Email: string): boolean {
+  return normaliseEmail(identityEmail) === normaliseEmail(auth0Email);
+}
+
 /**
  * Find the identity by email, with its organisations.
  *
@@ -330,6 +335,121 @@ export async function ensureIdentity(params: {
   });
 
   return created.id;
+}
+
+/**
+ * A verified Auth0 subject may be linked to one and only one Tenvik identity.
+ * A pre-existing email match is linkable only when it has no other Auth0
+ * subject. We never merge two existing identities automatically.
+ */
+export class Auth0IdentityConflict extends Error {
+  constructor(message = "This Auth0 account is already linked to a different Tenvik identity.") {
+    super(message);
+    this.name = "Auth0IdentityConflict";
+  }
+}
+
+export async function ensureAuth0Identity(params: {
+  auth0UserId: string;
+  email: string;
+  fullName: string;
+}): Promise<string> {
+  const auth0UserId = params.auth0UserId.trim();
+  const email = normaliseEmail(params.email);
+  if (!auth0UserId || !email || !email.includes("@")) {
+    throw new Error("A valid Auth0 subject and verified email are required.");
+  }
+
+  const prisma = getPrisma();
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const bySubject = await tx.identity.findUnique({
+        where: { auth0UserId },
+        select: { id: true, email: true },
+      });
+
+      const byEmail = await tx.identity.findUnique({
+        where: { email },
+        select: { id: true, auth0UserId: true },
+      });
+
+      if (bySubject) {
+        // Auth0 subject is the immutable identity key. A session can be old:
+        // never let its email claim overwrite the platform's confirmed address.
+        if (
+          !byEmail ||
+          byEmail.id !== bySubject.id ||
+          !auth0EmailMatchesIdentity(bySubject.email, email)
+        ) {
+          throw new Auth0IdentityConflict(
+            "Your Auth0 session may contain an outdated email address. Sign out and sign in again. If the mismatch continues, contact support.",
+          );
+        }
+
+        await tx.identity.update({
+          where: { id: bySubject.id },
+          data: {
+            fullName: params.fullName,
+            emailVerifiedAt: new Date(),
+          },
+        });
+        return bySubject.id;
+      }
+
+      if (byEmail) {
+        if (byEmail.auth0UserId && byEmail.auth0UserId !== auth0UserId) {
+          throw new Auth0IdentityConflict();
+        }
+
+        // Compare-and-set prevents two different Auth0 subjects racing to
+        // claim the same unlinked legacy identity by email.
+        const linked = await tx.identity.updateMany({
+          where: { id: byEmail.id, auth0UserId: null },
+          data: {
+            auth0UserId,
+            fullName: params.fullName,
+            emailVerifiedAt: new Date(),
+          },
+        });
+
+        if (linked.count === 0) {
+          const current = await tx.identity.findUnique({
+            where: { id: byEmail.id },
+            select: { auth0UserId: true },
+          });
+          if (current?.auth0UserId !== auth0UserId) {
+            throw new Auth0IdentityConflict();
+          }
+          await tx.identity.update({
+            where: { id: byEmail.id },
+            data: { fullName: params.fullName, emailVerifiedAt: new Date() },
+          });
+        }
+        return byEmail.id;
+      }
+
+      const created = await tx.identity.create({
+        data: {
+          auth0UserId,
+          email,
+          fullName: params.fullName,
+          emailVerifiedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      return created.id;
+    });
+  } catch (error) {
+    // Two simultaneous first logins can race on the unique subject/email
+    // indexes. Resolve only if the winning row is the same Auth0 subject.
+    const linked = await prisma.identity.findUnique({
+      where: { auth0UserId },
+      select: { id: true, email: true },
+    });
+    if (linked && linked.email === email) return linked.id;
+    throw error;
+  }
 }
 
 /**
