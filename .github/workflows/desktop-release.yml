@@ -340,6 +340,9 @@ jobs:
       - name: Verify desktop configuration and assets
         run: pnpm desktop:verify
 
+      - name: Generate native macOS application icon
+        run: bash scripts/create-macos-icon.sh
+
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
