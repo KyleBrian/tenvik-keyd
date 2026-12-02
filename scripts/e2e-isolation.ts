@@ -202,7 +202,7 @@ async function main() {
     () => true,
   );
   if (!deniedPlatformContext) problems.push("a non-allow-listed identity entered platform-admin context");
-  console.log("7. non-allow-listed platform context -> " + (deniedPlatformContext ? "refused" : "ALLOWED"));
+  console.log("8. non-allow-listed platform context -> " + (deniedPlatformContext ? "refused" : "ALLOWED"));
 
   // 8. Null-tenant login attempts are hidden from tenant sessions too.
   const tenantAttemptEmail = "isolation-a@invalid.test";
@@ -222,7 +222,14 @@ async function main() {
   ) {
     problems.push("tenant A could read a null-tenant global login attempt");
   }
-  console.log("8. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
+  console.log("9. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
+  const globalAttemptsForAdmin = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
+    tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } }),
+  );
+  if (globalAttemptsForAdmin.length !== 1) {
+    problems.push("an allow-listed platform admin could not read null-tenant login telemetry");
+  }
+  console.log("9. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
   await prisma.loginAttempt.deleteMany({
     where: {
       createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
