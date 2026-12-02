@@ -42,6 +42,7 @@ assert.ok(
 );
 
 assert.match(serviceWorker, /SHELL_ASSETS/, "Browser offline support must precache the static shell assets.");
+assert.match(serviceWorker, /Only cache Next\.js fingerprinted build assets/, "The browser cache must avoid arbitrary same-origin user-upload URLs.");
 assert.match(serviceWorker, /request\.mode === "navigate"/, "Offline navigation must fall back to the local offline page.");
 assert.match(serviceWorker, /fetch\(request\)\.catch/, "Offline fallback must handle failed network navigation.");
 assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/api\/["']\)/, "The service worker must not cache API responses.");
