@@ -196,7 +196,7 @@ function rate(ok: number, total: number): number | null {
 /**
  * Count the platform's own activity.
  */
-export async function platformAnalytics(
+export async function organisationAnalytics(
   tenantId: string,
   windowKey?: string,
 ): Promise<PlatformAnalytics> {
