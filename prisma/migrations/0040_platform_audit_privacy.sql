@@ -198,16 +198,6 @@ CREATE POLICY audit_logs_tenant_isolation ON audit_logs
   FOR SELECT TO app_user
   USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
--- Account deletion may inspect only audit events authored by the identity
--- being deleted, so it can clear actor metadata before the identity FK fires.
--- This does not expose other platform-level or tenant audit records.
-DROP POLICY IF EXISTS audit_logs_read_self ON audit_logs;
-CREATE POLICY audit_logs_read_self ON audit_logs
-  FOR SELECT TO app_user
-  USING (
-    actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
-  );
-
 DROP POLICY IF EXISTS audit_logs_platform_reader ON audit_logs;
 CREATE POLICY audit_logs_platform_reader ON audit_logs
   FOR SELECT TO platform_audit_reader
@@ -223,7 +213,10 @@ CREATE POLICY audit_logs_anonymise_self ON audit_logs
     actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
   )
   WITH CHECK (
-    actor_identity_id IS NULL
+    (
+      actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+      OR actor_identity_id IS NULL
+    )
     AND actor_staff_id IS NULL
     AND ip IS NULL
     AND user_agent IS NULL
@@ -250,8 +243,11 @@ BEGIN
      OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'audit log evidence is immutable';
   END IF;
-  IF NEW.actor_identity_id IS NOT NULL
-     OR NEW.actor_staff_id IS NOT NULL
+  IF NEW.actor_identity_id IS DISTINCT FROM OLD.actor_identity_id
+     AND NEW.actor_identity_id IS NOT NULL THEN
+    RAISE EXCEPTION 'audit actor identity may only be retained or cleared';
+  END IF;
+  IF NEW.actor_staff_id IS NOT NULL
      OR NEW.ip IS NOT NULL
      OR NEW.user_agent IS NOT NULL
      OR NEW.request_id IS NOT NULL THEN
@@ -277,19 +273,8 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
     )
   );
 
--- An identity may see and anonymise only invitations addressed to its own
--- email while deleting its account. The new email must be a non-routable
--- tombstone; ordinary identity sessions gain no tenant-wide invitation read.
-DROP POLICY IF EXISTS invitations_read_self ON invitations;
-CREATE POLICY invitations_read_self ON invitations
-  FOR SELECT TO app_user
-  USING (
-    email = (
-      SELECT i.email FROM identities i
-       WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
-    )
-  );
-
+-- Account cleanup uses UPDATE policies only; it does not grant a SELECT
+-- path to other tenants' invitation rows or global login telemetry.
 DROP POLICY IF EXISTS invitations_anonymise_self ON invitations;
 CREATE POLICY invitations_anonymise_self ON invitations
   FOR UPDATE TO app_user
@@ -315,19 +300,6 @@ CREATE POLICY login_attempts_insert ON login_attempts
 CREATE POLICY login_attempts_read ON login_attempts
   FOR SELECT TO app_user
   USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
-
--- A person may inspect only sign-in attempts associated with their own
--- current identity while deleting the account and removing its email.
-DROP POLICY IF EXISTS login_attempts_read_self ON login_attempts;
-CREATE POLICY login_attempts_read_self ON login_attempts
-  FOR SELECT TO app_user
-  USING (
-    email IS NOT NULL
-    AND email = (
-      SELECT i.email FROM identities i
-       WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
-    )
-  );
 
 DROP POLICY IF EXISTS login_attempts_platform_reader ON login_attempts;
 CREATE POLICY login_attempts_platform_reader ON login_attempts
