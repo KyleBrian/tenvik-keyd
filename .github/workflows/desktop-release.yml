@@ -21,23 +21,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  windows:
-    name: Build and publish Windows installer
-    runs-on: windows-latest
-    env:
-      WINDOWS_SIGNING_ENABLED: "false"
-
+  validate-release:
+    name: Validate desktop release version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release_version.outputs.tag }}
+      version: ${{ steps.release_version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.34.9
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
 
       - name: Resolve and validate desktop release version
         id: release_version
@@ -75,6 +66,26 @@ jobs:
             echo "tag=$TAG"
             echo "version=$VERSION"
           } >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Build and publish Windows installer
+    needs: validate-release
+    runs-on: windows-latest
+    env:
+      WINDOWS_SIGNING_ENABLED: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
 
       - name: Prepare optional Windows code-signing certificate
         id: signing
@@ -165,8 +176,8 @@ jobs:
       - name: Publish verified Windows assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release_version.outputs.tag }}
-          name: Tenvik Desktop ${{ steps.release_version.outputs.tag }}
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          name: Tenvik Desktop ${{ needs.validate-release.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
@@ -178,7 +189,7 @@ jobs:
             release/latest.yml
             release/SHA256SUMS-Windows.txt
           body: |
-            Tenvik desktop release ${{ steps.release_version.outputs.tag }}.
+            Tenvik desktop release ${{ needs.validate-release.outputs.tag }}.
 
             ## Downloads
             - **Windows:** download the versioned Windows installer and run it.
@@ -196,8 +207,8 @@ jobs:
   linux:
     name: Build and publish Linux AppImage
     runs-on: ubuntu-latest
-    needs: windows
-    if: always() && needs.windows.result != 'cancelled'
+    needs: [validate-release, windows]
+    if: always() && needs.validate-release.result == 'success' && needs.windows.result != 'cancelled'
 
     steps:
       - uses: actions/checkout@v4
@@ -211,31 +222,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Resolve and validate desktop release version
-        id: release_version
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            VERSION="$INPUT_VERSION"
-          else
-            VERSION="$(node -p "require('./.github/desktop-release.json').version")"
-          fi
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Desktop release version must use MAJOR.MINOR.PATCH." >&2
-            exit 1
-          fi
-          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "Release version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
-            exit 1
-          fi
-          {
-            echo "tag=v$VERSION"
-            echo "version=$VERSION"
-          } >> "$GITHUB_OUTPUT"
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -301,8 +287,8 @@ jobs:
       - name: Publish verified Linux assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release_version.outputs.tag }}
-          name: Tenvik Desktop ${{ steps.release_version.outputs.tag }}
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          name: Tenvik Desktop ${{ needs.validate-release.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
