@@ -61,7 +61,7 @@ export function EmailChangeConfirmation({ token }: { token: string }) {
           {message}
         </p>
       ) : null}
-      {(!message || pending) ? (
+      {(!message || pending || error) ? (
         <Button type="button" disabled={busy} onClick={confirm} className="mt-4">
           {busy ? "Checking…" : pending ? "Check verification status" : "Confirm this email address"}
         </Button>
