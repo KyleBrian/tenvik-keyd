@@ -77,6 +77,8 @@ jobs:
 
       - name: Build Windows installer without publishing
         run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Verify Windows installer and update metadata
         shell: pwsh
@@ -174,6 +176,7 @@ jobs:
           name: Tenvik Desktop ${{ github.ref_name }}
           draft: false
           prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true
           files: |
             release/*.AppImage
