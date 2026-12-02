@@ -60,6 +60,38 @@ test("Mobile Sasa sends v2 SMS with bearer auth, E.164 phone and stable tracking
   });
 });
 
+test("non-OTP notifications use the general sender ID", async () => {
+  let payload: Record<string, unknown> | undefined;
+  const sender = new MobileSasaSender(config, async (input) => {
+    payload = JSON.parse(input.body) as Record<string, unknown>;
+    return {
+      status: 200,
+      body: JSON.stringify({
+        status: true,
+        responseCode: "0200",
+        messageId: "provider-message-general",
+      }),
+    };
+  });
+
+  await sender.send(request({ kind: "invoice_notice" }));
+  assert.equal(payload?.senderID, "TENVIK");
+});
+
+test("portal OTPs fail closed until a dedicated sender is configured", async () => {
+  const sender = new MobileSasaSender(
+    { token: config.token, senderId: config.senderId, timeoutMs: config.timeoutMs },
+    async () => {
+      throw new Error("transport should not be called");
+    },
+  );
+
+  await assert.rejects(
+    sender.send(request()),
+    /MOBILESASA_OTP_SENDER_ID/,
+  );
+});
+
 test("Mobile Sasa accepts Kenyan numbers in international format", async () => {
   let payload: Record<string, unknown> | undefined;
   const sender = new MobileSasaSender(config, async (input) => {
