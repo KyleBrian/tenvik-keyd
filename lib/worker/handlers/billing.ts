@@ -891,6 +891,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const subscriptionId =
       intent.subscriptionId ?? metadataString(intent.metadata, "subscriptionId");
+    const routerId = metadataString(intent.metadata, "routerId");
 
     if (!subscriptionId) {
       return {
@@ -1007,11 +1008,13 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
         tenantId: ctx.tenantId,
         subscriptionId: subscription.id,
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
       },
       update: {
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
+        appliedAt: null,
+        lastError: null,
       },
     });
 
@@ -1019,17 +1022,43 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       released: true,
       subscriptionId: subscription.id,
       attributes: attributes.length,
+      routerId,
       detail: "",
     };
   });
 
-  if (!outcome.released) {
+  if (!outcome.released || !outcome.subscriptionId) {
     return { ok: true, detail: outcome.detail };
+  }
+
+  const synced = await syncSubscriptionToRadius(
+    ctx.tenantId,
+    outcome.subscriptionId,
+    outcome.routerId,
+  );
+
+  await withTenant(ctx.tenantId, (tx) =>
+    tx.radiusProvision.updateMany({
+      where: { tenantId: ctx.tenantId, subscriptionId: outcome.subscriptionId! },
+      data: {
+        state: synced.ok ? "applied" : "failed",
+        appliedAt: synced.ok ? new Date() : null,
+        lastError: synced.ok ? null : synced.reason,
+        attempts: { increment: 1 },
+      },
+    }),
+  );
+
+  if (!synced.ok) {
+    return {
+      ok: false,
+      detail: "Subscription " + outcome.subscriptionId + " was paid and activated, but access could not be provisioned: " + synced.reason,
+    };
   }
 
   return {
     ok: true,
-    detail: `Subscription ${outcome.subscriptionId} is active again; ${outcome.attributes} RADIUS attribute(s) projected`,
+    detail: "Subscription " + outcome.subscriptionId + " is active; " + outcome.attributes + " RADIUS attribute(s) projected and login " + synced.username + " provisioned",
   };
 }
 
