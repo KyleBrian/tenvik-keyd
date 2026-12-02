@@ -37,21 +37,23 @@ WHERE identity_id = 'CONFIRMED_IDENTITY_UUID';
 The allow-list stores only the identity UUID. It is removed automatically when
 the identity is deleted (`ON DELETE CASCADE`). The tenant application role
 (`app_user`) has no privileges on this table and is not a member of
-`platform_audit_reader`. The runtime database principal checks the authenticated
-identity against the allow-list before switching into the separate
-`platform_audit_reader` role. That role can read null-tenant audit and
-login-attempt rows, but cannot write records or read tenant-scoped records.
+`platform_audit_reader`. The trusted runtime database principal checks the
+authenticated identity against the allow-list before switching into the
+separate `platform_audit_reader` role. That role can read only the approved
+audit metadata columns; it cannot read before/after payloads, IP addresses,
+user-agent strings or tenant-scoped records.
 
 ## Access
 
 An authenticated platform administrator can request `GET /api/platform/audit`.
 The endpoint returns the newest 100 null-tenant events and omits raw before/after
 payloads, identity relations and contact details. Organisation users receive
-HTTP 403. The runtime database principal must be the same principal that
-applied this migration: it owns the allow-list table and receives membership in
-`platform_audit_reader` from the migration. It must also be able to
-`SET LOCAL ROLE app_user` for normal scoped work. Never grant
-`platform_audit_reader` membership to `app_user`.
+HTTP 403. The runtime database principal must be the same trusted principal
+that applied this migration: it owns the allow-list table and receives
+membership in `platform_audit_reader` and `login_attempt_retention`. It must
+also be able to `SET LOCAL ROLE app_user` for normal scoped work. Migrations
+must not run as `app_user`, and `app_user` must never be granted membership in
+either privileged role.
 
 ## Operational requirements
 
@@ -71,7 +73,7 @@ When an identity is deleted:
 - IP address, user-agent and request correlation metadata are cleared from those rows.
 - The event itself, its action, target, role-at-the-time and timestamp remain as audit evidence.
 - Email addresses are removed from the audit schema entirely; account-change payloads no longer record the new address.
-- Sign-in attempt emails are anonymised. Login-attempt rows are retained for at most 90 days, with the scheduled worker pruning expired rows.
+- Sign-in attempt emails are anonymised. Login-attempt rows are retained for at most 90 days. The scheduled worker enters the separate `login_attempt_retention` role, which can inspect only expiry timestamps and delete only expired rows; `app_user` cannot assume that role.
 - Invitations addressed to the deleted identity receive the non-routable `deleted-account@invalid.invalid` tombstone. Pending invitations are revoked; accepted/revoked history remains.
 
 The audit-log update trigger permits only actor-metadata clearing. It rejects changes to the event, target, timestamp, role and before/after evidence. This is a narrow anonymisation exception, not a general audit-log edit permission.
