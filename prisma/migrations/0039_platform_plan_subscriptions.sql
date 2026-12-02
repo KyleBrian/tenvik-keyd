@@ -215,7 +215,39 @@ BEGIN
     ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_name_nonempty CHECK (length(trim(name)) > 0);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_currency_format') THEN
-    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_currency_format CHECK (currency ~ '[A-Z]{3}');
+    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_currency_format CHECK (currency ~ '^[A-Z]{3}
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_price_nonnegative') THEN
+    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_price_nonnegative CHECK (base_price_minor >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_allowance_positive') THEN
+    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_allowance_positive CHECK (included_subscribers > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_monthly_only') THEN
+    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_monthly_only CHECK (billing_interval = 'monthly');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_status') THEN
+    ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_status CHECK (status IN ('draft', 'active', 'retired'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_subscriptions'::regclass AND conname = 'platform_subscriptions_status') THEN
+    ALTER TABLE platform_subscriptions ADD CONSTRAINT platform_subscriptions_status CHECK (status IN ('pending', 'active', 'past_due', 'grace', 'canceled', 'expired'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_subscriptions'::regclass AND conname = 'platform_subscriptions_period_window') THEN
+    ALTER TABLE platform_subscriptions ADD CONSTRAINT platform_subscriptions_period_window CHECK ((current_period_start IS NULL AND current_period_end IS NULL) OR (current_period_start IS NOT NULL AND current_period_end IS NOT NULL AND current_period_end > current_period_start));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_subscriptions'::regclass AND conname = 'platform_subscriptions_activation_period') THEN
+    ALTER TABLE platform_subscriptions ADD CONSTRAINT platform_subscriptions_activation_period CHECK (activated_at IS NULL OR current_period_start IS NOT NULL);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_subscriptions'::regclass AND conname = 'platform_subscriptions_end_state') THEN
+    ALTER TABLE platform_subscriptions ADD CONSTRAINT platform_subscriptions_end_state CHECK (ended_at IS NULL OR status IN ('canceled', 'expired'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_subscriptions'::regclass AND conname = 'platform_subscriptions_cancel_timestamp') THEN
+    ALTER TABLE platform_subscriptions ADD CONSTRAINT platform_subscriptions_cancel_timestamp CHECK (canceled_at IS NULL OR status = 'canceled');
+  END IF;
+END;
+$$;
+);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'platform_plan_versions'::regclass AND conname = 'platform_plan_versions_price_nonnegative') THEN
     ALTER TABLE platform_plan_versions ADD CONSTRAINT platform_plan_versions_price_nonnegative CHECK (base_price_minor >= 0);
