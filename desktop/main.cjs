@@ -25,7 +25,7 @@ autoUpdater.allowPrerelease = false;
 function renderUpdateCentre() {
   if (!mainWindow || mainWindow.isDestroyed() || !lastUpdateStatus) return;
 
-  const state = JSON.stringify(lastUpdateStatus).replace(/</g, "\\u003c");
+  const state = JSON.stringify(lastUpdateStatus).replace(/</g, "\\\\u003c");
   const script = `(() => {
     const state = ${state};
     const rootId = "tenvik-desktop-update-centre";
@@ -33,54 +33,49 @@ function renderUpdateCentre() {
 
     if (!root) {
       const style = document.createElement("style");
-      style.textContent = `
-        #${rootId} { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f5f7f5; }
-        #${rootId} * { box-sizing: border-box; }
-        #${rootId} button { cursor: pointer; font: inherit; }
-        #tenvik-update-toggle { display: flex; align-items: center; gap: 9px; border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 10px 15px; background: #101713; color: #f5f7f5; box-shadow: 0 12px 36px rgba(0,0,0,.28); font-size: 12px; font-weight: 700; }
-        #tenvik-update-dot { width: 8px; height: 8px; border-radius: 50%; background: #72e6bc; }
-        #tenvik-update-panel { width: min(390px, calc(100vw - 40px)); margin-bottom: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 17px; background: #101713; box-shadow: 0 22px 60px rgba(0,0,0,.42); }
-        #tenvik-update-panel[hidden], #tenvik-update-centre[hidden] { display: none !important; }
-        #tenvik-update-heading { display:flex; justify-content:space-between; align-items:flex-start; padding:15px 16px; border-bottom:1px solid rgba(255,255,255,.09); }
-        #tenvik-update-heading strong { display:block; font-size:14px; }
-        #tenvik-update-current { display:block; margin-top:4px; color:rgba(255,255,255,.48); font-size:11px; }
-        #tenvik-update-close { border:0; background:transparent; color:rgba(255,255,255,.6); font-size:20px; line-height:1; padding:0 4px; }
-        #tenvik-update-content { padding:16px; }
-        #tenvik-update-title { margin:0; font-size:14px; font-weight:700; }
-        #tenvik-update-description { margin:7px 0 0; color:rgba(255,255,255,.62); font-size:12px; line-height:1.6; }
-        #tenvik-update-notes { max-height:112px; overflow:auto; margin-top:12px; padding:11px; border-radius:10px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.68); white-space:pre-wrap; font-size:11px; line-height:1.6; }
-        #tenvik-update-progress { height:7px; margin-top:14px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.12); }
-        #tenvik-update-progress-fill { width:0; height:100%; border-radius:99px; background:#72e6bc; transition:width .2s ease; }
-        #tenvik-update-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:15px; }
-        #tenvik-update-actions button { border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:9px 12px; background:transparent; color:#f5f7f5; font-size:11px; font-weight:700; }
-        #tenvik-update-actions button.primary { border-color:#72e6bc; background:#72e6bc; color:#07110d; }
-        #tenvik-update-actions button[hidden], #tenvik-update-notes[hidden], #tenvik-update-progress[hidden] { display:none !important; }
-        @media (max-width: 520px) { #${rootId} { right:12px; bottom:12px; } }
-      `;
+      style.textContent = [
+        "#${rootId} { position:fixed; right:20px; bottom:20px; z-index:2147483000; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f5f7f5; }",
+        "#${rootId} * { box-sizing:border-box; }",
+        "#${rootId} button { cursor:pointer; font:inherit; }",
+        "#tenvik-update-toggle { display:flex; align-items:center; gap:9px; border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:10px 15px; background:#101713; color:#f5f7f5; box-shadow:0 12px 36px rgba(0,0,0,.28); font-size:12px; font-weight:700; }",
+        "#tenvik-update-dot { width:8px; height:8px; border-radius:50%; background:#72e6bc; }",
+        "#tenvik-update-panel { width:min(390px,calc(100vw - 40px)); margin-bottom:10px; overflow:hidden; border:1px solid rgba(255,255,255,.12); border-radius:17px; background:#101713; box-shadow:0 22px 60px rgba(0,0,0,.42); }",
+        "#tenvik-update-panel[hidden] { display:none !important; }",
+        "#tenvik-update-heading { display:flex; justify-content:space-between; align-items:flex-start; padding:15px 16px; border-bottom:1px solid rgba(255,255,255,.09); }",
+        "#tenvik-update-heading strong { display:block; font-size:14px; }",
+        "#tenvik-update-current { display:block; margin-top:4px; color:rgba(255,255,255,.48); font-size:11px; }",
+        "#tenvik-update-close { border:0; background:transparent; color:rgba(255,255,255,.6); font-size:20px; line-height:1; padding:0 4px; }",
+        "#tenvik-update-content { padding:16px; }",
+        "#tenvik-update-title { margin:0; font-size:14px; font-weight:700; }",
+        "#tenvik-update-description { margin:7px 0 0; color:rgba(255,255,255,.62); font-size:12px; line-height:1.6; }",
+        "#tenvik-update-notes { max-height:112px; overflow:auto; margin-top:12px; padding:11px; border-radius:10px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.68); white-space:pre-wrap; font-size:11px; line-height:1.6; }",
+        "#tenvik-update-progress { height:7px; margin-top:14px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.12); }",
+        "#tenvik-update-progress-fill { width:0; height:100%; border-radius:99px; background:#72e6bc; transition:width .2s ease; }",
+        "#tenvik-update-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:15px; }",
+        "#tenvik-update-actions button { border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:9px 12px; background:transparent; color:#f5f7f5; font-size:11px; font-weight:700; }",
+        "#tenvik-update-actions button.primary { border-color:#72e6bc; background:#72e6bc; color:#07110d; }",
+        "#tenvik-update-actions button[hidden], #tenvik-update-notes[hidden], #tenvik-update-progress[hidden] { display:none !important; }",
+        "@media (max-width:520px) { #${rootId} { right:12px; bottom:12px; } }"
+      ].join("\\n");
       document.head.appendChild(style);
 
       root = document.createElement("div");
       root.id = rootId;
-      root.innerHTML = `
-        <section id="tenvik-update-panel" hidden role="status" aria-live="polite">
-          <header id="tenvik-update-heading">
-            <div><strong>Tenvik updates</strong><span id="tenvik-update-current"></span></div>
-            <button id="tenvik-update-close" type="button" aria-label="Close update centre">×</button>
-          </header>
-          <div id="tenvik-update-content">
-            <p id="tenvik-update-title">Keep Tenvik up to date</p>
-            <p id="tenvik-update-description">Tenvik checks for updates automatically.</p>
-            <pre id="tenvik-update-notes" hidden></pre>
-            <div id="tenvik-update-progress" hidden><div id="tenvik-update-progress-fill"></div></div>
-            <div id="tenvik-update-actions">
-              <button id="tenvik-update-check" type="button">Check for updates</button>
-              <button id="tenvik-update-download" class="primary" type="button" hidden>Download update</button>
-              <button id="tenvik-update-install" class="primary" type="button" hidden>Restart &amp; install</button>
-            </div>
-          </div>
-        </section>
-        <button id="tenvik-update-toggle" type="button"><span id="tenvik-update-dot"></span>Updates</button>
-      `;
+      root.innerHTML = [
+        '<section id="tenvik-update-panel" hidden role="status" aria-live="polite">',
+        '<header id="tenvik-update-heading"><div><strong>Tenvik updates</strong><span id="tenvik-update-current"></span></div><button id="tenvik-update-close" type="button" aria-label="Close update centre">×</button></header>',
+        '<div id="tenvik-update-content">',
+        '<p id="tenvik-update-title">Keep Tenvik up to date</p>',
+        '<p id="tenvik-update-description">Tenvik checks for updates automatically.</p>',
+        '<pre id="tenvik-update-notes" hidden></pre>',
+        '<div id="tenvik-update-progress" hidden><div id="tenvik-update-progress-fill"></div></div>',
+        '<div id="tenvik-update-actions">',
+        '<button id="tenvik-update-check" type="button">Check for updates</button>',
+        '<button id="tenvik-update-download" class="primary" type="button" hidden>Download update</button>',
+        '<button id="tenvik-update-install" class="primary" type="button" hidden>Restart &amp; install</button>',
+        '</div></div></section>',
+        '<button id="tenvik-update-toggle" type="button"><span id="tenvik-update-dot"></span>Updates</button>'
+      ].join("");
       document.body.appendChild(root);
 
       const panel = root.querySelector("#tenvik-update-panel");
