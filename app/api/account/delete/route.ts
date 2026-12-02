@@ -92,12 +92,12 @@ export async function POST(request: Request) {
 
   // The last administrator of any organisation cannot be deleted.
   const memberships = await prisma.tenantMembership.findMany({
-    where: { identityId: identity.id, status: "active" },
+    where: { identityId: identity.id },
     select: { tenantId: true, role: true },
   });
 
   for (const membership of memberships) {
-    if (membership.role !== "admin") continue;
+    if (membership.status !== "active" || membership.role !== "admin") continue;
 
     const administrators = await prisma.tenantMembership.count({
       where: { tenantId: membership.tenantId, role: "admin", status: "active" },
@@ -173,7 +173,12 @@ export async function POST(request: Request) {
     // organisation context rather than relying on an unscoped bulk delete.
     for (const tenantId of tenantIds) {
       await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-      await tx.staffUser.deleteMany({ where: { identityId: identity.id, tenantId } });
+      await tx.staffUser.deleteMany({
+        where: {
+          tenantId,
+          OR: [{ identityId: identity.id }, { email: identity.email }],
+        },
+      });
       await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
     }
     await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
