@@ -104,6 +104,56 @@ CREATE POLICY audit_logs_tenant_isolation ON audit_logs
     )
   );
 
+DROP POLICY IF EXISTS audit_logs_anonymise_self ON audit_logs;
+CREATE POLICY audit_logs_anonymise_self ON audit_logs
+  FOR UPDATE TO app_user
+  USING (
+    actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+  )
+  WITH CHECK (
+    actor_identity_id IS NULL
+    AND actor_staff_id IS NULL
+    AND ip IS NULL
+    AND user_agent IS NULL
+    AND request_id IS NULL
+  );
+
+-- The only permitted audit-log update is anonymising the actor metadata of
+-- the identity performing account deletion. This trigger keeps the event,
+-- target, role, timestamps and before/after evidence immutable.
+CREATE OR REPLACE FUNCTION prevent_audit_log_rewrite()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+BEGIN
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.actor_role IS DISTINCT FROM OLD.actor_role
+     OR NEW.action IS DISTINCT FROM OLD.action
+     OR NEW.entity IS DISTINCT FROM OLD.entity
+     OR NEW.entity_id IS DISTINCT FROM OLD.entity_id
+     OR NEW.before IS DISTINCT FROM OLD.before
+     OR NEW.after IS DISTINCT FROM OLD.after
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'audit log evidence is immutable';
+  END IF;
+  IF NEW.actor_identity_id IS NOT NULL
+     OR NEW.actor_staff_id IS NOT NULL
+     OR NEW.ip IS NOT NULL
+     OR NEW.user_agent IS NOT NULL
+     OR NEW.request_id IS NOT NULL THEN
+    RAISE EXCEPTION 'audit actor metadata may only be cleared';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS audit_log_anonymisation_only ON audit_logs;
+CREATE TRIGGER audit_log_anonymisation_only
+  BEFORE UPDATE ON audit_logs
+  FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_rewrite();
+
 DROP POLICY IF EXISTS audit_logs_tenant_insert ON audit_logs;
 CREATE POLICY audit_logs_tenant_insert ON audit_logs
   FOR INSERT TO app_user
