@@ -274,30 +274,41 @@ async function main() {
     },
   }));
   const anonymisedActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
-    tx.auditLog.updateMany({
-      where: { tenantId: TENANT_A, actorIdentityId: PLATFORM_ADMIN },
-      data: { actorIdentityId: null, actorStaffId: null, ip: null, userAgent: null, requestId: null },
-    }),
+    tx.$executeRaw`
+      UPDATE audit_logs
+         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
+       WHERE tenant_id = ${TENANT_A}::uuid
+         AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
+    `,
   );
   const anonymisedRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: tenantAuditAction } }),
   );
   if (
-    anonymisedActor.count < 1 ||
-    anonymisedRows.some((row) => row.actorIdentityId !== null || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
+    anonymisedActor < 1 ||
+    anonymisedRows.some((row) => row.actorIdentityId !== PLATFORM_ADMIN || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
   ) {
     problems.push("an identity could not safely anonymise its own audit actor metadata");
   }
-  await prisma.$transaction(async (tx) => {
+  const anonymisedDeletionEvent = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
-    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, actor_identity_id, actor_role, action, entity, entity_id, after) VALUES (NULL, ${PLATFORM_ADMIN}::uuid, 'identity_owner', ${platformAuditAction}, 'identity', NULL, '{"organisations":1}'::jsonb)`;
+    return tx.$executeRaw`
+      INSERT INTO audit_logs
+        (tenant_id, actor_identity_id, actor_role, action, entity, entity_id, ip, user_agent, request_id, after)
+      VALUES
+        (NULL, ${PLATFORM_ADMIN}::uuid, 'identity_owner', ${platformAuditAction}, 'identity', NULL,
+         '192.0.2.31', 'isolation test', 'platform-audit-cleanup', '{"organisations":1}'::jsonb)
+    `;
   });
-  const anonymisedDeletionEvent = await withIdentity(PLATFORM_ADMIN, (tx) =>
-    tx.auditLog.updateMany({
-      where: { tenantId: null, actorIdentityId: PLATFORM_ADMIN, action: platformAuditAction },
-      data: { actorIdentityId: null, actorStaffId: null, ip: null, userAgent: null, requestId: null },
-    }),
+  const anonymisedPlatformActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.$executeRaw`
+      UPDATE audit_logs
+         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
+       WHERE tenant_id IS NULL
+         AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
+         AND action = ${platformAuditAction}
+    `,
   );
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } } }),
@@ -361,7 +372,7 @@ async function main() {
   if (
     platformAdminEvents.length !== 1 ||
     platformAdminEvents[0]?.tenantId !== null ||
-    anonymisedDeletionEvent.count !== 1
+    anonymisedDeletionEvent !== 1 || anonymisedPlatformActor !== 1
   ) {
     problems.push("platform admin could not read the anonymised account-deletion event");
   }
@@ -468,6 +479,19 @@ async function main() {
 
   await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
+  const deletedIdentityAuditRows = await prisma.auditLog.findMany({
+    where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } },
+    select: { actorIdentityId: true, actorStaffId: true, ip: true, userAgent: true, requestId: true },
+  });
+  if (deletedIdentityAuditRows.some((row) =>
+    row.actorIdentityId !== null ||
+    row.actorStaffId !== null ||
+    row.ip !== null ||
+    row.userAgent !== null ||
+    row.requestId !== null
+  )) {
+    problems.push("identity deletion did not clear the final audit actor foreign keys after metadata anonymisation");
+  }
   const orphanedStaffRows = await withTenant(TENANT_A, (tx) =>
     tx.staffUser.findMany({ where: { identityId: PLATFORM_ADMIN } }),
   );
