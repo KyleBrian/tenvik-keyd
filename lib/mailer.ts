@@ -363,7 +363,7 @@ export function accountCreatedEmail(params: {
     "If you did not request this, ignore this message. Your account email has not changed.",
     "",
     `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
-  ].join("\\n");
+  ].join("\n");
 
   const html = `
 <div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
