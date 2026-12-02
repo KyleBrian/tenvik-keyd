@@ -131,6 +131,8 @@ stringData:
   # MOBILESASA_API_TOKEN: ""
   # MOBILESASA_SENDER_ID: ""
   # MOBILESASA_OTP_SENDER_ID: ""
+  # MOBILESASA_DLR_CALLBACK_URL: "https://your-app.example/api/webhooks/mobilesasa/dlr"
+  # MOBILESASA_WEBHOOK_SECRET: ""
   # AFRICASTALKING_USERNAME: ""
   # AFRICASTALKING_API_KEY: ""
   # ROUTEROS_USER: ""
