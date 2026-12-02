@@ -56,7 +56,7 @@ function renderUpdateCentre() {
         "#tenvik-update-actions button.primary { border-color:#72e6bc; background:#72e6bc; color:#07110d; }",
         "#tenvik-update-actions button[hidden], #tenvik-update-notes[hidden], #tenvik-update-progress[hidden] { display:none !important; }",
         "@media (max-width:520px) { #${rootId} { right:12px; bottom:12px; } }"
-      ].join("\\n");
+      ].join("");
       document.head.appendChild(style);
 
       root = document.createElement("div");
@@ -145,11 +145,11 @@ function getReleaseNotes(notes) {
       .map((entry) => {
         if (typeof entry === "string") return entry;
         if (!entry || typeof entry !== "object") return "";
-        const version = entry.version ? `Version ${entry.version}\n` : "";
+        const version = entry.version ? "Version " + entry.version + ": " : "";
         return `${version}${entry.note || ""}`;
       })
       .filter(Boolean)
-      .join("\n\n")
+      .join("  ")
       .slice(0, 5000);
   }
   return "";
