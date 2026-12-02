@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { cookies } from "next/headers";
 import { json } from "@/lib/http";
 import { apiIdentity } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { normaliseEmail } from "@/lib/identity";
+import { consumeIdentityToken } from "@/lib/auth/tokens";
+import { blockAuth0User, deleteAuth0User, unblockAuth0User } from "@/lib/auth0-management";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +62,32 @@ export async function POST(request: Request) {
   const limited = await limit(request, BUDGETS.forgotPassword, {});
   if (limited) return limited;
 
+  const cookieStore = await cookies();
+  const approvalToken = cookieStore.get("tenvik_delete_confirm")?.value;
+  if (!approvalToken) {
+    return json(
+      { error: "reauth_required", message: "Confirm your identity with Auth0 before deleting your account." },
+      { status: 403 },
+    );
+  }
+
+  const approval = await consumeIdentityToken({
+    token: approvalToken,
+    purposes: ["delete_account_confirm"],
+  });
+  cookieStore.delete("tenvik_delete_confirm");
+  if (!approval || approval.identityId !== session.identityId) {
+    return json(
+      { error: "reauth_expired", message: "Your confirmation has expired. Start the deletion process again." },
+      { status: 403 },
+    );
+  }
+
   const prisma = getPrisma();
 
   const identity = await prisma.identity.findUnique({
     where: { id: session.identityId },
-    select: { id: true, email: true },
+    select: { id: true, email: true, auth0UserId: true },
   });
 
   if (!identity) {
@@ -104,7 +128,19 @@ export async function POST(request: Request) {
 
   const tenantIds = memberships.map((membership) => membership.tenantId);
 
-  await prisma.$transaction(async (tx) => {
+  if (!identity.auth0UserId) {
+    return json(
+      { error: "auth0_link_missing", message: "This account is not linked to Auth0 and needs support before deletion." },
+      { status: 409 },
+    );
+  }
+
+  // Block the Auth0 account first so a failed cleanup can never leave an
+  // active credential that silently recreates a deleted Tenvik identity.
+  await blockAuth0User(identity.auth0UserId);
+
+  try {
+    await prisma.$transaction(async (tx) => {
     await tx.session.deleteMany({ where: { identityId: identity.id } });
     await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
     await tx.staffUser.deleteMany({ where: { identityId: identity.id } });
@@ -128,7 +164,29 @@ export async function POST(request: Request) {
     });
 
     await tx.identity.delete({ where: { id: identity.id } });
-  });
+    });
+  } catch (error) {
+    try {
+      await unblockAuth0User(identity.auth0UserId);
+    } catch (unblockError) {
+      console.error("[account/delete] failed to roll back Auth0 block", unblockError);
+    }
+    throw error;
+  }
 
+  try {
+    await deleteAuth0User(identity.auth0UserId);
+  } catch (error) {
+    // The Auth0 account remains blocked. Do not unblock it after local
+    // deletion; doing so would allow a fresh login to create a new identity.
+    console.error("[account/delete] Auth0 deletion pending for blocked user", error);
+    cookieStore.delete("tenvik_delete_confirm");
+    return json(
+      { ok: true, deleted: true, auth0CleanupPending: true },
+      { status: 202 },
+    );
+  }
+
+  cookieStore.delete("tenvik_delete_confirm");
   return json({ ok: true, deleted: true });
 }
