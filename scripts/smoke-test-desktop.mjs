@@ -44,11 +44,12 @@ let nextId = 1;
 function evaluate(expression) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
+    let onMessage;
     const timer = setTimeout(() => {
-      socket.removeEventListener("message", onMessage);
+      if (onMessage) socket.removeEventListener("message", onMessage);
       reject(new Error("Timed out evaluating the desktop page."));
     }, 5_000);
-    const onMessage = (event) => {
+    onMessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.id !== id) return;
       clearTimeout(timer);
