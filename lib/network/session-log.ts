@@ -416,7 +416,7 @@ export async function recordSessions(
             if (lastSample) {
               await tx.usageCounterSample.update({
                 where: { id: lastSample.id },
-                data: { sessionEndedAt: endedAt },
+                data: { sessionEndedAt: endedAt, isIncomplete: true },
               });
             }
           }
