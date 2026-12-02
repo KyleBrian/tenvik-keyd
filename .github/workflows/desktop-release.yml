@@ -254,5 +254,12 @@ jobs:
             release/*.AppImage
             release/latest-linux.yml
             release/SHA256SUMS-Linux.txt
+          append_body: true
+          body: |
+            ## Linux
+            - **Linux:** download the versioned AppImage, make it executable, and launch it.
+            - **Checksums:** verify the AppImage with `SHA256SUMS-Linux.txt`.
+
+            The Linux package is built and smoke-tested independently. If the Windows build did not succeed, this release may contain Linux assets only.
         env:
           GITHUB_TOKEN: ${{ github.token }}
