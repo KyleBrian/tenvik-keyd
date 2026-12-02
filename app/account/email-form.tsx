@@ -6,8 +6,7 @@ import { Button } from "@/components/ui";
 /**
  * Change the email address.
  *
- * The link goes to the old address AND the new one, so somebody who
- * controls only one of them cannot finish the change.
+ * Separate verification links go to the current and new addresses. Both\n * must be confirmed before the account email changes.
  */
 export function EmailForm({ currentEmail }: { currentEmail: string }) {
   const [email, setEmail] = useState("");
@@ -50,8 +49,7 @@ export function EmailForm({ currentEmail }: { currentEmail: string }) {
     return (
       <div className="rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5">
         <p className="text-[13px] leading-relaxed text-zinc-200">
-          If that address can be used, we have sent a confirmation link to it
-          and to {currentEmail}. Open it to finish the change.
+          If the address can be used, we have sent separate verification links to\n          {currentEmail} and the new address. Both mailboxes must confirm before\n          your sign-in email changes.
         </p>
       </div>
     );
