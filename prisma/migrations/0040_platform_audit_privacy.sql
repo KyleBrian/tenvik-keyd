@@ -25,7 +25,7 @@ ALTER TABLE audit_logs NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitations NO FORCE ROW LEVEL SECURITY;
 
-DO $$
+DO $migration$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = 'public' AND table_name = 'audit_logs'
