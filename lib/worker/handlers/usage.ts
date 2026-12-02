@@ -785,8 +785,41 @@ async function enforceLocalAuthFairUse(
     }
   }
 
+  // Suspended or deleted subscriptions are absent from the enforcement
+  // state. Sweep only queues carrying this tenant's explicit ownership
+  // marker so a stale fair-use queue cannot survive account suspension.
+  const activeUsernames = new Set(state.map((subscription) => subscription.radiusUsername));
+  const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
+  for (const router of routerIds) {
+    const resolved = await resolveRouter(ctx.tenantId, router.id);
+    if (!resolved.ok) continue;
+    const client = new RouterOsClient({
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+      timeoutMs: 10_000,
+    });
+    try {
+      await client.login();
+      const queues = await client.listSimpleQueues();
+      for (const queue of queues) {
+        const comment = queue.comment ?? "";
+        if (!comment.startsWith(orphanPrefix)) continue;
+        const owner = comment.slice(orphanPrefix.length);
+        if (activeUsernames.has(owner) || !queue.name) continue;
+        await client.removeSimpleQueue(queue.name);
+        restored++;
+      }
+    } catch (error) {
+      problems.push(`Router ${resolved.router.name}: orphaned fair-use queue cleanup failed (${message(error)})`);
+      failed++;
+    } finally {
+      client.close();
+    }
+  }
+
   const summary =
-    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored, ${noLiveSession} over-cap subscribers offline, ${failed} failed.`;
+    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored/cleaned, ${noLiveSession} over-cap subscribers offline, ${failed} failed.`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
