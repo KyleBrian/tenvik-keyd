@@ -31,6 +31,7 @@ export async function GET(request: Request) {
   const consumed = await consumeIdentityToken({
     token: challengeToken,
     purposes: ["delete_account_reauth"],
+    identityId: platformSession.identityId,
   });
   if (!consumed || consumed.identityId !== platformSession.identityId) {
     return seeOther(new URL("/account?deleteError=expired", request.url));
