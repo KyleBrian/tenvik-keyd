@@ -10,8 +10,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(NativeAuthPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        NativeAuthPlugin.handleCallback(this, getIntent());
 
         // Keep Android's system Back action inside the app's navigation history.
         // If there is no page to return to, close the activity normally.
@@ -28,6 +30,13 @@ public class MainActivity extends BridgeActivity {
                 finish();
             }
         });
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        NativeAuthPlugin.handleCallback(this, intent);
     }
 
     @Override

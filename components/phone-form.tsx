@@ -2,7 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 
-export function PhoneForm({ next }: { next: string | null }) {
+export function PhoneForm({
+  next,
+  nativeIntent,
+}: {
+  next: string | null;
+  nativeIntent: string | null;
+}) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +34,7 @@ export function PhoneForm({ next }: { next: string | null }) {
 
       const bridge = new URL("/api/auth/bridge", window.location.origin);
       if (next) bridge.searchParams.set("next", next);
+      if (nativeIntent) bridge.searchParams.set("native_intent", nativeIntent);
       window.location.assign(bridge.toString());
     } catch {
       setError("We could not reach the server. Check your connection and try again.");

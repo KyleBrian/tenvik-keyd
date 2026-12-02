@@ -1,4 +1,5 @@
 import { auth0BridgeReturnTo } from "@/lib/return-to";
+import { NativeAppSignIn } from "@/components/native-app-signin";
 
 export function OperatorSignIn({
   error,
@@ -12,6 +13,7 @@ export function OperatorSignIn({
 
   return (
     <div className="space-y-5">
+      <NativeAppSignIn />
       {error ? (
         <p
           role="alert"

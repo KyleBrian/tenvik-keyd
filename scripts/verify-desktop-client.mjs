@@ -14,6 +14,10 @@ const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
+const nativeAuth = readFileSync(join("lib", "native-auth.ts"), "utf8");
+const nativeStart = readFileSync(join("app", "api", "auth", "native", "start", "route.ts"), "utf8");
+const nativeExchange = readFileSync(join("app", "api", "auth", "native", "exchange", "route.ts"), "utf8");
+const authBridge = readFileSync(join("app", "api", "auth", "bridge", "route.ts"), "utf8");
 
 function readPngDimensions(filePath) {
   const image = readFileSync(filePath);
@@ -80,6 +84,33 @@ assert.match(main, /fileURLToPath\(sender\) === offlinePagePath/, "The bundled o
 assert.match(main, /updateDownloaded \|\| updateDownloadInProgress \|\| updateCheckInProgress/, "Periodic checks must not replace a downloading or ready update state.");
 assert.ok(!main.includes('state.status === "idle"'), "Opening the update centre must not trigger a stale-state automatic check.");
 assert.match(main, /renderUpdateCentre\(\)/, "Desktop must render the update centre in its application window.");
+assert.match(main, /setAsDefaultProtocolClient\(["']tenvik["']\)/, "Desktop must register the Tenvik authentication callback protocol.");
+assert.match(main, /requestSingleInstanceLock/, "Desktop must route authentication callbacks to the running application instance.");
+assert.match(main, /safeStorage\.encryptString/, "Desktop PKCE verifiers must be encrypted with operating-system storage.");
+assert.match(main, /getSelectedStorageBackend\?\.\(\) === "basic_text"/, "Linux must reject Electron's insecure basic_text storage backend.");
+assert.match(main, /api\/auth\/native\/start/, "Desktop sign-in must start the browser PKCE handoff.");
+assert.match(main, /api\/auth\/native\/exchange/, "Desktop sign-in must exchange the one-time handoff code.");
+assert.match(main, /cookies\.set\(/, "Desktop must install the returned session as an HTTP-only application cookie.");
+
+const nativeCallbackStart = main.indexOf("async function handleNativeCallback");
+const callbackStateGuard = main.indexOf("pending.state !== state", nativeCallbackStart);
+const verifierRemoval = main.indexOf("fs.unlink(nativeVerifierPath)", nativeCallbackStart);
+assert.ok(nativeCallbackStart >= 0 && callbackStateGuard > nativeCallbackStart && verifierRemoval > callbackStateGuard, "Desktop must validate callback state before consuming the pending verifier.");
+assert.match(main, /nativeCallbackInProgress/, "Desktop must serialize callback handling to prevent concurrent verifier consumption.");
+assert.match(authBridge, /native_intent/, "The Auth0 bridge must require the callback-specific native intent nonce.");
+assert.match(nativeStart, /native_intent/, "The native login start route must bind its Auth0 return destination to a unique intent nonce.");
+assert.match(preload, /startNativeLogin/, "The restricted preload bridge must expose the desktop sign-in action.");
+assert.match(nativeAuth, /withIdentity/, "Native handoff codes must be created under the owning identity's RLS context.");
+assert.match(nativeAuth, /withToken/, "Native handoff exchange must prove possession of the one-time code.");
+assert.match(nativeAuth, /updateMany\(/, "Native handoff consumption must be atomic and single-use.");
+assert.match(nativeAuth, /expiresAt:\s*\{\s*gt:/, "Expired native handoff codes must be rejected.");
+assert.match(nativeAuth, /set_config\('app\.identity_id'/, "Native exchange must set identity RLS context before membership checks.");
+assert.match(nativeStart, /tenvik_native_login/, "Native login intent must be stored in a short-lived HTTP-only cookie.");
+assert.match(nativeStart, /returnTo/, "Native login must return through the existing Auth0 bridge.");
+assert.match(nativeExchange, /exchangeNativeHandoff/, "The exchange endpoint must use the PKCE-bound handoff service.");
+assert.match(authBridge, /tenvik:\/\/auth\/callback/, "Auth0 must return a one-time code to the registered app protocol.");
+assert.match(authBridge, /createNativeHandoff/, "Only a verified Auth0 identity may receive a native handoff code.");
+assert.doesNotMatch(authBridge, /searchParams\.set\(["']token["']/, "The session token must never be placed in the callback URL.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
 assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");

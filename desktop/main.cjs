@@ -1,6 +1,8 @@
 const path = require("node:path");
+const fs = require("node:fs/promises");
+const { randomBytes, createHash } = require("node:crypto");
 const { fileURLToPath } = require("node:url");
-const { app, BrowserWindow, shell, ipcMain } = require("electron");
+const { app, BrowserWindow, shell, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 
@@ -13,6 +15,16 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 
 const trustedOrigin = parsedAppUrl.origin;
 const offlinePagePath = path.join(__dirname, "offline.html");
+const nativeVerifierPath = path.join(app.getPath("userData"), "native-login.bin");
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+let pendingNativeSession = null;
+let nativeCallbackInProgress = false;
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.setAsDefaultProtocolClient("tenvik");
+}
 const updateCheckIntervalMs = 4 * 60 * 60 * 1000;
 let mainWindow = null;
 let updateCheckInProgress = false;
@@ -25,6 +37,153 @@ let updateInterval = null;
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.allowPrerelease = false;
+
+function hasSecureNativeStorage() {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+
+  // Electron's Linux basic_text backend is not protected by the user's
+  // desktop keyring. Refuse native handoff rather than persist a verifier
+  // encrypted with a predictable fallback key.
+  if (
+    process.platform === "linux" &&
+    safeStorage.getSelectedStorageBackend?.() === "basic_text"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+async function startNativeLogin() {
+  if (!hasSecureNativeStorage()) {
+    throw new Error("Secure operating-system storage is unavailable. Use the browser sign-in instead.");
+  }
+
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const state = randomBytes(32).toString("base64url");
+  const pending = { verifier, state, createdAt: Date.now() };
+
+  await fs.mkdir(path.dirname(nativeVerifierPath), { recursive: true });
+  await fs.writeFile(nativeVerifierPath, safeStorage.encryptString(JSON.stringify(pending)), {
+    mode: 0o600,
+  });
+
+  const loginUrl = new URL("/api/auth/native/start", trustedOrigin);
+  loginUrl.searchParams.set("platform", "desktop");
+  loginUrl.searchParams.set("challenge", challenge);
+  loginUrl.searchParams.set("state", state);
+  await shell.openExternal(loginUrl.toString());
+}
+
+async function handleNativeCallback(rawUrl) {
+  let callback;
+  try {
+    callback = new URL(rawUrl);
+  } catch {
+    return;
+  }
+
+  if (
+    callback.protocol !== "tenvik:" ||
+    callback.hostname !== "auth" ||
+    callback.pathname !== "/callback"
+  ) {
+    return;
+  }
+
+  const code = callback.searchParams.get("code");
+  const state = callback.searchParams.get("state");
+  if (!code || !state || !hasSecureNativeStorage() || nativeCallbackInProgress) return;
+  nativeCallbackInProgress = true;
+
+  let pending;
+  try {
+    const encrypted = await fs.readFile(nativeVerifierPath);
+    pending = JSON.parse(safeStorage.decryptString(encrypted));
+  } catch {
+    nativeCallbackInProgress = false;
+    return;
+  }
+
+  // Validate the callback before consuming the pending verifier. A stray
+  // custom-scheme invocation must not cancel a legitimate login attempt.
+  if (
+    typeof pending.verifier !== "string" ||
+    typeof pending.state !== "string" ||
+    pending.state !== state ||
+    !Number.isFinite(pending.createdAt) ||
+    Date.now() - pending.createdAt > 10 * 60 * 1000
+  ) {
+    nativeCallbackInProgress = false;
+    return;
+  }
+
+  try {
+    await fs.unlink(nativeVerifierPath);
+  } catch {
+    nativeCallbackInProgress = false;
+    return;
+  }
+
+  try {
+    const response = await fetch(new URL("/api/auth/native/exchange", trustedOrigin), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, verifier: pending.verifier, state }),
+    });
+    if (!response.ok) throw new Error("The sign-in handoff expired. Start sign-in again.");
+
+    const result = await response.json();
+    if (
+      typeof result.token !== "string" ||
+      typeof result.expiresAt !== "string" ||
+      typeof result.redirectTo !== "string" ||
+      !result.redirectTo.startsWith("/") ||
+      result.redirectTo.startsWith("//")
+    ) {
+      throw new Error("The sign-in service returned an invalid session.");
+    }
+
+    pendingNativeSession = result;
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow();
+    } else {
+      await applyNativeSession(mainWindow, result);
+    }
+  } catch (error) {
+    console.error("Tenvik native sign-in failed:", error);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(
+        "tenvik:native-login-error",
+        "Tenvik could not complete the secure sign-in handoff. Start sign-in again.",
+      );
+    }
+  } finally {
+    nativeCallbackInProgress = false;
+  }
+}
+
+async function applyNativeSession(window, result) {
+  const expiresAt = new Date(result.expiresAt).getTime() / 1000;
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() / 1000) {
+    throw new Error("The native sign-in session has expired.");
+  }
+
+  await window.webContents.session.cookies.set({
+    url: trustedOrigin,
+    name: "isp_session",
+    value: result.token,
+    path: "/",
+    httpOnly: true,
+    secure: parsedAppUrl.protocol === "https:",
+    sameSite: "lax",
+    expirationDate: expiresAt,
+  });
+
+  pendingNativeSession = null;
+  await window.loadURL(new URL(result.redirectTo, trustedOrigin).toString());
+}
 
 function renderUpdateCentre() {
   if (!mainWindow || mainWindow.isDestroyed() || !lastUpdateStatus) return;
@@ -307,6 +466,20 @@ autoUpdater.on("error", (error) => {
   console.error("Tenvik desktop update error:", error);
 });
 
+ipcMain.on("tenvik:native-login", (event) => {
+  if (isTrustedSender(event)) {
+    void startNativeLogin().catch((error) => {
+      console.error("Unable to start Tenvik native sign-in:", error);
+      event.sender.send(
+        "tenvik:native-login-error",
+        error instanceof Error && error.message.includes("Secure operating-system storage")
+          ? error.message
+          : "Tenvik could not open the system browser. Please try again.",
+      );
+    });
+  }
+});
+
 ipcMain.on("tenvik:update-check", (event) => {
   if (isTrustedSender(event)) void checkForUpdates(true);
 });
@@ -431,13 +604,38 @@ function createWindow() {
     if (mainWindow === window) mainWindow = null;
   });
 
-  void window.loadURL(parsedAppUrl.toString()).catch((error) => {
-    console.error("Unable to load the Tenvik application:", error);
-    showOfflinePage();
-  });
+  void (async () => {
+    try {
+      if (pendingNativeSession) {
+        await applyNativeSession(window, pendingNativeSession);
+      } else {
+        await window.loadURL(parsedAppUrl.toString());
+      }
+    } catch (error) {
+      console.error("Unable to load the Tenvik application:", error);
+      showOfflinePage();
+    }
+  })();
 }
 
+app.on("second-instance", (_event, commandLine) => {
+  const callback = commandLine.find((argument) => argument.startsWith("tenvik://"));
+  if (callback) void handleNativeCallback(callback);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+app.on("open-url", (event, url) => {
+  event.preventDefault();
+  void handleNativeCallback(url);
+});
+
 app.whenReady().then(() => {
+  const initialCallback = process.argv.find((argument) => argument.startsWith("tenvik://"));
+  if (initialCallback) void handleNativeCallback(initialCallback);
+
   if (process.platform === "win32") {
     app.setAppUserModelId("ke.co.tenvik.desktop");
   }

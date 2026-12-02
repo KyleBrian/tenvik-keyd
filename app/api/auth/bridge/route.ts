@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { auth0 } from "@/lib/auth0";
+import { createNativeHandoff } from "@/lib/native-auth";
+import { parseNativeIntentCookie } from "@/lib/native-auth-intent";
 import {
   createSession,
   requestContext,
@@ -24,6 +27,38 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const NATIVE_INTENT_COOKIE = "tenvik_native_login";
+
+async function nativeIntent(req: Request) {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(NATIVE_INTENT_COOKIE)?.value;
+  const callbackNonce = new URL(req.url).searchParams.get("native_intent");
+  return parseNativeIntentCookie(raw, callbackNonce);
+}
+
+function nativeCallback(code: string, state: string): URL {
+  const callback = new URL("tenvik://auth/callback");
+  callback.searchParams.set("code", code);
+  callback.searchParams.set("state", state);
+  return callback;
+}
+
+function nativeHandoffRedirect(
+  req: Request,
+  code: string,
+  state: string,
+) {
+  const response = seeOther(nativeCallback(code, state));
+  response.cookies.set(NATIVE_INTENT_COOKIE, "", {
+    httpOnly: true,
+    secure: new URL(req.url).protocol === "https:",
+    sameSite: "lax",
+    path: "/api/auth/bridge",
+    maxAge: 0,
+  });
+  return response;
+}
+
 function signInFailure(req: Request, message: string, next: string | null) {
   const url = new URL("/login", req.url);
   url.searchParams.set("error", message);
@@ -31,9 +66,14 @@ function signInFailure(req: Request, message: string, next: string | null) {
   return seeOther(url);
 }
 
-function phoneOnboardingUrl(req: Request, next: string | null): URL {
+function phoneOnboardingUrl(
+  req: Request,
+  next: string | null,
+  nativeNonce: string | null,
+): URL {
   const url = new URL("/onboarding/phone", req.url);
   if (next) url.searchParams.set("next", next);
+  if (nativeNonce) url.searchParams.set("native_intent", nativeNonce);
   return url;
 }
 
@@ -78,12 +118,13 @@ export async function GET(req: Request) {
     throw error;
   }
 
+  const native = await nativeIntent(req);
   const identity = await getPrisma().identity.findUnique({
     where: { id: identityId },
     select: { phone: true },
   });
   if (!identity?.phone) {
-    return seeOther(phoneOnboardingUrl(req, next));
+    return seeOther(phoneOnboardingUrl(req, next, native?.nonce ?? null));
   }
 
   const ctx = await requestContext();
@@ -95,9 +136,21 @@ export async function GET(req: Request) {
   );
 
   if (!chosen) {
-    const { token, expiresAt } = await createSession({ identityId, ...ctx });
     await recordLoginAttempt({ email, ip, userAgent, ok: true });
 
+    if (native) {
+      const code = await createNativeHandoff({
+        identityId,
+        challenge: native.challenge,
+        state: native.state,
+        platform: native.platform,
+        tenantId: null,
+        staffUserId: null,
+      });
+      return nativeHandoffRedirect(req, code, native.state);
+    }
+
+    const { token, expiresAt } = await createSession({ identityId, ...ctx });
     const res = seeOther(new URL(next ?? "/organisations", req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;
@@ -118,6 +171,32 @@ export async function GET(req: Request) {
       "Your access to that organisation is not active.",
       next,
     );
+  }
+
+  if (native) {
+    const code = await createNativeHandoff({
+      identityId,
+      challenge: native.challenge,
+      state: native.state,
+      platform: native.platform,
+      tenantId: chosen.tenantId,
+      staffUserId: staff.id,
+    });
+
+    await getPrisma().staffUser.update({
+      where: { id: staff.id },
+      data: { lastLoginAt: new Date() },
+    });
+    await recordOrganisationUse(identityId, chosen.tenantId);
+    await recordLoginAttempt({
+      tenantId: chosen.tenantId,
+      email,
+      ip,
+      userAgent,
+      ok: true,
+    });
+
+    return nativeHandoffRedirect(req, code, native.state);
   }
 
   const { token, expiresAt } = await createSession({
