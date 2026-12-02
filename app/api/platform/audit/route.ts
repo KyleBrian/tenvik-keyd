@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiIdentity } from "@/lib/auth";
 import { withPlatformAdmin } from "@/lib/db";
+import { limit, BUDGETS } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +12,16 @@ export const dynamic = "force-dynamic";
  * Sensitive before/after payloads and contact details are deliberately not
  * returned.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const session = await apiIdentity();
   if (!session) {
     return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   }
+
+  const limited = await limit(request, BUDGETS.general, {
+    identityId: session.identityId,
+  });
+  if (limited) return limited;
 
   try {
     const events = await withPlatformAdmin(session.identityId, (tx) =>
