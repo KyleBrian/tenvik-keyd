@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { OperatorSignIn } from "@/components/operator-signin";
 import { SiteShell } from "@/components/site";
+import { safeReturnTo } from "@/lib/return-to";
 
 export const metadata: Metadata = {
   title: "Operator sign in — Tenvik",
@@ -10,9 +11,10 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const params = await searchParams;
+  const next = safeReturnTo(params.next);
 
   return (
     <SiteShell>
@@ -28,7 +30,7 @@ export default async function LoginPage({
           </p>
 
           <div className="mt-8 rounded-2xl border border-site-hair bg-site-panel p-5 shadow-site sm:p-7">
-            <OperatorSignIn error={params.error} />
+            <OperatorSignIn error={params.error} next={next} />
           </div>
 
           <p className="mt-5 text-center text-[13px] text-site-faint">
