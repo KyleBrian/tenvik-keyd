@@ -172,10 +172,11 @@ test("creates a session only after revalidating active tenant membership", async
   assert.equal(result.token.length, 43);
   assert.ok(result.expiresAt.getTime() > Date.now());
   assert.deepEqual(fixture.contexts, [identityId, tenantId]);
-  assert.ok(fixture.sessionData);
-  assert.equal(fixture.sessionData.identityId, identityId);
-  assert.equal(fixture.sessionData.tenantId, tenantId);
-  assert.equal(fixture.sessionData.staffUserId, staffUserId);
-  assert.equal(fixture.sessionData.userAgent, "Tenvik Android");
-  assert.equal(fixture.sessionData.ipAddress, "192.0.2.10");
+  const sessionData = fixture.sessionData;
+  assert.ok(sessionData);
+  assert.equal(sessionData.identityId, identityId);
+  assert.equal(sessionData.tenantId, tenantId);
+  assert.equal(sessionData.staffUserId, staffUserId);
+  assert.equal(sessionData.userAgent, "Tenvik Android");
+  assert.equal(sessionData.ipAddress, "192.0.2.10");
 });
