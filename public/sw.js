@@ -37,9 +37,16 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API responses, Auth0 callbacks, session endpoints or pages.
-  // In particular, do not persist subscriber or operator data on shared
-  // devices. The offline page is the only navigation fallback.
+  // Never intercept API or authentication routes. In particular, do not
+  // persist subscriber or operator data on shared devices. The offline page
+  // is the only navigation fallback for ordinary page navigation.
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/auth/")
+  ) {
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(async () => {
@@ -53,13 +60,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (
-    url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/auth/") ||
-    url.pathname.startsWith("/_next/image")
-  ) {
-    return;
-  }
+  if (url.pathname.startsWith("/_next/image")) return;
 
   const isImmutableAsset =
     url.pathname.startsWith("/_next/static/") ||
