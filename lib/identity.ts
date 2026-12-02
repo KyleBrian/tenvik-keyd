@@ -392,14 +392,30 @@ export async function ensureAuth0Identity(params: {
           throw new Auth0IdentityConflict();
         }
 
-        await tx.identity.update({
-          where: { id: byEmail.id },
+        // Compare-and-set prevents two different Auth0 subjects racing to
+        // claim the same unlinked legacy identity by email.
+        const linked = await tx.identity.updateMany({
+          where: { id: byEmail.id, auth0UserId: null },
           data: {
             auth0UserId,
             fullName: params.fullName,
             emailVerifiedAt: new Date(),
           },
         });
+
+        if (linked.count === 0) {
+          const current = await tx.identity.findUnique({
+            where: { id: byEmail.id },
+            select: { auth0UserId: true },
+          });
+          if (current?.auth0UserId !== auth0UserId) {
+            throw new Auth0IdentityConflict();
+          }
+          await tx.identity.update({
+            where: { id: byEmail.id },
+            data: { fullName: params.fullName, emailVerifiedAt: new Date() },
+          });
+        }
         return byEmail.id;
       }
 
