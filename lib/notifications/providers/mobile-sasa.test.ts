@@ -11,6 +11,7 @@ import type { NotificationRequest } from "../types";
 const config = {
   token: "mbs_test_token",
   senderId: "TENVIK",
+  otpSenderId: "TENVIKOTP",
   timeoutMs: 1_000,
 };
 
@@ -48,7 +49,7 @@ test("Mobile Sasa sends v2 SMS with bearer auth, E.164 phone and stable tracking
   assert.equal(captured?.headers.Authorization, "Bearer mbs_test_token");
   assert.equal(captured?.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(captured?.body ?? "{}"), {
-    senderID: "TENVIK",
+    senderID: "TENVIKOTP",
     phone: "254712345678",
     message: "Your Tenvik code is 1234",
     trackingId: "notification-123",
