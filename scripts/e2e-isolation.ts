@@ -162,9 +162,7 @@ async function main() {
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
     data: { tenantId: TENANT_A, action: tenantAuditAction, entity: "test", entityId: "tenant-a" },
   }));
-  await prisma.auditLog.create({
-    data: { tenantId: null, action: platformAuditAction, entity: "test", entityId: "platform" },
-  });
+  await prisma.$executeRaw`INSERT INTO audit_logs (tenant_id, action, entity, entity_id) VALUES (NULL, ${platformAuditAction}, 'test', 'platform')`;
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
   );
@@ -213,9 +211,7 @@ async function main() {
   await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
     data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false, createdAt: oldAttemptAt },
   }));
-  await prisma.loginAttempt.create({
-    data: { tenantId: null, email: globalAttemptEmail, ip: "192.0.2.11", ok: false, createdAt: oldAttemptAt },
-  });
+  await prisma.$executeRaw`INSERT INTO login_attempts (tenant_id, email, ip, ok, created_at) VALUES (NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt})`;
   const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
     where: { email: { in: [tenantAttemptEmail, globalAttemptEmail] } },
   }));
