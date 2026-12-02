@@ -1248,6 +1248,8 @@ export class RouterOsClient {
     /** "upload/download", both from the client's point of view. */
     maxLimit: string;
     comment?: string;
+    /** Insert before the named queue position; "0" gives it highest priority. */
+    placeBefore?: string;
   }): Promise<RouterOsReply> {
     const words = [
       "/queue/simple/add",
@@ -1256,6 +1258,9 @@ export class RouterOsClient {
       "=max-limit=" + params.maxLimit,
     ];
     if (params.comment) words.push("=comment=" + params.comment);
+    if (params.placeBefore !== undefined) {
+      words.push("=place-before=" + params.placeBefore);
+    }
 
     const res = await this.command(words);
     return this.createdRow(res[0]);
