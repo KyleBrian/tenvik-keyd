@@ -322,11 +322,11 @@ export function accountCreatedEmail(params: {
 /**
  * The email change email.
  *
- * It goes to BOTH the old address and the new one. Somebody who
- * controls only the new address cannot finish the change on their own,
- * and somebody who controls only the old address cannot quietly move
- * the account away from its owner.
- */export function emailChangeEmail(params: {
+ * Each mailbox receives its own purpose-specific proof. The current
+ * address approves moving away; the proposed address proves delivery.
+ * Neither link alone can change the account email.
+ */
+export function emailChangeEmail(params: {
   to: string;
   fullName?: string;
   currentEmail: string;
