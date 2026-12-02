@@ -58,7 +58,7 @@ import {
   type MergedDevice,
 } from "./identity";
 import { expandRange } from "../discover";
-import { staleDiscoveryScopeWhere } from "./staleness";
+import { staleDiscoveryUpdateWhere } from "./staleness";
 
 /** What a discovery run is aimed at. */
 export type DiscoveryScopeKind = "seed" | "site" | "subnet";
@@ -626,6 +626,7 @@ export async function runDiscovery(
 
   const outcomes: CollectorOutcome[] = [];
   let subnetHosts: string[] = [];
+  let subnetResponsiveHosts: string[] = [];
 
   // The site the found devices belong to. A device seen in the neighbour
   // table of a router at Westlands is at Westlands, and inheriting it
@@ -644,7 +645,9 @@ export async function runDiscovery(
         );
       }
       subnetHosts = expanded.hosts;
-      outcomes.push(await collectSubnetSweep({ range: expanded.range }));
+      const sweep = await collectSubnetSweep({ range: expanded.range });
+      subnetResponsiveHosts = sweep.reachableHosts ?? [];
+      outcomes.push(sweep);
     } else {
       const seeds = await seedRoutersFor(tenantId, request);
       if (seeds.length === 0) {
@@ -721,27 +724,24 @@ export async function runDiscovery(
       );
     }
 
-    // Only reconcile stale devices when the run covered a complete scope.
-    // A seed-router run is intentionally excluded: it sees one router's
-    // neighbourhood, not every device at the site. A failed collector also
-    // makes the inventory incomplete, so it must not mark anything offline.
-    const staleScope = staleDiscoveryScopeWhere(
-      request.scope,
-      inferredSiteId,
-      subnetHosts,
-    );
+    // Reconcile only a complete scope. A seed-router run sees only one
+    // router's neighbourhood; a subnet sweep also records hosts that
+    // answered a scanned port but were not identifiable as MikroTik.
     const collectorsComplete =
       outcomes.length > 0 && outcomes.every((outcome) => outcome.ok);
+    const staleWhere = staleDiscoveryUpdateWhere({
+      scope: request.scope,
+      siteId: inferredSiteId,
+      subnetHosts,
+      responsiveHosts: subnetResponsiveHosts,
+      touchedIds: touched,
+      collectorsComplete,
+    });
 
-    if (staleScope && collectorsComplete) {
+    if (staleWhere) {
       await withTenant(tenantId, (tx) =>
         tx.discoveredDevice.updateMany({
-          where: {
-            tenantId,
-            ...staleScope,
-            ...(touched.length > 0 ? { id: { notIn: touched } } : {}),
-            status: { in: ["discovered", "unsupported"] },
-          },
+          where: { tenantId, ...staleWhere },
           data: {
             status: "unreachable",
             statusReason:
