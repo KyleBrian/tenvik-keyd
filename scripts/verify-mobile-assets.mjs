@@ -21,7 +21,7 @@ assert.equal(manifest.display, "standalone", "Web app manifest must request stan
 const androidDispatchInput = androidReleaseWorkflow.match(/workflow_dispatch:[\s\S]*?inputs:[\s\S]*?version:[\s\S]*?(?=\n  pull_request:)/)?.[0] ?? "";
 assert.match(androidDispatchInput, /required:\s*true/, "Manual Android releases must require an explicit version.");
 assert.doesNotMatch(androidDispatchInput, /default:/, "Manual Android releases must not default to an old version.");
-assert.match(androidReleaseWorkflow, /TAG_STATUS=.*git\/ref\/tags\/\$RELEASE_TAG/, "Manual Android releases must refuse an existing tag.");
+assert.match(androidReleaseWorkflow, /TAG_STATUS=[\s\S]*?git\/ref\/tags\/\$RELEASE_TAG/, "Manual Android releases must refuse an existing tag.");
 assert.match(androidReleaseWorkflow, /make_latest:\s*false/, "Android releases must not replace the desktop stable release.");
 assert.equal(manifest.start_url, "/", "Web app manifest must start at the application root.");
 assert.equal(manifest.scope, "/", "Web app manifest scope must cover the application root.");
