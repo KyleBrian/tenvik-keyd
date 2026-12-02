@@ -1306,6 +1306,30 @@ export class RouterOsClient {
     ]);
   }
 
+  /**
+   * Update the target address and rate of an existing simple queue.
+   *
+   * Used by fair-use enforcement when a subscriber reconnects with a new
+   * address. The managed queue is updated in place rather than duplicated.
+   */
+  async setSimpleQueue(params: {
+    name: string;
+    target: string;
+    maxLimit: string;
+  }): Promise<void> {
+    const rows = await this.command(["/queue/simple/print"]);
+    const row = rows.find((r) => r["name"] === params.name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no simple queue named ${params.name}`);
+    }
+    await this.command([
+      "/queue/simple/set",
+      "=.id=" + row[".id"],
+      "=target=" + params.target,
+      "=max-limit=" + params.maxLimit,
+    ]);
+  }
+
   // -------------------------------------------------------------------------
   // Hotspot user profiles
   //
