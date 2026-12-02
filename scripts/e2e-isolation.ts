@@ -208,6 +208,16 @@ async function main() {
   );
   if (!deniedPlatformContext) problems.push("a non-allow-listed identity entered platform-admin context");
   console.log("8. non-allow-listed platform context -> " + (deniedPlatformContext ? "refused" : "ALLOWED"));
+  const forgedPlatformContext = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$executeRaw`SELECT set_config('app.identity_id', ${TENANT_A}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${TENANT_A}, true)`;
+    return tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } });
+  });
+  if (forgedPlatformContext.length !== 0) {
+    problems.push("a forged platform-admin GUC exposed null-tenant audit events");
+  }
+  console.log("9. forged platform-admin context -> " + (forgedPlatformContext.length === 0 ? "denied" : "EXPOSED"));
 
   // 8. Null-tenant login attempts are hidden from tenant sessions too.
   const tenantAttemptEmail = "isolation-a@invalid.test";
@@ -230,14 +240,14 @@ async function main() {
   ) {
     problems.push("tenant A could read a null-tenant global login attempt");
   }
-  console.log("9. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
+  console.log("10. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
   const globalAttemptsForAdmin = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
     tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } }),
   );
   if (globalAttemptsForAdmin.length < 1) {
     problems.push("an allow-listed platform admin could not read null-tenant login telemetry");
   }
-  console.log("10. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
+  console.log("11. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.loginAttempt.deleteMany({
@@ -261,7 +271,7 @@ async function main() {
     return tx.$queryRawUnsafe<{ count: bigint }[]>("SELECT count(*) AS count FROM journal_lines");
   });
   const ledgerCount = Number(ledgerNoContext[0]?.count ?? 0n);
-  console.log(`11. no tenant context -> ${ledgerCount} ledger line(s) visible`);
+  console.log(`12. no tenant context -> ${ledgerCount} ledger line(s) visible`);
   if (ledgerCount !== 0) {
     problems.push(`the ledger showed ${ledgerCount} line(s) with no tenant context`);
   }
