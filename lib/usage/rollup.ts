@@ -661,7 +661,8 @@ export class RadiusAccountingSource implements AccountingSource {
        ORDER BY starttime
     `;
     const legacyColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
-      SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
              acctinputoctets, acctoutputoctets, acctinputgigawords,
              acctoutputgigawords, acctsessiontime, acctterminatecause
         FROM radacct
@@ -678,7 +679,8 @@ export class RadiusAccountingSource implements AccountingSource {
        ORDER BY starttime
     `;
     const legacyWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
-      SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
              acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
         FROM radacct
        WHERE acctstarttime < ${to}
