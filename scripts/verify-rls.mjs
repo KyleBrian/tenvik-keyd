@@ -98,11 +98,8 @@ const EXTRA_POLICY_TABLES = [
  * so migration 0010 turns on FORCE ROW LEVEL SECURITY to make them apply
  * to the application role as well.
  *
- * These six cannot be forced, because the platform has to read them
- * BEFORE it knows which tenant the caller belongs to, or because a
- * system-level job crosses tenants on purpose:
+ * These tables have narrowly documented reasons not to force RLS:
  *
- *   staff_users           sign-in looks the operator up by email
  *   sessions              looked up by token, before the tenant is known
  *   identities            the person: looked up by email at sign-in,
  *                         before anybody knows who they are
@@ -129,10 +126,9 @@ const NOT_FORCED_TABLES = new Set([
   "payment_intents",
   "payment_events",
   "job_queue",
-  // The memberships are read before the tenant is known, because CHOOSING
-  // the organisation is the act of determining the tenant. The same
-  // information is already readable through staff_users, which is exempt
-  // for the same reason, so this adds no exposure.
+  // Memberships are read before the tenant is known, because CHOOSING
+  // the organisation is the act of determining the tenant. The application
+  // filters by identityId before using these rows.
   "tenant_memberships",
   // A collector presents a token, and the platform has to find out which
   // collector it belongs to before it knows which tenant the request is
