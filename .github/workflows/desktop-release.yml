@@ -39,26 +39,38 @@ jobs:
             exit 1
           fi
 
-      - name: Prepare Windows code-signing certificate
+      - name: Prepare optional Windows code-signing certificate
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
-            throw "Repository secret WINDOWS_CERTIFICATE_BASE64 is required for signed desktop releases."
+          "WINDOWS_SIGNING_ENABLED=false" >> $env:GITHUB_ENV
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
+
+          if (-not $hasCertificate -and -not $hasPassword) {
+            Write-Host "No Windows signing certificate configured. The installer will be unsigned; Windows SmartScreen may display a warning."
+            exit 0
           }
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
-            throw "Repository secret WINDOWS_CERTIFICATE_PASSWORD is required for signed desktop releases."
+
+          if (-not $hasCertificate -or -not $hasPassword) {
+            throw "Both WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD must be configured together."
           }
+
           $certificatePath = Join-Path $env:RUNNER_TEMP "tenvik-code-signing.pfx"
           [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
           if ((Get-Item $certificatePath).Length -eq 0) { throw "The decoded signing certificate is empty." }
+
           "CSC_LINK=$certificatePath" >> $env:GITHUB_ENV
           "CSC_KEY_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
+          "WINDOWS_SIGNING_ENABLED=true" >> $env:GITHUB_ENV
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
 
       - name: Install desktop package dependencies
         run: pnpm desktop:install
@@ -69,6 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Verify Authenticode signature
+        if: env.WINDOWS_SIGNING_ENABLED == 'true'
         shell: pwsh
         run: |
           $installers = Get-ChildItem -Path release -Filter "*.exe" -File
@@ -80,10 +93,22 @@ jobs:
             }
           }
 
+      - name: Verify unsigned Windows installer
+        if: env.WINDOWS_SIGNING_ENABLED != 'true'
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path release -Filter "*.exe" -File
+          if (-not $installers) { throw "No Windows installer was produced." }
+          foreach ($installer in $installers) {
+            Get-FileHash -Path $installer.FullName -Algorithm SHA256
+          }
+          Write-Host "Unsigned installer verified. Users may see a Windows SmartScreen warning."
+
   linux:
     name: Build and publish Linux AppImage
     runs-on: ubuntu-latest
     needs: windows
+    if: always() && needs.windows.result != 'cancelled'
 
     steps:
       - uses: actions/checkout@v4
@@ -97,8 +122,21 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Verify release version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+            exit 1
+          fi
+
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
 
       - name: Install desktop package dependencies
         run: pnpm desktop:install
@@ -107,3 +145,15 @@ jobs:
         run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish always
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Verify Linux AppImage
+        shell: bash
+        run: |
+          shopt -s nullglob
+          artifacts=(release/*.AppImage)
+          if [ "${#artifacts[@]}" -eq 0 ]; then
+            echo "No Linux AppImage was produced." >&2
+            exit 1
+          fi
+          chmod +x "${artifacts[@]}"
+          sha256sum "${artifacts[@]}"
