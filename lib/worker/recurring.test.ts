@@ -99,3 +99,10 @@ test("recurring job idempotency keys advance at the configured interval", async 
   }
   assert.notDeepEqual(firstKeys, nextKeys, "the scheduler must move to a new bucket after fifteen minutes");
 });
+
+test("prepaid hotspot expiry is scheduled every minute", () => {
+  const expiry = RECURRING_JOBS.find((job) => job.kind === "expire_hotspot_access");
+  assert.ok(expiry, "hotspot packets need an expiry worker");
+  assert.equal(expiry.everySeconds, 60);
+  assert.ok(recurringKinds().includes("expire_hotspot_access"));
+});
