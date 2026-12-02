@@ -49,14 +49,14 @@ assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must 
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
 assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
-assert.match(main, /autoUpdater\\.autoDownload = false/, "Desktop updates must require the user to approve the download.");
+assert.ok(main.includes("autoUpdater.autoDownload = false"), "Desktop updates must require the user to approve the download.");
 assert.match(main, /update-downloaded/, "Desktop must expose the downloaded-and-ready update state.");
 assert.match(main, /download-progress/, "Desktop must expose download progress.");
 assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
 assert.match(main, /tenvik:update-install/, "Desktop must support an explicit install action.");
-assert.match(main, /preload: path\\.join\\(__dirname, ["\\x27]preload\\.cjs["\\x27]\\)/, "Desktop must load its secure preload bridge.");
-assert.match(preload, /contextBridge\\.exposeInMainWorld/, "Preload must expose a restricted context bridge.");
-assert.match(preload, /ipcRenderer\\.removeListener/, "Preload must return a listener cleanup function.");
+assert.ok(main.includes('preload: path.join(__dirname, "preload.cjs")'), "Desktop must load its secure preload bridge.");
+assert.ok(preload.includes("contextBridge.exposeInMainWorld"), "Preload must expose a restricted context bridge.");
+assert.ok(preload.includes("ipcRenderer.removeListener"), "Preload must return a listener cleanup function.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
 assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
