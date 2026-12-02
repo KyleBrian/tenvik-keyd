@@ -211,6 +211,8 @@ jobs:
             os: windows-latest
           - platform: linux
             os: ubuntu-latest
+          - platform: macos
+            os: macos-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -243,6 +245,12 @@ jobs:
         if: runner.os == 'Linux'
         run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
 
+      - name: Build universal macOS packages
+        if: runner.os == 'macOS'
+        run: pnpm exec electron-builder --projectDir desktop --mac dmg zip --universal --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
       - name: Verify Windows installer and update metadata
         if: runner.os == 'Windows'
         shell: pwsh
@@ -270,6 +278,53 @@ jobs:
           sha256sum "${artifacts[@]}"
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
           test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
+
+      - name: Verify universal macOS packages and update metadata
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          zips=(release/*.zip)
+          test "${#dmgs[@]}" -gt 0 || { echo "No universal macOS DMG was produced." >&2; exit 1; }
+          test "${#zips[@]}" -gt 0 || { echo "No universal macOS ZIP was produced." >&2; exit 1; }
+          test -s release/latest-mac.yml || { echo "macOS updater metadata latest-mac.yml was not generated." >&2; exit 1; }
+          app_executable="$(find release -path '*/Tenvik.app/Contents/MacOS/Tenvik' -type f -print -quit)"
+          test -n "$app_executable" || { echo "Universal Tenvik.app executable was not produced." >&2; exit 1; }
+          file "$app_executable"
+          lipo -info "$app_executable" | grep -q "x86_64" || { echo "macOS app is missing Intel x86_64 support." >&2; exit 1; }
+          lipo -info "$app_executable" | grep -q "arm64" || { echo "macOS app is missing Apple Silicon arm64 support." >&2; exit 1; }
+          shasum -a 256 "${dmgs[@]}" "${zips[@]}" release/latest-mac.yml
+
+      - name: Launch and smoke-test macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          APP_EXECUTABLE="$(find release -path '*/Tenvik.app/Contents/MacOS/Tenvik' -type f -print -quit)"
+          "$APP_EXECUTABLE" --remote-debugging-port=9222 --remote-allow-origins='*' >/tmp/tenvik-macos.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node scripts/smoke-test-desktop.mjs || {
+            cat /tmp/tenvik-macos.log
+            exit 1
+          }
+
+      - name: Upload macOS packages and update metadata
+        if: github.event_name == 'pull_request' && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-desktop-macos-universal
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Install and smoke-test Windows app
         if: runner.os == 'Windows'
