@@ -18,7 +18,7 @@ secret store). Never expose the API token to browser code or commit real values.
 | `MOBILESASA_WEBHOOK_SECRET` | Signing secret from Mobile Sasa Settings → Webhooks. |
 
 If `MOBILESASA_DLR_CALLBACK_URL` is empty, Tenvik derives the callback URL
-from `APP_URL` as `/api/webhooks/mobilesasa/dlr`.
+from `APP_URL` (or `APP_BASE_URL`) as `/api/webhooks/mobilesasa/dlr`.
 
 ## Delivery reports
 
