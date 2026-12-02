@@ -775,12 +775,18 @@ async function enforceLocalAuthFairUse(
             });
             throttled++;
           }
-          await recordThrottle(
-            ctx.tenantId,
-            subscription.id,
-            [{ attribute: "Tenvik-Local-Queue", value: String(localThrottleKbps) }],
-            new Date(),
-          );
+          const localAttributes = [
+            { attribute: "Tenvik-Local-Queue", value: String(localThrottleKbps) },
+          ];
+          const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
+          if (!recordedAttributes || !sameAttributes(recordedAttributes, localAttributes)) {
+            await recordThrottle(
+              ctx.tenantId,
+              subscription.id,
+              localAttributes,
+              new Date(),
+            );
+          }
           appliedToLiveSession = true;
         } else if (isManaged) {
           await client.removeSimpleQueue(queueName);
