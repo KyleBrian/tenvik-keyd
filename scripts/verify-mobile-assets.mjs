@@ -21,8 +21,8 @@ for (const icon of manifest.icons) {
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
   capacitorConfig,
-  /https:\/\/v0-tenvikisup\.vercel\.app/,
-  "Capacitor must default to the active Vercel application URL.",
+  /https:\/\/tenvik-keyd\.vercel\.app/,
+  "Capacitor must default to the canonical Tenvik production URL.",
 );
 
 const errorPath = capacitorConfig.match(/errorPath:\s*["']([^"']+)["']/)?.[1];
@@ -32,4 +32,4 @@ assert.ok(
   `Capacitor error page does not exist under public/: ${errorPath}`,
 );
 
-console.log("Mobile assets verified: manifest identity, icons, Vercel URL, and local error page.");
+console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
