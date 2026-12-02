@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { planCounterSampleRollups } from "./rollup";
+import type { CounterSample } from "./counter-samples";
+
+const periodStart = new Date("2026-01-01T00:00:00Z");
+const periodEnd = new Date("2026-02-01T00:00:00Z");
+
+function sample(
+  sourceKey: string,
+  sampledAt: string,
+  inputOctets: bigint,
+  outputOctets: bigint,
+  isBaseline = false,
+): CounterSample {
+  return {
+    username: "acct-1001",
+    sourceKey,
+    sessionKey: sourceKey,
+    sessionStartedAt: new Date("2026-01-02T00:00:00Z"),
+    sampledAt: new Date(sampledAt),
+    inputOctets,
+    outputOctets,
+    sessionSeconds: 0n,
+    isBaseline,
+  };
+}
+
+const windows = [{
+  subscriptionId: "subscription-1",
+  username: "acct-1001",
+  periods: [{ periodStart, periodEnd }],
+}];
+
+test("sample rollups calculate deltas rather than summing cumulative readings", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-a:session-a", "2026-01-02T00:00:00Z", 0n, 0n, true),
+      sample("router-a:session-a", "2026-01-03T00:00:00Z", 100n, 200n),
+      sample("router-a:session-a", "2026-01-04T00:00:00Z", 175n, 260n),
+    ],
+    windows,
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 175n);
+  assert.equal(plan.writes[0]!.outputOctets, 260n);
+  assert.equal(plan.writes[0]!.sessions, 1);
+  assert.equal(plan.writes[0]!.estimated, true);
+});
+
+test("simultaneous sessions for one username are rolled up independently", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-a:session-a", "2026-01-02T00:00:00Z", 0n, 0n, true),
+      sample("router-a:session-a", "2026-01-03T00:00:00Z", 100n, 100n),
+      sample("router-b:session-b", "2026-01-02T00:00:00Z", 0n, 0n, true),
+      sample("router-b:session-b", "2026-01-03T00:00:00Z", 300n, 500n),
+    ],
+    windows,
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 400n);
+  assert.equal(plan.writes[0]!.outputOctets, 600n);
+  assert.equal(plan.writes[0]!.sessions, 2);
+});
+
+test("a boundary-crossing session is split into separate billing periods", () => {
+  const nextPeriodStart = periodEnd;
+  const nextPeriodEnd = new Date("2026-03-01T00:00:00Z");
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-a:session-a", "2026-01-31T12:00:00Z", 0n, 0n, true),
+      sample("router-a:session-a", "2026-02-01T12:00:00Z", 1000n, 2000n),
+    ],
+    [{
+      subscriptionId: "subscription-1",
+      username: "acct-1001",
+      periods: [
+        { periodStart, periodEnd },
+        { periodStart: nextPeriodStart, periodEnd: nextPeriodEnd },
+      ],
+    }],
+  );
+
+  assert.equal(plan.writes.length, 2);
+  assert.equal(plan.writes[0]!.inputOctets + plan.writes[1]!.inputOctets, 1000n);
+  assert.equal(plan.writes[0]!.outputOctets + plan.writes[1]!.outputOctets, 2000n);
+  assert.equal(plan.writes[0]!.estimated, true);
+  assert.equal(plan.writes[1]!.estimated, true);
+});
