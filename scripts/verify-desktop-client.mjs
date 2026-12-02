@@ -6,6 +6,7 @@ import { join } from "node:path";
 const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8"));
 const mainPath = join("desktop", "main.cjs");
 const offlinePath = join("desktop", "offline.html");
+const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 
@@ -17,6 +18,7 @@ function readPngDimensions(filePath) {
 }
 
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
