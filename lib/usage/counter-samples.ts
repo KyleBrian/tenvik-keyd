@@ -17,6 +17,8 @@ export interface CounterSample {
   inputOctets: bigint;
   outputOctets: bigint;
   sessionSeconds: bigint;
+  /** True for the synthetic zero-counter observation at session start. */
+  isBaseline?: boolean;
 }
 
 export interface CounterUsagePeriod {
@@ -135,7 +137,8 @@ export function allocateCounterInterval(
   const input = allocateInteger(delta.inputOctets, overlaps, coveredDuration);
   const output = allocateInteger(delta.outputOctets, overlaps, coveredDuration);
   const seconds = allocateInteger(delta.sessionSeconds, overlaps, coveredDuration);
-  const estimated = overlaps.length > 1 || delta.counterReset;
+  const estimated =
+    overlaps.length > 1 || delta.counterReset || previous.isBaseline === true;
 
   return overlaps.map((overlap, index) => ({
     username: current.username,
