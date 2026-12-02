@@ -290,7 +290,6 @@ export async function grantHotspotAccess(options: {
   routerId?: string | null;
   /** The account name, for a voucher. Derived from the code when absent. */
   username?: string;
-  validityHours?: number;
 }): Promise<GrantOutcome | HotspotAccess> {
   const { tenantId, phone, planId } = options;
   const digits = normalisePhone(phone).replace(/\D/g, "");
@@ -339,9 +338,7 @@ export async function grantHotspotAccess(options: {
 
     // A hotspot packet is a day, not a month. The period is anchored on the
     // purchase so the expiry is exactly what was sold.
-    const expiry = options.validityHours !== undefined
-      ? new Date(now.getTime() + options.validityHours * 60 * 60 * 1000)
-      : hotspotAccessPeriod(now, plan.validityDays).end;
+    const expiry = hotspotAccessPeriod(now, plan.validityDays).end;
 
     const subscription = await tx.subscription.create({
       data: {
@@ -368,7 +365,7 @@ export async function grantHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: subscription.id },
+        payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
         idempotencyKey: `provision:${subscription.id}`,
         tenantId,
       },
@@ -380,11 +377,11 @@ export async function grantHotspotAccess(options: {
 
   if (!result.ok) return result;
 
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
-    username,
+    username: synced.username ?? username,
     password,
     planName: result.plan.name,
     expiresAt: result.expiry,
@@ -494,19 +491,19 @@ export async function restoreHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: context.subscription!.id },
+        payload: { subscriptionId: context.subscription!.id, routerId: options.routerId ?? null },
         idempotencyKey: `provision:${context.subscription!.id}:restore:${Date.now()}`,
         tenantId,
       },
     });
   });
 
-  const synced = await syncSubscriptionToRadius(tenantId, context.subscription.id);
+  const synced = await syncSubscriptionToRadius(tenantId, context.subscription.id, options.routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     restored: true,
-    username: context.subscription.radiusUsername,
+    username: synced.username ?? context.subscription.radiusUsername,
     password,
     planName: context.subscription.plan.name,
     expiresAt: context.subscription.currentPeriodEnd,
@@ -822,7 +819,7 @@ export async function redeemVoucherAccess(options: {
         data: {
           id: crypto.randomUUID(),
           kind: "provision_subscription",
-          payload: { subscriptionId: subscription.id },
+          payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
           idempotencyKey: `provision:${subscription.id}`,
           tenantId,
         },
@@ -862,12 +859,12 @@ export async function redeemVoucherAccess(options: {
 
   // The router account, outside the transaction on purpose: a router that
   // cannot be reached must not roll back a sale that has already been made.
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     ok: true,
-    username,
+    username: synced.username ?? username,
     password,
     planName: result.plan.name,
     expiresAt: result.subscription.currentPeriodEnd,
