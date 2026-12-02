@@ -32,45 +32,53 @@ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = 'public' AND table_name = 'audit_logs'
                AND column_name = 'actor_email') THEN
-    UPDATE login_attempts
+    UPDATE login_attempts l
        SET email = NULL
-     WHERE lower(email) IN (
-       SELECT DISTINCT lower(actor_email)
-         FROM audit_logs
-        WHERE action = 'account.deleted' AND actor_email IS NOT NULL
-     );
-
-    -- Older account deletion code could leave disabled staff rows behind
-    -- after the identity FK set identity_id to NULL. Remove those rows too.
-    DELETE FROM staff_users
-     WHERE identity_id IS NULL
-       AND lower(email) IN (
-         SELECT DISTINCT lower(actor_email)
-           FROM audit_logs
-          WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+     WHERE l.email IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM audit_logs d
+          WHERE d.action = 'account.deleted'
+            AND d.actor_email IS NOT NULL
+            AND lower(d.actor_email) = lower(l.email)
+            AND l.created_at <= d.created_at
        );
 
-    UPDATE invitations
+    -- Only remove staff rows that predate the matching deletion. An email
+    -- may later be reused by a new identity; its newer records must survive.
+    DELETE FROM staff_users s
+     WHERE s.identity_id IS NULL
+       AND EXISTS (
+         SELECT 1 FROM audit_logs d
+          WHERE d.action = 'account.deleted'
+            AND d.actor_email IS NOT NULL
+            AND lower(d.actor_email) = lower(s.email)
+            AND s.created_at <= d.created_at
+       );
+
+    UPDATE invitations i
        SET email = 'deleted-account@invalid.invalid',
-           status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
-     WHERE lower(email) IN (
-       SELECT DISTINCT lower(actor_email)
-         FROM audit_logs
-        WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+           status = CASE WHEN i.status = 'pending' THEN 'revoked' ELSE i.status END
+     WHERE EXISTS (
+       SELECT 1 FROM audit_logs d
+        WHERE d.action = 'account.deleted'
+          AND d.actor_email IS NOT NULL
+          AND lower(d.actor_email) = lower(i.email)
+          AND i.created_at <= d.created_at
      );
 
-    UPDATE audit_logs
+    UPDATE audit_logs a
        SET actor_identity_id = NULL,
            actor_staff_id = NULL,
            ip = NULL,
            user_agent = NULL,
            request_id = NULL
-     WHERE lower(actor_email) IN (
-       SELECT DISTINCT lower(actor_email)
-         FROM audit_logs
-        WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+     WHERE EXISTS (
+       SELECT 1 FROM audit_logs d
+        WHERE d.action = 'account.deleted'
+          AND d.actor_email IS NOT NULL
+          AND lower(d.actor_email) = lower(a.actor_email)
+          AND a.created_at <= d.created_at
      );
-
     UPDATE audit_logs
        SET entity_id = NULL,
            before = CASE WHEN jsonb_typeof(before) = 'object'
