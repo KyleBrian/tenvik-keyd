@@ -92,6 +92,36 @@ test("interval crossing a billing boundary conserves all observed counters", () 
   assert.equal(result[1]!.estimated, true);
 });
 
+test("a synthetic session-start baseline marks the first observation estimated", () => {
+  const baseline = {
+    ...sample(jan, 0n, 0n, 0n),
+    isBaseline: true,
+  };
+  const observed = sample(new Date("2026-01-02T00:00:00Z"), 100n, 200n, 30n);
+  const result = allocateCounterInterval(
+    baseline,
+    observed,
+    [{ periodStart: jan, periodEnd: feb }],
+  );
+
+  assert.equal(result[0]!.inputOctets, 100n);
+  assert.equal(result[0]!.estimated, true);
+});
+
+test("interval time outside supplied billing periods is not assigned to them", () => {
+  const result = allocateCounterInterval(
+    sample(new Date("2025-12-31T12:00:00Z"), 0n, 0n, 0n),
+    sample(new Date("2026-01-01T12:00:00Z"), 100n, 200n, 40n),
+    [{ periodStart: jan, periodEnd: feb }],
+  );
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0]!.inputOctets, 50n);
+  assert.equal(result[0]!.outputOctets, 100n);
+  assert.equal(result[0]!.sessionSeconds, 20n);
+  assert.equal(result[0]!.estimated, true);
+});
+
 test("history is ordered before deltas are calculated", () => {
   const result = allocateCounterHistory(
     [
