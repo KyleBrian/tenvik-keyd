@@ -301,6 +301,8 @@ export interface DispatchSummary {
   skipped: number;
   /** Send attempts that failed and were tried again. */
   retried: number;
+  /** Provider configuration errors that left rows queued for a later run. */
+  configurationErrors: string[];
 }
 
 /**
@@ -327,6 +329,7 @@ export async function dispatchNotifications(
     failed: 0,
     skipped: 0,
     retried: 0,
+    configurationErrors: [],
   };
 
   const candidates = await store.ready({ tenantId, limit, ids: options.ids });
@@ -365,14 +368,25 @@ export async function dispatchNotifications(
       // Resolve provider credentials before claiming the row. A missing
       // secret is an operator/configuration problem, not a failed delivery;
       // leaving the row queued allows recovery once configuration is fixed.
-      await options.sender.prepare?.({
-        tenantId: row.tenantId,
-        kind: row.kind,
-        channel,
-        recipient: row.recipient,
-        body: row.body,
-        trackingId: row.id,
-      });
+      try {
+        await options.sender.prepare?.({
+          tenantId: row.tenantId,
+          kind: row.kind,
+          channel,
+          recipient: row.recipient,
+          body: row.body,
+          trackingId: row.id,
+        });
+      } catch (error) {
+        // A row-specific configuration problem must not block unrelated
+        // notifications in this batch. Leave this row queued and report it
+        // in the dispatch summary for operator visibility.
+        summary.configurationErrors.push(
+          `${row.id} (${row.kind}/${channel}): ${message(error)}`,
+        );
+        summary.skipped++;
+        continue;
+      }
     }
 
     const claimed = await store.claim({
