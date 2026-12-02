@@ -15,7 +15,7 @@ export interface NotificationRequest {
   channel: NotificationChannel;
   recipient: string;
   body: string;
-  /** Stable platform row ID, used as the provider's retry-safe tracking ID. */
+  /** Stable platform row ID, used to correlate provider responses and delivery reports. */
   trackingId?: string;
 }
 
