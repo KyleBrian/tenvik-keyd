@@ -6,6 +6,7 @@ import { getPrisma } from "@/lib/db";
 import { EmailForm } from "./email-form";
 import { SessionList } from "./session-list";
 import { LeaveOrganisation } from "./leave-organisation";
+import { DeleteAccountForm } from "./delete-form";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,12 @@ export const metadata: Metadata = {
  * The console is scoped to one organisation. This page is about the
  * person, and it is reachable from every organisation.
  */
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ delete?: string; deleteError?: string }>;
+}) {
+  const params = await searchParams;
   const session = await requireIdentity();
 
   const prisma = getPrisma();
@@ -167,6 +173,20 @@ export default async function AccountPage() {
           )}
         </div>
       </section>
+
+      <DeleteAccountForm
+        currentEmail={identity?.email ?? ""}
+        confirmMode={params.delete === "confirm"}
+        error={
+          params.deleteError === "reauth"
+            ? "The fresh Auth0 sign-in did not complete. Please try again."
+            : params.deleteError === "identity"
+              ? "The Auth0 account did not match this Tenvik identity."
+              : params.deleteError === "expired"
+                ? "The deletion confirmation expired. Start again."
+                : null
+        }
+      />
     </div>
   );
 }
