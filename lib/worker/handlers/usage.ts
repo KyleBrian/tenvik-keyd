@@ -408,17 +408,18 @@ async function loadSubscriptionWindows(
 }
 
 /**
- * Queue the fair-use check for this tenant.
+ * Queue fair-use enforcement after a successful usage ingest.
  *
- * The insert is a no-op when a job for the same hour is already queued, so
- * an ingest that runs every fifteen minutes does not fill the queue.
+ * The recurring scheduler runs ingestion every fifteen minutes. Keying the
+ * follow-up by that same window makes retries idempotent without allowing an
+ * independent enforcement schedule to act on stale rollups.
  */
 async function enqueueFupEnforcement(
   tx: TenantClient,
   tenantId: string,
   now: Date,
 ): Promise<void> {
-  const hourBucket = Math.floor(now.getTime() / (60 * 60 * 1000));
+  const quarterHourBucket = Math.floor(now.getTime() / (15 * 60 * 1000));
 
   await tx.jobQueue.createMany({
     data: [
@@ -426,7 +427,7 @@ async function enqueueFupEnforcement(
         tenantId,
         kind: FUP_ENFORCE_JOB,
         payload: { triggeredBy: INGEST_USAGE_JOB },
-        idempotencyKey: `fup:${tenantId}:${hourBucket}`,
+        idempotencyKey: `fup:${tenantId}:${quarterHourBucket}`,
       },
     ],
     skipDuplicates: true,
