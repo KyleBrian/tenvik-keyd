@@ -28,7 +28,7 @@
  *   pnpm exec tsx scripts/e2e-isolation.ts
  */
 import { PrismaClient } from "@prisma/client";
-import { withPlatformAdmin, withTenant } from "../lib/db";
+import { withIdentity, withPlatformAdmin, withTenant } from "../lib/db";
 import { loadEnv } from "./load-env.mjs";
 
 loadEnv({ root: process.cwd() });
@@ -170,8 +170,34 @@ async function main() {
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const platformAuditAction = "e2e.isolation.platform_audit";
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
-    data: { tenantId: TENANT_A, action: tenantAuditAction, entity: "test", entityId: "tenant-a" },
+    data: {
+      tenantId: TENANT_A,
+      actorIdentityId: PLATFORM_ADMIN,
+      actorStaffId: "dddddddd-4444-4444-8444-dddddddddddd",
+      actorRole: "admin",
+      action: tenantAuditAction,
+      entity: "test",
+      entityId: "tenant-a",
+      ip: "192.0.2.20",
+      userAgent: "Tenvik isolation test",
+      requestId: "audit-anonymisation-test",
+    },
   }));
+  const anonymisedActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.auditLog.updateMany({
+      where: { tenantId: TENANT_A, actorIdentityId: PLATFORM_ADMIN },
+      data: { actorIdentityId: null, actorStaffId: null, ip: null, userAgent: null, requestId: null },
+    }),
+  );
+  const anonymisedRows = await withTenant(TENANT_A, (tx) =>
+    tx.auditLog.findMany({ where: { action: tenantAuditAction } }),
+  );
+  if (
+    anonymisedActor.count < 1 ||
+    anonymisedRows.some((row) => row.actorIdentityId !== null || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
+  ) {
+    problems.push("an identity could not safely anonymise its own audit actor metadata");
+  }
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
