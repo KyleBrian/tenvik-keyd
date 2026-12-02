@@ -50,7 +50,7 @@ export function EmailForm({ currentEmail }: { currentEmail: string }) {
     return (
       <div className="rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5">
         <p className="text-[13px] leading-relaxed text-zinc-200">
-          If the address can be used, we have sent separate verification links to
+          If the address can be used, we have sent separate verification links to{" "}
           {currentEmail} and the new address. Both mailboxes must confirm before
           your sign-in email changes.
         </p>
