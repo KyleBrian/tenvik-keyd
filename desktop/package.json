@@ -20,6 +20,7 @@
     },
     "files": [
       "main.cjs",
+      "offline.html",
       "package.json"
     ],
     "win": {
@@ -45,7 +46,11 @@
       {
         "provider": "github",
         "owner": "KyleBrian",
-        "repo": "tenvik-keyd"
+        "repo": "tenvik-keyd",
+        "tagNamePrefix": "v",
+        "channel": "latest",
+        "releaseType": "release",
+        "publishAutoUpdate": true
       }
     ]
   }
