@@ -284,9 +284,14 @@ async function main() {
     const platformAuditRole = await prisma.$queryRaw`
       SELECT
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') AS role_exists,
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') AS retention_role_exists,
         pg_has_role(session_user, 'platform_audit_reader', 'MEMBER') AS connection_can_set_role,
         pg_has_role(session_user, 'app_user', 'MEMBER') AS connection_can_set_app_role,
+        pg_has_role(session_user, 'login_attempt_retention', 'MEMBER') AS connection_can_set_retention_role,
         pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS app_can_set_platform_role,
+        pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS app_can_set_retention_role,
+        has_table_privilege('login_attempt_retention', 'public.login_attempts', 'DELETE') AS retention_can_delete,
+        has_column_privilege('login_attempt_retention', 'public.login_attempts', 'created_at', 'SELECT') AS retention_can_read_expiry,
         has_table_privilege('app_user', 'public.platform_admins', 'SELECT') AS app_can_read_allowlist,
         (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_enabled,
         (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_forced
@@ -305,6 +310,18 @@ async function main() {
       problems.push("platform_audit_reader: app_user must not be able to assume the platform reader role.");
       console.log("  EXPOSED   app_user can SET ROLE platform_audit_reader");
     }
+    if (
+      !platformAuditRole[0]?.retention_role_exists ||
+      !platformAuditRole[0]?.connection_can_set_retention_role ||
+      !platformAuditRole[0]?.retention_can_delete ||
+      !platformAuditRole[0]?.retention_can_read_expiry ||
+      platformAuditRole[0]?.app_can_set_retention_role
+    ) {
+      problems.push("login_attempt_retention: the bounded retention role or its restricted privileges are missing.");
+      console.log("  BAD ROLE  login_attempt_retention");
+    } else {
+      console.log("  role      login_attempt_retention (expired rows only)");
+    }
     if (!platformAuditRole[0]?.allowlist_rls_enabled || platformAuditRole[0]?.allowlist_rls_forced) {
       problems.push("platform_admins: allow-list must have RLS enabled but not forced so only its trusted owner can check it.");
       console.log("  BAD RLS   platform_admins allow-list");
@@ -312,6 +329,22 @@ async function main() {
     if (platformAuditRole[0]?.app_can_read_allowlist) {
       problems.push("platform_admins: app_user must not read or enumerate the platform-admin allow-list.");
       console.log("  EXPOSED   platform_admins (app_user SELECT)");
+    }
+
+    const retentionPolicies = byTable.get("login_attempts") ?? [];
+    const retentionRead = retentionPolicies.some((policy) =>
+      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+      String(policy.roles ?? "").includes("login_attempt_retention") &&
+      String(policy.qual ?? "").includes("90 days"),
+    );
+    const retentionDelete = retentionPolicies.some((policy) =>
+      String(policy.cmd ?? "").toUpperCase() === "DELETE" &&
+      String(policy.roles ?? "").includes("login_attempt_retention") &&
+      String(policy.qual ?? "").includes("90 days"),
+    );
+    if (!retentionRead || !retentionDelete) {
+      problems.push("login_attempts: expired-row retention SELECT and DELETE policies are missing.");
+      console.log("  NO RETENTION login_attempts (restricted retention role)");
     }
 
     for (const table of ["audit_logs", "login_attempts"]) {
