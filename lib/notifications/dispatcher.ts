@@ -210,7 +210,9 @@ export function createPrismaNotificationStore(): NotificationStore {
     async markUnknown({ tenantId, id, error }) {
       await withTenant(tenantId, async (tx) => {
         await tx.notification.updateMany({
-          where: { id, tenantId },
+          // A fast delivery report can confirm acceptance before the original
+          // send request times out. Never downgrade that confirmed state.
+          where: { id, tenantId, status: NOTIFICATION_STATUS.sending },
           data: {
             status: "unknown",
             error,
