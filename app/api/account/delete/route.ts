@@ -192,6 +192,19 @@ export async function POST(request: Request) {
       data: { email: null },
     });
 
+    // Invitations addressed to this identity are no longer actionable after
+    // deletion. Replace the contact address with a non-routable tombstone;
+    // revoke pending invitations while preserving accepted/revoked history.
+    const deletedEmail = `deleted+${identity.id}@invalid.invalid`;
+    await tx.invitation.updateMany({
+      where: { email: identity.email, status: "pending" },
+      data: { email: deletedEmail, status: "revoked" },
+    });
+    await tx.invitation.updateMany({
+      where: { email: identity.email, status: { not: "pending" } },
+      data: { email: deletedEmail },
+    });
+
     await tx.identity.delete({ where: { id: identity.id } });
     });
   } catch (error) {
