@@ -85,7 +85,7 @@ const EXTRA_POLICY_TABLES = [
   // (app.identity_id).
   "identity_tokens",
   // The person. Platform-level: read before the identity is known, so it
-  // is enabled but not forced — the same exemption as staff_users.
+  // is enabled but not forced.
   "identities",
   // Tenvik-owned catalogue: globally readable active versions, not tenant data.
   "platform_plan_versions",
@@ -106,10 +106,14 @@ const EXTRA_POLICY_TABLES = [
  *   payment_intents       the M-Pesa callback carries a merchant reference
  *   payment_events        the same callback
  *   job_queue             the job runner claims work for every operator
+ *   tenant_memberships    organisation selection happens before tenant context
+ *   site_collectors       looked up by collector token before tenant context
+ *   api_keys              looked up by bearer-token hash before tenant context
+ *   platform_admins       trusted runtime owner checks the allow-list before
+ *                         switching to platform_audit_reader
  *
- * They keep RLS enabled with their policies in place, and the application
- * layer filters them. That residual risk is written down rather than
- * hidden.
+ * These tables keep RLS enabled with their documented policy or privilege
+ * boundary. That residual risk is written down rather than hidden.
  */
 const NOT_FORCED_TABLES = new Set([
   "sessions",
