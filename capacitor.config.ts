@@ -14,6 +14,7 @@ const config: CapacitorConfig = {
   server: {
     url: parsedAppUrl.toString(),
     cleartext: false,
+    errorPath: "offline.html",
   },
 };
 
