@@ -14,7 +14,6 @@ const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
-const updateFeedback = readFileSync(updateFeedbackPath, "utf8");
 
 function readPngDimensions(filePath) {
   const image = readFileSync(filePath);
