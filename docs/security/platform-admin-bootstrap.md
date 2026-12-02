@@ -59,6 +59,7 @@ payloads and contact details. Organisation users receive HTTP 403.
 When an identity is deleted:
 
 - Its actor identity and staff identifiers are cleared from historical audit rows.
+- Its staff authorisation records are deleted, including legacy orphan rows that no longer point at an identity.
 - IP address, user-agent and request correlation metadata are cleared from those rows.
 - The event itself, its action, target, role-at-the-time and timestamp remain as audit evidence.
 - Email addresses are removed from the audit schema entirely; account-change payloads no longer record the new address.
