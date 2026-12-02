@@ -43,6 +43,7 @@
 import { withTenant } from "../db";
 import { applyPlanChange, advancePeriod } from "./proration";
 import { defaultVatRate, generateInvoices } from "./invoicing";
+import { hotspotAccessPeriod } from "../hotspot/validity";
 
 // ---------------------------------------------------------------------------
 // The shape
@@ -138,11 +139,9 @@ export async function renewSubscription(
     // the day it started, so the periods keep lining up with the
     // calendar rather than drifting by a day each time somebody renews
     // early.
-    const next = advancePeriod(
-      subscription.currentPeriodStart,
-      "month",
-      now,
-    );
+    const next = subscription.accessType === "hotspot"
+      ? hotspotAccessPeriod(now, subscription.plan.validityDays)
+      : advancePeriod(subscription.currentPeriodStart, "month", now);
 
     // A subscription whose period has not ended yet is already current.
     // Renewing it now would be billing twice for the same period.
@@ -168,6 +167,7 @@ export async function renewSubscription(
         currentPeriodStart: next.start,
         currentPeriodEnd: next.end,
         status: "active",
+        endedAt: null,
         // A renewal is a payment, so the plan that was scheduled to
         // start at the period end starts now.
         ...(subscription.pendingPlanId
@@ -176,6 +176,18 @@ export async function renewSubscription(
               pendingPlanId: null,
             }
           : {}),
+      },
+    });
+
+    // Reapply the package profile. This also restores access after a
+    // prepaid expiry job has already removed the old RADIUS/RouterOS account.
+    await tx.jobQueue.create({
+      data: {
+        id: crypto.randomUUID(),
+        tenantId,
+        kind: "provision_subscription",
+        payload: { subscriptionId: subscription.id },
+        idempotencyKey: `provision:${subscription.id}:renew:${next.end.getTime()}`,
       },
     });
 
