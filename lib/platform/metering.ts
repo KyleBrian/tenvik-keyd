@@ -62,3 +62,53 @@ export async function billableSubscriberCount(
 ): Promise<number> {
   return withTenant(tenantId, billableSubscriberCountWithin);
 }
+
+
+/**
+ * UTC calendar date for a daily platform meter observation.
+ * Using UTC avoids tenant/browser timezone differences creating duplicate
+ * billing dates for the same platform-wide reporting day.
+ */
+export function utcMeterSnapshotDate(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/**
+ * Capture the billable-subscriber count for one UTC day.
+ *
+ * Re-running the daily job updates that day's observation rather than
+ * creating a second row. This is an observation only: it does not decide
+ * whether a future invoice uses the closing count, average, or peak.
+ */
+export async function captureBillableSubscriberSnapshot(
+  tenantId: string,
+  measuredAt: Date = new Date(),
+): Promise<{ value: number; snapshotDate: Date }> {
+  const snapshotDate = utcMeterSnapshotDate(measuredAt);
+  const value = await withTenant(tenantId, async (tx) => {
+    const count = await billableSubscriberCountWithin(tx);
+    await tx.platformMeterSnapshot.upsert({
+      where: {
+        tenantId_metricKey_snapshotDate: {
+          tenantId,
+          metricKey: "billable_subscribers",
+          snapshotDate,
+        },
+      },
+      create: {
+        tenantId,
+        metricKey: "billable_subscribers",
+        snapshotDate,
+        value: BigInt(count),
+        measuredAt,
+      },
+      update: {
+        value: BigInt(count),
+        measuredAt,
+      },
+    });
+    return count;
+  });
+
+  return { value, snapshotDate };
+}
