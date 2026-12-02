@@ -81,6 +81,9 @@ export default async function VouchersPage() {
             name: p.name,
             priceMinor: p.priceMinor.toString(),
             validityDays: p.validityDays,
+            downloadKbps: p.downloadKbps,
+            uploadKbps: p.uploadKbps,
+            dataCapBytes: p.dataCapBytes.toString(),
           }))}
           routers={devices.map((d) => ({ id: d.id, name: d.name }))}
         />
