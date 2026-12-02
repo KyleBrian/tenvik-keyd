@@ -208,7 +208,9 @@ async function loadCounterSamples(
           source_key, username, session_key, session_started_at, sampled_at,
           input_octets, output_octets, session_seconds, is_baseline
         FROM usage_counter_samples
-        WHERE tenant_id = ${tenantId} AND sampled_at < ${from}
+        WHERE tenant_id = ${tenantId}
+          AND sampled_at < ${from}
+          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
         ORDER BY source, source_key, sampled_at DESC
       ),
       current_window AS (
@@ -219,6 +221,7 @@ async function loadCounterSamples(
         WHERE tenant_id = ${tenantId}
           AND sampled_at >= ${from}
           AND sampled_at < ${to}
+          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
       )
       SELECT * FROM prior
       UNION ALL
@@ -304,6 +307,27 @@ async function persistRadiusCounterSamples(
       data: samples,
       skipDuplicates: true,
     });
+
+    for (const row of rows) {
+      if (!row.stoptime || !row.username || !row.acctsessionid) continue;
+      const sourceKey = createHash("sha256")
+        .update([
+          row.nasipaddress ?? "",
+          row.acctsessionid,
+          row.username,
+          row.starttime.toISOString(),
+        ].join("\\0"))
+        .digest("hex");
+      await tx.usageCounterSample.updateMany({
+        where: {
+          tenantId,
+          source: "radius",
+          sourceKey,
+          sessionEndedAt: null,
+        },
+        data: { sessionEndedAt: row.stoptime },
+      });
+    }
   });
 }
 
