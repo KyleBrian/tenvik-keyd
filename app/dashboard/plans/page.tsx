@@ -52,7 +52,7 @@ export default async function PlansPage() {
               "Package",
               "Price",
               "Speed down/up",
-              "Data cap",
+              "Fair-use allowance",
               "Hotspot validity",
               "Profile",
               "Subscribers",
