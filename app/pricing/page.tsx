@@ -95,7 +95,7 @@ const FIRST_DAY = [
   {
     when: "Minute 1",
     title: "Create the account",
-    body: "Your organisation, your administrator, your chart of accounts and five starter packages. One transaction.",
+    body: "Your organisation, administrator and chart of accounts are created. Your service catalogue starts empty, ready for the packages and prices you actually sell.",
   },
   {
     when: "Minute 5",
