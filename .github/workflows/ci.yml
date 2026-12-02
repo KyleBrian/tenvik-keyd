@@ -239,10 +239,25 @@ jobs:
           sha256sum "${artifacts[@]}"
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
 
-      - name: Upload desktop build artifact
+      - name: Upload Windows installer and update metadata
+        if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: tenvik-desktop-${{ matrix.platform }}
-          path: release/*
+          name: tenvik-desktop-windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux AppImage and update metadata
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-desktop-linux
+          path: |
+            release/*.AppImage
+            release/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
