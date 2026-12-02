@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
 const manifestPath = join("public", "site.webmanifest");
+const serviceWorker = readFileSync(join("public", "sw.js"), "utf8");
+const pwaRegister = readFileSync(join("components", "pwa-register.tsx"), "utf8");
 const androidManifest = readFileSync(join("android", "app", "src", "main", "AndroidManifest.xml"), "utf8");
 const androidActivity = readFileSync(join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "MainActivity.java"), "utf8");
 const androidNativeAuthPath = join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "NativeAuthPlugin.java");
@@ -25,11 +28,8 @@ for (const icon of manifest.icons) {
 }
 
 const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
-assert.match(
-  offlinePage,
-  /https:\/\/tenvik-keyd\.vercel\.app\//,
-  "Mobile offline retry must target the canonical Tenvik production URL.",
-);
+assert.match(offlinePage, /form class="actions" method="get"/, "Mobile offline retry must submit to the current URL without inline JavaScript.");
+assert.doesNotMatch(offlinePage, /https:\/\/tenvik-keyd\.vercel\.app\//, "Mobile offline retry must not force users onto a different supported Tenvik host.");
 
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
@@ -69,4 +69,16 @@ assert.ok(exchangeStart >= 0 && uiDispatch > exchangeStart && cookieWrite > uiDi
 assert.match(nativeIntent, /value\.nonce !== callbackNonce/, "A stale native intent cookie must not authorize a later browser callback.");
 assert.match(nativeIntent, /validPkceChallenge/, "Native callback intent must validate the PKCE challenge.");
 
-console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
+
+assert.ok(serviceWorker.includes("SHELL_ASSETS.includes(url.pathname)"), "The worker must serve its explicit public shell asset allowlist.");
+assert.ok(serviceWorker.includes('url.pathname.startsWith("/api/")') && serviceWorker.includes('url.pathname.startsWith("/auth/")'), "API and auth routes must bypass the worker.");
+assert.ok(serviceWorker.includes('request.mode === "navigate"'), "Failed navigations must use the offline fallback.");
+assert.ok(serviceWorker.includes('url.pathname.startsWith("/_next/static/")'), "Only fingerprinted Next.js assets may be cached.");
+assert.ok(pwaRegister.includes('navigator.serviceWorker.register("/sw.js"'), "Ordinary browsers must register the offline shell.");
+assert.ok(pwaRegister.includes("Capacitor.isNativePlatform()") && pwaRegister.includes("window.tenvikDesktop"), "Native shells must not register the browser worker.");
+
+const serviceWorkerTests = spawnSync(process.execPath, ["--test", "scripts/service-worker.test.mjs"], { encoding: "utf8" });
+assert.equal(serviceWorkerTests.status, 0, serviceWorkerTests.stderr || serviceWorkerTests.stdout || "Service worker behavior tests failed.");
+
+console.log("Mobile assets verified: native auth, manifest, privacy-safe offline shell, and service worker behavior.");
+
