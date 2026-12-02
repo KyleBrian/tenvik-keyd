@@ -306,7 +306,7 @@ export async function grantHotspotAccess(options: {
     tenantId,
     async (tx): Promise<GrantOutcome> => {
     const plan = await tx.plan.findFirst({
-      where: { id: planId, tenantId, isActive: true },
+      where: { id: planId, tenantId, isActive: true, isHotspot: true },
       select: {
         id: true,
         name: true,
