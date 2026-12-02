@@ -47,6 +47,7 @@ public class NativeAuthPlugin extends Plugin {
     private static final String PREF_PENDING = "pending_login";
     private static final String KEY_ALIAS = "tenvik_native_auth_v1";
     private static final long LOGIN_TTL_MS = 10 * 60 * 1000L;
+    private static final Object PENDING_LOCK = new Object();
 
     @PluginMethod
     public void startLogin(PluginCall call) {
@@ -95,9 +96,8 @@ public class NativeAuthPlugin extends Plugin {
 
     private static void exchangeAndInstall(MainActivity activity, String code, String state) {
         try {
-            Pending pending = consumePending(activity);
+            Pending pending = consumePending(activity, state);
             if (pending == null
-                || !pending.state.equals(state)
                 || System.currentTimeMillis() - pending.createdAt > LOGIN_TTL_MS) {
                 throw new IllegalStateException("The sign-in request expired. Start again.");
             }
@@ -153,15 +153,16 @@ public class NativeAuthPlugin extends Plugin {
                 + "; Path=/; Expires=" + expiresCookie
                 + "; Secure; HttpOnly; SameSite=Lax";
 
-            CookieManager cookies = CookieManager.getInstance();
-            cookies.setAcceptCookie(true);
-            cookies.setCookie(APP_URL, cookie, accepted -> {
-                if (!Boolean.TRUE.equals(accepted)) {
-                    Log.e(TAG, "Android WebView refused the Tenvik session cookie");
-                    return;
-                }
-                cookies.flush();
-                activity.runOnUiThread(() -> {
+            activity.runOnUiThread(() -> {
+                CookieManager cookies = CookieManager.getInstance();
+                cookies.setAcceptCookie(true);
+                cookies.setCookie(APP_URL, cookie, accepted -> {
+                    if (!Boolean.TRUE.equals(accepted)) {
+                        Log.e(TAG, "Android WebView refused the Tenvik session cookie");
+                        activity.getBridge().getWebView().loadUrl(APP_URL + "/login?error=native_signin_failed");
+                        return;
+                    }
+                    cookies.flush();
                     if (activity.getBridge() != null && activity.getBridge().getWebView() != null) {
                         activity.getBridge().getWebView().loadUrl(APP_URL + redirectTo);
                     }
@@ -226,26 +227,31 @@ public class NativeAuthPlugin extends Plugin {
         preferences.edit().putString(PREF_PENDING, Base64.encodeToString(combined, Base64.NO_WRAP)).apply();
     }
 
-    private static Pending consumePending(Context context) throws Exception {
-        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String encoded = preferences.getString(PREF_PENDING, null);
-        preferences.edit().remove(PREF_PENDING).apply();
-        if (encoded == null) return null;
+    private static Pending consumePending(Context context, String expectedState) throws Exception {
+        synchronized (PENDING_LOCK) {
+            SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String encoded = preferences.getString(PREF_PENDING, null);
+            if (encoded == null) return null;
 
-        byte[] combined = Base64.decode(encoded, Base64.NO_WRAP);
-        if (combined.length <= 12) return null;
+            byte[] combined = Base64.decode(encoded, Base64.NO_WRAP);
+            if (combined.length <= 12) return null;
 
-        byte[] iv = Arrays.copyOfRange(combined, 0, 12);
-        byte[] encrypted = Arrays.copyOfRange(combined, 12, combined.length);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), new GCMParameterSpec(128, iv));
-        JSONObject value = new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
+            byte[] iv = Arrays.copyOfRange(combined, 0, 12);
+            byte[] encrypted = Arrays.copyOfRange(combined, 12, combined.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), new GCMParameterSpec(128, iv));
+            JSONObject value = new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
 
-        return new Pending(
-            value.getString("verifier"),
-            value.getString("state"),
-            value.getLong("createdAt")
-        );
+            // Do not let an unrelated app-link callback erase the real pending login.
+            if (!expectedState.equals(value.optString("state"))) return null;
+
+            preferences.edit().remove(PREF_PENDING).commit();
+            return new Pending(
+                value.getString("verifier"),
+                value.getString("state"),
+                value.getLong("createdAt")
+            );
+        }
     }
 
     private static final class Pending {
