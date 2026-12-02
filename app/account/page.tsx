@@ -109,8 +109,7 @@ export default async function AccountPage({
             Email address
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            The link goes to the old address and the new one, so nobody can
-            move your account without you.
+            We send separate verification links to your current and new email\n            addresses. Both mailboxes must confirm before the sign-in email changes.
           </p>
         </div>
         <div className="p-5">
