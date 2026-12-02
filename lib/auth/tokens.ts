@@ -41,7 +41,9 @@ export type TokenPurpose =
   | "password_reset"
   | "claim_password"
   | "verify_email"
-  | "change_email";
+  | "change_email"
+  | "delete_account_reauth"
+  | "delete_account_confirm";
 
 export function hashIdentityToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
