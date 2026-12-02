@@ -230,11 +230,23 @@ export async function recordSessions(
               sessionKey: session.sessionKey,
               endedAt: null,
             },
-            select: { id: true, startedAt: true },
+            select: {
+              id: true,
+              startedAt: true,
+              bytesIn: true,
+              bytesOut: true,
+              seconds: true,
+            },
           })
         : null;
 
-      if (existing) {
+      const counterReset = existing !== null && (
+        session.bytesIn < existing.bytesIn ||
+        session.bytesOut < existing.bytesOut ||
+        session.seconds < existing.seconds
+      );
+
+      if (existing && !counterReset) {
         await tx.networkSessionLog.update({
           where: { id: existing.id },
           data: {
@@ -286,6 +298,16 @@ export async function recordSessions(
         }
         updated++;
         continue;
+      }
+
+      if (existing && counterReset) {
+        // RouterOS may recycle an internal session id after a reconnect.
+        // A decreasing uptime or byte counter means this is a new session,
+        // not a continuation of the previous cumulative counter.
+        await tx.networkSessionLog.update({
+          where: { id: existing.id },
+          data: { endedAt: sampledAt },
+        });
       }
 
       const created = await tx.networkSessionLog.create({
