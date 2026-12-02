@@ -1567,6 +1567,40 @@ model NetworkSessionLog {
   @@map("network_session_logs")
 }
 
+
+
+// ---------------------------------------------------------------------------
+// Usage counter samples
+//
+// Cumulative counters are observations, not usage deltas. Keeping each
+// timestamped observation lets the rollup layer calculate differences,
+// detect gaps/resets and split intervals at billing boundaries.
+// ---------------------------------------------------------------------------
+
+model UsageCounterSample {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  source           String
+  sourceKey        String   @map("source_key")
+  username         String
+  nasAddress       String?  @map("nas_address")
+  sessionKey       String   @map("session_key")
+  sessionStartedAt DateTime @map("session_started_at")
+  sampledAt        DateTime @map("sampled_at")
+  inputOctets      BigInt   @default(0) @map("input_octets")
+  outputOctets     BigInt   @default(0) @map("output_octets")
+  sessionSeconds   BigInt   @default(0) @map("session_seconds")
+  sessionEndedAt   DateTime? @map("session_ended_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, source, sourceKey, sampledAt])
+  @@index([tenantId, username, sampledAt])
+  @@index([tenantId, sourceKey, sampledAt])
+  @@map("usage_counter_samples")
+}
+
 // ---------------------------------------------------------------------------
 // Audit log
 //
