@@ -371,6 +371,23 @@ jobs:
           )
           test -s release/SHA256SUMS-macOS.txt
 
+      - name: Launch and smoke-test macOS app
+        shell: bash
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          APP_EXECUTABLE="$(find release -path '*/Tenvik.app/Contents/MacOS/Tenvik' -type f -print -quit)"
+          test -n "$APP_EXECUTABLE" || { echo "No packaged macOS executable was found." >&2; exit 1; }
+          "$APP_EXECUTABLE" --remote-debugging-port=9222 --remote-allow-origins='*' >/tmp/tenvik-macos-release.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node scripts/smoke-test-desktop.mjs || {
+            cat /tmp/tenvik-macos-release.log
+            exit 1
+          }
+
       - name: Upload macOS packages as workflow artifact
         uses: actions/upload-artifact@v4
         with:
