@@ -9,18 +9,13 @@ import {
 import { normaliseEmail } from "@/lib/identity";
 import { getPrisma } from "@/lib/db";
 import { updateAuth0UserEmail } from "@/lib/auth0-management";
+import { otherEmailChangePurpose, parseEmailChangePayload } from "@/lib/email-change";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
   token: z.string().trim().min(10),
 });
-
-type EmailChangePayload = {
-  changeId: string;
-  currentEmail: string;
-  nextEmail: string;
-};
 
 /**
  * Record one independent mailbox proof. The change is applied only when the
@@ -55,23 +50,12 @@ export async function POST(request: Request) {
     return json({ error: "forbidden", message: "That link is not for this account. Sign in to the account that requested the change." }, { status: 403 });
   }
 
-  let payload: EmailChangePayload;
-  try {
-    payload = JSON.parse(proof.payload ?? "") as EmailChangePayload;
-  } catch {
+  const payload = parseEmailChangePayload(proof.payload);
+  if (!payload) {
     return json({ error: "invalid_token", message: "That verification link is not valid." }, { status: 400 });
   }
 
-  const currentEmail = normaliseEmail(payload.currentEmail ?? "");
-  const nextEmail = normaliseEmail(payload.nextEmail ?? "");
-  if (
-    !payload.changeId ||
-    !currentEmail.includes("@") ||
-    !nextEmail.includes("@") ||
-    currentEmail === nextEmail
-  ) {
-    return json({ error: "invalid_token", message: "That verification link is not valid." }, { status: 400 });
-  }
+  const { currentEmail, nextEmail } = payload;
 
   const prisma = getPrisma();
   const identity = await prisma.identity.findUnique({
@@ -85,9 +69,7 @@ export async function POST(request: Request) {
     return json({ error: "stale_request", message: "The account email has changed since this request. Start a new email change." }, { status: 409 });
   }
 
-  const otherPurpose = proof.purpose === "change_email_old"
-    ? "change_email_new"
-    : "change_email_old";
+  const otherPurpose = otherEmailChangePurpose(proof.purpose as "change_email_old" | "change_email_new");
   const bothVerified = await hasConsumedIdentityToken({
     identityId: proof.identityId,
     purpose: otherPurpose,
