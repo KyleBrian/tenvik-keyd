@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
 const manifestPath = join("public", "site.webmanifest");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -23,8 +24,13 @@ for (const icon of manifest.icons) {
 const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
 assert.match(
   offlinePage,
+  /window\.location\.reload\(\)/,
+  "Mobile offline retry must reload the current URL and preserve its host, path, and query.",
+);
+assert.doesNotMatch(
+  offlinePage,
   /https:\/\/tenvik-keyd\.vercel\.app\//,
-  "Mobile offline retry must target the canonical Tenvik production URL.",
+  "Mobile offline retry must not force users onto a different supported Tenvik host.",
 );
 
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
@@ -42,6 +48,8 @@ assert.ok(
 );
 
 assert.match(serviceWorker, /SHELL_ASSETS/, "Browser offline support must precache the static shell assets.");
+assert.match(serviceWorker, /SHELL_ASSETS\.includes\(url\.pathname\)/, "The service worker must serve its explicit public shell asset allowlist from cache.");
+assert.match(serviceWorker, /cache\.put\(request, response\.clone\(\)\)[\s\S]*?catch/, "Static asset cache writes must not break successful network responses.");
 assert.match(serviceWorker, /Only cache Next\.js fingerprinted build assets/, "The browser cache must avoid arbitrary same-origin user-upload URLs.");
 assert.match(serviceWorker, /request\.mode === "navigate"/, "Offline navigation must fall back to the local offline page.");
 assert.match(serviceWorker, /fetch\(request\)\.catch/, "Offline fallback must handle failed network navigation.");
@@ -50,5 +58,8 @@ assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/auth\/["']\)/, "Th
 assert.match(pwaRegister, /navigator\.serviceWorker\.register\(["']\/sw\.js["']/, "Browser clients must register the offline shell.");
 assert.match(pwaRegister, /Capacitor\.isNativePlatform\(\)/, "The browser service worker must not replace native shell behaviour.");
 assert.match(pwaRegister, /window\.tenvikDesktop/, "The browser service worker must not replace Electron offline handling.");
+
+const serviceWorkerTests = spawnSync(process.execPath, ["--test", "scripts/service-worker.test.mjs"], { encoding: "utf8" });
+assert.equal(serviceWorkerTests.status, 0, serviceWorkerTests.stderr || serviceWorkerTests.stdout || "Service worker behavior tests failed.");
 
 console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
