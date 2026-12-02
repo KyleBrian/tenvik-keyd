@@ -6,6 +6,7 @@ import {
 } from "@/lib/hotspot/portal";
 import { readCredential } from "@/lib/credentials";
 import { limitForPlan } from "@/lib/network/accounts";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,7 @@ export async function GET(
                 name: true,
                 downloadKbps: true,
                 uploadKbps: true,
+                validityDays: true,
               },
             },
           },
@@ -108,12 +110,32 @@ export async function GET(
 
   // The switch-on. The service was created as "pending" and becomes
   // "active" the moment the money is seen.
-  await withTenant(tenant.id, (tx) =>
-    tx.subscription.update({
-      where: { id: subscription.id },
-      data: { status: "active" },
-    }),
+  const activationPeriod = hotspotAccessPeriod(
+    new Date(),
+    subscription.plan.validityDays,
   );
+  const currentPeriodEnd = await withTenant(tenant.id, async (tx) => {
+    // The callback worker and this polling request can arrive together.
+    // Only the first transition from pending starts the paid access window.
+    await tx.subscription.updateMany({
+      where: {
+        id: subscription.id,
+        tenantId: tenant.id,
+        status: "pending",
+      },
+      data: {
+        status: "active",
+        currentPeriodStart: activationPeriod.start,
+        currentPeriodEnd: activationPeriod.end,
+      },
+    });
+
+    const current = await tx.subscription.findFirst({
+      where: { id: subscription.id, tenantId: tenant.id },
+      select: { currentPeriodEnd: true },
+    });
+    return current?.currentPeriodEnd ?? subscription.currentPeriodEnd;
+  });
 
   const limits = limitForPlan(
     subscription.plan.downloadKbps,
@@ -133,7 +155,7 @@ export async function GET(
     username: subscription.radiusUsername,
     password,
     planName: subscription.plan.name,
-    expiresAt: subscription.currentPeriodEnd.toISOString(),
+    expiresAt: currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
     customerId: context.metadata && typeof context.metadata === "object"
       ? ((context.metadata as Record<string, unknown>).customerId as string) ?? ""
