@@ -39,16 +39,15 @@ test("provider configuration failure happens before a notification is claimed", 
     },
   };
 
-  await assert.rejects(
-    dispatchNotifications({
-      tenantId: row.tenantId,
-      sender,
-      store,
-      retryDelayMs: 0,
-    }),
-    /Mobile Sasa is not configured/,
-  );
+  const summary = await dispatchNotifications({
+    tenantId: row.tenantId,
+    sender,
+    store,
+    retryDelayMs: 0,
+  });
 
   assert.equal(claimed, false);
   assert.equal(row.status, "queued");
+  assert.equal(summary.skipped, 1);
+  assert.match(summary.configurationErrors[0] ?? "", /Mobile Sasa is not configured/);
 });
