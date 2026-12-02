@@ -123,9 +123,11 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     windows[0]!.periods[0]!.periodStart,
   );
 
+  let sourceRowsRead = 0;
   try {
     if (url) {
       const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+      sourceRowsRead = rows.length;
       await persistRadiusCounterSamples(ctx.tenantId, rows, now);
     }
   } catch (error) {
@@ -171,7 +173,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   return {
     ok: true,
     detail:
-      `ingest_usage: ${rows.length} ${sourceName} rows read, ${writes.length} rollups written ` +
+      `ingest_usage: ${sourceRowsRead} ${sourceName} rows sampled, ${samples.length} counter observations read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
