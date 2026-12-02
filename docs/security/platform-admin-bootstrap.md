@@ -35,15 +35,20 @@ WHERE identity_id = 'CONFIRMED_IDENTITY_UUID';
 ```
 
 The allow-list stores only the identity UUID. It is removed automatically when
-the identity is deleted (`ON DELETE CASCADE`). The application role has SELECT
-access to its own allow-list row only; it cannot grant or revoke platform
-administrator status.
+the identity is deleted (`ON DELETE CASCADE`). The tenant application role
+(`app_user`) has no access to this table. The trusted database connection
+checks the authenticated identity against it before switching into the separate
+`platform_audit_reader` role. That role can read null-tenant audit and login
+records only; it cannot write records or read tenant-scoped records.
 
 ## Access
 
 An authenticated platform administrator can request `GET /api/platform/audit`.
 The endpoint returns the newest 100 null-tenant events and omits raw before/after
-payloads and contact details. Organisation users receive HTTP 403.
+payloads, identity relations and contact details. Organisation users receive
+HTTP 403. The runtime database login must be the same principal that applied
+this migration (or otherwise be granted membership in `platform_audit_reader`);
+`app_user` must never be granted that membership.
 
 ## Operational requirements
 
