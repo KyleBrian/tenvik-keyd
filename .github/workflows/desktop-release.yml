@@ -163,8 +163,8 @@ jobs:
       - name: Install and smoke-test Windows app
         shell: pwsh
         env:
-          TENVIK_APP_URL: https://127.0.0.1:1
-          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          TENVIK_APP_URL: https://127.0.0.1:65534
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:65534
           ELECTRON_CDP_TIMEOUT_MS: "45000"
         run: |
           $installer = Get-ChildItem -Path release -Filter "*.exe" -File | Select-Object -First 1
@@ -274,8 +274,8 @@ jobs:
       - name: Launch and smoke-test Linux AppImage
         shell: bash
         env:
-          TENVIK_APP_URL: https://127.0.0.1:1
-          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          TENVIK_APP_URL: https://127.0.0.1:65534
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:65534
           ELECTRON_CDP_TIMEOUT_MS: "45000"
         run: |
           APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
@@ -374,8 +374,8 @@ jobs:
       - name: Launch and smoke-test macOS app
         shell: bash
         env:
-          TENVIK_APP_URL: https://127.0.0.1:1
-          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          TENVIK_APP_URL: https://127.0.0.1:65534
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:65534
           ELECTRON_CDP_TIMEOUT_MS: "45000"
         run: |
           APP_EXECUTABLE="$(find release -path '*/Tenvik.app/Contents/MacOS/Tenvik' -type f -print -quit)"

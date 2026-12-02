@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 const endpoint = process.env.ELECTRON_CDP_URL ?? "http://127.0.0.1:9222/json";
-const expectedRetryPrefix = process.env.TENVIK_SMOKE_RETRY_PREFIX ?? "https://127.0.0.1:1";
+const expectedRetryPrefix = process.env.TENVIK_SMOKE_RETRY_PREFIX ?? "https://127.0.0.1:65534";
 const timeoutMs = Number(process.env.ELECTRON_CDP_TIMEOUT_MS ?? 45_000);
 const deadline = Date.now() + timeoutMs;
 
