@@ -7,7 +7,6 @@ on:
         description: "Desktop release version (MAJOR.MINOR.PATCH)"
         required: true
         type: string
-        default: "1.0.0"
   push:
     branches: [main]
     paths:
