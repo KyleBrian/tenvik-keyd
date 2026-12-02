@@ -840,6 +840,8 @@ model Identity {
   // path may go "find person by email, therefore give them access to
   // this organisation".
   email    String  @unique
+  // Stable Auth0 subject. Email is mutable contact data, never the identity key.
+  auth0UserId String? @unique @map("auth0_user_id")
   fullName String  @map("full_name")
   phone    String?
 
