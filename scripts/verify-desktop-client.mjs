@@ -65,6 +65,8 @@ assert.match(main, /tenvik-update-spinner/, "The update centre must show an anim
 assert.match(main, /tenvik-update-complete/, "The update centre must show a clear downloaded-and-ready completion state.");
 assert.match(main, /friendlyUpdateError/, "Updater failures must be translated into actionable user-facing messages.");
 assert.match(main, /getUpdateView/, "Visible updater states must be derived from a tested view model.");
+assert.match(main, /const view = JSON\.stringify\(getUpdateView\(lastUpdateStatus\)\)/, "Updater view state must be computed in the Electron main process.");
+assert.match(main, /const view = \$\{view\}/, "Updater view state must be serialized into the renderer script.");
 assert.ok(existsSync(updateFeedbackTestPath), "Updater behaviour tests must be present.");
 assert.match(main, /aria-valuemax="100"/, "Download progress must expose accessible progress semantics.");
 assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
