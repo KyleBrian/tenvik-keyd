@@ -169,16 +169,21 @@ export async function POST(request: Request) {
     await tx.session.deleteMany({ where: { identityId: identity.id } });
     await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
 
-    // Staff and membership rows are tenant-scoped. Delete them inside each
+    // The database permits identity-scoped deletion of this person's own
+    // staff rows across tenants, including legacy rows whose identity_id is null.
+    await tx.staffUser.deleteMany({
+      where: {
+        OR: [
+          { identityId: identity.id },
+          { identityId: null, email: identity.email },
+        ],
+      },
+    });
+
+    // Membership rows are tenant-scoped. Delete them inside each
     // organisation context rather than relying on an unscoped bulk delete.
     for (const tenantId of tenantIds) {
       await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-      await tx.staffUser.deleteMany({
-        where: {
-          tenantId,
-          OR: [{ identityId: identity.id }, { email: identity.email }],
-        },
-      });
       await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
     }
     await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
