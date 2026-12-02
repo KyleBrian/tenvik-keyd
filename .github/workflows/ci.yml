@@ -187,6 +187,7 @@ jobs:
               - 'desktop/**'
               - 'public/**'
               - 'scripts/verify-desktop-client.mjs'
+              - 'scripts/create-macos-icon.sh'
               - 'scripts/smoke-test-desktop.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
