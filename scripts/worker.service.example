@@ -9,8 +9,7 @@
 #   sudo install -m 0600 -o root -g root /dev/null /etc/isp-worker.env
 #   sudo nano /etc/isp-worker.env
 #
-#     WORKER_EMAIL=admin@example.co.ke
-#     WORKER_PASSWORD=...
+#     CRON_SECRET=...
 #     APP_URL=http://localhost:3000
 #     WORKER_INTERVAL=30
 #
