@@ -335,7 +335,8 @@ jobs:
           body_path: release-notes.md
           draft: false
           prerelease: false
-          make_latest: true
+          # Android releases must never replace the desktop updater's stable release.
+          make_latest: false
           files: |
             release-assets/Tenvik-Android-v${{ env.ANDROID_VERSION_NAME }}.apk
             release-assets/Tenvik-Android-v${{ env.ANDROID_VERSION_NAME }}.aab
