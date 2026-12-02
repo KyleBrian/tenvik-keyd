@@ -186,6 +186,7 @@ jobs:
             desktop:
               - 'desktop/**'
               - 'scripts/verify-desktop-client.mjs'
+              - 'scripts/smoke-test-desktop.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - '.github/workflows/ci.yml'
@@ -266,6 +267,28 @@ jobs:
           sha256sum "${artifacts[@]}"
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
 
+      - name: Install and smoke-test Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          $installer = Get-ChildItem -Path release -Filter "*.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "No Windows installer is available for the install smoke test." }
+          $installDir = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke"
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait
+          $appExe = Join-Path $installDir "Tenvik.exe"
+          if (-not (Test-Path $appExe)) { throw "The Tenvik installer did not install Tenvik.exe." }
+          Get-Process -Name Tenvik -ErrorAction SilentlyContinue | Stop-Process -Force
+          $app = Start-Process -FilePath $appExe -ArgumentList "--remote-debugging-port=9222 --remote-allow-origins=*" -PassThru
+          try {
+            node scripts/smoke-test-desktop.mjs
+          } finally {
+            if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+
       - name: Upload Windows installer and update metadata
         if: github.event_name == 'pull_request' && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -277,6 +300,37 @@ jobs:
             release/latest.yml
           if-no-files-found: error
           retention-days: 3
+
+      - name: Ensure Xvfb is available
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb
+          fi
+
+      - name: Launch and smoke-test Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          if [ -z "$APPIMAGE" ]; then
+            echo "No Linux AppImage is available for the launch smoke test." >&2
+            exit 1
+          fi
+          chmod +x "$APPIMAGE"
+          xvfb-run -a env TENVIK_APP_URL="$TENVIK_APP_URL" "$APPIMAGE" --appimage-extract-and-run --no-sandbox --remote-debugging-port=9222 --remote-allow-origins='*' >/tmp/tenvik-appimage.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node scripts/smoke-test-desktop.mjs || {
+            cat /tmp/tenvik-appimage.log
+            exit 1
+          }
 
       - name: Upload Linux AppImage and update metadata
         if: github.event_name == 'pull_request' && runner.os == 'Linux'
