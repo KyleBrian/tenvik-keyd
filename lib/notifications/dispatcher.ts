@@ -116,6 +116,13 @@ export interface NotificationStore {
     sentAt: Date;
   }): Promise<void>;
 
+  /** Mark a row whose provider outcome is unknown; never retry it automatically. */
+  markUnknown?(params: {
+    tenantId: string;
+    id: string;
+    error: string;
+  }): Promise<void>;
+
   /** Mark the row permanently failed. */
   markFailed(params: {
     tenantId: string;
@@ -193,6 +200,18 @@ export function createPrismaNotificationStore(): NotificationStore {
             providerRef,
             sentAt,
             error: null,
+          },
+        });
+      });
+    },
+
+    async markUnknown({ tenantId, id, error }) {
+      await withTenant(tenantId, async (tx) => {
+        await tx.notification.updateMany({
+          where: { id, tenantId },
+          data: {
+            status: "unknown",
+            error,
           },
         });
       });
@@ -301,6 +320,8 @@ export interface DispatchSummary {
   skipped: number;
   /** Send attempts that failed and were tried again. */
   retried: number;
+  /** Requests with an ambiguous provider outcome; never retried automatically. */
+  uncertain: number;
   /** Provider configuration errors that left rows queued for a later run. */
   configurationErrors: string[];
 }
@@ -329,6 +350,7 @@ export async function dispatchNotifications(
     failed: 0,
     skipped: 0,
     retried: 0,
+    uncertain: 0,
     configurationErrors: [],
   };
 
@@ -435,6 +457,22 @@ export async function dispatchNotifications(
       } catch (error) {
         const text = message(error);
 
+        if (hasUnknownDeliveryOutcome(error)) {
+          if (store.markUnknown) {
+            await store.markUnknown({ tenantId, id: row.id, error: text });
+          } else {
+            // Test/custom stores without the extension still must not resend
+            // a request that may already have been accepted by the provider.
+            await store.markFailed({
+              tenantId,
+              id: row.id,
+              error: `Delivery outcome unknown; reconcile before retrying. ${text}`,
+            });
+          }
+          summary.uncertain++;
+          break;
+        }
+
         if (current >= maxAttempts) {
           // The last attempt. The provider's own error is what the operator
           // needs to see, so it is stored verbatim.
@@ -516,6 +554,15 @@ function isStale(row: NotificationRow, now: Date, staleClaimMs: number): boolean
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function hasUnknownDeliveryOutcome(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "deliveryOutcomeUnknown" in error &&
+    (error as { deliveryOutcomeUnknown?: unknown }).deliveryOutcomeUnknown === true
+  );
 }
 
 function sleep(ms: number): Promise<void> {
