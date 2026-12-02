@@ -148,6 +148,7 @@ export async function POST(
           planId: plan.id,
           planName: plan.name,
           accountNumber: customer.accountNumber,
+          routerId: input.routerId ?? null,
         },
       },
       select: { id: true },
