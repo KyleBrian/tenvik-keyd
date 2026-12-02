@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8"));
+const mainPath = join("desktop", "main.cjs");
+const offlinePath = join("desktop", "offline.html");
+const main = readFileSync(mainPath, "utf8");
+const offline = readFileSync(offlinePath, "utf8");
+
+assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
+assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
+assert.equal(desktopPackage.build.publish[0]?.provider, "github", "Desktop updater must use GitHub Releases.");
+assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updater must only use v-prefixed desktop tags.");
+assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
+assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");
+assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
+assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
+assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
+assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
+assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
+assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
+assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
+assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
+
+const syntax = spawnSync(process.execPath, ["--check", mainPath], { encoding: "utf8" });
+assert.equal(syntax.status, 0, syntax.stderr || "Desktop main process syntax check failed.");
+
+console.log("Desktop client verified: package assets, updater channel, navigation security, offline fallback, and main-process syntax.");
