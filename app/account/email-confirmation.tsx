@@ -47,8 +47,9 @@ export function EmailChangeConfirmation({ token }: { token: string }) {
   return (
     <div className="max-w-xl rounded-panel border border-zinc-800 bg-zinc-900 p-5">
       <p className="text-[13px] leading-relaxed text-zinc-400">
-        This link verifies control of one mailbox only. The account email
-        changes after the current and new email addresses have both confirmed.
+        Sign in to the Tenvik account that requested this change before confirming.
+        This link verifies control of one mailbox only. The account email changes
+        after the current and new addresses have both confirmed.
       </p>
       {message ? (
         <p className={`mt-4 rounded-panel border px-3.5 py-2.5 text-[13px] ${error
