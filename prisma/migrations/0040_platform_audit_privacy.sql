@@ -279,10 +279,10 @@ DROP POLICY IF EXISTS invitations_anonymise_self ON invitations;
 CREATE POLICY invitations_anonymise_self ON invitations
   FOR UPDATE TO app_user
   USING (
-    email = (
+    lower(email) = lower((
       SELECT i.email FROM identities i
        WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
-    )
+    ))
   )
   WITH CHECK (email = 'deleted-account@invalid.invalid');
 
@@ -314,10 +314,10 @@ CREATE POLICY login_attempts_anonymise_self ON login_attempts
   FOR UPDATE TO app_user
   USING (
     email IS NOT NULL
-    AND email = (
+    AND lower(email) = lower((
       SELECT i.email FROM identities i
        WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
-    )
+    ))
   )
   WITH CHECK (email IS NULL);
 
