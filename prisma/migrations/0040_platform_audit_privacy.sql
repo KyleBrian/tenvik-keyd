@@ -151,7 +151,7 @@ CREATE POLICY login_attempts_anonymise_self ON login_attempts
 
 -- Authentication telemetry is useful for incident response, but it is not
 -- a permanent customer record. Keep 90 days, then allow only expired rows
--- to be removed. The application runs this bounded cleanup during sign-in.
+-- to be removed. The scheduled worker runs this bounded cleanup every five minutes.
 CREATE POLICY login_attempts_expired_delete ON login_attempts
   FOR DELETE TO app_user
   USING (created_at < now() - interval '90 days');
