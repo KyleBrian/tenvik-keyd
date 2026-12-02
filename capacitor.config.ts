@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-const appUrl = process.env.TENVIK_APP_URL ?? "https://tenvik.co.ke";
+const appUrl = process.env.TENVIK_APP_URL ?? "https://v0-tenvikisup.vercel.app";
 const parsedAppUrl = new URL(appUrl);
 
 if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost") {
