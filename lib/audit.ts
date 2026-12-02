@@ -136,7 +136,7 @@ export function platformContext(
     tenantId: null,
     actorIdentityId: identityId,
     actorStaffId: null,
-    actorRole: null,
+    actorRole: "identity_owner",
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
