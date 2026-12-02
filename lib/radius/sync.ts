@@ -115,8 +115,9 @@ export function scopedGroupName(
 export async function syncSubscriptionToRadius(
   tenantId: string,
   subscriptionId: string,
+  routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId);
+  const target = await resolveProvisioningTarget(tenantId, routerId);
 
   if (target.kind === "none") {
     return { ok: false, username: null, reason: target.reason };
@@ -360,39 +361,55 @@ export async function suspendSubscriptionInRadius(
   if (target.kind === "router") {
     const kind =
       subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
+    const routers = await withTenant(tenantId, (tx) =>
+      tx.nasDevice.findMany({
+        where: { tenantId, isActive: true },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+    );
+    const failures: string[] = [];
 
-    const client = new RouterOsClient({
-      host: target.host,
-      username: target.username,
-      password: target.password,
-      timeoutMs: 10_000,
-    });
-
-    try {
-      await client.login();
-      const result = await setAccountEnabled(
-        client,
-        subscription.radiusUsername,
-        kind,
-        false,
+    for (const row of routers) {
+      const resolved = await import("@/lib/network/router-target").then(({ resolveRouter }) =>
+        resolveRouter(tenantId, row.id),
       );
-      return {
-        ok: result.ok,
-        username: subscription.radiusUsername,
-        reason: result.ok ? null : result.reason,
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        username: subscription.radiusUsername,
-        reason:
-          error instanceof Error
-            ? `The router could not be reached: ${error.message}`
-            : "The router could not be reached.",
-      };
-    } finally {
-      client.close();
+      if (!resolved.ok) {
+        failures.push(`${row.name}: ${resolved.error}`);
+        continue;
+      }
+
+      const client = new RouterOsClient({
+        host: resolved.router.host,
+        username: resolved.router.username,
+        password: resolved.router.password,
+        timeoutMs: 10_000,
+      });
+      try {
+        await client.login();
+        const result = await setAccountEnabled(
+          client,
+          subscription.radiusUsername,
+          kind,
+          false,
+        );
+        if (!result.ok) {
+          failures.push(`${row.name}: ${result.reason ?? result.detail}`);
+        }
+      } catch (error) {
+        failures.push(
+          `${row.name}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        client.close();
+      }
     }
+
+    return {
+      ok: failures.length === 0,
+      username: subscription.radiusUsername,
+      reason: failures.length ? failures.join("; ") : null,
+    };
   }
 
   const username = radiusUsernameFor(
