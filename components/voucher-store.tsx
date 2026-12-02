@@ -146,9 +146,14 @@ export function VoucherStore({
             options={plans.map((p) => ({
               value: p.id,
               label:
-                Number(p.priceMinor) > 0
-                  ? `${p.name} — ${formatMoney(BigInt(p.priceMinor))}`
-                  : `${p.name} — free`,
+                p.name +
+                " — " +
+                (Number(p.priceMinor) > 0
+                  ? formatMoney(BigInt(p.priceMinor))
+                  : "free") +
+                " · " +
+                p.validityDays +
+                (p.validityDays === 1 ? " day access" : " days access"),
             }))}
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
