@@ -618,12 +618,6 @@ export async function recordLoginAttempt(params: {
   };
 
   try {
-    // Sign-in telemetry has a bounded 90-day retention period. The database
-    // DELETE policy independently refuses to remove anything newer.
-    await getPrisma().loginAttempt.deleteMany({
-      where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
-    });
-
     if (params.tenantId) {
       // The write is made inside the tenant's own context.
       //
