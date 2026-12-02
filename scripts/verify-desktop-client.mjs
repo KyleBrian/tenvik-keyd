@@ -58,6 +58,11 @@ assert.ok(main.includes("autoUpdater.autoDownload = false"), "Desktop updates mu
 assert.ok(main.includes("autoUpdater.autoInstallOnAppQuit = false"), "Desktop updates must not install silently on quit.");
 assert.match(main, /update-downloaded/, "Desktop must expose the downloaded-and-ready update state.");
 assert.match(main, /download-progress/, "Desktop must expose download progress.");
+assert.match(main, /tenvik-update-spinner/, "The update centre must show an animated checking indicator.");
+assert.match(main, /tenvik-update-complete/, "The update centre must show a clear downloaded-and-ready completion state.");
+assert.match(main, /friendlyUpdateError/, "Updater failures must be translated into actionable user-facing messages.");
+assert.match(main, /stable desktop update metadata was not found/, "A missing latest.yml must not be misreported as an authentication-token problem.");
+assert.match(main, /aria-valuemax="100"/, "Download progress must expose accessible progress semantics.");
 assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
 assert.match(main, /tenvik:update-install/, "Desktop must support an explicit install action.");
 assert.ok(main.includes('preload: path.join(__dirname, "preload.cjs")'), "Desktop must load its secure preload bridge.");
