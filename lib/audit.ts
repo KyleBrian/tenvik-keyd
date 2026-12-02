@@ -647,16 +647,19 @@ export async function recordLoginAttempt(params: {
       // visible to the returning clause that reads it back.
       await withTenant(params.tenantId, (tx) => tx.loginAttempt.create({ data }));
     } else {
-      // No tenant, no context. The row is written with no tenant, and the
-      // read policy allows a row with no tenant to be read back.
-      await getPrisma().loginAttempt.create({ data });
+      // No tenant, no context. Insert without RETURNING because the read
+      // policy reserves null-tenant attempts for platform administrators.
+      await getPrisma().$executeRaw`
+        INSERT INTO login_attempts (tenant_id, email, ip, user_agent, ok, reason)
+        VALUES (NULL, ${data.email}, ${data.ip}, ${data.userAgent}, ${data.ok}, ${data.reason})
+      `;
     }
   } catch {
     // Recording an attempt must never be the reason a sign-in fails.
     // If the insert fails the sign-in still stands, and the failure is
     // visible in the server log.
     console.error(
-      `[audit] could not record a login attempt for ${params.email ?? "(no email)"}`,
+      "[audit] could not record a login attempt",
     );
   }
 }
