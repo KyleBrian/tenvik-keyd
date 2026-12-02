@@ -381,7 +381,7 @@ model Plan {
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
   sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
   // How long a prepaid hotspot package lasts after activation.
-  validityDays Int @default(30) @map("validity_days")
+  validityDays Int @default(1) @map("validity_days")
 
   isActive Boolean @default(true) @map("is_active")
 
