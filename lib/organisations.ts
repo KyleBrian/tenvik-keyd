@@ -37,6 +37,7 @@ import { addToOrganisationWithin, normaliseEmail } from "@/lib/identity";
 import { normalisePhone } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
 import { platformTrialWindow } from "@/lib/platform/trial";
+import { billableSubscriberCountWithin } from "@/lib/platform/metering";
 
 /**
  * A URL-safe slug from an organisation name.
@@ -74,6 +75,8 @@ export interface OrganisationSummary {
   members: number;
   sites: number;
   subscribers: number;
+  /** Distinct customer accounts with an active or grace service. */
+  billableSubscribers: number;
 }
 
 /**
@@ -97,7 +100,7 @@ export async function organisationSummaries(
 
   for (const membership of memberships) {
     const counts = await withTenant(membership.tenantId, async (tx) => {
-      const [members, sites, subscribers] = await Promise.all([
+      const [members, sites, subscribers, billableSubscribers] = await Promise.all([
         tx.tenantMembership.count({
           where: { tenantId: membership.tenantId, status: "active" },
         }),
@@ -108,9 +111,10 @@ export async function organisationSummaries(
             status: { not: "cancelled" },
           },
         }),
+        billableSubscriberCountWithin(tx),
       ]);
 
-      return { members, sites, subscribers };
+      return { members, sites, subscribers, billableSubscribers };
     });
 
     summaries.push({
@@ -151,7 +155,7 @@ export async function organisationForMember(
   if (!membership) return null;
 
   const counts = await withTenant(membership.tenantId, async (tx) => {
-    const [members, sites, subscribers] = await Promise.all([
+    const [members, sites, subscribers, billableSubscribers] = await Promise.all([
       tx.tenantMembership.count({
         where: { tenantId: membership.tenantId, status: "active" },
       }),
@@ -159,9 +163,10 @@ export async function organisationForMember(
       tx.subscription.count({
         where: { tenantId: membership.tenantId, status: { not: "cancelled" } },
       }),
+      billableSubscriberCountWithin(tx),
     ]);
 
-    return { members, sites, subscribers };
+    return { members, sites, subscribers, billableSubscribers };
   });
 
   return {
