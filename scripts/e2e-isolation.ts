@@ -399,7 +399,9 @@ async function main() {
   // 8. Null-tenant login attempts are hidden from tenant sessions too.
   const tenantAttemptEmail = "isolation-a@invalid.test";
   const tenantBAttemptEmail = "isolation-b@invalid.test";
-  const globalAttemptEmail = "isolation-global@invalid.test";
+  // Match the disposable platform identity so a forged app.identity_id
+  // would expose this row if an identity-GUC self-read policy were present.
+  const globalAttemptEmail = "isolation-platform-admin@invalid.test";
   const freshGlobalAttemptEmail = `isolation-global-fresh-${Date.now()}@invalid.test`;
   const expiredGlobalAttemptId = randomUUID();
   const freshGlobalAttemptId = randomUUID();
