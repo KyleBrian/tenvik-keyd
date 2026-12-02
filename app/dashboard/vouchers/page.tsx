@@ -95,7 +95,7 @@ export default async function VouchersPage() {
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
-                  {v.plan.validityDays} days
+                  {v.accessType === "hotspot" ? `${v.plan.validityDays} days` : "Monthly"}
                 </td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
                   {formatMoney(v.priceMinor)}
