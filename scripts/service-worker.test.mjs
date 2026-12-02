@@ -105,6 +105,26 @@ test("pre-cached public shell assets are served while offline", async () => {
   assert.equal(result.response, icon);
 });
 
+test("shell assets fall back to the network when shell cache storage is unavailable", async () => {
+  const harness = createHarness({
+    failOpen: true,
+    network: async () => ({ ok: true, type: "basic", body: "network icon" }),
+  });
+  const result = await harness.request({ path: "/apple-touch-icon.png" });
+  assert.equal(result.intercepted, true);
+  assert.equal(result.response.body, "network icon");
+});
+
+test("shell assets fall back to the network when cached reads fail", async () => {
+  const harness = createHarness({
+    failMatch: true,
+    network: async () => ({ ok: true, type: "basic", body: "network manifest" }),
+  });
+  const result = await harness.request({ path: "/site.webmanifest" });
+  assert.equal(result.intercepted, true);
+  assert.equal(result.response.body, "network manifest");
+});
+
 test("static assets still load when cache storage cannot be opened", async () => {
   const harness = createHarness({
     failOpen: true,
