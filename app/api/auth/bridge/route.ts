@@ -70,17 +70,20 @@ function nativeCallback(code: string, state: string): URL {
   return callback;
 }
 
-function clearNativeIntent(response: Response): Response {
-  const headers = new Headers(response.headers);
-  headers.append(
-    "Set-Cookie",
-    `${NATIVE_INTENT_COOKIE}=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
-  );
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
+function nativeHandoffRedirect(
+  req: Request,
+  code: string,
+  state: string,
+) {
+  const response = seeOther(nativeCallback(code, state));
+  response.cookies.set(NATIVE_INTENT_COOKIE, "", {
+    httpOnly: true,
+    secure: new URL(req.url).protocol === "https:",
+    sameSite: "lax",
+    path: "/api/auth",
+    maxAge: 0,
   });
+  return response;
 }
 
 function signInFailure(req: Request, message: string, next: string | null) {
@@ -166,7 +169,7 @@ export async function GET(req: Request) {
         tenantId: null,
         staffUserId: null,
       });
-      return clearNativeIntent(seeOther(nativeCallback(code, native.state)));
+      return nativeHandoffRedirect(req, code, native.state);
     }
 
     const { token, expiresAt } = await createSession({ identityId, ...ctx });
