@@ -144,7 +144,15 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
 
   let samples: CounterSample[];
   try {
-    samples = await loadCounterSamples(ctx.tenantId, from, now);
+    // A tenant's configured provisioning target determines the authoritative
+    // accounting source. RouterOS session discovery still runs for RADIUS
+    // NAS devices, but those samples must not be added on top of radacct.
+    samples = await loadCounterSamples(
+      ctx.tenantId,
+      from,
+      now,
+      url ? "radius" : "routeros",
+    );
   } catch (error) {
     return degrade(
       ctx,
@@ -193,6 +201,7 @@ async function loadCounterSamples(
   tenantId: string,
   from: Date,
   to: Date,
+  source: "radius" | "routeros",
 ): Promise<CounterSample[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.$queryRaw<
@@ -215,6 +224,7 @@ async function loadCounterSamples(
           input_octets, output_octets, session_seconds, is_baseline, is_incomplete
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
+          AND source = ${source}
           AND sampled_at < ${from}
           AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
         ORDER BY source, source_key, sampled_at DESC
@@ -225,6 +235,7 @@ async function loadCounterSamples(
           input_octets, output_octets, session_seconds, is_baseline, is_incomplete
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
+          AND source = ${source}
           AND sampled_at >= ${from}
           AND sampled_at <= ${to}
           AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
