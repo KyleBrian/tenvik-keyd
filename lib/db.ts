@@ -52,6 +52,7 @@ export async function withTenant<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     // Transaction-local: `true` means the setting is discarded when the
     // transaction ends, so it cannot leak to another tenant on a pooled
     // connection.
@@ -84,6 +85,7 @@ export async function withIdentity<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
     return fn(tx);
   });
@@ -104,6 +106,7 @@ export async function withPlatformAdmin<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
     const admin = await tx.platformAdmin.findUnique({
       where: { identityId },
@@ -136,6 +139,7 @@ export async function withToken<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.token_hash', ${tokenHash}, true)`;
     return fn(tx);
   });
@@ -160,6 +164,7 @@ export async function withInvite<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.invite_token', ${tokenHash}, true)`;
     return fn(tx);
   });
@@ -175,6 +180,7 @@ export async function setTenantContext(
   tx: TenantClient,
   tenantId: string,
 ): Promise<void> {
+  await tx.$executeRaw`SET LOCAL ROLE app_user`;
   await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
 }
 
