@@ -9,8 +9,6 @@ test("a complete site run scopes stale marking to that site", () => {
     staleDiscoveryUpdateWhere({
       scope: "site",
       siteId: "site-1",
-      subnetHosts: [],
-      responsiveHosts: [],
       touchedIds: ["device-1"],
       collectorsComplete: true,
     }),
@@ -18,39 +16,29 @@ test("a complete site run scopes stale marking to that site", () => {
   );
 });
 
-test("a complete empty subnet run updates only hosts in the swept range", () => {
+test("a complete empty site run still reconciles that site's prior discoveries", () => {
   assert.deepEqual(
     staleDiscoveryUpdateWhere({
-      scope: "subnet",
-      siteId: null,
-      subnetHosts: ["192.168.1.2", "192.168.1.3"],
-      responsiveHosts: [],
+      scope: "site",
+      siteId: "site-1",
       touchedIds: [],
       collectorsComplete: true,
     }),
-    {
-      ipAddress: { in: ["192.168.1.2", "192.168.1.3"] },
-      status: statuses,
-    },
+    { siteId: "site-1", status: statuses },
   );
 });
 
-test("a responding non-MikroTik host is not marked unreachable", () => {
+test("found devices remain excluded from stale marking", () => {
   assert.deepEqual(
     staleDiscoveryUpdateWhere({
-      scope: "subnet",
-      siteId: null,
-      subnetHosts: ["192.168.1.2", "192.168.1.3"],
-      responsiveHosts: ["192.168.1.2"],
-      touchedIds: ["router-1"],
+      scope: "site",
+      siteId: "site-1",
+      touchedIds: ["device-1", "device-2"],
       collectorsComplete: true,
     }),
     {
-      ipAddress: {
-        in: ["192.168.1.2", "192.168.1.3"],
-        notIn: ["192.168.1.2"],
-      },
-      id: { notIn: ["router-1"] },
+      siteId: "site-1",
+      id: { notIn: ["device-1", "device-2"] },
       status: statuses,
     },
   );
@@ -61,8 +49,6 @@ test("a failed collector prevents stale-device updates", () => {
     staleDiscoveryUpdateWhere({
       scope: "site",
       siteId: "site-1",
-      subnetHosts: [],
-      responsiveHosts: [],
       touchedIds: [],
       collectorsComplete: false,
     }),
@@ -75,8 +61,6 @@ test("a seed-router run never marks the rest of its site stale", () => {
     staleDiscoveryUpdateWhere({
       scope: "seed",
       siteId: "site-1",
-      subnetHosts: [],
-      responsiveHosts: [],
       touchedIds: [],
       collectorsComplete: true,
     }),
@@ -84,13 +68,11 @@ test("a seed-router run never marks the rest of its site stale", () => {
   );
 });
 
-test("a subnet with no hosts cannot mark anything stale", () => {
+test("a subnet sweep does not mark non-MikroTik devices unreachable", () => {
   assert.equal(
     staleDiscoveryUpdateWhere({
       scope: "subnet",
       siteId: null,
-      subnetHosts: [],
-      responsiveHosts: [],
       touchedIds: [],
       collectorsComplete: true,
     }),
