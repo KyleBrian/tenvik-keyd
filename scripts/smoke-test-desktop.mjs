@@ -82,7 +82,8 @@ try {
     pageState = await evaluate(`({
       bodyText: document.body?.innerText ?? "",
       retryHref: document.getElementById("retry-link")?.href ?? "",
-      protocol: window.location.protocol
+      protocol: window.location.protocol,
+      desktopBridgeAvailable: typeof window.tenvikDesktop === "object" && typeof window.tenvikDesktop.checkForUpdates === "function"
     })`);
 
     if (pageState?.bodyText?.includes("Let's try that again.")) break;
@@ -94,6 +95,7 @@ try {
     "The installed desktop app did not display the bundled offline fallback.",
   );
   assert.equal(pageState.protocol, "file:", "Offline fallback must be loaded from the locally packaged file.");
+  assert.equal(pageState.desktopBridgeAvailable, true, "The packaged desktop preload bridge must be available in the renderer.");
   assert.ok(
     pageState.retryHref.startsWith(expectedRetryPrefix),
     `Offline retry link did not use the configured app URL: ${pageState.retryHref}`,
