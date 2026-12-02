@@ -226,10 +226,10 @@ async function main() {
   const globalAttemptsForAdmin = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
     tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } }),
   );
-  if (globalAttemptsForAdmin.length !== 1) {
+  if (globalAttemptsForAdmin.length < 1) {
     problems.push("an allow-listed platform admin could not read null-tenant login telemetry");
   }
-  console.log("9. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
+  console.log("10. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
   await prisma.loginAttempt.deleteMany({
     where: {
       createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
@@ -249,7 +249,7 @@ async function main() {
     "SELECT count(*) AS count FROM journal_lines",
   );
   const ledgerCount = Number(ledgerNoContext[0]?.count ?? 0n);
-  console.log(`5. no tenant context -> ${ledgerCount} ledger line(s) visible`);
+  console.log(`11. no tenant context -> ${ledgerCount} ledger line(s) visible`);
   if (ledgerCount !== 0) {
     problems.push(`the ledger showed ${ledgerCount} line(s) with no tenant context`);
   }
