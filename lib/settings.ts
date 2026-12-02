@@ -208,8 +208,8 @@ export const DEFAULT_HOTSPOT = {
 };
 
 export const DEFAULT_PLAN_DEFAULTS = {
-  /** The default validity, in days. 30 is a month. */
-  defaultValidityDays: 30,
+  /** Preserve the previous 24-hour hotspot packet as the safe default. */
+  defaultValidityDays: 1,
   /** Whether new subscriptions start as trials. */
   defaultTrial: false,
   /** The default session timeout, in seconds. */
