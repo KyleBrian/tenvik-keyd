@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { json } from "@/lib/http";
 import { apiIdentity, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import { getPrisma } from "@/lib/db";
+import { getPrisma, withIdentity, withTenant } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { normaliseEmail } from "@/lib/identity";
 import { consumeIdentityToken, issueIdentityToken } from "@/lib/auth/tokens";
@@ -74,10 +74,12 @@ export async function POST(request: Request) {
 
   const prisma = getPrisma();
 
-  const identity = await prisma.identity.findUnique({
-    where: { id: session.identityId },
-    select: { id: true, email: true, auth0UserId: true },
-  });
+  const identity = await withIdentity(session.identityId, (tx) =>
+    tx.identity.findUnique({
+      where: { id: session.identityId },
+      select: { id: true, email: true, auth0UserId: true },
+    }),
+  );
 
   if (!identity) {
     return json({ error: "unauthorised" }, { status: 401 });
@@ -91,17 +93,21 @@ export async function POST(request: Request) {
   }
 
   // The last administrator of any organisation cannot be deleted.
-  const memberships = await prisma.tenantMembership.findMany({
-    where: { identityId: identity.id },
-    select: { tenantId: true, role: true, status: true },
-  });
+  const memberships = await withIdentity(identity.id, (tx) =>
+    tx.tenantMembership.findMany({
+      where: { identityId: identity.id },
+      select: { tenantId: true, role: true, status: true },
+    }),
+  );
 
   for (const membership of memberships) {
     if (membership.status !== "active" || membership.role !== "admin") continue;
 
-    const administrators = await prisma.tenantMembership.count({
-      where: { tenantId: membership.tenantId, role: "admin", status: "active" },
-    });
+    const administrators = await withTenant(membership.tenantId, (tx) =>
+      tx.tenantMembership.count({
+        where: { tenantId: membership.tenantId, role: "admin", status: "active" },
+      }),
+    );
 
     if (administrators <= 1) {
       return json(
