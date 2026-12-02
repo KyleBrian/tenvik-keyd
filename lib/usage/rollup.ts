@@ -38,6 +38,10 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import {
+  allocateCounterHistory,
+  type CounterSample,
+} from "@/lib/usage/counter-samples";
 
 /**
  * One row of the FreeRADIUS `radacct` table, normalised.
@@ -74,6 +78,8 @@ export interface RollupTotals {
   sessionSeconds: number;
   /** How many accounting rows made up this rollup. */
   sessions: number;
+  /** True when any part of the period was allocated across an observation gap. */
+  estimated: boolean;
 }
 
 /** A rollup that is ready to be written, with its subscription resolved. */
@@ -127,6 +133,7 @@ export interface UsageRollupStore {
         inputOctets: bigint;
         outputOctets: bigint;
         sessionSeconds: number;
+        estimated: boolean;
       };
       update: {
         username: string;
@@ -134,6 +141,7 @@ export interface UsageRollupStore {
         inputOctets: bigint;
         outputOctets: bigint;
         sessionSeconds: number;
+        estimated: boolean;
       };
     }): Promise<unknown>;
   };
@@ -244,6 +252,7 @@ export function buildRollups(
       outputOctets: row.acctoutputoctets,
       sessionSeconds,
       sessions: 1,
+      estimated: false,
     });
   }
 
@@ -306,6 +315,84 @@ export function planRollups(
   return { writes, unmatchedRows, zeroUsageRows };
 }
 
+/**
+ * Build rollups from timestamped cumulative-counter observations.
+ *
+ * Samples are grouped by their stable source key before deltas are calculated,
+ * so concurrent sessions for the same username can never be subtracted from
+ * one another. A session contributes once to each billing period it overlaps.
+ */
+export function planCounterSampleRollups(
+  samples: readonly CounterSample[],
+  windows: readonly SubscriptionWindow[],
+): RollupPlan {
+  const byUsername = new Map(windows.map((window) => [window.username, window]));
+  const grouped = new Map<string, CounterSample[]>();
+
+  for (const sample of samples) {
+    const key = sample.sourceKey;
+    const bucket = grouped.get(key) ?? [];
+    bucket.push(sample);
+    grouped.set(key, bucket);
+  }
+
+  const totals = new Map<string, RollupWrite>();
+  const sessionsByPeriod = new Map<string, Set<string>>();
+  let unmatchedRows = 0;
+  let zeroUsageRows = 0;
+  const matchedUsernames = new Set<string>();
+
+  for (const [sourceKey, history] of grouped) {
+    const username = history[0]?.username ?? "";
+    const window = byUsername.get(username);
+    if (!window) {
+      unmatchedRows += history.length;
+      continue;
+    }
+    matchedUsernames.add(username);
+
+    for (const delta of allocateCounterHistory(history, window.periods)) {
+      const key = `${window.subscriptionId}\\0${delta.periodStart.toISOString()}`;
+      const existing = totals.get(key);
+      if (existing) {
+        existing.inputOctets += delta.inputOctets;
+        existing.outputOctets += delta.outputOctets;
+        existing.sessionSeconds += Number(delta.sessionSeconds);
+        existing.estimated ||= delta.estimated;
+      } else {
+        totals.set(key, {
+          subscriptionId: window.subscriptionId,
+          username,
+          periodStart: delta.periodStart,
+          periodEnd: delta.periodEnd,
+          inputOctets: delta.inputOctets,
+          outputOctets: delta.outputOctets,
+          sessionSeconds: Number(delta.sessionSeconds),
+          sessions: 0,
+          estimated: delta.estimated,
+        });
+      }
+      const sessionSet = sessionsByPeriod.get(key) ?? new Set<string>();
+      sessionSet.add(sourceKey);
+      sessionsByPeriod.set(key, sessionSet);
+    }
+  }
+
+  for (const [key, total] of totals) {
+    total.sessions = sessionsByPeriod.get(key)?.size ?? 0;
+  }
+  zeroUsageRows = [...matchedUsernames].filter((username) =>
+    ![...totals.values()].some((row) => row.username === username),
+  ).length;
+
+  const writes = [...totals.values()].sort((a, b) => {
+    if (a.username !== b.username) return a.username < b.username ? -1 : 1;
+    return a.periodStart.getTime() - b.periodStart.getTime();
+  });
+
+  return { writes, unmatchedRows, zeroUsageRows };
+}
+
 /** Total bytes for a rollup. Bytes are bigint, never a number. */
 export function totalBytes(totals: {
   inputOctets: bigint;
@@ -349,6 +436,7 @@ export async function persistRollups(
         inputOctets: rollup.inputOctets,
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
+        estimated: rollup.estimated,
       },
       update: {
         username: rollup.username,
@@ -356,6 +444,7 @@ export async function persistRollups(
         inputOctets: rollup.inputOctets,
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
+        estimated: rollup.estimated,
       },
     });
   }
