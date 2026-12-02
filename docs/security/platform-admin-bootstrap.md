@@ -48,10 +48,10 @@ An authenticated platform administrator can request `GET /api/platform/audit`.
 The endpoint returns the newest 100 null-tenant events and omits raw before/after
 payloads, identity relations and contact details. Organisation users receive
 HTTP 403. The runtime database principal must be the same principal that
-applied this migration, or otherwise be granted membership in
-`platform_audit_reader`, so `withPlatformAdmin()` can switch roles after the
-allow-list check. It must also be able to `SET LOCAL ROLE app_user` for normal
-scoped work. Never grant `platform_audit_reader` membership to `app_user`.
+applied this migration: it owns the allow-list table and receives membership in
+`platform_audit_reader` from the migration. It must also be able to
+`SET LOCAL ROLE app_user` for normal scoped work. Never grant
+`platform_audit_reader` membership to `app_user`.
 
 ## Operational requirements
 
