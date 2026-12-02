@@ -44,9 +44,14 @@ let nextId = 1;
 function evaluate(expression) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.removeEventListener("message", onMessage);
+      reject(new Error("Timed out evaluating the desktop page."));
+    }, 5_000);
     const onMessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.id !== id) return;
+      clearTimeout(timer);
       socket.removeEventListener("message", onMessage);
       if (message.error) {
         reject(new Error(message.error.message));
