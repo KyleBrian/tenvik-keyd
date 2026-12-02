@@ -18,6 +18,13 @@ for (const icon of manifest.icons) {
   assert.ok(existsSync(iconPath), `Manifest icon does not exist: ${icon.src}`);
 }
 
+const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
+assert.match(
+  offlinePage,
+  /https:\/\/tenvik-keyd\.vercel\.app\//,
+  "Mobile offline retry must target the canonical Tenvik production URL.",
+);
+
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
   capacitorConfig,
