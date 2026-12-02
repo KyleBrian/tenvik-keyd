@@ -1,8 +1,20 @@
 const SHELL_CACHE = "tenvik-shell-v1";
 const STATIC_CACHE = "tenvik-static-v1";
+const MAX_STATIC_ASSETS = 80;
+
+async function trimStaticCache(cache) {
+  const requests = await cache.keys();
+  const overflow = requests.length - MAX_STATIC_ASSETS;
+  if (overflow > 0) {
+    // Cache.keys() preserves insertion order; evict the oldest build assets
+    // first so the cache remains bounded on long-lived devices.
+    await Promise.all(requests.slice(0, overflow).map((request) => cache.delete(request)));
+  }
+}
 
 const SHELL_ASSETS = [
   "/offline.html",
+  "/offline.js",
   "/site.webmanifest",
   "/favicon.ico",
   "/apple-touch-icon.png",
@@ -105,6 +117,7 @@ self.addEventListener("fetch", (event) => {
       try {
         cache = cache || await caches.open(STATIC_CACHE);
         await cache.put(request, response.clone());
+        await trimStaticCache(cache);
       } catch {
         // A full or unavailable cache must not break a successful asset load.
       }
