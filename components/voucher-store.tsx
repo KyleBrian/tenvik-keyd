@@ -25,6 +25,7 @@ export interface VoucherPlan {
   id: string;
   name: string;
   priceMinor: string;
+  validityDays: number;
 }
 
 export interface VoucherRouter {
@@ -160,7 +161,7 @@ export function VoucherStore({
               onChange={(e) => setQuantity(e.target.value)}
             />
             <Select
-              label="Valid for"
+              label="Code expires in"
               name="validityDays"
               options={[
                 { value: "1", label: "1 day" },
@@ -170,6 +171,7 @@ export function VoucherStore({
               value={validityDays}
               onChange={(e) => setValidityDays(e.target.value)}
             />
+            <p className="col-span-2 text-xs text-zinc-500">This is how long an unused code can be redeemed. The access duration comes from the selected package.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Input
