@@ -5,6 +5,7 @@ import { platformContext } from "@/lib/audit";
 import { consumeIdentityToken } from "@/lib/auth/tokens";
 import { normaliseEmail } from "@/lib/identity";
 import { getPrisma } from "@/lib/db";
+import { updateAuth0UserEmail } from "@/lib/auth0-management";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,14 @@ export async function POST(request: Request) {
   // An address that already has an account cannot be moved to. It is
   // two people with one address, and the platform will not merge them
   // by itself.
+  const identity = await prisma.identity.findUnique({
+    where: { id: consumed.identityId },
+    select: { id: true, email: true, auth0UserId: true },
+  });
+  if (!identity) {
+    return json({ error: "not_found", message: "This account no longer exists." }, { status: 404 });
+  }
+
   const taken = await prisma.identity.findFirst({
     where: { email: nextEmail, NOT: { id: consumed.identityId } },
     select: { id: true },
@@ -95,12 +104,29 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!identity?.auth0UserId) {
+    return json(
+      { error: "auth0_link_missing", message: "Sign in again before changing your email address so we can link your Auth0 account safely." },
+      { status: 409 },
+    );
+  }
+
+  try {
+    // Auth0 is the identity source of truth. Update it first; the local
+    // contact address is changed only after Auth0 confirms the update.
+    await updateAuth0UserEmail(identity.auth0UserId, nextEmail);
+  } catch (error) {
+    console.error("[account/email] Auth0 email synchronization failed", error);
+    return json(
+      { error: "auth_provider_unavailable", message: "Auth0 could not update your email right now. Please request a new confirmation link and try again." },
+      { status: 503 },
+    );
+  }
+
   await prisma.identity.update({
     where: { id: consumed.identityId },
     data: {
       email: nextEmail,
-      // The token was read out of the new mailbox, so the new address
-      // is now a proven one.
       emailVerifiedAt: new Date(),
     },
   });
