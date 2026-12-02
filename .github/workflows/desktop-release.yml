@@ -319,8 +319,8 @@ jobs:
   macos:
     name: Build and publish universal macOS packages
     runs-on: macos-latest
-    needs: [validate-release, linux]
-    if: always() && needs.validate-release.result == 'success' && needs.linux.result != 'cancelled'
+    needs: [validate-release, windows, linux]
+    if: needs.validate-release.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success'
 
     steps:
       - uses: actions/checkout@v4
