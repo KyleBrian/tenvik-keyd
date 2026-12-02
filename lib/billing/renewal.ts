@@ -308,6 +308,7 @@ export function dueHotspotExpiryWhere(tenantId: string, now: Date) {
   return {
     tenantId,
     accessType: "hotspot",
+    autoRenew: false,
     status: { in: ["active", "grace"] },
     currentPeriodEnd: { lte: now },
   };
