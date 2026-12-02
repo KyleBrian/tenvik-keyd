@@ -78,7 +78,10 @@ BEGIN
                         ELSE after END
      WHERE action IN ('account.email_changed', 'invitation.created');
   END IF;
-END $$;
+END $;
+
+-- Apply the retention boundary to the existing dataset as well as future rows.
+DELETE FROM login_attempts WHERE created_at < now() - interval '90 days';
 
 ALTER TABLE audit_logs DROP COLUMN IF EXISTS actor_email;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
