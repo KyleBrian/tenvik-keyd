@@ -68,3 +68,5 @@ When an identity is deleted:
 The audit-log update trigger permits only actor-metadata clearing. It rejects changes to the event, target, timestamp, role and before/after evidence. This is a narrow anonymisation exception, not a general audit-log edit permission.
 
 Tenant-scoped audit rows are visible only within their own organisation. Null-tenant platform events are visible only through the platform-admin allow-list. Organisation analytics is not a platform-wide user directory.
+
+For site entities, the migration also removes the entity identifier and before/after snapshot from audit rows whose site no longer exists. The event action and timestamp remain as a minimal historical record; the deleted site's identifying snapshot is not kept in analytics.
