@@ -360,9 +360,7 @@ export async function writeAudit(
   if (!context.tenantId) {
     if (!context.actorIdentityId) throw new Error("platform_audit_actor_required");
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    if (context.actorIdentityId) {
-      await tx.$queryRaw`SELECT set_config('app.identity_id', ${context.actorIdentityId}, true)`;
-    }
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${context.actorIdentityId}, true)`;
     const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before)) ?? "null";
     const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after)) ?? "null";
     await tx.$executeRaw`
