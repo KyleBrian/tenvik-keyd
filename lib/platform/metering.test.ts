@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   BILLABLE_SUBSCRIPTION_STATUSES,
   isBillableSubscription,
+  utcMeterSnapshotDate,
 } from "./metering";
 
 test("active and grace services count, including ISP customer trials", () => {
@@ -28,4 +29,15 @@ test("one customer is the unit of count, not each service row", () => {
   // The database query counts Customer rows with at least one matching
   // subscription, so multiple active/grace services on one customer are one.
   assert.equal(isBillableSubscription("active", null), true);
+});
+
+
+test("platform meter snapshots use a stable UTC calendar date", () => {
+  const snapshotDate = utcMeterSnapshotDate(new Date("2026-12-02T23:59:59.000Z"));
+  assert.equal(snapshotDate.toISOString(), "2026-12-02T00:00:00.000Z");
+});
+
+test("platform meter snapshot date rolls over at UTC midnight", () => {
+  const snapshotDate = utcMeterSnapshotDate(new Date("2026-12-03T00:00:00.000Z"));
+  assert.equal(snapshotDate.toISOString(), "2026-12-03T00:00:00.000Z");
 });
