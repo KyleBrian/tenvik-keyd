@@ -35,11 +35,12 @@ WHERE identity_id = 'CONFIRMED_IDENTITY_UUID';
 ```
 
 The allow-list stores only the identity UUID. It is removed automatically when
-the identity is deleted (`ON DELETE CASCADE`). The application role (`app_user`) has SELECT access subject to row-level
-security: it can see only the allow-list row matching the authenticated
-`app.identity_id`. It has no INSERT, UPDATE or DELETE policy for this table.
-`withPlatformAdmin()` verifies that row inside a transaction, then sets the
-platform-admin context used by the audit and login-attempt read policies.
+the identity is deleted (`ON DELETE CASCADE`). The tenant application role
+(`app_user`) has no access to this table. The trusted database connection
+checks the authenticated identity against the allow-list before switching into
+the separate `platform_audit_reader` role. That role can read only the metadata
+columns required by the platform audit view; it cannot read payloads, IP
+addresses, user-agent strings or tenant-scoped records.
 
 ## Access
 
