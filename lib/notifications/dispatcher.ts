@@ -393,6 +393,7 @@ export async function dispatchNotifications(
           channel,
           recipient: row.recipient,
           body: row.body,
+          trackingId: row.id,
         });
 
         await store.markSent({
