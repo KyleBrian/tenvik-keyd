@@ -23,7 +23,7 @@ on:
       - "next.config.*"
       - "tsconfig.json"
       - "scripts/mobile-*"
-      - "scripts/verify-mobile-assets.mjs" 
+      - "scripts/verify-mobile-assets.mjs"
 
   push:
     branches: [main]
