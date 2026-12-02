@@ -1,6 +1,7 @@
 package ke.co.tenvik.app;
 
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -27,5 +28,15 @@ public class MainActivity extends BridgeActivity {
                 finish();
             }
         });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        // Tenvik uses an expiring, HTTP-only server session cookie. WebView
+        // persists cookies itself; flush here so a backgrounded or closed
+        // activity does not leave the latest cookie update waiting in memory.
+        CookieManager.getInstance().flush();
     }
 }
