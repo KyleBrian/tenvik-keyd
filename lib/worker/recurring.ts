@@ -39,7 +39,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { getPrisma } from "../db";
-import { FUP_ENFORCE_JOB } from "./handlers/usage";
+import { INGEST_USAGE_JOB } from "./handlers/usage";
 import { DISPATCH_NOTIFICATIONS_JOB } from "./handlers/notifications";
 import { CAPTURE_PLATFORM_METER_JOB } from "./handlers/platform";
 import {
@@ -115,7 +115,9 @@ export const RECURRING_JOBS: RecurringJob[] = [
     everySeconds: 3600,
   },
   {
-    kind: FUP_ENFORCE_JOB,
+    // Refresh RADIUS/RouterOS counters first. A successful ingest queues the
+    // fair-use enforcement job against those freshly written rollups.
+    kind: INGEST_USAGE_JOB,
     everySeconds: 900,
   },
   {
@@ -138,12 +140,15 @@ export const RECURRING_JOBS: RecurringJob[] = [
  * is one query, and each insert is a no-op when the job for that bucket
  * already exists.
  */
-export async function enqueueRecurringJobs(): Promise<{
+type RecurringPrisma = Pick<ReturnType<typeof getPrisma>, "tenant" | "jobQueue">;
+
+export async function enqueueRecurringJobs(
+  prisma: RecurringPrisma = getPrisma(),
+  now = new Date(),
+): Promise<{
   tenants: number;
   enqueued: number;
 }> {
-  const prisma = getPrisma();
-
   // The active tenants. A tenant that has been suspended does not get
   // its routers probed or its subscriptions renewed — the platform is
   // not running its business while it is closed.
@@ -152,7 +157,6 @@ export async function enqueueRecurringJobs(): Promise<{
     select: { id: true },
   });
 
-  const now = new Date();
   let enqueued = 0;
 
   for (const tenant of tenants) {

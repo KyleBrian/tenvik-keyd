@@ -85,17 +85,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * allocations and first-observation baselines are explicitly marked estimated.
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
-  let url: string | null;
-  try {
-    url = (await resolveRadiusTarget(ctx.tenantId)).url;
-  } catch (error) {
-    return degrade(
-      ctx,
-      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
-    );
-  }
-  const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
-
   const now = new Date();
   const lookbackDays = envInt("USAGE_LOOKBACK_DAYS", DEFAULT_LOOKBACK_DAYS);
   const windowFrom = new Date(now.getTime() - lookbackDays * DAY_MS);
@@ -111,16 +100,38 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   }
 
   if (windows.length === 0) {
-    // Nothing to roll up. This is not a failure — a tenant with no
-    // subscriptions in the window has no usage — but it is reported rather
-    // than passed over in silence.
+    // There is no usage to roll up, but enforcement still has work to do:
+    // its RouterOS orphan sweep removes throttles left behind by deleted
+    // subscriptions. Queue it even when the tenant has no billing windows.
+    try {
+      await withTenant(ctx.tenantId, (tx) =>
+        enqueueFupEnforcement(tx, ctx.tenantId, now),
+      );
+    } catch (error) {
+      return degrade(
+        ctx,
+        `ingest_usage: the empty-window fair-use cleanup could not be queued: ${message(error)}`,
+      );
+    }
+
     return {
       ok: true,
       detail:
         "ingest_usage: no subscriptions have a billing period in the lookback " +
-        "window, so there was nothing to roll up.",
+        "window; no usage was rolled up and fair-use cleanup was queued.",
     };
   }
+
+  let url: string | null;
+  try {
+    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
+    );
+  }
+  const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
 
   const from = windows.reduce(
     (earliest, w) =>
@@ -167,11 +178,9 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     await withTenant(ctx.tenantId, async (tx) => {
       await persistRollups(tx, ctx.tenantId, writes);
 
-      // The fair-use check runs against the usage that was just written, so
-      // the cap is enforced in the same breath as the ingest. The key is
-      // bucketed by the hour, which keeps the queue from filling up while
-      // still re-checking often enough to catch a subscriber who crosses
-      // the cap mid-period.
+      // The fair-use check runs against the usage that was just written.
+      // The quarter-hour key matches the recurring ingestion interval, so
+      // retries remain idempotent while subscribers are rechecked promptly.
       await enqueueFupEnforcement(tx, ctx.tenantId, now);
     });
   } catch (error) {
@@ -408,17 +417,18 @@ async function loadSubscriptionWindows(
 }
 
 /**
- * Queue the fair-use check for this tenant.
+ * Queue fair-use enforcement after a successful usage ingest.
  *
- * The insert is a no-op when a job for the same hour is already queued, so
- * an ingest that runs every fifteen minutes does not fill the queue.
+ * The recurring scheduler runs ingestion every fifteen minutes. Keying the
+ * follow-up by that same window makes retries idempotent without allowing an
+ * independent enforcement schedule to act on stale rollups.
  */
 async function enqueueFupEnforcement(
   tx: TenantClient,
   tenantId: string,
   now: Date,
 ): Promise<void> {
-  const hourBucket = Math.floor(now.getTime() / (60 * 60 * 1000));
+  const quarterHourBucket = Math.floor(now.getTime() / (15 * 60 * 1000));
 
   await tx.jobQueue.createMany({
     data: [
@@ -426,7 +436,7 @@ async function enqueueFupEnforcement(
         tenantId,
         kind: FUP_ENFORCE_JOB,
         payload: { triggeredBy: INGEST_USAGE_JOB },
-        idempotencyKey: `fup:${tenantId}:${hourBucket}`,
+        idempotencyKey: `fup:${tenantId}:${quarterHourBucket}`,
       },
     ],
     skipDuplicates: true,
