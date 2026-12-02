@@ -8,6 +8,7 @@ const androidActivity = readFileSync(join("android", "app", "src", "main", "java
 const androidNativeAuthPath = join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "NativeAuthPlugin.java");
 const androidNativeAuth = readFileSync(androidNativeAuthPath, "utf8");
 const nativeSignIn = readFileSync(join("components", "native-app-signin.tsx"), "utf8");
+const nativeIntent = readFileSync(join("lib", "native-auth-intent.ts"), "utf8");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 
 assert.equal(manifest.name, "Tenvik", "Web app manifest must have the Tenvik name.");
@@ -53,5 +54,18 @@ assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier mu
 assert.match(androidNativeAuth, /api\/auth\/native\/exchange/, "Android must exchange the one-time PKCE handoff.");
 assert.match(androidNativeAuth, /HttpOnly; SameSite=Lax/, "Android must install the Tenvik session as an HTTP-only cookie.");
 assert.match(nativeSignIn, /NativeAuth\.startLogin/, "The Android sign-in page must invoke the registered native plugin.");
+
+const consumeStart = androidNativeAuth.indexOf("private static Pending consumePending");
+const stateGuard = androidNativeAuth.indexOf("if (!expectedState.equals", consumeStart);
+const pendingRemoval = androidNativeAuth.indexOf("preferences.edit().remove", consumeStart);
+assert.ok(consumeStart >= 0 && stateGuard > consumeStart && pendingRemoval > stateGuard, "Android must validate callback state before consuming the pending verifier.");
+
+const exchangeStart = androidNativeAuth.indexOf("private static void exchangeAndInstall");
+const uiDispatch = androidNativeAuth.indexOf("activity.runOnUiThread", exchangeStart);
+const cookieWrite = androidNativeAuth.indexOf("cookies.setCookie", uiDispatch);
+assert.ok(exchangeStart >= 0 && uiDispatch > exchangeStart && cookieWrite > uiDispatch, "Android WebView cookie writes must execute on the UI thread.");
+
+assert.match(nativeIntent, /value\.nonce !== callbackNonce/, "A stale native intent cookie must not authorize a later browser callback.");
+assert.match(nativeIntent, /validPkceChallenge/, "Native callback intent must validate the PKCE challenge.");
 
 console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
