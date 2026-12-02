@@ -240,13 +240,12 @@ export async function recordSessions(
           })
         : null;
 
-      const counterReset = existing !== null && (
-        session.bytesIn < existing.bytesIn ||
-        session.bytesOut < existing.bytesOut ||
-        session.seconds < existing.seconds
+      const sessionRestarted = existing !== null && (
+        session.seconds < existing.seconds ||
+        Math.abs(session.startedAt.getTime() - existing.startedAt.getTime()) > 2000
       );
 
-      if (existing && !counterReset) {
+      if (existing && !sessionRestarted) {
         await tx.networkSessionLog.update({
           where: { id: existing.id },
           data: {
@@ -300,14 +299,37 @@ export async function recordSessions(
         continue;
       }
 
-      if (existing && counterReset) {
+      if (existing && sessionRestarted) {
         // RouterOS may recycle an internal session id after a reconnect.
-        // A decreasing uptime or byte counter means this is a new session,
-        // not a continuation of the previous cumulative counter.
+        // A decreasing uptime or a materially different derived start time
+        // means this is a new session. Byte-only counter resets stay on the
+        // same session and are marked estimated by the delta calculator.
         await tx.networkSessionLog.update({
           where: { id: existing.id },
           data: { endedAt: sampledAt },
         });
+        const previousSourceKey = [
+          options.nasDeviceId,
+          session.accessType,
+          session.sessionKey,
+          existing.startedAt.toISOString(),
+        ].join(":");
+        const lastSample = await tx.usageCounterSample.findFirst({
+          where: {
+            tenantId,
+            source: "routeros",
+            sourceKey: previousSourceKey,
+            sessionEndedAt: null,
+          },
+          orderBy: { sampledAt: "desc" },
+          select: { id: true },
+        });
+        if (lastSample) {
+          await tx.usageCounterSample.update({
+            where: { id: lastSample.id },
+            data: { sessionEndedAt: sampledAt, isIncomplete: true },
+          });
+        }
       }
 
       const created = await tx.networkSessionLog.create({
