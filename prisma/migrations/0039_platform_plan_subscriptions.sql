@@ -4,9 +4,9 @@
 -- This is distinct from ISP customer plans/subscriptions.
 --
 -- The catalogue is Tenvik-owned and has no tenant_id. Application users may
--- read active versions only; plan authoring remains an operator/deployment
--- responsibility until a properly authorised platform administration model
--- exists.
+-- read active versions, plus retired versions already attached to their own
+-- subscription. Plan authoring remains an operator/deployment responsibility
+-- until a properly authorised platform administration model exists.
 --
 -- No plan rows are seeded: commercial prices and subscriber allowances have
 -- not been approved yet.
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS platform_plan_versions (
     CHECK (currency ~ '^[A-Z]{3}$'),
   CONSTRAINT platform_plan_versions_price_nonnegative
     CHECK (base_price_minor >= 0),
-  CONSTRAINT platform_plan_versions_allowance_nonnegative
+  CONSTRAINT platform_plan_versions_allowance_positive
     CHECK (included_subscribers > 0),
   CONSTRAINT platform_plan_versions_monthly_only
     CHECK (billing_interval = 'monthly'),
@@ -47,13 +47,6 @@ CREATE TABLE IF NOT EXISTS platform_plan_versions (
 
 CREATE INDEX IF NOT EXISTS platform_plan_versions_status_code_idx
   ON platform_plan_versions (status, code);
-
-DROP POLICY IF EXISTS platform_plan_versions_active_read
-  ON platform_plan_versions;
-CREATE POLICY platform_plan_versions_active_read
-  ON platform_plan_versions
-  FOR SELECT TO app_user
-  USING (status = 'active');
 
 CREATE TABLE IF NOT EXISTS platform_subscriptions (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -143,7 +136,7 @@ GRANT SELECT ON platform_plan_versions TO app_user;
 CREATE OR REPLACE FUNCTION protect_platform_plan_version_terms()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $function$
 BEGIN
   IF OLD.status <> 'draft' AND (
     NEW.code IS DISTINCT FROM OLD.code
@@ -169,7 +162,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$function$;
 
 DROP TRIGGER IF EXISTS platform_plan_versions_immutable_terms
   ON platform_plan_versions;
@@ -183,7 +176,7 @@ CREATE TRIGGER platform_plan_versions_immutable_terms
 CREATE OR REPLACE FUNCTION require_active_platform_plan_version()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $function$
 DECLARE
   selected_status text;
 BEGIN
@@ -197,7 +190,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$function$;
 
 DROP TRIGGER IF EXISTS platform_subscriptions_require_active_plan
   ON platform_subscriptions;
