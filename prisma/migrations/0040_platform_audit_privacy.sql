@@ -86,6 +86,7 @@ DELETE FROM login_attempts WHERE created_at < now() - interval '90 days';
 -- A deleted site has no live row to justify retaining its identifying
 -- snapshot. Keep the fact that an event occurred, but remove the orphaned
 -- site identifier and before/after payload from the audit trail.
+ALTER TABLE sites NO FORCE ROW LEVEL SECURITY;
 UPDATE audit_logs a
    SET entity_id = NULL,
        before = NULL,
@@ -99,6 +100,7 @@ UPDATE audit_logs a
         AND s.tenant_id = a.tenant_id
    );
 
+ALTER TABLE sites FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs DROP COLUMN IF EXISTS actor_email;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
