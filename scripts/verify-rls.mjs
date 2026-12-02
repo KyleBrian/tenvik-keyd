@@ -334,22 +334,32 @@ async function main() {
       console.log("  EXPOSED   platform_admins (app_user SELECT)");
     }
 
-    const selfReadPolicies = [
-      { table: "audit_logs", name: "audit_logs_read_self", context: "app.identity_id" },
-      { table: "login_attempts", name: "login_attempts_read_self", context: "app.identity_id" },
-      { table: "invitations", name: "invitations_read_self", context: "app.identity_id" },
+    const cleanupPolicies = [
+      { table: "audit_logs", name: "audit_logs_anonymise_self", context: "app.identity_id" },
+      { table: "login_attempts", name: "login_attempts_anonymise_self", context: "app.identity_id" },
+      { table: "invitations", name: "invitations_anonymise_self", context: "app.identity_id" },
     ];
-    for (const expected of selfReadPolicies) {
+    for (const expected of cleanupPolicies) {
       const present = (byTable.get(expected.table) ?? []).some((policy) =>
         policy.policyname === expected.name &&
-        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.cmd ?? "").toUpperCase() === "UPDATE" &&
         String(policy.roles ?? "").includes("app_user") &&
-        String(policy.qual ?? "").includes(expected.context),
+        String(policy.qual ?? "").includes(expected.context) &&
+        String(policy.with_check ?? "").length > 0,
       );
       if (!present) {
-        problems.push(expected.table + ": identity-scoped self-read policy is missing for safe account deletion.");
-        console.log("  NO SELF   " + expected.table);
+        problems.push(expected.table + ": identity-scoped update-only cleanup policy is missing.");
+        console.log("  NO CLEANUP " + expected.table);
       }
+    }
+    const auditSelfRead = (byTable.get("audit_logs") ?? []).some((policy) =>
+      policy.policyname === "audit_logs_read_self" &&
+      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+      String(policy.roles ?? "").includes("app_user"),
+    );
+    if (auditSelfRead) {
+      problems.push("audit_logs: app_user must not have an identity-GUC read path to platform-level audit events.");
+      console.log("  EXPOSED   audit_logs_read_self");
     }
 
     const nativeSessionRead = (byTable.get("sessions") ?? []).some((policy) =>
