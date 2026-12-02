@@ -359,6 +359,9 @@ export async function writeAudit(
   // only an allow-listed platform admin may SELECT these records.
   if (!context.tenantId) {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    if (context.actorIdentityId) {
+      await tx.$queryRaw`SELECT set_config('app.identity_id', ${context.actorIdentityId}, true)`;
+    }
     const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before)) ?? "null";
     const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after)) ?? "null";
     await tx.$executeRaw`
