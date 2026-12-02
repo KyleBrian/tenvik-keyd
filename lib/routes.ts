@@ -184,20 +184,6 @@ export const ROUTES: RouteDef[] = [
     description: "Enquiry form, written to the platform database",
   },
   {
-    path: "/forgot-password",
-    label: "Forgot password",
-    access: "public",
-    hidden: true,
-    description: "Request a password reset link",
-  },
-  {
-    path: "/reset-password",
-    label: "Reset password",
-    access: "public",
-    hidden: true,
-    description: "Set a new password with a reset token",
-  },
-  {
     path: "/sign-in",
     label: "Account sign-in",
     access: "public",
@@ -647,11 +633,8 @@ export const ROUTES: RouteDef[] = [
 export const API_ROUTES: RouteDef[] = [
   { path: "/api/health", label: "Health check", access: "public" },
   { path: "/api/contact", label: "Contact enquiry", access: "public" },
-  { path: "/api/auth/login", label: "Login", access: "public" },
+  { path: "/api/auth/bridge", label: "Auth0 session bridge", access: "public" },
   { path: "/api/auth/logout", label: "Logout", access: "public" },
-  { path: "/api/auth/register", label: "Create operator account", access: "public" },
-  { path: "/api/auth/forgot-password", label: "Request password reset", access: "public" },
-  { path: "/api/auth/reset-password", label: "Set new password", access: "public" },
   { path: "/api/auth/me", label: "Current user", access: "authenticated" },
   { path: "/api/subscribers", label: "Subscribers collection", access: "authenticated" },
   { path: "/api/subscribers/[id]", label: "Subscriber item", access: "authenticated", dynamic: true },
@@ -707,15 +690,13 @@ export const API_ROUTES: RouteDef[] = [
    *
    * These belong to the person, not to an organisation, so they are
    * reachable by a session that names no organisation at all: somebody
-   * who has signed up but has not joined an organisation yet still owns
-   * a credential, and still has to be able to change its password, read
-   * its address, list its sessions and delete it.
+   * who has signed up but has not joined an organisation yet still has
+   * to be able to read its address, list its sessions and delete it.
    *
    * They are registered as "authenticated" rather than "staff" for the
    * same reason the platform area is: the session's organisation is not
-   * what decides whether a person may change their own password.
+   * what decides whether a person may manage their own account.
    */
-  { path: "/api/account/password", label: "Change your password", access: "authenticated" },
   { path: "/api/account/email", label: "Change your email address", access: "authenticated" },
   { path: "/api/account/email/confirm", label: "Confirm an email change", access: "authenticated" },
   { path: "/api/account/sessions", label: "Your sessions", access: "authenticated" },
