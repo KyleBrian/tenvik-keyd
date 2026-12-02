@@ -168,7 +168,11 @@ async function main() {
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
   );
-  if (tenantAuditRows.length !== 1 || tenantAuditRows[0]?.action !== tenantAuditAction) {
+  if (
+    tenantAuditRows.length < 1 ||
+    tenantAuditRows.some((row) => row.tenantId !== TENANT_A) ||
+    tenantAuditRows.some((row) => row.action === platformAuditAction)
+  ) {
     problems.push("tenant A could read a null-tenant platform audit event or missed its own event");
   }
   console.log("6. tenant audit scope -> " + tenantAuditRows.length + " own event(s), no platform event");
@@ -184,19 +188,30 @@ async function main() {
   // 8. Null-tenant login attempts are hidden from tenant sessions too.
   const tenantAttemptEmail = "isolation-a@invalid.test";
   const globalAttemptEmail = "isolation-global@invalid.test";
+  const oldAttemptAt = new Date(Date.now() - 91 * 86400000);
   await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
-    data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false },
+    data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false, createdAt: oldAttemptAt },
   }));
   await prisma.loginAttempt.create({
-    data: { tenantId: null, email: globalAttemptEmail, ip: "192.0.2.11", ok: false },
+    data: { tenantId: null, email: globalAttemptEmail, ip: "192.0.2.11", ok: false, createdAt: oldAttemptAt },
   });
   const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
     where: { email: { in: [tenantAttemptEmail, globalAttemptEmail] } },
   }));
-  if (tenantAttempts.length !== 1 || tenantAttempts[0]?.tenantId !== TENANT_A) {
+  if (
+    tenantAttempts.length < 1 ||
+    tenantAttempts.some((attempt) => attempt.tenantId !== TENANT_A) ||
+    tenantAttempts.some((attempt) => attempt.email === globalAttemptEmail)
+  ) {
     problems.push("tenant A could read a null-tenant global login attempt");
   }
   console.log("8. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
+  await prisma.loginAttempt.deleteMany({
+    where: {
+      createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
+      email: { in: [tenantAttemptEmail, globalAttemptEmail] },
+    },
+  });
 
   // And the ledger, which is the most sensitive table there is.
   const ledgerNoContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
