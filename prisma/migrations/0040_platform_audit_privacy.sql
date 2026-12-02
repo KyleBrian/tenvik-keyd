@@ -48,6 +48,18 @@ BEGIN
      );
 
     UPDATE audit_logs
+       SET actor_identity_id = NULL,
+           actor_staff_id = NULL,
+           ip = NULL,
+           user_agent = NULL,
+           request_id = NULL
+     WHERE lower(actor_email) IN (
+       SELECT DISTINCT lower(actor_email)
+         FROM audit_logs
+        WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+     );
+
+    UPDATE audit_logs
        SET entity_id = NULL,
            before = CASE WHEN jsonb_typeof(before) = 'object'
                          THEN before - 'email' - 'actorEmail' - 'fullName' - 'phone'
