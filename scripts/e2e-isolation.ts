@@ -288,28 +288,22 @@ async function main() {
   if (!appUserCannotReadAllowlist) {
     problems.push("app_user can read the platform administrator allow-list");
   }
-  let appUserCannotAssumePlatformReader = false;
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL ROLE app_user`;
-      await tx.$executeRaw`SET LOCAL ROLE platform_audit_reader`;
-    });
-  } catch {
-    appUserCannotAssumePlatformReader = true;
-  }
-  if (!appUserCannotAssumePlatformReader) {
+  // SET ROLE from a privileged migration/runtime connection is not a valid
+  // test of what app_user itself can assume: PostgreSQL evaluates membership
+  // against the original session principal. Inspect app_user's actual role
+  // memberships directly instead.
+  const appRoleMemberships = await prisma.$queryRaw<Array<{
+    canReadPlatformAudit: boolean;
+    canRunRetention: boolean;
+  }>>`
+    SELECT
+      pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS "canReadPlatformAudit",
+      pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS "canRunRetention"
+  `;
+  if (appRoleMemberships[0]?.canReadPlatformAudit) {
     problems.push("app_user can assume the platform audit reader role");
   }
-  let appUserCannotAssumeRetentionRole = false;
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL ROLE app_user`;
-      await tx.$executeRaw`SET LOCAL ROLE login_attempt_retention`;
-    });
-  } catch {
-    appUserCannotAssumeRetentionRole = true;
-  }
-  if (!appUserCannotAssumeRetentionRole) {
+  if (appRoleMemberships[0]?.canRunRetention) {
     problems.push("app_user can assume the login-attempt retention role");
   }
 
