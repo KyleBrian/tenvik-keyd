@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { planCounterSampleRollups } from "./rollup";
+import { normaliseAccountingRow, planCounterSampleRollups } from "./rollup";
 import type { CounterSample } from "./counter-samples";
 
 const periodStart = new Date("2026-01-01T00:00:00Z");
@@ -90,4 +90,24 @@ test("a boundary-crossing session is split into separate billing periods", () =>
   assert.equal(plan.writes[0]!.outputOctets + plan.writes[1]!.outputOctets, 2000n);
   assert.equal(plan.writes[0]!.estimated, true);
   assert.equal(plan.writes[1]!.estimated, true);
+});
+
+
+test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () => {
+  const row = normaliseAccountingRow({
+    acctsessionid: "session-64",
+    username: "acct-1001",
+    nasipaddress: "192.0.2.1",
+    starttime: new Date("2026-01-02T00:00:00Z"),
+    stoptime: null,
+    acctinputoctets: 25,
+    acctoutputoctets: 75,
+    acctinputgigawords: 2,
+    acctoutputgigawords: 1,
+    acctsessiontime: 60,
+    acctterminatecause: null,
+  });
+
+  assert.equal(row?.acctinputoctets, (2n << 32n) + 25n);
+  assert.equal(row?.acctoutputoctets, (1n << 32n) + 75n);
 });
