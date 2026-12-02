@@ -39,7 +39,7 @@ BEGIN
      );
 
     UPDATE invitations
-       SET email = 'deleted+' || id::text || '@invalid.invalid',
+       SET email = 'deleted-account@invalid.invalid',
            status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
      WHERE lower(email) IN (
        SELECT DISTINCT lower(actor_email)
@@ -111,7 +111,7 @@ CREATE POLICY invitations_anonymise_self ON invitations
        WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
     )
   )
-  WITH CHECK (email LIKE 'deleted+%@invalid.invalid');
+  WITH CHECK (email = 'deleted-account@invalid.invalid');
 
 -- Sign-in telemetry follows the same read boundary. A person may also
 -- anonymise their own historic login attempts during account deletion.
