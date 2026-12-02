@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const workerSource = readFileSync("public/sw.js", "utf8");
+const offlineRetrySource = readFileSync("public/offline.js", "utf8");
 
 function createHarness({ cached = {}, failOpen = false, failMatch = false, failPut = false, network } = {}) {
   const handlers = new Map();
@@ -12,14 +13,23 @@ function createHarness({ cached = {}, failOpen = false, failMatch = false, failP
     stores.set(path, value);
   }
 
+  let putCalls = 0;
   const cache = {
     async addAll() {},
+    async keys() {
+      return [...stores.keys()].map((path) => ({ url: `https://tenvik.co.ke${path}` }));
+    },
+    async delete(input) {
+      const path = typeof input === "string" ? input : new URL(input.url).pathname;
+      return stores.delete(path);
+    },
     async match(input) {
       if (failMatch) throw new Error("cache read failed");
       const path = typeof input === "string" ? input : new URL(input.url).pathname;
       return stores.get(path) || null;
     },
     async put(input, response) {
+      putCalls += 1;
       if (failPut) throw new Error("quota exceeded");
       const path = typeof input === "string" ? input : new URL(input.url).pathname;
       stores.set(path, response);
@@ -75,6 +85,7 @@ function createHarness({ cached = {}, failOpen = false, failMatch = false, failP
       };
     },
     stores,
+    get putCalls() { return putCalls; },
   };
 }
 
@@ -137,10 +148,61 @@ test("static assets still load when cache storage cannot be opened", async () =>
 test("static assets still load when cache writes fail", async () => {
   const harness = createHarness({
     failPut: true,
-    network: async () => ({ ok: true, type: "basic", body: "fresh asset" }),
+    network: async () => ({ ok: true, type: "basic", body: "fresh asset", clone() { return this; } }),
   });
   const result = await harness.request({ path: "/_next/static/chunks/app.js" });
   assert.equal(result.response.body, "fresh asset");
+  assert.equal(harness.putCalls, 1, "The cache write must actually be attempted before the quota failure is swallowed.");
+});
+
+test("static asset cache remains bounded on long-lived devices", async () => {
+  const cached = Object.fromEntries(
+    Array.from({ length: 82 }, (_, index) => [
+      `/_next/static/chunks/old-${index}.js`,
+      { body: `old ${index}` },
+    ]),
+  );
+  const harness = createHarness({
+    cached,
+    network: async () => ({
+      ok: true,
+      type: "basic",
+      body: "new asset",
+      clone() { return this; },
+    }),
+  });
+  const result = await harness.request({ path: "/_next/static/chunks/new.js" });
+  assert.equal(result.response.body, "new asset");
+  assert.equal(harness.stores.size, 80, "The static cache must not exceed its configured entry limit.");
+  assert.equal(harness.stores.has("/_next/static/chunks/old-0.js"), false, "Oldest cached assets should be evicted first.");
+});
+
+test("offline retry reloads the exact current URL, including query parameters", () => {
+  const currentUrl = "https://tenvik.co.ke/email-change?token=one-time-secret&state=abc";
+  let reloadCalled = false;
+  let clickHandler;
+  const location = {
+    href: currentUrl,
+    reload() { reloadCalled = true; },
+  };
+  vm.runInNewContext(offlineRetrySource, {
+    document: {
+      getElementById(id) {
+        assert.equal(id, "retry");
+        return {
+          addEventListener(event, handler) {
+            assert.equal(event, "click");
+            clickHandler = handler;
+          },
+        };
+      },
+    },
+    window: { location },
+  });
+  assert.equal(typeof clickHandler, "function");
+  clickHandler();
+  assert.equal(reloadCalled, true);
+  assert.equal(location.href, currentUrl, "Reload must retain the original path and query string.");
 });
 
 test("failed static cache reads fall back to the network", async () => {
