@@ -26,7 +26,9 @@ while (!target && Date.now() < deadline) {
 
 assert.ok(target, `Electron DevTools endpoint did not become available: ${endpoint}`);
 
-const socket = new WebSocket(target.webSocketDebuggerUrl);
+const debuggerUrl = new URL(target.webSocketDebuggerUrl);
+debuggerUrl.hostname = "127.0.0.1";
+const socket = new WebSocket(debuggerUrl.toString());
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("Timed out opening Electron DevTools WebSocket.")), 10_000);
   socket.addEventListener("open", () => {
