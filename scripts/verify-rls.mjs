@@ -352,14 +352,21 @@ async function main() {
         console.log("  NO CLEANUP " + expected.table);
       }
     }
-    const auditSelfRead = (byTable.get("audit_logs") ?? []).some((policy) =>
-      policy.policyname === "audit_logs_read_self" &&
-      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
-      String(policy.roles ?? "").includes("app_user"),
-    );
-    if (auditSelfRead) {
-      problems.push("audit_logs: app_user must not have an identity-GUC read path to platform-level audit events.");
-      console.log("  EXPOSED   audit_logs_read_self");
+    const removedSelfReadPolicies = [
+      { table: "audit_logs", name: "audit_logs_read_self" },
+      { table: "login_attempts", name: "login_attempts_read_self" },
+      { table: "invitations", name: "invitations_read_self" },
+    ];
+    for (const expected of removedSelfReadPolicies) {
+      const remains = (byTable.get(expected.table) ?? []).some((policy) =>
+        policy.policyname === expected.name &&
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("app_user"),
+      );
+      if (remains) {
+        problems.push(expected.table + ": obsolete identity-GUC self-read policy remains for app_user.");
+        console.log("  EXPOSED   " + expected.name);
+      }
     }
 
     const nativeSessionRead = (byTable.get("sessions") ?? []).some((policy) =>
