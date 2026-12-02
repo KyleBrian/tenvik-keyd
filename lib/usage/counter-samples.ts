@@ -83,13 +83,16 @@ function allocateInteger(
   amount: bigint,
   overlaps: Array<{ period: CounterUsagePeriod; milliseconds: number }>,
   totalMilliseconds: number,
+  conserveRemainder: boolean,
 ): bigint[] {
   if (overlaps.length === 0) return [];
-  if (totalMilliseconds <= 0) return overlaps.map((_, index) => index === overlaps.length - 1 ? amount : 0n);
+  if (totalMilliseconds <= 0) return overlaps.map(() => 0n);
 
   let allocated = 0n;
   return overlaps.map((overlap, index) => {
-    if (index === overlaps.length - 1) return amount - allocated;
+    if (conserveRemainder && index === overlaps.length - 1) {
+      return amount - allocated;
+    }
     const part = (amount * BigInt(Math.max(0, Math.floor(overlap.milliseconds)))) /
       BigInt(Math.floor(totalMilliseconds));
     allocated += part;
@@ -135,9 +138,10 @@ export function allocateCounterInterval(
   if (overlaps.length === 0) return [];
 
   const delta = counterDelta(previous, current);
-  const input = allocateInteger(delta.inputOctets, overlaps, coveredDuration);
-  const output = allocateInteger(delta.outputOctets, overlaps, coveredDuration);
-  const seconds = allocateInteger(delta.sessionSeconds, overlaps, coveredDuration);
+  const fullyCovered = coveredDuration === duration;
+  const input = allocateInteger(delta.inputOctets, overlaps, duration, fullyCovered);
+  const output = allocateInteger(delta.outputOctets, overlaps, duration, fullyCovered);
+  const seconds = allocateInteger(delta.sessionSeconds, overlaps, duration, fullyCovered);
   const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
   const estimated =
     overlaps.length > 1 ||
