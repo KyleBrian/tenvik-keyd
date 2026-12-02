@@ -350,11 +350,21 @@ operator can read another operator's subscribers. The drill refuses to
 restore into the live database, so `RESTORE_DRILL_DATABASE_URL` must point
 somewhere else.
 
-**The worker has two credentials.** A Vercel Cron job presents
-`CRON_SECRET` as a bearer token for one endpoint — a secret that exists
-only to be presented to the worker, deliberately separate from any staff
-password. A self-hosted worker signs in with a staff account instead, and
-runs every request it makes as that person.
+**The production worker is scheduled by GitHub Actions.** The
+`Tenvik Worker` workflow runs every five minutes and POSTs to
+`/api/jobs/run`. Set the same `CRON_SECRET` value in two places:
+
+1. GitHub repository **Settings → Secrets and variables → Actions → Secrets**,
+   so the workflow can present it as a bearer token.
+2. Vercel project **Settings → Environment Variables**, so the API can verify
+   that bearer token at runtime. Apply it to Production and redeploy after
+   changing it.
+
+The workflow fails closed if its GitHub secret is missing, and the endpoint
+returns 401 if the Vercel value is missing or does not match. Check the
+**Actions → Tenvik Worker** run history to prove the scheduler is executing;
+a workflow file and a green build do not prove that a scheduled tick ran.
+A self-hosted worker can instead authenticate with a staff session.
 
 ## Where things are
 
