@@ -134,13 +134,17 @@ export async function GET(
     return current?.currentPeriodEnd ?? subscription.currentPeriodEnd;
   });
 
-  const synced = await syncSubscriptionToRadius(tenant.id, subscription.id);
+  const metadata = context.metadata && typeof context.metadata === "object"
+    ? (context.metadata as Record<string, unknown>)
+    : {};
+  const routerId = typeof metadata.routerId === "string" ? metadata.routerId : undefined;
+  const synced = await syncSubscriptionToRadius(tenant.id, subscription.id, routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return json({
     ok: true,
     status: "success",
-    username: subscription.radiusUsername,
+    username: synced.username ?? subscription.radiusUsername,
     password,
     planName: subscription.plan.name,
     expiresAt: currentPeriodEnd.toISOString(),
