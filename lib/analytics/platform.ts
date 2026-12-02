@@ -234,7 +234,7 @@ export async function activitySeries(
   const rows = await withTenant(tenantId, (tx) =>
     tx.auditLog.findMany({
       where: { createdAt: { gte: since } },
-      select: { createdAt: true, actorIdentityId: true, actorStaffId: true },
+      select: { createdAt: true, actorIdentityId: true, actorStaffId: true, actorRole: true },
     }),
   );
 
@@ -249,7 +249,7 @@ export async function activitySeries(
     const bucket = buckets.get(key);
     if (!bucket) continue;
     bucket.events += 1;
-    if (row.actorIdentityId || row.actorStaffId) bucket.people += 1;
+    if (row.actorIdentityId || row.actorStaffId || row.actorRole) bucket.people += 1;
   }
 
   return [...buckets.entries()].map(([date, bucket]) => ({
@@ -449,7 +449,7 @@ export async function activityFeed(tenantId: string): Promise<
     id: row.id,
     action: row.action,
     label: actionLabel(row.action),
-    actor: row.actorIdentity?.fullName ?? (row.actorStaffId || row.actorRole ? "Former staff member" : row.action === "account.deleted" ? "Former account" : "The system"),
+    actor: row.actorIdentity?.fullName ?? (row.action === "account.deleted" ? "Former account" : row.actorStaffId || row.actorRole ? "Former staff member" : "The system"),
     entity: row.entity,
     createdAt: row.createdAt,
   }));
