@@ -201,7 +201,8 @@ async function main() {
   }
 
   const tenantAuditAction = "e2e.isolation.tenant_audit";
-  const platformAuditAction = "e2e.isolation.platform_audit";
+  const tenantBAuditAction = "e2e.isolation.tenant_b_audit";
+  const platformAuditAction = "account.deleted";
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
     data: {
       tenantId: TENANT_A,
@@ -214,6 +215,16 @@ async function main() {
       ip: "192.0.2.20",
       userAgent: "Tenvik isolation test",
       requestId: "audit-anonymisation-test",
+    },
+  }));
+  await withTenant(TENANT_B, (tx) => tx.auditLog.create({
+    data: {
+      tenantId: TENANT_B,
+      actorIdentityId: PLATFORM_ADMIN,
+      actorRole: "admin",
+      action: tenantBAuditAction,
+      entity: "test",
+      entityId: "tenant-b",
     },
   }));
   const anonymisedActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
@@ -234,73 +245,98 @@ async function main() {
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
-    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, actor_identity_id, action, entity, entity_id) VALUES (NULL, ${PLATFORM_ADMIN}::uuid, ${platformAuditAction}, 'test', 'platform')`;
+    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, actor_identity_id, actor_role, action, entity, entity_id, after) VALUES (NULL, ${PLATFORM_ADMIN}::uuid, 'identity_owner', ${platformAuditAction}, 'identity', NULL, '{"organisations":1}'::jsonb)`;
   });
+  const anonymisedDeletionEvent = await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.auditLog.updateMany({
+      where: { tenantId: null, actorIdentityId: PLATFORM_ADMIN, action: platformAuditAction },
+      data: { actorIdentityId: null, actorStaffId: null, ip: null, userAgent: null, requestId: null },
+    }),
+  );
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
-    tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
+    tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } } }),
+  );
+  const tenantBAuditRows = await withTenant(TENANT_B, (tx) =>
+    tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } } }),
   );
   if (
-    tenantAuditRows.length < 1 ||
-    tenantAuditRows.some((row) => row.tenantId !== TENANT_A) ||
-    tenantAuditRows.some((row) => row.action === platformAuditAction)
+    tenantAuditRows.length !== 1 ||
+    tenantAuditRows.some((row) => row.tenantId !== TENANT_A || row.action !== tenantAuditAction) ||
+    tenantBAuditRows.length !== 1 ||
+    tenantBAuditRows.some((row) => row.tenantId !== TENANT_B || row.action !== tenantBAuditAction)
   ) {
-    problems.push("tenant A could read a null-tenant platform audit event or missed its own event");
+    problems.push("tenant audit reads crossed tenant boundaries or exposed a platform account-deletion event");
   }
-  console.log("6. tenant audit scope -> " + tenantAuditRows.length + " own event(s), no platform event");
+  console.log("6. audit isolation -> A sees own event; B sees own event; neither sees account.deleted");
 
-  await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY`;
-    await tx.$executeRaw`INSERT INTO platform_admins (identity_id) VALUES (${PLATFORM_ADMIN}::uuid) ON CONFLICT (identity_id) DO NOTHING`;
-    await tx.$executeRaw`ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY`;
+  // Provision the allow-list entry as the trusted database owner.
+  await prisma.platformAdmin.upsert({
+    where: { identityId: PLATFORM_ADMIN },
+    update: {},
+    create: { identityId: PLATFORM_ADMIN },
   });
   const platformAdminEvents = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
     tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } }),
   );
-  if (platformAdminEvents.length < 1) {
-    problems.push("an allow-listed platform admin could not read a null-tenant audit event");
+  if (
+    platformAdminEvents.length !== 1 ||
+    platformAdminEvents[0]?.actorIdentityId !== null ||
+    anonymisedDeletionEvent.count !== 1
+  ) {
+    problems.push("platform admin could not read the anonymised account-deletion event");
   }
-  console.log("7. allow-listed platform admin -> " + platformAdminEvents.length + " global event(s)");
+  console.log("7. allow-listed platform admin -> anonymised account.deleted event visible");
 
-  // 7. An ordinary tenant identity cannot enter platform-admin context.
+  // A tenant cannot enter the restricted database role through forged GUCs,
+  // even when it guesses the real allow-listed administrator's UUID.
   const deniedPlatformContext = await withPlatformAdmin(TENANT_A, async () => true).then(
     () => false,
     () => true,
   );
   if (!deniedPlatformContext) problems.push("a non-allow-listed identity entered platform-admin context");
-  console.log("8. non-allow-listed platform context -> " + (deniedPlatformContext ? "refused" : "ALLOWED"));
   const forgedPlatformContext = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$executeRaw`SELECT set_config('app.identity_id', ${TENANT_A}, true)`;
-    await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${TENANT_A}, true)`;
-    return tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } });
+    await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${PLATFORM_ADMIN}, true)`;
+    const events = await tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } });
+    const attempts = await tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } });
+    return { events, attempts };
   });
-  if (forgedPlatformContext.length !== 0) {
-    problems.push("a forged platform-admin GUC exposed null-tenant audit events");
+  if (forgedPlatformContext.events.length !== 0 || forgedPlatformContext.attempts.length !== 0) {
+    problems.push("forged platform-admin GUCs exposed null-tenant audit or login records");
   }
-  console.log("9. forged platform-admin context -> " + (forgedPlatformContext.length === 0 ? "denied" : "EXPOSED"));
+  console.log("8. forged admin GUCs under app_user -> denied, including real admin UUID");
 
   // 8. Null-tenant login attempts are hidden from tenant sessions too.
   const tenantAttemptEmail = "isolation-a@invalid.test";
+  const tenantBAttemptEmail = "isolation-b@invalid.test";
   const globalAttemptEmail = "isolation-global@invalid.test";
   const oldAttemptAt = new Date(Date.now() - 91 * 86400000);
   await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
     data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false, createdAt: oldAttemptAt },
+  }));
+  await withTenant(TENANT_B, (tx) => tx.loginAttempt.create({
+    data: { tenantId: TENANT_B, email: tenantBAttemptEmail, ip: "192.0.2.12", ok: false, createdAt: oldAttemptAt },
   }));
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`INSERT INTO login_attempts (tenant_id, email, ip, ok, created_at) VALUES (NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt})`;
   });
   const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
-    where: { email: { in: [tenantAttemptEmail, globalAttemptEmail] } },
+    where: { email: { in: [tenantAttemptEmail, tenantBAttemptEmail, globalAttemptEmail] } },
+  }));
+  const tenantBAttempts = await withTenant(TENANT_B, (tx) => tx.loginAttempt.findMany({
+    where: { email: { in: [tenantAttemptEmail, tenantBAttemptEmail, globalAttemptEmail] } },
   }));
   if (
-    tenantAttempts.length < 1 ||
-    tenantAttempts.some((attempt) => attempt.tenantId !== TENANT_A) ||
-    tenantAttempts.some((attempt) => attempt.email === globalAttemptEmail)
+    tenantAttempts.length !== 1 ||
+    tenantAttempts.some((attempt) => attempt.tenantId !== TENANT_A || attempt.email !== tenantAttemptEmail) ||
+    tenantBAttempts.length !== 1 ||
+    tenantBAttempts.some((attempt) => attempt.tenantId !== TENANT_B || attempt.email !== tenantBAttemptEmail)
   ) {
-    problems.push("tenant A could read a null-tenant global login attempt");
+    problems.push("login-attempt reads crossed tenant boundaries or exposed null-tenant records");
   }
-  console.log("10. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
+  console.log("10. login-attempt isolation -> A sees own row; B sees own row; neither sees global row");
   const globalAttemptsForAdmin = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
     tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } }),
   );
@@ -313,16 +349,12 @@ async function main() {
     await tx.loginAttempt.deleteMany({
       where: {
         createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
-        email: { in: [tenantAttemptEmail, globalAttemptEmail] },
+        email: { in: [tenantAttemptEmail, tenantBAttemptEmail, globalAttemptEmail] },
       },
     });
   });
 
-  await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY`;
-    await tx.$executeRaw`DELETE FROM platform_admins WHERE identity_id = ${PLATFORM_ADMIN}::uuid`;
-    await tx.$executeRaw`ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY`;
-  });
+  await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
   const orphanedStaffRows = await withTenant(TENANT_A, (tx) =>
     tx.staffUser.findMany({ where: { identityId: PLATFORM_ADMIN } }),
