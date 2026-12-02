@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+
+const endpoint = process.env.ELECTRON_CDP_URL ?? "http://127.0.0.1:9222/json";
+const expectedRetryPrefix = process.env.TENVIK_SMOKE_RETRY_PREFIX ?? "https://127.0.0.1:1";
+const timeoutMs = Number(process.env.ELECTRON_CDP_TIMEOUT_MS ?? 45_000);
+const deadline = Date.now() + timeoutMs;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function findPageTarget() {
+  try {
+    const response = await fetch(endpoint);
+    if (!response.ok) return null;
+    const targets = await response.json();
+    return targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+let target = null;
+while (!target && Date.now() < deadline) {
+  target = await findPageTarget();
+  if (!target) await sleep(500);
+}
+
+assert.ok(target, `Electron DevTools endpoint did not become available: ${endpoint}`);
+
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("Timed out opening Electron DevTools WebSocket.")), 10_000);
+  socket.addEventListener("open", () => {
+    clearTimeout(timer);
+    resolve();
+  }, { once: true });
+  socket.addEventListener("error", () => {
+    clearTimeout(timer);
+    reject(new Error("Unable to connect to Electron DevTools WebSocket."));
+  }, { once: true });
+});
+
+let nextId = 1;
+
+function evaluate(expression) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const onMessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id !== id) return;
+      socket.removeEventListener("message", onMessage);
+      if (message.error) {
+        reject(new Error(message.error.message));
+        return;
+      }
+      resolve(message.result?.result?.value);
+    };
+
+    socket.addEventListener("message", onMessage);
+    socket.send(JSON.stringify({
+      id,
+      method: "Runtime.evaluate",
+      params: {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      },
+    }));
+  });
+}
+
+try {
+  let pageState = null;
+  while (Date.now() < deadline) {
+    pageState = await evaluate(`({
+      bodyText: document.body?.innerText ?? "",
+      retryHref: document.getElementById("retry-link")?.href ?? "",
+      protocol: window.location.protocol
+    })`);
+
+    if (pageState?.bodyText?.includes("Let's try that again.")) break;
+    await sleep(750);
+  }
+
+  assert.ok(
+    pageState?.bodyText?.includes("Let's try that again."),
+    "The installed desktop app did not display the bundled offline fallback.",
+  );
+  assert.equal(pageState.protocol, "file:", "Offline fallback must be loaded from the locally packaged file.");
+  assert.ok(
+    pageState.retryHref.startsWith(expectedRetryPrefix),
+    `Offline retry link did not use the configured app URL: ${pageState.retryHref}`,
+  );
+
+  console.log("Desktop install smoke test passed: local offline screen rendered and retry URL is correct.");
+} finally {
+  socket.close();
+}
