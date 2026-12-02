@@ -1226,6 +1226,7 @@ export async function handleProvisionSubscription(
   ctx: JobContext,
 ): Promise<JobResult> {
   const subscriptionId = requireString(ctx.payload.subscriptionId, "subscriptionId");
+  const routerId = optionalString(ctx.payload.routerId);
 
   const projection = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
@@ -1260,11 +1261,13 @@ export async function handleProvisionSubscription(
         tenantId: ctx.tenantId,
         subscriptionId: subscription.id,
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
       },
       update: {
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
+        appliedAt: null,
+        lastError: null,
       },
     });
 
@@ -1276,35 +1279,30 @@ export async function handleProvisionSubscription(
     };
   });
 
-  // The projection above is the platform's own record of what this
-  // subscriber should get. It is not the same thing as the subscriber
-  // being able to log in: for that, FreeRADIUS needs a row for them, and
-  // writing it is what this step now does.
-  //
-  // FreeRADIUS not being configured is not a failure — a deployment can
-  // run the platform without it, and the attributes are still projected.
-  // A FreeRADIUS that IS configured but cannot take this subscriber IS a
-  // failure, because the subscriber would be rejected by the router for
-  // reasons the operator cannot see from the platform.
-  const target = await resolveRadiusTarget(ctx.tenantId);
-  if (!target.url) {
-    return {
-      ok: true,
-      detail:
-        `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
-        `${subscriptionId} (${projection.planName}, group ${projection.group}). ` +
-        "No FreeRADIUS database is configured, so no subscriber row was written.",
-    };
-  }
+  // The projection above is not itself provisioning. Write the subscriber
+  // to the configured target: shared FreeRADIUS when available, otherwise
+  // the selected RouterOS device (or the first reachable device).
+  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId, routerId);
 
-  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId);
+  await withTenant(ctx.tenantId, (tx) =>
+    tx.radiusProvision.updateMany({
+      where: { tenantId: ctx.tenantId, subscriptionId },
+      data: {
+        state: sync.ok ? "applied" : "failed",
+        appliedAt: sync.ok ? new Date() : null,
+        lastError: sync.ok ? null : sync.reason,
+        attempts: { increment: 1 },
+      },
+    }),
+  );
+
   if (!sync.ok) {
     return {
       ok: false,
       detail:
         `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
         `${subscriptionId} (${projection.planName}, group ${projection.group}), ` +
-        `but the subscriber was NOT written into FreeRADIUS: ${sync.reason}`,
+        `but provisioning failed: ${sync.reason}`,
     };
   }
 
@@ -1313,7 +1311,7 @@ export async function handleProvisionSubscription(
     detail:
       `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
       `${subscriptionId} (${projection.planName}, group ${projection.group}) ` +
-      `and wrote ${sync.username} into FreeRADIUS.`,
+      `and provisioned login ${sync.username}.`,
   };
 }
 
