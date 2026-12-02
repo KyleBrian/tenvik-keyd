@@ -60,3 +60,8 @@ BEGIN
   END IF;
 END
 $$;
+
+-- Existing rollups remain measured according to the legacy attribution rule.
+-- New sample-derived rollups explicitly carry their allocation quality.
+ALTER TABLE usage_rollups
+  ADD COLUMN IF NOT EXISTS estimated boolean NOT NULL DEFAULT false;
