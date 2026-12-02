@@ -17,6 +17,26 @@ test("SMS provider configuration is checked during preparation", () => {
   );
 });
 
+test("portal OTP preparation requires its own duplicate-enabled sender", () => {
+  const sender = createPrimaryNotificationSender({
+    env: {
+      MOBILESASA_API_TOKEN: "mbs_test_token",
+      MOBILESASA_SENDER_ID: "MOBILESASA",
+    },
+  });
+
+  assert.throws(
+    () => sender.prepare?.({
+      tenantId: "tenant-1",
+      kind: "portal_otp",
+      channel: "sms",
+      recipient: "0712345678",
+      body: "Your verification code is 123456",
+    }),
+    /MOBILESASA_OTP_SENDER_ID/,
+  );
+});
+
 test("WhatsApp preparation does not require Mobile Sasa credentials", () => {
   const sender = createPrimaryNotificationSender({
     env: {
