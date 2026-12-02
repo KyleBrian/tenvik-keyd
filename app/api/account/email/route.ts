@@ -64,7 +64,7 @@ export async function POST(request: Request) {
     await revokePendingEmailChangeTokens(identity.id);
 
     const changeId = randomUUID();
-    const payload = JSON.stringify({ changeId, nextEmail });
+    const payload = JSON.stringify({ changeId, currentEmail: identity.email, nextEmail });
     const [oldProof, newProof] = await Promise.all([
       issueIdentityToken({
         identityId: identity.id,
