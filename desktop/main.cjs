@@ -30,8 +30,10 @@ function renderUpdateCentre() {
   if (!mainWindow || mainWindow.isDestroyed() || !lastUpdateStatus) return;
 
   const state = JSON.stringify(lastUpdateStatus);
+  const view = JSON.stringify(getUpdateView(lastUpdateStatus));
   const script = `(() => {
     const state = ${state};
+    const view = ${view};
     const rootId = "tenvik-desktop-update-centre";
     let root = document.getElementById(rootId);
 
@@ -120,7 +122,6 @@ function renderUpdateCentre() {
     root.querySelector("#tenvik-update-current").textContent = state.currentVersion ? "Installed version " + state.currentVersion : "Desktop application";
     notes.textContent = state.releaseNotes || "";
     notes.hidden = !state.releaseNotes;
-    const view = getUpdateView(state);
     checking.hidden = !view.checking;
     complete.hidden = !view.complete;
     progress.hidden = !view.downloading;
