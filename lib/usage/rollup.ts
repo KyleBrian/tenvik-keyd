@@ -566,7 +566,8 @@ export class RadiusAccountingSource implements AccountingSource {
         SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
                acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
           FROM radacct
-         WHERE starttime >= ${from} AND starttime < ${to}
+         WHERE starttime < ${to}
+           AND (stoptime IS NULL OR stoptime >= ${from})
          ORDER BY starttime
       `;
     } catch (error) {
@@ -576,7 +577,8 @@ export class RadiusAccountingSource implements AccountingSource {
         SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
                acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
           FROM radacct
-         WHERE acctstarttime >= ${from} AND acctstarttime < ${to}
+         WHERE acctstarttime < ${to}
+           AND (acctstoptime IS NULL OR acctstoptime >= ${from})
          ORDER BY acctstarttime
       `;
     }
