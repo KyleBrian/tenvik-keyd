@@ -1,9 +1,17 @@
 name: Desktop Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop release version (MAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+        default: "1.0.0"
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - ".github/desktop-release.json"
 
 permissions:
   contents: write
@@ -31,15 +39,42 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Verify release version
+      - name: Resolve and validate desktop release version
+        id: release_version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="$(node -p "require('./.github/desktop-release.json').version")"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Desktop release version must use MAJOR.MINOR.PATCH." >&2
             exit 1
           fi
+          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "Release version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+            exit 1
+          fi
+          TAG="v$VERSION"
+          STATUS="$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
+          if [ "$STATUS" = "200" ]; then
+            echo "Desktop release tag $TAG already exists; refusing to overwrite an existing release." >&2
+            exit 1
+          fi
+          if [ "$STATUS" != "404" ]; then
+            echo "Unable to verify whether desktop release tag $TAG already exists (HTTP $STATUS)." >&2
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Prepare optional Windows code-signing certificate
         id: signing
@@ -130,11 +165,12 @@ jobs:
       - name: Publish verified Windows assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Tenvik Desktop ${{ github.ref_name }}
+          tag_name: ${{ steps.release_version.outputs.tag }}
+          name: Tenvik Desktop ${{ steps.release_version.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
+          target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: |
             release/*.exe
@@ -142,7 +178,7 @@ jobs:
             release/latest.yml
             release/SHA256SUMS-Windows.txt
           body: |
-            Tenvik desktop release ${{ github.ref_name }}.
+            Tenvik desktop release ${{ steps.release_version.outputs.tag }}.
 
             ## Downloads
             - **Windows:** download the versioned Windows installer and run it.
@@ -175,15 +211,42 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Verify release version
+      - name: Resolve and validate desktop release version
+        id: release_version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="$(node -p "require('./.github/desktop-release.json').version")"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Desktop release version must use MAJOR.MINOR.PATCH." >&2
             exit 1
           fi
+          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "Release version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+            exit 1
+          fi
+          TAG="v$VERSION"
+          STATUS="$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
+          if [ "$STATUS" = "200" ]; then
+            echo "Desktop release tag $TAG already exists; refusing to overwrite an existing release." >&2
+            exit 1
+          fi
+          if [ "$STATUS" != "404" ]; then
+            echo "Unable to verify whether desktop release tag $TAG already exists (HTTP $STATUS)." >&2
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -249,11 +312,12 @@ jobs:
       - name: Publish verified Linux assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Tenvik Desktop ${{ github.ref_name }}
+          tag_name: ${{ steps.release_version.outputs.tag }}
+          name: Tenvik Desktop ${{ steps.release_version.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
+          target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: |
             release/*.AppImage
