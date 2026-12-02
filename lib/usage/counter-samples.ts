@@ -138,11 +138,11 @@ export function allocateCounterInterval(
   if (overlaps.length === 0) return [];
 
   const delta = counterDelta(previous, current);
+  const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
   const fullyCovered = coveredDuration === duration;
   const input = allocateInteger(delta.inputOctets, overlaps, duration, fullyCovered);
   const output = allocateInteger(delta.outputOctets, overlaps, duration, fullyCovered);
   const seconds = allocateInteger(delta.sessionSeconds, overlaps, duration, fullyCovered);
-  const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
   const estimated =
     overlaps.length > 1 ||
     coveredDuration < duration ||
