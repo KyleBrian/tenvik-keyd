@@ -18,6 +18,7 @@ export function DeleteAccountForm({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [needsReauth, setNeedsReauth] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -33,10 +34,12 @@ export function DeleteAccountForm({
       });
       const result = (await response.json().catch(() => ({}))) as {
         message?: string;
+        error?: string;
         auth0CleanupPending?: boolean;
       };
 
       if (!response.ok) {
+        setNeedsReauth(result.error === "reauth_expired" || result.error === "reauth_required");
         setMessage(result.message ?? "The account could not be deleted.");
         setBusy(false);
         return;
@@ -84,6 +87,14 @@ export function DeleteAccountForm({
               className="w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             />
             {message ? <p className="text-[13px] text-rose-300">{message}</p> : null}
+            {needsReauth ? (
+              <a
+                href="/api/account/delete/reauth"
+                className="inline-flex rounded-panel border border-rose-800 px-4 py-2 text-[13px] font-medium text-rose-200 hover:bg-rose-950/40"
+              >
+                Restart Auth0 verification
+              </a>
+            ) : null}
             <button
               type="submit"
               disabled={busy || !email.trim()}
