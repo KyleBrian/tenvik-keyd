@@ -9,13 +9,24 @@ CREATE TABLE IF NOT EXISTS platform_admins (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The application connection must be able to enter this role after checking
+-- the authenticated identity against the allow-list. app_user is deliberately
+-- NOT a member, so a tenant transaction cannot promote itself.
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') THEN
+    EXECUTE 'CREATE ROLE platform_audit_reader NOLOGIN';
+  END IF;
+END
+$role$;
+GRANT platform_audit_reader TO CURRENT_USER;
+
+-- The trusted database connection checks the allow-list before switching
+-- roles. app_user has no direct access to the allow-list.
 ALTER TABLE platform_admins ENABLE ROW LEVEL SECURITY;
-ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY;
+ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS platform_admins_read_self ON platform_admins;
-CREATE POLICY platform_admins_read_self ON platform_admins
-  FOR SELECT TO app_user
-  USING (identity_id = nullif(current_setting('app.identity_id', true), '')::uuid);
-GRANT SELECT ON platform_admins TO app_user;
+REVOKE ALL ON platform_admins FROM app_user;
 
 -- Historical account deletion events previously copied the deleted email
 -- into audit_logs.actor_email and login_attempts.email. Use the old audit
@@ -170,24 +181,18 @@ BEGIN
 END
 $fk$;
 
--- Tenant sessions see only their own rows. Null-tenant records are
--- accessible only through a verified platform-admin context. The
--- subquery checks both context values against the allow-list; setting a
--- GUC alone is not sufficient.
+-- Tenant sessions see only their own rows. Platform-level rows require a
+-- separate database role; custom GUCs are not an authorisation boundary.
 DROP POLICY IF EXISTS audit_logs_tenant_isolation ON audit_logs;
 CREATE POLICY audit_logs_tenant_isolation ON audit_logs
   FOR SELECT TO app_user
-  USING (
-    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    OR (
-      tenant_id IS NULL
-      AND EXISTS (
-        SELECT 1 FROM platform_admins pa
-         WHERE pa.identity_id = nullif(current_setting('app.platform_admin_id', true), '')::uuid
-           AND pa.identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
-      )
-    )
-  );
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+DROP POLICY IF EXISTS audit_logs_platform_reader ON audit_logs;
+CREATE POLICY audit_logs_platform_reader ON audit_logs
+  FOR SELECT TO platform_audit_reader
+  USING (tenant_id IS NULL);
+GRANT SELECT ON audit_logs TO platform_audit_reader;
 
 DROP POLICY IF EXISTS audit_logs_anonymise_self ON audit_logs;
 CREATE POLICY audit_logs_anonymise_self ON audit_logs
@@ -276,17 +281,13 @@ CREATE POLICY login_attempts_insert ON login_attempts
 
 CREATE POLICY login_attempts_read ON login_attempts
   FOR SELECT TO app_user
-  USING (
-    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    OR (
-      tenant_id IS NULL
-      AND EXISTS (
-        SELECT 1 FROM platform_admins pa
-         WHERE pa.identity_id = nullif(current_setting('app.platform_admin_id', true), '')::uuid
-           AND pa.identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
-      )
-    )
-  );
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+DROP POLICY IF EXISTS login_attempts_platform_reader ON login_attempts;
+CREATE POLICY login_attempts_platform_reader ON login_attempts
+  FOR SELECT TO platform_audit_reader
+  USING (tenant_id IS NULL);
+GRANT SELECT ON login_attempts TO platform_audit_reader;
 
 DROP POLICY IF EXISTS login_attempts_anonymise_self ON login_attempts;
 CREATE POLICY login_attempts_anonymise_self ON login_attempts
