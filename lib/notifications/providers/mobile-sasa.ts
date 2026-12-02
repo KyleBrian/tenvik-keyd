@@ -153,7 +153,7 @@ export class MobileSasaSender implements NotificationSender {
 
     if (this.config.requireDlr && !this.config.callbackUrl) {
       throw new MobileSasaError(
-        "Production SMS requires MOBILESASA_DLR_CALLBACK_URL or APP_BASE_URL so delivery reports can be correlated.",
+        "Production SMS requires MOBILESASA_DLR_CALLBACK_URL or APP_URL/APP_BASE_URL so delivery reports can be correlated.",
       );
     }
   }
