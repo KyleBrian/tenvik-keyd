@@ -35,7 +35,6 @@ export async function GET(request: Request) {
           entity: true,
           entityId: true,
           actorRole: true,
-          actorIdentity: { select: { fullName: true } },
           createdAt: true,
         },
       }),
@@ -43,9 +42,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json(
       {
-        events: events.map(({ actorIdentity, ...event }) => ({
+        events: events.map((event) => ({
           ...event,
-          actorName: actorIdentity?.fullName ?? "Deleted account or system",
+          actorLabel: event.actorRole ?? "System or former account",
         })),
       },
       { headers: { "Cache-Control": "no-store" } },
