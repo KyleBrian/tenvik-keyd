@@ -194,8 +194,8 @@ for the FreeRADIUS accounting database, `ROUTEROS_USER` and
 captive portal, `CRON_SECRET` for the worker, `APP_BACKUP_KEY` for the
 backups, `REDIS_URL` for the shared cache, `ETIMS_ENVIRONMENT`,
 `ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA, `RESEND_API_KEY`,
-`AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY` and
-`WHATSAPP_SENDER_ID` for the notices, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
+`MOBILESASA_API_TOKEN` and `MOBILESASA_SENDER_ID` for SMS, plus
+`AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` for WhatsApp, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
 for the address customers are given, `DIAGNOSTIC_TOKEN` for the endpoint
 that says why the database is unreachable, and `PORTAL_DEFAULT_TENANT_SLUG`
 for a deployment that hosts more than one operator.
