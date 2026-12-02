@@ -2,7 +2,7 @@ const path = require("node:path");
 const { app, BrowserWindow, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
-const appUrl = process.env.TENVIK_APP_URL || "https://tenvik.co.ke";
+const appUrl = process.env.TENVIK_APP_URL || "https://v0-tenvikisup.vercel.app";
 const parsedAppUrl = new URL(appUrl);
 
 if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost") {
