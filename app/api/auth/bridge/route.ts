@@ -1,10 +1,7 @@
 import { cookies } from "next/headers";
 import { auth0 } from "@/lib/auth0";
-import {
-  createNativeHandoff,
-  validNativeState,
-  validPkceChallenge,
-} from "@/lib/native-auth";
+import { createNativeHandoff } from "@/lib/native-auth";
+import { parseNativeIntentCookie } from "@/lib/native-auth-intent";
 import {
   createSession,
   requestContext,
@@ -32,40 +29,11 @@ export const dynamic = "force-dynamic";
 
 const NATIVE_INTENT_COOKIE = "tenvik_native_login";
 
-type NativeIntent = {
-  platform: "desktop" | "android";
-  challenge: string;
-  state: string;
-  nonce: string;
-};
-
-async function nativeIntent(req: Request): Promise<NativeIntent | null> {
+async function nativeIntent(req: Request) {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(NATIVE_INTENT_COOKIE)?.value;
   const callbackNonce = new URL(req.url).searchParams.get("native_intent");
-  if (!callbackNonce || !/^[A-Za-z0-9_-]{43}$/.test(callbackNonce)) return null;
-  const raw = (await cookies()).get(NATIVE_INTENT_COOKIE)?.value;
-  if (!raw) return null;
-
-  try {
-    const value = JSON.parse(
-      Buffer.from(raw, "base64url").toString("utf8"),
-    ) as Partial<NativeIntent>;
-
-    if (
-      (value.platform !== "desktop" && value.platform !== "android") ||
-      typeof value.challenge !== "string" ||
-      !validPkceChallenge(value.challenge) ||
-      typeof value.state !== "string" ||
-      !validNativeState(value.state) ||
-      typeof value.nonce !== "string" ||
-      value.nonce !== callbackNonce
-    ) {
-      return null;
-    }
-
-    return value as NativeIntent;
-  } catch {
-    return null;
-  }
+  return parseNativeIntentCookie(raw, callbackNonce);
 }
 
 function nativeCallback(code: string, state: string): URL {
