@@ -384,9 +384,17 @@ CREATE INDEX IF NOT EXISTS login_attempts_created_at_idx
   ON login_attempts (created_at);
 
 -- A tenant-less native session is still a real identity session. Permit its
--- creation only when the authenticated identity context is present; tenant
--- sessions continue to use the existing tenant policy. No session SELECT
--- privilege is added by this policy.
+-- creation and subsequent identity-scoped lookup only when the authenticated
+-- identity context is present; tenant sessions continue to use the existing
+-- tenant policy. A tenant-less identity cannot see another person's session.
+DROP POLICY IF EXISTS sessions_read_identity ON sessions;
+CREATE POLICY sessions_read_identity ON sessions
+  FOR SELECT TO app_user
+  USING (
+    tenant_id IS NULL
+    AND identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+  );
+
 DROP POLICY IF EXISTS sessions_insert_identity ON sessions;
 CREATE POLICY sessions_insert_identity ON sessions
   FOR INSERT TO app_user
