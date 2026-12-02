@@ -309,6 +309,7 @@ export async function getCrmCustomerFacts(
         entityId: true,
         actorIdentity: { select: { fullName: true } },
         actorStaffId: true,
+        actorRole: true,
         after: true,
         createdAt: true,
       },
@@ -518,7 +519,7 @@ export async function getCrmCustomerFacts(
         detail: auditDetail(row.after),
         amountMinor: null,
         status: null,
-        actor: row.actorIdentity?.fullName ?? (row.actorStaffId ? "Former staff member" : null),
+        actor: row.actorIdentity?.fullName ?? (row.actorStaffId || row.actorRole ? "Former staff member" : row.action === "account.deleted" ? "Former account" : null),
       });
     }
 
