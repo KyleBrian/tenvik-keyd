@@ -54,6 +54,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   # -------------------------------------------------------------------------
@@ -117,6 +118,9 @@ jobs:
       - name: Verify mobile assets
         run: pnpm mobile:verify
 
+      - name: Verify desktop client
+        run: pnpm desktop:verify
+
       - name: Generate the Prisma client
         run: pnpm prisma generate
 
@@ -163,3 +167,192 @@ jobs:
       - name: Check the schema
         run: pnpm db:check
 
+
+  # -------------------------------------------------------------------------
+  # Detect desktop-related changes before spending two platform build jobs.
+  # -------------------------------------------------------------------------
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - 'desktop/**'
+              - 'public/**'
+              - 'scripts/verify-desktop-client.mjs'
+              - 'scripts/smoke-test-desktop.mjs'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/desktop-release.yml'
+
+  # -------------------------------------------------------------------------
+  # Desktop distribution builds
+  # -------------------------------------------------------------------------
+  desktop-build:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    name: Build desktop app (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install web workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
+
+      - name: Install desktop package dependencies
+        run: pnpm desktop:install
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Build Linux AppImage
+        if: runner.os == 'Linux'
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
+
+      - name: Verify Windows installer and update metadata
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path release -Filter "*.exe" -File
+          if (-not $installers) { throw "No Windows installer was produced." }
+          foreach ($installer in $installers) {
+            Get-FileHash -Path $installer.FullName -Algorithm SHA256
+          }
+          if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
+          if (-not (Test-Path "release/win-unpacked/resources/app-update.yml")) { throw "Windows packaged app-update.yml was not generated." }
+          if (-not (Get-ChildItem -Path release -Filter "*.blockmap" -File)) { throw "Windows NSIS blockmap was not generated." }
+
+      - name: Verify Linux AppImage and update metadata
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          artifacts=(release/*.AppImage)
+          if [ "${#artifacts[@]}" -eq 0 ]; then
+            echo "No Linux AppImage was produced." >&2
+            exit 1
+          fi
+          chmod +x "${artifacts[@]}"
+          sha256sum "${artifacts[@]}"
+          test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
+          test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
+
+      - name: Install and smoke-test Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          $installer = Get-ChildItem -Path release -Filter "*.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "No Windows installer is available for the install smoke test." }
+          $installDir = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke"
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait
+          $appExe = Join-Path $installDir "Tenvik.exe"
+          if (-not (Test-Path $appExe)) { throw "The Tenvik installer did not install Tenvik.exe." }
+          Get-Process -Name Tenvik -ErrorAction SilentlyContinue | Stop-Process -Force
+          $app = Start-Process -FilePath $appExe -ArgumentList "--remote-debugging-port=9222 --remote-allow-origins=*" -PassThru
+          try {
+            node scripts/smoke-test-desktop.mjs
+          } finally {
+            if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+
+      - name: Upload Windows installer and update metadata
+        if: github.event_name == 'pull_request' && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-desktop-windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Ensure Xvfb is available
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb
+          fi
+
+      - name: Launch and smoke-test Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          if [ -z "$APPIMAGE" ]; then
+            echo "No Linux AppImage is available for the launch smoke test." >&2
+            exit 1
+          fi
+          chmod +x "$APPIMAGE"
+          xvfb-run -a env TENVIK_APP_URL="$TENVIK_APP_URL" "$APPIMAGE" --appimage-extract-and-run --no-sandbox --remote-debugging-port=9222 --remote-allow-origins='*' >/tmp/tenvik-appimage.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node scripts/smoke-test-desktop.mjs || {
+            cat /tmp/tenvik-appimage.log
+            exit 1
+          }
+
+      - name: Upload Linux AppImage and update metadata
+        if: github.event_name == 'pull_request' && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-desktop-linux
+          path: |
+            release/*.AppImage
+            release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 14
+
+  workflow-lint:
+    name: Validate GitHub Actions workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Run actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7

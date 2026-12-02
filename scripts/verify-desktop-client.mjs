@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8"));
+const mainPath = join("desktop", "main.cjs");
+const offlinePath = join("desktop", "offline.html");
+const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
+const main = readFileSync(mainPath, "utf8");
+const offline = readFileSync(offlinePath, "utf8");
+
+function readPngDimensions(filePath) {
+  const image = readFileSync(filePath);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.ok(image.subarray(0, 8).equals(signature), `Expected a PNG icon: ${filePath}`);
+  return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+}
+
+assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
+assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
+assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
+const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
+const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
+assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
+assert.ok(existsSync(linuxIconPath), "Linux application icon must exist.");
+const windowsIconDimensions = readPngDimensions(windowsIconPath);
+assert.ok(
+  windowsIconDimensions.width >= 256 && windowsIconDimensions.height >= 256,
+  `Windows PNG icon must be at least 256x256; received ${windowsIconDimensions.width}x${windowsIconDimensions.height}.`,
+);
+assert.equal(desktopPackage.build.publish[0]?.provider, "github", "Desktop updater must use GitHub Releases.");
+assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updater must only use v-prefixed desktop tags.");
+assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
+assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
+assert.equal(desktopPackage.build.publish[0]?.publishAutoUpdate, true, "Desktop packages must include auto-update configuration.");
+assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");
+assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
+assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
+assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
+assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
+assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
+assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
+assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
+assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
+
+for (const scriptPath of [mainPath, smokeTestPath]) {
+  const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr || `Desktop script syntax check failed: ${scriptPath}`);
+}
+
+console.log("Desktop client verified: package assets, updater channel, navigation security, offline fallback, and main-process syntax.");

@@ -20,13 +20,14 @@
     },
     "files": [
       "main.cjs",
+      "offline.html",
       "package.json"
     ],
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "../public/favicon.ico"
+      "icon": "../public/android-chrome-512x512.png"
     },
     "nsis": {
       "oneClick": false,
@@ -45,7 +46,11 @@
       {
         "provider": "github",
         "owner": "KyleBrian",
-        "repo": "tenvik-keyd"
+        "repo": "tenvik-keyd",
+        "tagNamePrefix": "v",
+        "channel": "latest",
+        "releaseType": "release",
+        "publishAutoUpdate": true
       }
     ]
   }

@@ -183,9 +183,11 @@ jobs:
             fi
           fi
 
-          echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
-          echo "ANDROID_RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          {
+            echo "ANDROID_VERSION_NAME=$VERSION_NAME"
+            echo "ANDROID_RELEASE_TAG=$RELEASE_TAG"
+            echo "ANDROID_VERSION_CODE=$GITHUB_RUN_NUMBER"
+          } >> "$GITHUB_ENV"
 
       - name: Verify Android signing secrets
         env:

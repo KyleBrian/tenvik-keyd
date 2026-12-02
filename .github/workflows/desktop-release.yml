@@ -16,6 +16,8 @@ jobs:
   windows:
     name: Build and publish Windows installer
     runs-on: windows-latest
+    env:
+      WINDOWS_SIGNING_ENABLED: "false"
 
     steps:
       - uses: actions/checkout@v4
@@ -39,51 +41,111 @@ jobs:
             exit 1
           fi
 
-      - name: Prepare Windows code-signing certificate
+      - name: Prepare optional Windows code-signing certificate
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
-            throw "Repository secret WINDOWS_CERTIFICATE_BASE64 is required for signed desktop releases."
+          "WINDOWS_SIGNING_ENABLED=false" >> $env:GITHUB_ENV
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
+
+          if (-not $hasCertificate -and -not $hasPassword) {
+            Write-Host "No Windows signing certificate configured. The installer will be unsigned; Windows SmartScreen may display a warning."
+            exit 0
           }
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
-            throw "Repository secret WINDOWS_CERTIFICATE_PASSWORD is required for signed desktop releases."
+
+          if (-not $hasCertificate -or -not $hasPassword) {
+            throw "Both WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD must be configured together."
           }
+
           $certificatePath = Join-Path $env:RUNNER_TEMP "tenvik-code-signing.pfx"
           [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
           if ((Get-Item $certificatePath).Length -eq 0) { throw "The decoded signing certificate is empty." }
+
           "CSC_LINK=$certificatePath" >> $env:GITHUB_ENV
           "CSC_KEY_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
+          "WINDOWS_SIGNING_ENABLED=true" >> $env:GITHUB_ENV
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
+
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
-      - name: Build and publish the Windows installer
-        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish always
+      - name: Build Windows installer without publishing
+        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
         env:
-          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
-      - name: Verify Authenticode signature
+      - name: Verify Windows installer and update metadata
         shell: pwsh
         run: |
           $installers = Get-ChildItem -Path release -Filter "*.exe" -File
           if (-not $installers) { throw "No Windows installer was produced." }
+          if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
+          if (-not (Test-Path "release/win-unpacked/resources/app-update.yml")) { throw "Windows packaged app-update.yml was not generated." }
           foreach ($installer in $installers) {
-            $signature = Get-AuthenticodeSignature $installer.FullName
-            if ($signature.Status -ne "Valid") {
-              throw "Installer signature status is $($signature.Status): $($installer.Name)"
+            if ($env:WINDOWS_SIGNING_ENABLED -eq "true") {
+              $signature = Get-AuthenticodeSignature $installer.FullName
+              if ($signature.Status -ne "Valid") {
+                throw "Installer signature status is $($signature.Status): $($installer.Name)"
+              }
+            } else {
+              Get-FileHash -Path $installer.FullName -Algorithm SHA256
             }
           }
+
+      - name: Install and smoke-test Windows app
+        shell: pwsh
+        env:
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          $installer = Get-ChildItem -Path release -Filter "*.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "No Windows installer is available for the install smoke test." }
+          $installDir = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke"
+          Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait
+          $appExe = Join-Path $installDir "Tenvik.exe"
+          if (-not (Test-Path $appExe)) { throw "The Tenvik installer did not install Tenvik.exe." }
+          Get-Process -Name Tenvik -ErrorAction SilentlyContinue | Stop-Process -Force
+          $app = Start-Process -FilePath $appExe -ArgumentList "--remote-debugging-port=9222 --remote-allow-origins=*" -PassThru
+          try {
+            node scripts/smoke-test-desktop.mjs
+          } finally {
+            if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+
+      - name: Publish verified Windows assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Tenvik Desktop ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          body: |
+            Tenvik desktop release ${{ github.ref_name }}.
+
+            Windows installer: ${{ env.WINDOWS_SIGNING_ENABLED == 'true' && 'Authenticode-signed.' || 'Unsigned. Windows SmartScreen may display a warning.' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   linux:
     name: Build and publish Linux AppImage
     runs-on: ubuntu-latest
     needs: windows
+    if: always() && needs.windows.result != 'cancelled'
 
     steps:
       - uses: actions/checkout@v4
@@ -97,13 +159,82 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Verify release version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+            exit 1
+          fi
+
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
 
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
-      - name: Build and publish the Linux AppImage
-        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish always
+      - name: Build Linux AppImage without publishing
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
+
+      - name: Verify Linux AppImage and update metadata
+        shell: bash
+        run: |
+          shopt -s nullglob
+          artifacts=(release/*.AppImage)
+          if [ "${#artifacts[@]}" -eq 0 ]; then
+            echo "No Linux AppImage was produced." >&2
+            exit 1
+          fi
+          test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
+          test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
+          chmod +x "${artifacts[@]}"
+          sha256sum "${artifacts[@]}"
+
+      - name: Ensure Xvfb is available
+        shell: bash
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb
+          fi
+
+      - name: Launch and smoke-test Linux AppImage
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          TENVIK_APP_URL: https://127.0.0.1:1
+          TENVIK_SMOKE_RETRY_PREFIX: https://127.0.0.1:1
+          ELECTRON_CDP_TIMEOUT_MS: "45000"
+        run: |
+          APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          if [ -z "$APPIMAGE" ]; then
+            echo "No Linux AppImage is available for the launch smoke test." >&2
+            exit 1
+          fi
+          chmod +x "$APPIMAGE"
+          xvfb-run -a env TENVIK_APP_URL="$TENVIK_APP_URL" "$APPIMAGE" --appimage-extract-and-run --no-sandbox --remote-debugging-port=9222 --remote-allow-origins='*' >/tmp/tenvik-appimage.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node scripts/smoke-test-desktop.mjs || {
+            cat /tmp/tenvik-appimage.log
+            exit 1
+          }
+
+      - name: Publish verified Linux assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Tenvik Desktop ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*.AppImage
+            release/latest-linux.yml
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
