@@ -80,6 +80,14 @@ assert.match(main, /getSelectedStorageBackend\?\.\(\) === "basic_text"/, "Linux 
 assert.match(main, /api\/auth\/native\/start/, "Desktop sign-in must start the browser PKCE handoff.");
 assert.match(main, /api\/auth\/native\/exchange/, "Desktop sign-in must exchange the one-time handoff code.");
 assert.match(main, /cookies\.set\(/, "Desktop must install the returned session as an HTTP-only application cookie.");
+
+const nativeCallbackStart = main.indexOf("async function handleNativeCallback");
+const callbackStateGuard = main.indexOf("pending.state !== state", nativeCallbackStart);
+const verifierRemoval = main.indexOf("fs.unlink(nativeVerifierPath)", nativeCallbackStart);
+assert.ok(nativeCallbackStart >= 0 && callbackStateGuard > nativeCallbackStart && verifierRemoval > callbackStateGuard, "Desktop must validate callback state before consuming the pending verifier.");
+assert.match(main, /nativeCallbackInProgress/, "Desktop must serialize callback handling to prevent concurrent verifier consumption.");
+assert.match(authBridge, /native_intent/, "The Auth0 bridge must require the callback-specific native intent nonce.");
+assert.match(nativeStart, /native_intent/, "The native login start route must bind its Auth0 return destination to a unique intent nonce.");
 assert.match(preload, /startNativeLogin/, "The restricted preload bridge must expose the desktop sign-in action.");
 assert.match(nativeAuth, /withIdentity/, "Native handoff codes must be created under the owning identity's RLS context.");
 assert.match(nativeAuth, /withToken/, "Native handoff exchange must prove possession of the one-time code.");
