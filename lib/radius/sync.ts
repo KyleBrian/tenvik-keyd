@@ -371,9 +371,7 @@ export async function suspendSubscriptionInRadius(
     const failures: string[] = [];
 
     for (const row of routers) {
-      const resolved = await import("@/lib/network/router-target").then(({ resolveRouter }) =>
-        resolveRouter(tenantId, row.id),
-      );
+      const resolved = await resolveRouter(tenantId, row.id);
       if (!resolved.ok) {
         failures.push(`${row.name}: ${resolved.error}`);
         continue;
@@ -394,7 +392,7 @@ export async function suspendSubscriptionInRadius(
           false,
         );
         if (!result.ok) {
-          failures.push(`${row.name}: ${result.reason ?? result.detail}`);
+          failures.push(`${row.name}: ${result.reason ?? "the account could not be disabled"}`);
         }
       } catch (error) {
         failures.push(
