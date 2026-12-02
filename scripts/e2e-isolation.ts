@@ -62,6 +62,7 @@ async function main() {
    */
   async function customerFor(tenantId: string, accountNumber: string, name: string) {
     return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
 
       const found = await tx.customer.findFirst({
