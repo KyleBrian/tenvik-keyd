@@ -22,6 +22,7 @@ GRANT SELECT ON platform_admins TO app_user;
 -- value to identify and anonymise those sign-in rows before removing the
 -- persistent actor-email column entirely.
 ALTER TABLE audit_logs NO FORCE ROW LEVEL SECURITY;
+DROP TRIGGER IF EXISTS audit_log_anonymisation_only ON audit_logs;
 ALTER TABLE login_attempts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitations NO FORCE ROW LEVEL SECURITY;
 
