@@ -29,9 +29,10 @@ import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import type { JobContext, JobResult } from "@/lib/worker/types";
+import type { CounterSample } from "@/lib/usage/counter-samples";
 import {
   persistRollups,
-  planRollups,
+  planCounterSampleRollups,
   RadiusAccountingSource,
   totalBytes,
   type AccountingRow,
@@ -116,7 +117,6 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  let rows: AccountingRow[];
   const from = windows.reduce(
     (earliest, w) =>
       w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
@@ -125,49 +125,27 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
 
   try {
     if (url) {
-      rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+      const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
       await persistRadiusCounterSamples(ctx.tenantId, rows, now);
-    } else {
-      rows = await withTenant(ctx.tenantId, async (tx) => {
-        const snapshots = await tx.networkSessionLog.findMany({
-          where: {
-            tenantId: ctx.tenantId,
-            startedAt: { gte: from, lt: now },
-            username: { not: null },
-            accessType: { in: ["pppoe", "hotspot"] },
-          },
-          select: {
-            sessionKey: true,
-            username: true,
-            startedAt: true,
-            endedAt: true,
-            bytesIn: true,
-            bytesOut: true,
-            seconds: true,
-          },
-        });
-
-        return snapshots.map((session) => ({
-          acctsessionid: session.sessionKey ?? "",
-          username: session.username ?? "",
-          nasipaddress: null,
-          starttime: session.startedAt,
-          stoptime: session.endedAt,
-          acctinputoctets: session.bytesIn,
-          acctoutputoctets: session.bytesOut,
-          acctsessiontime: Number(session.seconds),
-          acctterminatecause: null,
-        }));
-      });
     }
   } catch (error) {
     return degrade(
       ctx,
-      `ingest_usage: the ${sourceName} source could not be read: ${message(error)}`,
+      `ingest_usage: the ${sourceName} source could not be read or sampled: ${message(error)}`,
     );
   }
 
-  const plan = planRollups(rows, windows);
+  let samples: CounterSample[];
+  try {
+    samples = await loadCounterSamples(ctx.tenantId, from, now);
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: counter sample history could not be read: ${message(error)}`,
+    );
+  }
+
+  const plan = planCounterSampleRollups(samples, windows);
   const writes = plan.writes;
 
   try {
@@ -197,6 +175,67 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
+}
+
+/**
+ * Load the last observation before the billing window plus every observation
+ * inside it. The prior sample is required to calculate the first in-window
+ * delta without counting the cumulative counter twice.
+ */
+async function loadCounterSamples(
+  tenantId: string,
+  from: Date,
+  to: Date,
+): Promise<CounterSample[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        source_key: string;
+        username: string;
+        session_key: string;
+        session_started_at: Date;
+        sampled_at: Date;
+        input_octets: bigint;
+        output_octets: bigint;
+        session_seconds: bigint;
+        is_baseline: boolean;
+      }>
+    >`
+      WITH prior AS (
+        SELECT DISTINCT ON (source, source_key)
+          source_key, username, session_key, session_started_at, sampled_at,
+          input_octets, output_octets, session_seconds, is_baseline
+        FROM usage_counter_samples
+        WHERE tenant_id = ${tenantId} AND sampled_at < ${from}
+        ORDER BY source, source_key, sampled_at DESC
+      ),
+      current_window AS (
+        SELECT
+          source_key, username, session_key, session_started_at, sampled_at,
+          input_octets, output_octets, session_seconds, is_baseline
+        FROM usage_counter_samples
+        WHERE tenant_id = ${tenantId}
+          AND sampled_at >= ${from}
+          AND sampled_at < ${to}
+      )
+      SELECT * FROM prior
+      UNION ALL
+      SELECT * FROM current_window
+      ORDER BY source_key, sampled_at
+    `;
+
+    return rows.map((row) => ({
+      sourceKey: row.source_key,
+      username: row.username,
+      sessionKey: row.session_key,
+      sessionStartedAt: row.session_started_at,
+      sampledAt: row.sampled_at,
+      inputOctets: row.input_octets,
+      outputOctets: row.output_octets,
+      sessionSeconds: row.session_seconds,
+      isBaseline: row.is_baseline,
+    }));
+  });
 }
 
 /**
