@@ -19,10 +19,10 @@
  *                    their first one. Same mechanism, different copy.
  *   verify_email     The person is proving they control the address on
  *                    file.
- *   change_email     The person is moving to a new address. The token is
- *                    sent to BOTH the old and the new address, so
- *                    neither can be changed by somebody who controls
- *                    only one of them.
+ *   change_email_old The current mailbox approves moving away from it.
+ *   change_email_new The proposed mailbox proves it can receive mail.
+ *                    Each proof has a distinct token and both are bound
+ *                    to the same request payload.
  *
  * THE ROW-LEVEL SECURITY AROUND THEM
  *
