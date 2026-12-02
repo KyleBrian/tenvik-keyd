@@ -20,7 +20,13 @@ BEGIN
 END
 $role$;
 GRANT platform_audit_reader TO CURRENT_USER;
-GRANT app_user TO CURRENT_USER;
+DO $app_role_grant$
+BEGIN
+  IF current_user <> 'app_user' THEN
+    EXECUTE format('GRANT app_user TO %I', current_user);
+  END IF;
+END
+$app_role_grant$;
 
 -- The trusted database connection checks the allow-list before switching
 -- roles. app_user has no direct access to the allow-list.
