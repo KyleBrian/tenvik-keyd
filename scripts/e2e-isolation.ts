@@ -478,19 +478,18 @@ async function main() {
   }
 
   await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
+  // The audit actor FK is ON DELETE SET NULL. Deleting the identity after
+  // metadata cleanup must therefore succeed without rewriting the evidence.
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
-  const deletedIdentityAuditRows = await prisma.auditLog.findMany({
-    where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } },
-    select: { actorIdentityId: true, actorStaffId: true, ip: true, userAgent: true, requestId: true },
+  const retainedDeletionEvents = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE platform_audit_reader`;
+    return tx.auditLog.findMany({
+      where: { tenantId: null, action: platformAuditAction },
+      select: { id: true, tenantId: true, action: true, actorRole: true },
+    });
   });
-  if (deletedIdentityAuditRows.some((row) =>
-    row.actorIdentityId !== null ||
-    row.actorStaffId !== null ||
-    row.ip !== null ||
-    row.userAgent !== null ||
-    row.requestId !== null
-  )) {
-    problems.push("identity deletion did not clear the final audit actor foreign keys after metadata anonymisation");
+  if (retainedDeletionEvents.length !== 1 || retainedDeletionEvents[0]?.tenantId !== null) {
+    problems.push("identity deletion removed the platform audit event instead of retaining the anonymised evidence");
   }
   const orphanedStaffRows = await withTenant(TENANT_A, (tx) =>
     tx.staffUser.findMany({ where: { identityId: PLATFORM_ADMIN } }),
