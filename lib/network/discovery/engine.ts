@@ -625,8 +625,6 @@ export async function runDiscovery(
   );
 
   const outcomes: CollectorOutcome[] = [];
-  let subnetHosts: string[] = [];
-  let subnetResponsiveHosts: string[] = [];
 
   // The site the found devices belong to. A device seen in the neighbour
   // table of a router at Westlands is at Westlands, and inheriting it
@@ -644,10 +642,7 @@ export async function runDiscovery(
           "give a range on your own network, like 192.168.1.0/24 — addresses outside the private ranges are not scanned",
         );
       }
-      subnetHosts = expanded.hosts;
-      const sweep = await collectSubnetSweep({ range: expanded.range });
-      subnetResponsiveHosts = sweep.reachableHosts ?? [];
-      outcomes.push(sweep);
+      outcomes.push(await collectSubnetSweep({ range: expanded.range }));
     } else {
       const seeds = await seedRoutersFor(tenantId, request);
       if (seeds.length === 0) {
@@ -724,16 +719,15 @@ export async function runDiscovery(
       );
     }
 
-    // Reconcile only a complete scope. A seed-router run sees only one
-    // router's neighbourhood; a subnet sweep also records hosts that
-    // answered a scanned port but were not identifiable as MikroTik.
+    // Only a complete site run can reconcile site reachability. A seed
+    // sees one router's neighbourhood, while a subnet sweep only identifies
+    // MikroTik management services and cannot declare other device types
+    // offline just because they were not recognised.
     const collectorsComplete =
       outcomes.length > 0 && outcomes.every((outcome) => outcome.ok);
     const staleWhere = staleDiscoveryUpdateWhere({
       scope: request.scope,
       siteId: inferredSiteId,
-      subnetHosts,
-      responsiveHosts: subnetResponsiveHosts,
       touchedIds: touched,
       collectorsComplete,
     });
@@ -745,7 +739,7 @@ export async function runDiscovery(
           data: {
             status: "unreachable",
             statusReason:
-              "the device was not seen in the latest complete discovery of this network scope",
+              "the device was not seen in the latest complete discovery of this site",
           },
         }),
       );
