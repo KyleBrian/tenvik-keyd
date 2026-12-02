@@ -98,6 +98,7 @@ export async function POST(req: Request) {
         currency: "KES",
         status: "unused",
         expiresAt,
+        accessType: input.accessType,
       })),
     }),
   );
