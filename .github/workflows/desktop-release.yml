@@ -42,12 +42,14 @@ jobs:
           fi
 
       - name: Prepare optional Windows code-signing certificate
+        id: signing
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           "WINDOWS_SIGNING_ENABLED=false" >> $env:GITHUB_ENV
+          "enabled=false" >> $env:GITHUB_OUTPUT
           $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)
           $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
 
@@ -67,6 +69,7 @@ jobs:
           "CSC_LINK=$certificatePath" >> $env:GITHUB_ENV
           "CSC_KEY_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
           "WINDOWS_SIGNING_ENABLED=true" >> $env:GITHUB_ENV
+          "enabled=true" >> $env:GITHUB_OUTPUT
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -147,7 +150,7 @@ jobs:
             - **Checksums:** use the platform-specific SHA-256 manifest to verify downloaded assets.
 
             ## Windows security
-            ${{ env.WINDOWS_SIGNING_ENABLED == 'true' && 'The Windows installer is Authenticode-signed.' || 'The Windows installer is unsigned. Windows SmartScreen may display an unknown-publisher warning.' }}
+            ${{ steps.signing.outputs.enabled == 'true' && 'The Windows installer is Authenticode-signed.' || 'The Windows installer is unsigned. Windows SmartScreen may display an unknown-publisher warning.' }}
 
             ## Updates
             Tenvik checks GitHub Releases for desktop updates when the installed application starts. Android releases are separate and are not installed by the desktop updater.
