@@ -45,7 +45,7 @@ function configuration() {
     );
   }
 
-  const domain = rawDomain.replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+  const domain = rawDomain.replace(/^https?:\/\//, "").replace(/\/$/, "");
   if (!/^[a-zA-Z0-9.-]+$/.test(domain)) {
     throw new Error("AUTH0_DOMAIN must be a hostname without a path.");
   }
@@ -107,7 +107,7 @@ async function managementRequest<T>(
 ): Promise<T> {
   const { domain } = configuration();
   const token = await managementToken();
-  const response = await fetch(`https://${domain}/api/v2/${path.replace(/^\\//, "")}`, {
+  const response = await fetch(`https://${domain}/api/v2/${path.replace(/^\//, "")}`, {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
