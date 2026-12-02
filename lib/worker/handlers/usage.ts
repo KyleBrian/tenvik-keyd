@@ -3,9 +3,10 @@
  *
  * Two jobs:
  *
- *   - `ingest_usage` reads the FreeRADIUS accounting table and rolls it up
- *     into `usage_rollups`. It is idempotent: running it twice for the
- *     same window leaves exactly the same numbers behind.
+ *   - `ingest_usage` snapshots FreeRADIUS accounting and consumes the
+ *     timestamped RouterOS samples, then rolls counter deltas into
+ *     `usage_rollups`. It is idempotent: reprocessing samples replaces
+ *     absolute period totals rather than incrementing them.
  *   - `fup_enforce` finds the subscriptions that are over their fair-use
  *     cap and pushes a throttle to the live session with CoA.
  *
@@ -73,11 +74,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Read the accounting table and roll it up.
  *
- * The window is derived from the tenant's own billing periods, so a
- * subscriber is measured against the period they are billed for. Sessions
- * are attributed to the period in which they started, and the previous
- * period is recomputed as well so that a session which closes late is not
- * lost.
+ * The window is derived from each tenant's billing periods. Cumulative
+ * RouterOS and FreeRADIUS counters are sampled over time, converted to
+ * deltas, and allocated to the billing periods they overlap. Boundary
+ * allocations and first-observation baselines are explicitly marked estimated.
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   let url: string | null;
