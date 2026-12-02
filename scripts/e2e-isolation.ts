@@ -178,6 +178,28 @@ async function main() {
     },
   }));
 
+  await withTenant(TENANT_B, (tx) => tx.staffUser.create({
+    data: {
+      tenantId: TENANT_B,
+      identityId: null,
+      email: "isolation-platform-admin@invalid.test",
+      fullName: "Legacy orphan staff row",
+      role: "viewer",
+      status: "disabled",
+    },
+  }));
+  const removedLegacyStaff = await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.staffUser.deleteMany({
+      where: { identityId: null, email: "isolation-platform-admin@invalid.test" },
+    }),
+  );
+  const remainingLegacyStaff = await withTenant(TENANT_B, (tx) =>
+    tx.staffUser.findMany({ where: { email: "isolation-platform-admin@invalid.test" } }),
+  );
+  if (removedLegacyStaff.count < 1 || remainingLegacyStaff.length !== 0) {
+    problems.push("identity-scoped deletion did not remove its legacy orphan staff row");
+  }
+
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const platformAuditAction = "e2e.isolation.platform_audit";
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
