@@ -36,9 +36,12 @@ type NativeIntent = {
   platform: "desktop" | "android";
   challenge: string;
   state: string;
+  nonce: string;
 };
 
-async function nativeIntent(): Promise<NativeIntent | null> {
+async function nativeIntent(req: Request): Promise<NativeIntent | null> {
+  const callbackNonce = new URL(req.url).searchParams.get("native_intent");
+  if (!callbackNonce || !/^[A-Za-z0-9_-]{43}$/.test(callbackNonce)) return null;
   const raw = (await cookies()).get(NATIVE_INTENT_COOKIE)?.value;
   if (!raw) return null;
 
@@ -52,7 +55,9 @@ async function nativeIntent(): Promise<NativeIntent | null> {
       typeof value.challenge !== "string" ||
       !validPkceChallenge(value.challenge) ||
       typeof value.state !== "string" ||
-      !validNativeState(value.state)
+      !validNativeState(value.state) ||
+      typeof value.nonce !== "string" ||
+      value.nonce !== callbackNonce
     ) {
       return null;
     }
@@ -80,7 +85,7 @@ function nativeHandoffRedirect(
     httpOnly: true,
     secure: new URL(req.url).protocol === "https:",
     sameSite: "lax",
-    path: "/api/auth",
+    path: "/api/auth/bridge",
     maxAge: 0,
   });
   return response;
@@ -140,7 +145,7 @@ export async function GET(req: Request) {
     throw error;
   }
 
-  const native = await nativeIntent();
+  const native = await nativeIntent(req);
   const identity = await getPrisma().identity.findUnique({
     where: { id: identityId },
     select: { phone: true },
@@ -148,7 +153,7 @@ export async function GET(req: Request) {
   if (!identity?.phone) {
     return seeOther(phoneOnboardingUrl(
       req,
-      native ? "/api/auth/bridge" : next,
+      native ? `/api/auth/bridge?native_intent=${encodeURIComponent(native.nonce)}` : next,
     ));
   }
 
