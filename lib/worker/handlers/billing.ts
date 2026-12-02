@@ -36,7 +36,7 @@ import {
   tenantProviderFields,
 } from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
-import { renewDueSubscriptions } from "@/lib/billing/renewal";
+import { expireDueHotspotSubscriptions, renewDueSubscriptions } from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
@@ -1080,7 +1080,7 @@ export async function handleSuspendSubscription(
         subscriptionId: subscription.id,
         customerId: subscription.customerId,
         status: "suspended",
-        reason: subscriptionId,
+        reason,
       });
     }
 
@@ -1688,8 +1688,23 @@ registerJobHandler("apply_payment", handleApplyPayment);
 registerJobHandler("verify_airtel_payment", handleVerifyAirtelPayment);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
+registerJobHandler("expire_hotspot_access", handleExpireHotspotSubscriptions);
 registerJobHandler("provision_subscription", handleProvisionSubscription);
 registerJobHandler("initiate_trial_conversion", handleInitiateTrialConversion);
 registerJobHandler("generate_invoices", handleGenerateInvoices);
+/**
+ * Expire prepaid hotspot packets whose purchased access window has ended.
+ * The renewal worker deliberately does not renew these subscriptions.
+ */
+export async function handleExpireHotspotSubscriptions(
+  ctx: JobContext,
+): Promise<JobResult> {
+  const result = await expireDueHotspotSubscriptions(ctx.tenantId);
+  return {
+    ok: true,
+    detail: `Scanned ${result.scanned} expired-window hotspot packet(s); ${result.expired} entitlement(s) expired and queued for disconnect`,
+  };
+}
+
 registerJobHandler("renew_subscriptions", handleRenewSubscriptions);
 registerJobHandler("check_trial_expiry", handleCheckTrialExpiry);
