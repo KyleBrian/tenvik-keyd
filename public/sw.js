@@ -38,8 +38,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never intercept API or authentication routes. In particular, do not
-  // persist subscriber or operator data on shared devices. The offline page
-  // is the only navigation fallback for ordinary page navigation.
+  // persist subscriber or operator data on shared devices.
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/auth/")
@@ -47,16 +46,40 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Serve only the explicit, public app-shell allowlist from its precache.
+  // These files contain no tenant, subscriber, or operator data.
+  if (SHELL_ASSETS.includes(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const cache = await caches.open(SHELL_CACHE);
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+      } catch {
+        // A cache failure must not prevent an online request from succeeding.
+      }
+      return fetch(request);
+    })());
+    return;
+  }
+
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        const offline = await caches.match("/offline.html");
-        return offline || new Response(
+    event.respondWith((async () => {
+      try {
+        return await fetch(request);
+      } catch {
+        try {
+          const cache = await caches.open(SHELL_CACHE);
+          const offline = await cache.match("/offline.html");
+          if (offline) return offline;
+        } catch {
+          // Fall through to the plain-text response if browser storage fails.
+        }
+        return new Response(
           "Tenvik is offline. Check your connection and try again.",
           { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } },
         );
-      }),
-    );
+      }
+    })());
     return;
   }
 
@@ -67,16 +90,25 @@ self.addEventListener("fetch", (event) => {
   const isImmutableAsset = url.pathname.startsWith("/_next/static/");
   if (!isImmutableAsset) return;
 
-  event.respondWith(
-    caches.open(STATIC_CACHE).then(async (cache) => {
+  event.respondWith((async () => {
+    let cache;
+    try {
+      cache = await caches.open(STATIC_CACHE);
       const cached = await cache.match(request);
       if (cached) return cached;
+    } catch {
+      // Cache reads are an optimization; continue with the network.
+    }
 
-      const response = await fetch(request);
-      if (response.ok && response.type === "basic") {
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      try {
+        cache = cache || await caches.open(STATIC_CACHE);
         await cache.put(request, response.clone());
+      } catch {
+        // A full or unavailable cache must not break a successful asset load.
       }
-      return response;
-    }),
-  );
+    }
+    return response;
+  })());
 });
