@@ -194,7 +194,7 @@ for the FreeRADIUS accounting database, `ROUTEROS_USER` and
 captive portal, `CRON_SECRET` for the worker, `APP_BACKUP_KEY` for the
 backups, `REDIS_URL` for the shared cache, `ETIMS_ENVIRONMENT`,
 `ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA, `RESEND_API_KEY`,
-`MOBILESASA_API_TOKEN`, `MOBILESASA_SENDER_ID` and `MOBILESASA_OTP_SENDER_ID` for SMS, plus
+`MOBILESASA_API_TOKEN`, `MOBILESASA_SENDER_ID`, `MOBILESASA_OTP_SENDER_ID` and `MOBILESASA_WEBHOOK_SECRET` for SMS and delivery reports, plus
 `AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` for WhatsApp, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
 for the address customers are given, `DIAGNOSTIC_TOKEN` for the endpoint
 that says why the database is unreachable, and `PORTAL_DEFAULT_TENANT_SLUG`
@@ -388,4 +388,5 @@ A self-hosted worker can instead authenticate with a staff session.
 | `components/charts.tsx` | the charts, drawn as SVG and rendered on the server |
 | `tailwind.config.ts` → `colors.site` | every colour the public site uses |
 | `docs/multi-tenancy.md` | the account model, and the three rules it does not break |
+| `docs/integrations/mobile-sasa.md` | Mobile Sasa SMS setup, signed delivery reports, and safe retry behaviour |
 | `docs/splynx-comparison.md` | the comparison, feature by feature |
