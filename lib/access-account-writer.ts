@@ -217,8 +217,6 @@ async function applyToRouters(params: {
           await client.addHotspotUser({
             name: params.username,
             password: params.password ?? "",
-            limitUp: params.limits.limitUp,
-            limitDown: params.limits.limitDown,
           });
         } else {
           await client.addPppSecret({ name: params.username, password: params.password ?? "" });
