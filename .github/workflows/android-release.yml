@@ -46,6 +46,10 @@ on:
 permissions:
   contents: read
 
+# Native builds must always wrap the canonical Tenvik production site.
+env:
+  TENVIK_APP_URL: https://tenvik-keyd.vercel.app
+
 concurrency:
   group: android-release-${{ github.ref }}
   cancel-in-progress: false
@@ -239,7 +243,7 @@ jobs:
       - name: Sync Capacitor Android project
         run: pnpm mobile:sync
 
-      - name: Build signed Android packages
+      - name: Build, sign and publish Android packages
         working-directory: android
         run: ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
         env:
