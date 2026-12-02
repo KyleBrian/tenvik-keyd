@@ -358,6 +358,7 @@ export async function writeAudit(
   // Null-tenant events are platform-level. Insert without RETURNING:
   // only an allow-listed platform admin may SELECT these records.
   if (!context.tenantId) {
+    if (!context.actorIdentityId) throw new Error("platform_audit_actor_required");
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     if (context.actorIdentityId) {
       await tx.$queryRaw`SELECT set_config('app.identity_id', ${context.actorIdentityId}, true)`;
