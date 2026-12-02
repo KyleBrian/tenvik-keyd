@@ -60,10 +60,16 @@ export async function dispatchNotificationsJob(
 
   const detail =
     `dispatch_notifications: ${summary.sent} sent, ${summary.failed} failed, ` +
-    `${summary.skipped} already in flight, ${summary.retried} retried, ` +
+    `${summary.skipped} skipped, ${summary.retried} retried, ` +
     `of ${summary.scanned} notification(s) considered.`;
+  const configurationDetail = summary.configurationErrors.length
+    ? ` Configuration issues: ${summary.configurationErrors.join("; ")}`
+    : "";
 
-  return { ok: summary.failed === 0, detail };
+  return {
+    ok: summary.failed === 0 && summary.configurationErrors.length === 0,
+    detail: detail + configurationDetail,
+  };
 }
 
 registerJobHandler(DISPATCH_NOTIFICATIONS_JOB, dispatchNotificationsJob);
