@@ -192,7 +192,9 @@ DROP POLICY IF EXISTS audit_logs_platform_reader ON audit_logs;
 CREATE POLICY audit_logs_platform_reader ON audit_logs
   FOR SELECT TO platform_audit_reader
   USING (tenant_id IS NULL);
-GRANT SELECT ON audit_logs TO platform_audit_reader;
+REVOKE ALL ON audit_logs FROM platform_audit_reader;
+GRANT SELECT (id, tenant_id, action, entity, actor_role, created_at)
+  ON audit_logs TO platform_audit_reader;
 
 DROP POLICY IF EXISTS audit_logs_anonymise_self ON audit_logs;
 CREATE POLICY audit_logs_anonymise_self ON audit_logs
@@ -287,7 +289,9 @@ DROP POLICY IF EXISTS login_attempts_platform_reader ON login_attempts;
 CREATE POLICY login_attempts_platform_reader ON login_attempts
   FOR SELECT TO platform_audit_reader
   USING (tenant_id IS NULL);
-GRANT SELECT ON login_attempts TO platform_audit_reader;
+REVOKE ALL ON login_attempts FROM platform_audit_reader;
+GRANT SELECT (id, tenant_id, ok, reason, created_at)
+  ON login_attempts TO platform_audit_reader;
 
 DROP POLICY IF EXISTS login_attempts_anonymise_self ON login_attempts;
 CREATE POLICY login_attempts_anonymise_self ON login_attempts
