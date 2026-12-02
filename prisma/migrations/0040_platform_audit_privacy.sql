@@ -325,6 +325,7 @@ BEGIN
   END IF;
 END
 $retention_role$;
+ALTER ROLE login_attempt_retention NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 DO $retention_grant$
 BEGIN
   IF current_user = 'app_user' THEN
