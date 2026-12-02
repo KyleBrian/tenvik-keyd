@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { pathToFileURL, fileURLToPath } = require("node:url");
+const { fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
@@ -12,7 +12,6 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 
 const trustedOrigin = parsedAppUrl.origin;
 const offlinePagePath = path.join(__dirname, "offline.html");
-const offlinePageUrl = pathToFileURL(offlinePagePath).href;
 const updateCheckIntervalMs = 4 * 60 * 60 * 1000;
 let mainWindow = null;
 let updateCheckInProgress = false;
