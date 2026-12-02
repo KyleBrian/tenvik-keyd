@@ -140,12 +140,15 @@ export const RECURRING_JOBS: RecurringJob[] = [
  * is one query, and each insert is a no-op when the job for that bucket
  * already exists.
  */
-export async function enqueueRecurringJobs(): Promise<{
+type RecurringPrisma = Pick<ReturnType<typeof getPrisma>, "tenant" | "jobQueue">;
+
+export async function enqueueRecurringJobs(
+  prisma: RecurringPrisma = getPrisma(),
+  now = new Date(),
+): Promise<{
   tenants: number;
   enqueued: number;
 }> {
-  const prisma = getPrisma();
-
   // The active tenants. A tenant that has been suspended does not get
   // its routers probed or its subscriptions renewed — the platform is
   // not running its business while it is closed.
@@ -154,7 +157,6 @@ export async function enqueueRecurringJobs(): Promise<{
     select: { id: true },
   });
 
-  const now = new Date();
   let enqueued = 0;
 
   for (const tenant of tenants) {
