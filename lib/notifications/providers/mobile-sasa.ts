@@ -102,7 +102,7 @@ export function mobileSasaConfigFromEnv(
     callbackUrl:
       env.MOBILESASA_DLR_CALLBACK_URL?.trim() ||
       (appUrl
-        ? `${appUrl.replace(/\\/$/, "")}/api/webhooks/mobilesasa/dlr`
+        ? `${appUrl.replace(/\/$/, "")}/api/webhooks/mobilesasa/dlr`
         : undefined),
     requireDlr: env.NODE_ENV === "production",
   };
