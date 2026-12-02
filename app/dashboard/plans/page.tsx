@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { listPlans } from "@/lib/data";
 import { formatMoney } from "@/lib/analytics";
 import { projectPlanToAttributes } from "@/lib/radius/provisioner";
+import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
 import { Card, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
 import { PlanCreateForm, PlanRowActions } from "@/components/plan-forms";
 
@@ -52,6 +53,7 @@ export default async function PlansPage() {
               "Price",
               "Speed down/up",
               "Data cap",
+              "Hotspot validity",
               "Profile",
               "Subscribers",
               "Sold on",
@@ -99,6 +101,9 @@ export default async function PlansPage() {
                       : "Unlimited"}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
+                    {p.isHotspot ? `${p.validityDays} days` : "—"}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
                     {p.radiusGroup ?? (
                       <span className="text-rose-500">not set</span>
                     )}
@@ -135,6 +140,7 @@ export default async function PlansPage() {
                             dataCapGb: Number(
                               p.dataCapBytes / (1024n * 1024n * 1024n),
                             ),
+                            validityDays: p.validityDays,
                             radiusGroup: p.radiusGroup,
                             isHotspot: p.isHotspot,
                             isActive: p.isActive,
@@ -154,7 +160,7 @@ export default async function PlansPage() {
         title="Add a package"
         description="Name it, price it, and say what speed it is sold at"
       >
-        <PlanCreateForm />
+        <PlanCreateForm defaultValidityDays={DEFAULT_PLAN_DEFAULTS.defaultValidityDays} />
       </Card>
 
       <p className="mt-3 text-xs text-zinc-500">
