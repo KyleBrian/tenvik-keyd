@@ -86,7 +86,7 @@ function usePlanForm(path: string, method: "POST" | "PUT") {
 function PlanFields({
   plan,
   showActive,
-  defaultValidityDays = 30,
+  defaultValidityDays = 1,
 }: {
   plan?: PlanFormValues;
   showActive?: boolean;
@@ -124,12 +124,12 @@ function PlanFields({
         placeholder="2000"
       />
       <Input
-        label="Data cap (GB)"
+        label="Fair-use allowance (GB)"
         name="dataCapGb"
         type="number"
         defaultValue={plan?.dataCapGb ?? 0}
         placeholder="Unlimited"
-        hint="Leave it empty for unlimited."
+        hint="After this allowance, the fair-use policy reduces speed; leave empty for unlimited."
       />
       <Input
         label="Hotspot access (days)"
