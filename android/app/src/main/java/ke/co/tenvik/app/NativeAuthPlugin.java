@@ -104,7 +104,6 @@ public class NativeAuthPlugin extends Plugin {
             if (System.currentTimeMillis() - pending.createdAt > LOGIN_TTL_MS) {
                 throw new IllegalStateException("The sign-in request expired. Start again.");
             }
-            }
 
             JSONObject request = new JSONObject();
             request.put("code", code);
