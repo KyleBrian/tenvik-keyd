@@ -48,9 +48,7 @@ import {
   normaliseVoucherCode,
   voucherAccountName,
 } from "@/lib/billing/vouchers";
-import { resolveRouter } from "@/lib/network/router-target";
-import { RouterOsClient } from "@/lib/network/routeros";
-import { limitForPlan } from "@/lib/network/accounts";
+import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
 import { advancePeriod } from "@/lib/billing/proration";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
@@ -258,115 +256,6 @@ export interface HotspotAccess {
  * not fatal: the sale has already been made, and the platform's records are
  * right whether or not the router answered.
  */
-export async function writeHotspotAccount(
-  tenantId: string,
-  accessType: "hotspot" | "pppoe",
-  username: string,
-  password: string,
-  limits: { limitUp: string; limitDown: string },
-  routerId?: string | null,
-): Promise<{ ok: boolean; error?: string }> {
-  const routers = routerId
-    ? await resolveRouter(tenantId, routerId).then((r) =>
-        r.ok
-          ? [
-              {
-                id: r.router.id,
-                host: r.router.host,
-                username: r.router.username,
-                password: r.router.password,
-              },
-            ]
-          : [],
-      )
-    : await withTenant(tenantId, (tx) =>
-        tx.nasDevice.findMany({
-          where: { tenantId, isActive: true },
-          select: {
-            id: true,
-            nasName: true,
-            ipAddress: true,
-            routerUsername: true,
-            routerPassword: true,
-          },
-        }),
-      ).then((rows) =>
-        rows.map((row) => ({
-          id: row.id,
-          host: row.ipAddress ?? row.nasName,
-          username: row.routerUsername ?? process.env.ROUTEROS_USER ?? "admin",
-          password: row.routerPassword
-            ? readCredential(tenantId, "router_password", row.routerPassword)
-            : (process.env.ROUTEROS_PASSWORD ?? ""),
-        })),
-      );
-
-  if (routers.length === 0) {
-    return { ok: false, error: "no router is registered for this operator" };
-  }
-
-  let lastError: string | null = null;
-
-  for (const router of routers) {
-    const usernameForRouter = router.username;
-    const passwordForRouter = router.password;
-    if (!passwordForRouter) {
-      lastError = "the RouterOS password for this router is not set";
-      continue;
-    }
-
-    const client = new RouterOsClient({
-      host: router.host,
-      username: usernameForRouter,
-      password: passwordForRouter,
-      timeoutMs: 8000,
-    });
-
-    try {
-      await client.login();
-      const path =
-        accessType === "hotspot" ? "/ip/hotspot/user" : "/ppp/secret";
-      const existing = await client.command([path + "/print"]);
-      const row = existing.find((candidate) => candidate["name"] === username);
-
-      if (!row) {
-        if (accessType === "hotspot") {
-          await client.addHotspotUser({
-            name: username,
-            password,
-            limitUp: limits.limitUp,
-            limitDown: limits.limitDown,
-          });
-        } else {
-          await client.addPppSecret({ name: username, password });
-        }
-      } else {
-        if (!row[".id"]) {
-          throw new Error("the existing router account has no record id");
-        }
-        const words = [
-          path + "/set",
-          "=.id=" + row[".id"],
-          "=password=" + password,
-          "=disabled=no",
-        ];
-        if (accessType === "hotspot") {
-          words.push("=limit-up=" + limits.limitUp);
-          words.push("=limit-down=" + limits.limitDown);
-        }
-        await client.command(words);
-      }
-      return { ok: true };
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    } finally {
-      client.close();
-    }
-  }
-
-  return { ok: false, error: lastError ?? "the router refused the account" };
-}
-
 /**
  * Give a customer access, from a package they paid for.
  *
@@ -491,15 +380,8 @@ export async function grantHotspotAccess(options: {
 
   if (!result.ok) return result;
 
-  const limits = limitForPlan(result.plan.downloadKbps, result.plan.uploadKbps);
-  const router = await writeHotspotAccount(
-    tenantId,
-    "hotspot",
-    username,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     username,
@@ -619,18 +501,8 @@ export async function restoreHotspotAccess(options: {
     });
   });
 
-  const limits = limitForPlan(
-    context.subscription.plan.downloadKbps,
-    context.subscription.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenantId,
-    "hotspot",
-    context.subscription.radiusUsername,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, context.subscription.id);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     restored: true,
@@ -990,18 +862,8 @@ export async function redeemVoucherAccess(options: {
 
   // The router account, outside the transaction on purpose: a router that
   // cannot be reached must not roll back a sale that has already been made.
-  const limits = limitForPlan(
-    result.plan.downloadKbps,
-    result.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenantId,
-    found.accessType as "hotspot" | "pppoe",
-    username,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     ok: true,
