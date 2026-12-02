@@ -245,6 +245,10 @@ jobs:
         if: runner.os == 'Linux'
         run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
 
+      - name: Generate native macOS application icon
+        if: runner.os == 'macOS'
+        run: bash scripts/create-macos-icon.sh
+
       - name: Build universal macOS packages
         if: runner.os == 'macOS'
         run: pnpm exec electron-builder --projectDir desktop --mac dmg zip --universal --publish never
