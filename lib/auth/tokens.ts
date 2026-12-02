@@ -111,6 +111,7 @@ export async function issueIdentityToken(params: {
 export async function consumeIdentityToken(params: {
   token: string;
   purposes?: TokenPurpose[];
+  identityId?: string;
 }): Promise<{
   identityId: string;
   purpose: TokenPurpose;
@@ -135,6 +136,9 @@ export async function consumeIdentityToken(params: {
     });
 
     if (!record) return null;
+    // Do not burn a valid token merely because it was opened while another
+    // Tenvik identity was signed in.
+    if (params.identityId && record.identityId !== params.identityId) return null;
 
     // Now the identity is known, so the rest of the row is in reach.
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${record.identityId}, true)`;
