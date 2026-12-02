@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 import { NetworkStatus } from "@/components/network-status";
+import { UpdateExperience } from "@/components/update-experience";
 
 /**
  * The document shell.
@@ -153,6 +154,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-site-ground text-site-ink">
         <NetworkStatus />
+        <UpdateExperience initialBuildId={process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "unknown"} />
         {children}
       </body>
     </html>
