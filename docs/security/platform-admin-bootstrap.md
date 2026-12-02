@@ -34,7 +34,7 @@ DELETE FROM platform_admins
 WHERE identity_id = 'CONFIRMED_IDENTITY_UUID';
 ```
 
-The allow-list stores only the identity UUID. It is removed automatically when
+The `platform_admins` table has RLS enabled but is deliberately not forced: only its trusted owner/runtime principal can perform the allow-list check. The allow-list stores only the identity UUID. It is removed automatically when
 the identity is deleted (`ON DELETE CASCADE`). The tenant application role
 (`app_user`) has no privileges on this table and is not a member of
 `platform_audit_reader`. The trusted runtime database principal checks the
