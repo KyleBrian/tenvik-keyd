@@ -71,6 +71,10 @@ export async function POST(request: Request): Promise<Response> {
           ],
         },
         data: {
+          // A DLR proves the provider accepted the send, even if the original
+          // HTTP response was lost and the dispatcher quarantined the row.
+          status: "sent",
+          ...(report.reference ? { providerRef: report.reference } : {}),
           deliveryStatus: report.status,
           deliveryStatusAt: mobileSasaDeliveryDate(
             report.deliveryTime ?? report.dlr?.delivered_at,
