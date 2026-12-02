@@ -211,38 +211,39 @@ export async function POST(request: Request) {
       // Anonymise every prior event performed by this identity. The database
       // policy and trigger allow only actor metadata to be cleared; the action,
       // target and audit evidence remain immutable.
-      await tx.auditLog.updateMany({
-        where: { actorIdentityId: identity.id },
-        data: {
-          actorIdentityId: null,
-          actorStaffId: null,
-          ip: null,
-          userAgent: null,
-          requestId: null,
-        },
-      });
+      // Use a non-RETURNING update. The actor identity remains attached until
+      // the identity FK sets it to NULL at the end of this transaction; this
+      // keeps the update policy narrow without creating a read path to
+      // platform-level audit events.
+      await tx.$executeRaw`
+        UPDATE audit_logs
+           SET actor_staff_id = NULL,
+               ip = NULL,
+               user_agent = NULL,
+               request_id = NULL
+         WHERE actor_identity_id = ${identity.id}::uuid
+      `;
 
       // Remove the deleted person's email from retained sign-in telemetry.
       // The identity context is checked by the login_attempts UPDATE policy;
       // only attempts carrying this identity's own address can be anonymised.
       await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
-      await tx.loginAttempt.updateMany({
-        where: { email: identity.email },
-        data: { email: null },
-      });
+      await tx.$executeRaw`
+        UPDATE login_attempts
+           SET email = NULL
+         WHERE email = ${identity.email}
+      `;
 
       // Invitations addressed to this identity are no longer actionable after
       // deletion. Replace the contact address with a non-routable tombstone;
       // revoke pending invitations while preserving accepted/revoked history.
       const deletedEmail = "deleted-account@invalid.invalid";
-      await tx.invitation.updateMany({
-        where: { email: identity.email, status: "pending" },
-        data: { email: deletedEmail, status: "revoked" },
-      });
-      await tx.invitation.updateMany({
-        where: { email: identity.email, status: { not: "pending" } },
-        data: { email: deletedEmail },
-      });
+      await tx.$executeRaw`
+        UPDATE invitations
+           SET email = ${deletedEmail},
+               status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
+         WHERE email = ${identity.email}
+      `;
 
       await tx.identity.delete({ where: { id: identity.id } });
     });
