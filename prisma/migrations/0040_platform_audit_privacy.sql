@@ -20,6 +20,7 @@ BEGIN
 END
 $role$;
 GRANT platform_audit_reader TO CURRENT_USER;
+GRANT app_user TO CURRENT_USER;
 
 -- The trusted database connection checks the allow-list before switching
 -- roles. app_user has no direct access to the allow-list.
