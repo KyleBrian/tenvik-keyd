@@ -209,7 +209,12 @@ jobs:
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
           test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
           chmod +x "${artifacts[@]}"
-          sha256sum "${artifacts[@]}" > release/SHA256SUMS-Linux.txt
+          (
+            cd release
+            for artifact in "${artifacts[@]}"; do
+              sha256sum "$(basename "$artifact")"
+            done > SHA256SUMS-Linux.txt
+          )
           test -s release/SHA256SUMS-Linux.txt || { echo "Linux SHA-256 manifest is empty." >&2; exit 1; }
 
       - name: Ensure Xvfb is available
