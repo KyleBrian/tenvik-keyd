@@ -172,11 +172,11 @@ model PlatformTrial {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @unique @map("tenant_id") @db.Uuid
 
-  startedAt   DateTime  @default(now()) @map("started_at")
-  endsAt      DateTime  @map("ends_at")
-  convertedAt DateTime? @map("converted_at")
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  endsAt      DateTime  @map("ends_at") @db.Timestamptz(6)
+  convertedAt DateTime? @map("converted_at") @db.Timestamptz(6)
 
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
