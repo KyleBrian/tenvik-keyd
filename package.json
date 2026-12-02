@@ -43,7 +43,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test lib/auth/register.test.ts lib/identity.test.ts lib/organisations.test.ts lib/portal/data.test.ts lib/usage/counter-samples.test.ts lib/usage/rollup-samples.test.ts lib/network/queues.test.ts",
+    "test": "tsx --test lib/auth/register.test.ts lib/identity.test.ts lib/organisations.test.ts lib/portal/data.test.ts lib/usage/counter-samples.test.ts lib/usage/rollup-samples.test.ts lib/network/queues.test.ts lib/usage/fair-use.test.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "node scripts/apply-migrations.mjs",
