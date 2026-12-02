@@ -108,6 +108,11 @@ export async function exchangeNativeHandoff(input: {
 
     if (!handoff?.payload) return null;
 
+    // The identity-token policy proves possession of the one-time code.
+    // Once its owner is known, set the identity context before checking the
+    // person's organisation membership under the platform RLS policies.
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${handoff.identityId}, true)`;
+
     let payload: HandoffPayload;
     try {
       payload = JSON.parse(handoff.payload) as HandoffPayload;
