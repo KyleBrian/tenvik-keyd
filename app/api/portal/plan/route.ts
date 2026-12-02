@@ -183,7 +183,6 @@ export async function POST(req: Request) {
       actorIdentityId: null,
       actorStaffId: null,
       actorRole: "customer",
-      actorEmail: session.accountNumber,
       ip: req.headers.get("x-forwarded-for") ?? null,
       userAgent: req.headers.get("user-agent") ?? null,
       requestId: null,
