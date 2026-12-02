@@ -198,6 +198,16 @@ CREATE POLICY audit_logs_tenant_isolation ON audit_logs
   FOR SELECT TO app_user
   USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
+-- Account deletion may inspect only audit events authored by the identity
+-- being deleted, so it can clear actor metadata before the identity FK fires.
+-- This does not expose other platform-level or tenant audit records.
+DROP POLICY IF EXISTS audit_logs_read_self ON audit_logs;
+CREATE POLICY audit_logs_read_self ON audit_logs
+  FOR SELECT TO app_user
+  USING (
+    actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+  );
+
 DROP POLICY IF EXISTS audit_logs_platform_reader ON audit_logs;
 CREATE POLICY audit_logs_platform_reader ON audit_logs
   FOR SELECT TO platform_audit_reader
@@ -267,8 +277,19 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
     )
   );
 
--- An identity may anonymise invitations addressed to its own email when
--- deleting its account. The new email must be a non-routable tombstone.
+-- An identity may see and anonymise only invitations addressed to its own
+-- email while deleting its account. The new email must be a non-routable
+-- tombstone; ordinary identity sessions gain no tenant-wide invitation read.
+DROP POLICY IF EXISTS invitations_read_self ON invitations;
+CREATE POLICY invitations_read_self ON invitations
+  FOR SELECT TO app_user
+  USING (
+    email = (
+      SELECT i.email FROM identities i
+       WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
+    )
+  );
+
 DROP POLICY IF EXISTS invitations_anonymise_self ON invitations;
 CREATE POLICY invitations_anonymise_self ON invitations
   FOR UPDATE TO app_user
@@ -294,6 +315,19 @@ CREATE POLICY login_attempts_insert ON login_attempts
 CREATE POLICY login_attempts_read ON login_attempts
   FOR SELECT TO app_user
   USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+-- A person may inspect only sign-in attempts associated with their own
+-- current identity while deleting the account and removing its email.
+DROP POLICY IF EXISTS login_attempts_read_self ON login_attempts;
+CREATE POLICY login_attempts_read_self ON login_attempts
+  FOR SELECT TO app_user
+  USING (
+    email IS NOT NULL
+    AND email = (
+      SELECT i.email FROM identities i
+       WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
+    )
+  );
 
 DROP POLICY IF EXISTS login_attempts_platform_reader ON login_attempts;
 CREATE POLICY login_attempts_platform_reader ON login_attempts
@@ -348,6 +382,19 @@ REVOKE ALL ON login_attempts FROM login_attempt_retention;
 GRANT SELECT (created_at), DELETE ON login_attempts TO login_attempt_retention;
 CREATE INDEX IF NOT EXISTS login_attempts_created_at_idx
   ON login_attempts (created_at);
+
+-- A tenant-less native session is still a real identity session. Permit its
+-- creation only when the authenticated identity context is present; tenant
+-- sessions continue to use the existing tenant policy. No session SELECT
+-- privilege is added by this policy.
+DROP POLICY IF EXISTS sessions_insert_identity ON sessions;
+CREATE POLICY sessions_insert_identity ON sessions
+  FOR INSERT TO app_user
+  WITH CHECK (
+    tenant_id IS NULL
+    AND staff_user_id IS NULL
+    AND identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+  );
 
 -- Platform admins are provisioned by a database owner, never by a tenant
 -- API. See docs/security/platform-admin-bootstrap.md.
