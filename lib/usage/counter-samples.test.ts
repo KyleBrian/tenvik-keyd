@@ -20,6 +20,7 @@ function sample(
 ): CounterSample {
   return {
     username: "subscriber-1",
+    sourceKey: "router:session-1",
     sessionKey: "session-1",
     sessionStartedAt: jan,
     sampledAt,
@@ -107,7 +108,7 @@ test("history is ordered before deltas are calculated", () => {
 
 test("samples from different sessions and non-increasing timestamps are ignored", () => {
   const previous = sample(new Date("2026-01-10T00:00:00Z"), 100n, 100n, 10n);
-  const otherSession = { ...sample(new Date("2026-01-11T00:00:00Z"), 200n, 200n, 20n), sessionKey: "session-2" };
+  const otherSession = { ...sample(new Date("2026-01-11T00:00:00Z"), 200n, 200n, 20n), sourceKey: "router:session-2", sessionKey: "session-2" };
   const sameTime = sample(new Date("2026-01-10T00:00:00Z"), 200n, 200n, 20n);
 
   assert.deepEqual(
