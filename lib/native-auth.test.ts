@@ -49,7 +49,7 @@ function createFixture(options: {
         return { count: 1 };
       },
     },
-    async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
+    async $queryRaw(_strings: TemplateStringsArray, ...values: unknown[]) {
       contexts.push(String(values[0]));
       return [];
     },
