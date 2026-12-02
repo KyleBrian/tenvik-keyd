@@ -501,6 +501,8 @@ export interface RawAccountingRow {
   stoptime: Date | string | null;
   acctinputoctets: bigint | number | string | null;
   acctoutputoctets: bigint | number | string | null;
+  acctinputgigawords?: bigint | number | string | null;
+  acctoutputgigawords?: bigint | number | string | null;
   acctsessiontime: number | string | null;
   acctterminatecause: string | null;
 }
@@ -547,8 +549,12 @@ export function normaliseAccountingRow(
     nasipaddress: raw.nasipaddress ?? null,
     starttime,
     stoptime: toDate(raw.stoptime),
-    acctinputoctets: toBigInt(raw.acctinputoctets),
-    acctoutputoctets: toBigInt(raw.acctoutputoctets),
+    // FreeRADIUS stores 32-bit octet wrap counts separately. Reconstruct
+    // the full 64-bit counters before taking deltas.
+    acctinputoctets:
+      (toBigInt(raw.acctinputgigawords) << 32n) + toBigInt(raw.acctinputoctets),
+    acctoutputoctets:
+      (toBigInt(raw.acctoutputgigawords) << 32n) + toBigInt(raw.acctoutputoctets),
     acctsessiontime: toSeconds(raw.acctsessiontime),
     acctterminatecause: raw.acctterminatecause ?? null,
   };
@@ -650,27 +656,57 @@ export class RadiusAccountingSource implements AccountingSource {
     from: Date,
     to: Date,
   ): Promise<RawAccountingRow[]> {
-    try {
-      return await this.client.$queryRaw<RawAccountingRow[]>`
-        SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
-               acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
-          FROM radacct
-         WHERE starttime < ${to}
-           AND (stoptime IS NULL OR stoptime >= ${from})
-         ORDER BY starttime
-      `;
-    } catch (error) {
-      if (!isMissingColumnError(error)) throw error;
+    const currentColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
+             acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
+    const currentWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
+             acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
 
-      return this.client.$queryRaw<RawAccountingRow[]>`
-        SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
-               acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
-          FROM radacct
-         WHERE acctstarttime < ${to}
-           AND (acctstoptime IS NULL OR acctstoptime >= ${from})
-         ORDER BY acctstarttime
-      `;
+    try {
+      return await currentColumns();
+    } catch (currentError) {
+      if (!isMissingColumnError(currentError)) throw currentError;
     }
+    try {
+      return await legacyColumns();
+    } catch (legacyError) {
+      if (!isMissingColumnError(legacyError)) throw legacyError;
+    }
+    try {
+      return await currentWithoutGigawords();
+    } catch (currentFallbackError) {
+      if (!isMissingColumnError(currentFallbackError)) throw currentFallbackError;
+    }
+    return legacyWithoutGigawords();
   }
 
   /** The open session rows for a username, newest first. */
