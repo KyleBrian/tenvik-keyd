@@ -82,9 +82,9 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    const oldUrl = new URL("/account/email", request.url);
+    const oldUrl = new URL("/email-change", request.url);
     oldUrl.searchParams.set("token", oldProof.token);
-    const newUrl = new URL("/account/email", request.url);
+    const newUrl = new URL("/email-change", request.url);
     newUrl.searchParams.set("token", newProof.token);
 
     const [oldMail, newMail] = await Promise.all([
