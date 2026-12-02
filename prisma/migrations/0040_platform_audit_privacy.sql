@@ -119,6 +119,22 @@ ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
 ALTER TABLE staff_users FORCE ROW LEVEL SECURITY;
 
+-- During account deletion, an identity may remove only its own staff rows
+-- across organisations, including legacy orphan rows with the same email.
+DROP POLICY IF EXISTS staff_users_delete_identity ON staff_users;
+CREATE POLICY staff_users_delete_identity ON staff_users
+  FOR DELETE TO app_user
+  USING (
+    identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+    OR (
+      identity_id IS NULL
+      AND lower(email) = (
+        SELECT lower(i.email) FROM identities i
+         WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
+      )
+    )
+  );
+
 -- Identity deletion must remove its staff authorisation rows, not leave
 -- orphaned email/name/phone records with identity_id set to NULL.
 DO $fk$
