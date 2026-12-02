@@ -27,7 +27,7 @@ autoUpdater.allowPrerelease = false;
 function renderUpdateCentre() {
   if (!mainWindow || mainWindow.isDestroyed() || !lastUpdateStatus) return;
 
-  const state = JSON.stringify(lastUpdateStatus).replace(/</g, "\\\\u003c");
+  const state = JSON.stringify(lastUpdateStatus);
   const script = `(() => {
     const state = ${state};
     const rootId = "tenvik-desktop-update-centre";
