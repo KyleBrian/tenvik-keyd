@@ -90,6 +90,7 @@ export function mobileSasaConfigFromEnv(
   }
 
   const timeout = Number.parseInt(env.MOBILESASA_TIMEOUT_MS ?? "", 10);
+  const appUrl = env.APP_URL?.trim() || env.APP_BASE_URL?.trim();
 
   return {
     token,
@@ -99,8 +100,8 @@ export function mobileSasaConfigFromEnv(
       Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
     callbackUrl:
       env.MOBILESASA_DLR_CALLBACK_URL?.trim() ||
-      (env.APP_URL?.trim()
-        ? `${env.APP_URL.trim().replace(/\\/$/, "")}/api/webhooks/mobilesasa/dlr`
+      (appUrl
+        ? `${appUrl.replace(/\\/$/, "")}/api/webhooks/mobilesasa/dlr`
         : undefined),
   };
 }
