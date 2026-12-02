@@ -107,6 +107,11 @@ export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Compare the Auth0 session claim with the platform's confirmed address. */
+export function auth0EmailMatchesIdentity(identityEmail: string, auth0Email: string): boolean {
+  return normaliseEmail(identityEmail) === normaliseEmail(auth0Email);
+}
+
 /**
  * Find the identity by email, with its organisations.
  *
@@ -372,7 +377,11 @@ export async function ensureAuth0Identity(params: {
       if (bySubject) {
         // Auth0 subject is the immutable identity key. A session can be old:
         // never let its email claim overwrite the platform's confirmed address.
-        if (!byEmail || byEmail.id !== bySubject.id) {
+        if (
+          !byEmail ||
+          byEmail.id !== bySubject.id ||
+          !auth0EmailMatchesIdentity(bySubject.email, email)
+        ) {
           throw new Auth0IdentityConflict(
             "Your Auth0 email does not match the email registered on this Tenvik account. Use the account email-change process or contact support.",
           );
