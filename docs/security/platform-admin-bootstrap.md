@@ -53,3 +53,18 @@ payloads and contact details. Organisation users receive HTTP 403.
   no longer required.
 - Never expose this endpoint through an organisation dashboard or export.
 - The audit table remains append-only for organisation-scoped business events.
+
+## Account deletion and retention
+
+When an identity is deleted:
+
+- Its actor identity and staff identifiers are cleared from historical audit rows.
+- IP address, user-agent and request correlation metadata are cleared from those rows.
+- The event itself, its action, target, role-at-the-time and timestamp remain as audit evidence.
+- Email addresses are removed from the audit schema entirely; account-change payloads no longer record the new address.
+- Sign-in attempt emails are anonymised. Login-attempt rows are retained for at most 90 days, with the scheduled worker pruning expired rows.
+- Invitations addressed to the deleted identity receive the non-routable `deleted-account@invalid.invalid` tombstone. Pending invitations are revoked; accepted/revoked history remains.
+
+The audit-log update trigger permits only actor-metadata clearing. It rejects changes to the event, target, timestamp, role and before/after evidence. This is a narrow anonymisation exception, not a general audit-log edit permission.
+
+Tenant-scoped audit rows are visible only within their own organisation. Null-tenant platform events are visible only through the platform-admin allow-list. Organisation analytics is not a platform-wide user directory.
