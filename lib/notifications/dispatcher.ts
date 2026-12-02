@@ -360,6 +360,21 @@ export async function dispatchNotifications(
       continue;
     }
 
+    const channel = row.channel as NotificationChannel;
+    if (channel === "sms" || channel === "whatsapp") {
+      // Resolve provider credentials before claiming the row. A missing
+      // secret is an operator/configuration problem, not a failed delivery;
+      // leaving the row queued allows recovery once configuration is fixed.
+      await options.sender.prepare?.({
+        tenantId: row.tenantId,
+        kind: row.kind,
+        channel,
+        recipient: row.recipient,
+        body: row.body,
+        trackingId: row.id,
+      });
+    }
+
     const claimed = await store.claim({
       tenantId,
       row,
@@ -374,7 +389,6 @@ export async function dispatchNotifications(
       continue;
     }
 
-    const channel = row.channel as NotificationChannel;
     if (channel !== "sms" && channel !== "whatsapp") {
       await store.markFailed({
         tenantId,
