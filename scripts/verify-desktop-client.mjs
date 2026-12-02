@@ -50,6 +50,7 @@ assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must r
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
 assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
 assert.ok(main.includes("autoUpdater.autoDownload = false"), "Desktop updates must require the user to approve the download.");
+assert.ok(main.includes("autoUpdater.autoInstallOnAppQuit = false"), "Desktop updates must not install silently on quit.");
 assert.match(main, /update-downloaded/, "Desktop must expose the downloaded-and-ready update state.");
 assert.match(main, /download-progress/, "Desktop must expose download progress.");
 assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
