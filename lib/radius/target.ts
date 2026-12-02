@@ -59,10 +59,26 @@ export type ProvisioningTarget =
  */
 export async function resolveProvisioningTarget(
   tenantId: string,
+  routerId?: string | null,
 ): Promise<ProvisioningTarget> {
   const radius = await resolveRadiusTarget(tenantId);
   if (radius.url) {
     return { kind: "freeradius", url: radius.url, shared: radius.shared };
+  }
+
+  if (routerId) {
+    const resolved = await resolveRouter(tenantId, routerId);
+    if (!resolved.ok) {
+      return { kind: "none", reason: resolved.error };
+    }
+    return {
+      kind: "router",
+      routerId: resolved.router.id,
+      routerName: resolved.router.name,
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+    };
   }
 
   const routers = await withTenant(tenantId, (tx) =>
