@@ -6,7 +6,6 @@ import {
   consumeIdentityToken,
   hasConsumedIdentityToken,
 } from "@/lib/auth/tokens";
-import { normaliseEmail } from "@/lib/identity";
 import { getPrisma } from "@/lib/db";
 import { updateAuth0UserEmail } from "@/lib/auth0-management";
 import { otherEmailChangePurpose, parseEmailChangePayload } from "@/lib/email-change";
