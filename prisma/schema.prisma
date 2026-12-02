@@ -156,6 +156,7 @@ model Tenant {
   paymentAllocations    PaymentAllocation[]
   platformTrial        PlatformTrial?
   platformMeterSnapshots PlatformMeterSnapshot[]
+  platformSubscriptions  PlatformSubscription[]
 
   @@map("tenants")
 }
@@ -208,6 +209,68 @@ model PlatformMeterSnapshot {
   @@unique([tenantId, metricKey, snapshotDate])
   @@index([tenantId, snapshotDate])
   @@map("platform_meter_snapshots")
+}
+
+// ---------------------------------------------------------------------------
+// Tenvik platform plan versions.
+//
+// The catalogue is owned by Tenvik, not by an ISP tenant. A new commercial
+// revision is a new row (same code, higher version); existing subscriptions
+// remain attached to the version they accepted. No prices or allowances are
+// seeded here.
+// ---------------------------------------------------------------------------
+
+model PlatformPlanVersion {
+  id                  String   @id @default(uuid()) @db.Uuid
+  code                String
+  version             Int
+  name                String
+  description         String?
+  currency            String   @default("KES") @db.Char(3)
+  basePriceMinor      BigInt   @map("base_price_minor")
+  includedSubscribers Int      @map("included_subscribers")
+  billingInterval     String   @default("monthly") @map("billing_interval")
+  entitlements        Json     @default("{}") @db.JsonB
+  status              String   @default("draft")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions PlatformSubscription[]
+
+  @@unique([code, version])
+  @@index([status, code])
+  @@map("platform_plan_versions")
+}
+
+// ---------------------------------------------------------------------------
+// Tenvik platform subscriptions.
+//
+// This is the organisation's subscription to Tenvik itself. It is separate
+// from ISP customer subscriptions and never provisions or suspends network
+// service. Only one pending/live subscription may exist per organisation;
+// historical canceled/expired rows are retained.
+// ---------------------------------------------------------------------------
+
+model PlatformSubscription {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  planVersionId       String    @map("plan_version_id") @db.Uuid
+  status              String    @default("pending")
+  activatedAt         DateTime? @map("activated_at") @db.Timestamptz(6)
+  currentPeriodStart  DateTime? @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd    DateTime? @map("current_period_end") @db.Timestamptz(6)
+  cancelAtPeriodEnd   Boolean   @default(false) @map("cancel_at_period_end")
+  canceledAt          DateTime? @map("canceled_at") @db.Timestamptz(6)
+  endedAt             DateTime? @map("ended_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planVersion PlatformPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+  @@index([planVersionId])
+  @@map("platform_subscriptions")
 }
 
 // ---------------------------------------------------------------------------
