@@ -7,9 +7,11 @@ const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), 
 const desktopRelease = JSON.parse(readFileSync(join(".github", "desktop-release.json"), "utf8"));
 const mainPath = join("desktop", "main.cjs");
 const offlinePath = join("desktop", "offline.html");
+const preloadPath = join("desktop", "preload.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
+const preload = readFileSync(preloadPath, "utf8");
 
 function readPngDimensions(filePath) {
   const image = readFileSync(filePath);
@@ -19,9 +21,11 @@ function readPngDimensions(filePath) {
 }
 
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
 assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
+assert.ok(desktopPackage.build.files.includes("preload.cjs"), "Desktop package must include its secure preload bridge.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
 assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
@@ -45,15 +49,30 @@ assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must 
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
 assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
+assert.ok(main.includes("autoUpdater.autoDownload = false"), "Desktop updates must require the user to approve the download.");
+assert.ok(main.includes("autoUpdater.autoInstallOnAppQuit = false"), "Desktop updates must not install silently on quit.");
+assert.match(main, /update-downloaded/, "Desktop must expose the downloaded-and-ready update state.");
+assert.match(main, /download-progress/, "Desktop must expose download progress.");
+assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
+assert.match(main, /tenvik:update-install/, "Desktop must support an explicit install action.");
+assert.ok(main.includes('preload: path.join(__dirname, "preload.cjs")'), "Desktop must load its secure preload bridge.");
+assert.ok(preload.includes("contextBridge.exposeInMainWorld"), "Preload must expose a restricted context bridge.");
+assert.ok(preload.includes("tenvik:update-check"), "Preload must expose manual update checks.");
+assert.ok(preload.includes("tenvik:update-download"), "Preload must expose user-approved downloads.");
+assert.ok(preload.includes("tenvik:update-install"), "Preload must expose the explicit restart/install action.");
+assert.match(main, /fileURLToPath\(sender\) === offlinePagePath/, "The bundled offline page must remain a trusted updater surface even with retry query parameters.");
+assert.match(main, /updateDownloaded \|\| updateDownloadInProgress \|\| updateCheckInProgress/, "Periodic checks must not replace a downloading or ready update state.");
+assert.ok(!main.includes('state.status === "idle"'), "Opening the update centre must not trigger a stale-state automatic check.");
+assert.match(main, /renderUpdateCentre\(\)/, "Desktop must render the update centre in its application window.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
 assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
 assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
 assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
 
-for (const scriptPath of [mainPath, smokeTestPath]) {
+for (const scriptPath of [mainPath, preloadPath, smokeTestPath]) {
   const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr || `Desktop script syntax check failed: ${scriptPath}`);
 }
 
-console.log("Desktop client verified: package assets, updater channel, navigation security, offline fallback, and main-process syntax.");
+console.log("Desktop client verified: package assets, secure update bridge, automatic update checks, user-approved download/install, navigation security, and offline fallback.");

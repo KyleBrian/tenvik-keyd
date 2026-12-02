@@ -632,6 +632,7 @@ export const ROUTES: RouteDef[] = [
 /** API endpoints. Listed so the link-check can assert each one exists. */
 export const API_ROUTES: RouteDef[] = [
   { path: "/api/health", label: "Health check", access: "public" },
+  { path: "/api/version", label: "Application deployment version", access: "public" },
   { path: "/api/contact", label: "Contact enquiry", access: "public" },
   { path: "/api/auth/bridge", label: "Auth0 session bridge", access: "public" },
   { path: "/api/auth/logout", label: "Logout", access: "public" },

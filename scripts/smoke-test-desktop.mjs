@@ -82,10 +82,13 @@ try {
     pageState = await evaluate(`({
       bodyText: document.body?.innerText ?? "",
       retryHref: document.getElementById("retry-link")?.href ?? "",
-      protocol: window.location.protocol
+      protocol: window.location.protocol,
+      desktopBridgeAvailable: typeof window.tenvikDesktop === "object" && typeof window.tenvikDesktop.checkForUpdates === "function" && typeof window.tenvikDesktop.downloadUpdate === "function" && typeof window.tenvikDesktop.installUpdate === "function",
+      updateCentreAvailable: Boolean(document.getElementById("tenvik-desktop-update-centre")),
+      updateToggleText: document.getElementById("tenvik-update-toggle")?.innerText ?? ""
     })`);
 
-    if (pageState?.bodyText?.includes("Let's try that again.")) break;
+    if (pageState?.bodyText?.includes("Let's try that again.") && pageState.updateCentreAvailable) break;
     await sleep(750);
   }
 
@@ -94,12 +97,22 @@ try {
     "The installed desktop app did not display the bundled offline fallback.",
   );
   assert.equal(pageState.protocol, "file:", "Offline fallback must be loaded from the locally packaged file.");
+  assert.equal(pageState.desktopBridgeAvailable, true, "The packaged desktop preload bridge must be available in the renderer.");
+  assert.equal(pageState.updateCentreAvailable, true, "The desktop update centre must render over the bundled offline fallback.");
+  assert.match(pageState.updateToggleText, /Updates/, "The desktop update centre must expose its persistent Updates control.");
+  await evaluate('document.getElementById("tenvik-update-toggle")?.click()');
+  const updatePanel = await evaluate(`({
+    visible: document.getElementById("tenvik-update-panel")?.hidden === false,
+    checkControlExists: Boolean(document.getElementById("tenvik-update-check"))
+  })`);
+  assert.equal(updatePanel.visible, true, "The Updates control must open the update centre.");
+  assert.equal(updatePanel.checkControlExists, true, "The update centre must include a manual update-check control.");
   assert.ok(
     pageState.retryHref.startsWith(expectedRetryPrefix),
     `Offline retry link did not use the configured app URL: ${pageState.retryHref}`,
   );
 
-  console.log("Desktop install smoke test passed: local offline screen rendered and retry URL is correct.");
+  console.log("Desktop install smoke test passed: offline fallback, secure updater bridge, in-app update centre, and retry URL are correct.");
 } finally {
   socket.close();
 }

@@ -204,7 +204,7 @@ jobs:
             ${{ steps.signing.outputs.enabled == 'true' && 'The Windows installer is Authenticode-signed.' || 'The Windows installer is unsigned. Windows SmartScreen may display an unknown-publisher warning.' }}
 
             ## Updates
-            Tenvik checks GitHub Releases for desktop updates when the installed application starts. Android releases are separate and are not installed by the desktop updater.
+            Tenvik checks GitHub Releases at startup and every four hours. Users can review an available version, download it with visible progress, and restart to install from the in-app update centre. Android releases are separate and are not installed by the desktop updater.
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
