@@ -21,6 +21,7 @@ export interface MobileSasaConfig {
   senderId: string;
   otpSenderId?: string;
   timeoutMs: number;
+  callbackUrl?: string;
 }
 
 export interface MobileSasaTransportRequest {
@@ -89,6 +90,11 @@ export function mobileSasaConfigFromEnv(
     otpSenderId: env.MOBILESASA_OTP_SENDER_ID?.trim() || undefined,
     timeoutMs:
       Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
+    callbackUrl:
+      env.MOBILESASA_DLR_CALLBACK_URL?.trim() ||
+      (env.APP_URL?.trim()
+        ? `${env.APP_URL.trim().replace(/\\/$/, "")}/api/webhooks/mobilesasa/dlr`
+        : undefined),
   };
 }
 
@@ -156,7 +162,10 @@ export class MobileSasaSender implements NotificationSender {
       senderID: senderId,
       phone: normalizeKenyanPhone(request.recipient),
       message: request.body,
-      trackingId,
+      // Prefix the tenant ID so the public DLR endpoint can restore the
+      // tenant RLS context without a cross-tenant lookup.
+      trackingId: `${request.tenantId}:${trackingId}`,
+      ...(this.config.callbackUrl ? { callbackUrl: this.config.callbackUrl } : {}),
     };
 
     let response: MobileSasaTransportResponse;
