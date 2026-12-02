@@ -262,3 +262,44 @@ export async function revokePendingEmailChangeTokens(identityId: string): Promis
     });
   });
 }
+
+
+/**
+ * Read an already-consumed proof so the confirmation endpoint can safely
+ * retry finalization if the two mailbox clicks happened concurrently.
+ * This does not create or consume proof; it only reuses a valid proof that
+ * was already consumed by the same identity.
+ */
+export async function getConsumedIdentityToken(params: {
+  token: string;
+  identityId: string;
+  purposes: TokenPurpose[];
+}): Promise<{
+  identityId: string;
+  purpose: TokenPurpose;
+  payload: string | null;
+} | null> {
+  const hash = hashIdentityToken(params.token);
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.token_hash', ${hash}, true)`;
+    const record = await tx.identityToken.findFirst({
+      where: {
+        tokenHash: hash,
+        identityId: params.identityId,
+        purpose: { in: params.purposes },
+        usedAt: { not: null },
+        expiresAt: { gt: new Date() },
+      },
+      select: { identityId: true, purpose: true, payload: true },
+    });
+    if (!record) return null;
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${record.identityId}, true)`;
+    return {
+      identityId: record.identityId,
+      purpose: record.purpose as TokenPurpose,
+      payload: record.payload,
+    };
+  });
+}
