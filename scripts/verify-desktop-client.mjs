@@ -69,6 +69,13 @@ assert.match(main, /fileURLToPath\(sender\) === offlinePagePath/, "The bundled o
 assert.match(main, /updateDownloaded \|\| updateDownloadInProgress \|\| updateCheckInProgress/, "Periodic checks must not replace a downloading or ready update state.");
 assert.ok(!main.includes('state.status === "idle"'), "Opening the update centre must not trigger a stale-state automatic check.");
 assert.match(main, /renderUpdateCentre\(\)/, "Desktop must render the update centre in its application window.");
+assert.match(main, /setAsDefaultProtocolClient\(["']tenvik["']\)/, "Desktop must register the Tenvik authentication callback protocol.");
+assert.match(main, /requestSingleInstanceLock/, "Desktop must route authentication callbacks to the running application instance.");
+assert.match(main, /safeStorage\.encryptString/, "Desktop PKCE verifiers must be encrypted with operating-system storage.");
+assert.match(main, /api\/auth\/native\/start/, "Desktop sign-in must start the browser PKCE handoff.");
+assert.match(main, /api\/auth\/native\/exchange/, "Desktop sign-in must exchange the one-time handoff code.");
+assert.match(main, /cookies\.set\(/, "Desktop must install the returned session as an HTTP-only application cookie.");
+assert.match(preload, /startNativeLogin/, "The restricted preload bridge must expose the desktop sign-in action.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
 assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
