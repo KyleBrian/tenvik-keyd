@@ -367,7 +367,7 @@ jobs:
           lipo -info "$app_executable" | grep -q "arm64" || { echo "macOS package is missing Apple Silicon support." >&2; exit 1; }
           (
             cd release
-            shasum -a 256 -- ./*.dmg ./*.zip ./latest-mac.yml > SHA256SUMS-macOS.txt
+            shasum -a 256 ./*.dmg ./*.zip ./latest-mac.yml > SHA256SUMS-macOS.txt
           )
           test -s release/SHA256SUMS-macOS.txt
 
