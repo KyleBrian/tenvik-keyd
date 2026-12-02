@@ -493,7 +493,71 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       vendor: vendorOf(subscription.plan),
     });
 
-    if (!decision.exceeded) continue;
+    const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
+    const planAttributes = projectPlanToAttributes(
+      {
+        downloadKbps: subscription.plan.downloadKbps,
+        uploadKbps: subscription.plan.uploadKbps,
+      },
+      vendorOf(subscription.plan),
+    );
+
+    if (!decision.exceeded) {
+      // A prior fair-use CoA must be actively reversed when the allowance
+      // resets or the plan changes. Otherwise the NAS keeps the reduced rate
+      // until the subscriber happens to reconnect.
+      if (!applied || sameAttributes(applied, planAttributes)) continue;
+
+      let liveRestore;
+      try {
+        liveRestore = await source.findLiveSession(subscription.radiusUsername);
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername}: the live session could not be read for throttle restoration (${message(error)})`,
+        );
+        failed++;
+        continue;
+      }
+      if (!liveRestore?.sessionId) {
+        noLiveSession++;
+        continue;
+      }
+
+      const deviceRestore = deviceFor(devices, liveRestore.nasIpAddress);
+      const hostRestore = deviceRestore?.ipAddress ?? liveRestore.nasIpAddress;
+      if (!deviceRestore || !hostRestore) {
+        problems.push(
+          `${subscription.radiusUsername}: no configured NAS is available to restore the original plan rate`,
+        );
+        failed++;
+        continue;
+      }
+
+      const restore: CoaThrottle = {
+        username: subscription.radiusUsername,
+        sessionId: liveRestore.sessionId,
+        attributes: [
+          { attribute: "Acct-Session-Id", value: liveRestore.sessionId },
+          ...planAttributes,
+        ],
+        throttleKbps: 0,
+        reason: "Fair-use allowance reset; restoring the subscription plan rate.",
+      };
+      const restored = await sendCoa(
+        { host: hostRestore, port: deviceRestore.coaPort || 3799, secret: deviceRestore.secret },
+        restore,
+      );
+      if (!restored.ok) {
+        problems.push(
+          `${subscription.radiusUsername}: plan-rate restoration was not accepted (${restored.error ?? "unknown error"})`,
+        );
+        failed++;
+        continue;
+      }
+      await recordThrottle(ctx.tenantId, subscription.id, planAttributes, now);
+      throttled++;
+      continue;
+    }
 
     let live;
     try {
@@ -520,7 +584,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     });
     if (!throttle) continue;
 
-    const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
     if (applied && sameAttributes(applied, decision.attributes)) {
       // The session is already running at the throttled rate. Re-sending
       // the same CoA every hour would be noise, not enforcement.
