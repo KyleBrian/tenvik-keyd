@@ -60,6 +60,8 @@ export interface ExpectedAccount {
   subscriptionId: string;
   customerName: string;
   planName: string;
+  /** The RouterOS profile that carries the plan's speed policy. */
+  profile: string;
   /** The plan's limits, in kilobits per second. */
   downloadKbps: number;
   uploadKbps: number;
