@@ -90,6 +90,32 @@ export async function withIdentity<T>(
 }
 
 /**
+ * Run a unit of work as an explicitly allow-listed platform administrator.
+ *
+ * The identity is verified against platform_admins inside the same
+ * transaction before the platform-admin context is set. The RLS policy
+ * independently checks that allow-list row, so a tenant session cannot
+ * obtain global audit access by supplying an arbitrary identity id.
+ */
+export async function withPlatformAdmin<T>(
+  identityId: string,
+  fn: (tx: TenantClient) => Promise<T>,
+): Promise<T> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+    const admin = await tx.platformAdmin.findUnique({
+      where: { identityId },
+      select: { identityId: true },
+    });
+    if (!admin) throw new Error("platform_admin_required");
+
+    await tx.$queryRaw`SELECT set_config('app.platform_admin_id', ${identityId}, true)`;
+    return fn(tx);
+  });
+}
+/**
  * Run a unit of work holding a TOKEN.
  *
  * A token is looked up by its hash, and the hash is the secret — the
