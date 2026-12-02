@@ -36,7 +36,7 @@ import {
   tenantProviderFields,
 } from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
-import { expireDueHotspotSubscriptions, renewDueSubscriptions } from "@/lib/billing/renewal";
+import { expireDueNonRenewingSubscriptions, renewDueSubscriptions } from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
@@ -1078,6 +1078,7 @@ export async function handleSuspendSubscription(
 ): Promise<JobResult> {
   const subscriptionId = requireString(ctx.payload.subscriptionId, "subscriptionId");
   const reason = optionalString(ctx.payload.reason) ?? "suspended";
+  const expectedPeriodEnd = optionalString(ctx.payload.expectedPeriodEnd);
 
   const subject = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
@@ -1089,6 +1090,20 @@ export async function handleSuspendSubscription(
       throw new Error(
         `Subscription ${subscriptionId} was not found for tenant ${ctx.tenantId}`,
       );
+    }
+
+    // Expiry jobs carry the exact period end they observed. A renewal that
+    // advanced the subscription before this job ran makes the old disconnect
+    // stale; never let an old expiry job undo that renewal.
+    if (expectedPeriodEnd) {
+      const expected = new Date(expectedPeriodEnd);
+      if (
+        !Number.isFinite(expected.getTime()) ||
+        subscription.status !== "expired" ||
+        subscription.currentPeriodEnd.getTime() !== expected.getTime()
+      ) {
+        return { stale: true, id: subscription.id };
+      }
     }
 
     // Withdraw the entitlement first. Even if the disconnect fails, the
@@ -1140,6 +1155,7 @@ export async function handleSuspendSubscription(
     });
 
     return {
+      stale: false,
       id: subscription.id,
       radiusUsername: subscription.radiusUsername,
       phone: subscription.customer.phone,
@@ -1147,7 +1163,14 @@ export async function handleSuspendSubscription(
     };
   });
 
-  // Remove the subscriber from FreeRADIUS BEFORE anything else.
+  if (subject.stale) {
+    return {
+      ok: true,
+      detail: `Skipped stale expiry job for subscription ${subject.id}; its period or status changed after the expiry was queued.`,
+    };
+  }
+
+  // Remove the subscriber from the configured authentication target BEFORE anything else.
   //
   // The disconnect below kicks the live session. This removes the ability
   // to start a new one: the password row goes, so the RADIUS server has
@@ -1252,7 +1275,6 @@ export async function handleProvisionSubscription(
       subscription.isTrial,
     );
 
-    const now = new Date();
     await tx.radiusProvision.upsert({
       where: { subscriptionId: subscription.id },
       create: {
@@ -1712,7 +1734,7 @@ registerJobHandler("apply_payment", handleApplyPayment);
 registerJobHandler("verify_airtel_payment", handleVerifyAirtelPayment);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
-registerJobHandler("expire_hotspot_access", handleExpireHotspotSubscriptions);
+registerJobHandler("expire_nonrenewing_access", handleExpireNonRenewingSubscriptions);
 registerJobHandler("provision_subscription", handleProvisionSubscription);
 registerJobHandler("initiate_trial_conversion", handleInitiateTrialConversion);
 registerJobHandler("generate_invoices", handleGenerateInvoices);
@@ -1720,13 +1742,13 @@ registerJobHandler("generate_invoices", handleGenerateInvoices);
  * Expire prepaid hotspot packets whose purchased access window has ended.
  * The renewal worker deliberately does not renew these subscriptions.
  */
-export async function handleExpireHotspotSubscriptions(
+export async function handleExpireNonRenewingSubscriptions(
   ctx: JobContext,
 ): Promise<JobResult> {
-  const result = await expireDueHotspotSubscriptions(ctx.tenantId);
+  const result = await expireDueNonRenewingSubscriptions(ctx.tenantId);
   return {
     ok: true,
-    detail: `Scanned ${result.scanned} expired-window hotspot packet(s); ${result.expired} entitlement(s) expired and queued for disconnect`,
+    detail: `Scanned ${result.scanned} ended prepaid subscription(s); ${result.expired} entitlement(s) expired and queued for disconnect`,
   };
 }
 
