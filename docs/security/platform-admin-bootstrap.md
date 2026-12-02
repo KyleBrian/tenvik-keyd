@@ -36,20 +36,22 @@ WHERE identity_id = 'CONFIRMED_IDENTITY_UUID';
 
 The allow-list stores only the identity UUID. It is removed automatically when
 the identity is deleted (`ON DELETE CASCADE`). The tenant application role
-(`app_user`) has no access to this table. The trusted database connection
-checks the authenticated identity against the allow-list before switching into
-the separate `platform_audit_reader` role. That role can read only the metadata
-columns required by the platform audit view; it cannot read payloads, IP
-addresses, user-agent strings or tenant-scoped records.
+(`app_user`) has no privileges on this table and is not a member of
+`platform_audit_reader`. The runtime database principal checks the authenticated
+identity against the allow-list before switching into the separate
+`platform_audit_reader` role. That role can read null-tenant audit and
+login-attempt rows, but cannot write records or read tenant-scoped records.
 
 ## Access
 
 An authenticated platform administrator can request `GET /api/platform/audit`.
 The endpoint returns the newest 100 null-tenant events and omits raw before/after
 payloads, identity relations and contact details. Organisation users receive
-HTTP 403. The runtime database login must be the same principal that applied
-this migration (or otherwise be granted membership in `platform_audit_reader`);
-`app_user` must never be granted that membership.
+HTTP 403. The runtime database principal must be the same principal that
+applied this migration, or otherwise be granted membership in
+`platform_audit_reader`, so `withPlatformAdmin()` can switch roles after the
+allow-list check. It must also be able to `SET LOCAL ROLE app_user` for normal
+scoped work. Never grant `platform_audit_reader` membership to `app_user`.
 
 ## Operational requirements
 
