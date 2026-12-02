@@ -39,7 +39,7 @@ export function UpdateExperience({ initialBuildId }: { initialBuildId: string })
   return (
     <aside
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-[100] w-[min(420px,calc(100vw-2.5rem))] rounded-2xl border border-emerald-400/25 bg-[#101713] p-4 text-white shadow-2xl shadow-black/30"
+      className="fixed bottom-5 left-5 z-[100] w-[min(420px,calc(100vw-2.5rem))] rounded-2xl border border-emerald-400/25 bg-[#101713] p-4 text-white shadow-2xl shadow-black/30"
     >
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-300/10 text-lg text-emerald-300">↻</div>
