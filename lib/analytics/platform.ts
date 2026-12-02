@@ -439,6 +439,7 @@ export async function activityFeed(tenantId: string): Promise<
         entity: true,
         actorIdentity: { select: { fullName: true } },
         actorStaffId: true,
+        actorRole: true,
         createdAt: true,
       },
     }),
@@ -448,7 +449,7 @@ export async function activityFeed(tenantId: string): Promise<
     id: row.id,
     action: row.action,
     label: actionLabel(row.action),
-    actor: row.actorIdentity?.fullName ?? (row.actorStaffId ? "Former staff member" : "The system"),
+    actor: row.actorIdentity?.fullName ?? (row.actorStaffId || row.actorRole ? "Former staff member" : row.action === "account.deleted" ? "Former account" : "The system"),
     entity: row.entity,
     createdAt: row.createdAt,
   }));
