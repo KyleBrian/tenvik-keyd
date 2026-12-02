@@ -333,6 +333,100 @@ export async function ensureIdentity(params: {
 }
 
 /**
+ * A verified Auth0 subject may be linked to one and only one Tenvik identity.
+ * A pre-existing email match is linkable only when it has no other Auth0
+ * subject. We never merge two existing identities automatically.
+ */
+export class Auth0IdentityConflict extends Error {
+  constructor(message = "This Auth0 account is already linked to a different Tenvik identity.") {
+    super(message);
+    this.name = "Auth0IdentityConflict";
+  }
+}
+
+export async function ensureAuth0Identity(params: {
+  auth0UserId: string;
+  email: string;
+  fullName: string;
+}): Promise<string> {
+  const auth0UserId = params.auth0UserId.trim();
+  const email = normaliseEmail(params.email);
+  if (!auth0UserId || !email || !email.includes("@")) {
+    throw new Error("A valid Auth0 subject and verified email are required.");
+  }
+
+  const prisma = getPrisma();
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const bySubject = await tx.identity.findUnique({
+        where: { auth0UserId },
+        select: { id: true, email: true },
+      });
+
+      const byEmail = await tx.identity.findUnique({
+        where: { email },
+        select: { id: true, auth0UserId: true },
+      });
+
+      if (bySubject) {
+        if (byEmail && byEmail.id !== bySubject.id) {
+          throw new Auth0IdentityConflict(
+            "That verified email is already attached to another Tenvik identity. Contact support before proceeding.",
+          );
+        }
+
+        await tx.identity.update({
+          where: { id: bySubject.id },
+          data: {
+            email,
+            fullName: params.fullName,
+            emailVerifiedAt: new Date(),
+          },
+        });
+        return bySubject.id;
+      }
+
+      if (byEmail) {
+        if (byEmail.auth0UserId && byEmail.auth0UserId !== auth0UserId) {
+          throw new Auth0IdentityConflict();
+        }
+
+        await tx.identity.update({
+          where: { id: byEmail.id },
+          data: {
+            auth0UserId,
+            fullName: params.fullName,
+            emailVerifiedAt: new Date(),
+          },
+        });
+        return byEmail.id;
+      }
+
+      const created = await tx.identity.create({
+        data: {
+          auth0UserId,
+          email,
+          fullName: params.fullName,
+          emailVerifiedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      return created.id;
+    });
+  } catch (error) {
+    // Two simultaneous first logins can race on the unique subject/email
+    // indexes. Resolve only if the winning row is the same Auth0 subject.
+    const linked = await prisma.identity.findUnique({
+      where: { auth0UserId },
+      select: { id: true, email: true },
+    });
+    if (linked && linked.email === email) return linked.id;
+    throw error;
+  }
+}
+
+/**
  * Raised when a membership cannot be written because the organisation
  * already holds a staff row for that address under a different person.
  *
