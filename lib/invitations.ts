@@ -167,7 +167,6 @@ export async function createInvitation(params: {
         actorIdentityId: params.invitedByIdentityId,
         actorStaffId: null,
         actorRole: null,
-        actorEmail: params.invitedByEmail ?? null,
         ip: null,
         userAgent: null,
         requestId: null,
@@ -175,7 +174,7 @@ export async function createInvitation(params: {
       "invitation.created",
       "invitation",
       created.id,
-      { after: { email, role: params.role } },
+      { after: { role: params.role } },
     );
 
     return created.id;
@@ -333,7 +332,6 @@ export async function acceptInvitation(params: {
           actorIdentityId: identity.id,
           actorStaffId: null,
           actorRole: invitation.role,
-          actorEmail: identity.email,
           ip: null,
           userAgent: null,
           requestId: null,
@@ -351,7 +349,6 @@ export async function acceptInvitation(params: {
           actorIdentityId: identity.id,
           actorStaffId: null,
           actorRole: invitation.role,
-          actorEmail: identity.email,
           ip: null,
           userAgent: null,
           requestId: null,
@@ -460,7 +457,6 @@ export async function revokeInvitation(params: {
           actorIdentityId: params.revokedByIdentityId,
           actorStaffId: null,
           actorRole: null,
-          actorEmail: params.revokedByEmail ?? null,
           ip: null,
           userAgent: null,
           requestId: null,
