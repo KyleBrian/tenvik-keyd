@@ -195,6 +195,9 @@ services:
       # deliberate: a credential that exists only to be presented to the
       # worker has exactly one job.
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET must be set}
+      MOBILESASA_API_TOKEN: ${MOBILESASA_API_TOKEN:-}
+      MOBILESASA_SENDER_ID: ${MOBILESASA_SENDER_ID:-}
+      MOBILESASA_TIMEOUT_MS: ${MOBILESASA_TIMEOUT_MS:-15000}
       POSTGRES_PRISMA_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
       DATABASE_URL: postgresql://${POSTGRES_USER:-tenvik}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tenvik}
       REDIS_URL: redis://redis:6379
