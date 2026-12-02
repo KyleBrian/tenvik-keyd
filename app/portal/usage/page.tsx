@@ -52,7 +52,12 @@ export default async function PortalUsagePage() {
       </div>
 
       <Card title="History">
-        <Table headers={["Period", "Download", "Upload", "Total", "Time online"]} empty="No usage recorded yet.">
+        {usage.some((row) => row.estimated) ? (
+          <p className="mb-3 text-sm text-ink-muted">
+            Some periods are estimates. This happens when the router has no counter reading exactly at a billing boundary or a session ends before its final counters can be collected.
+          </p>
+        ) : null}
+        <Table headers={["Period", "Download", "Upload", "Total", "Time online", "Measurement"]} empty="No usage recorded yet.">
           {usage.map((u) => (
             <tr key={`${u.subscriptionId}-${u.periodStart.toISOString()}`}>
               <td className="px-3 py-2 text-ink">
@@ -71,6 +76,9 @@ export default async function PortalUsagePage() {
               </td>
               <td className="px-3 py-2 text-ink-muted">
                 {Math.round(u.sessionSeconds / 60)} min
+              </td>
+              <td className="px-3 py-2 text-ink-muted">
+                {u.estimated ? "Estimated" : "Observed"}
               </td>
             </tr>
           ))}
