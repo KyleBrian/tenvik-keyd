@@ -89,7 +89,6 @@ const EXTRA_POLICY_TABLES = [
   "identities",
   // Tenvik-owned catalogue: globally readable active versions, not tenant data.
   "platform_plan_versions",
-  "platform_admins",
 ];
 
 /**
@@ -116,7 +115,6 @@ const EXTRA_POLICY_TABLES = [
  * hidden.
  */
 const NOT_FORCED_TABLES = new Set([
-  "staff_users",
   "sessions",
   // The credential lives on the identity, and the sign-in form
   // identifies the person by their address. The row has to be readable
@@ -149,6 +147,9 @@ const NOT_FORCED_TABLES = new Set([
   // query. Found the first time a key was actually verified: every valid
   // key was rejected as unrecognised. Same circularity as sessions.
   "api_keys",
+  // The allow-list is read only by the trusted runtime principal before it
+  // switches into platform_audit_reader. app_user has no table privileges.
+  "platform_admins",
 ]);
 
 async function main() {
@@ -284,13 +285,29 @@ async function main() {
       SELECT
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') AS role_exists,
         pg_has_role(session_user, 'platform_audit_reader', 'MEMBER') AS connection_can_set_role,
-        has_table_privilege('app_user', 'public.platform_admins', 'SELECT') AS app_can_read_allowlist
+        pg_has_role(session_user, 'app_user', 'MEMBER') AS connection_can_set_app_role,
+        pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS app_can_set_platform_role,
+        has_table_privilege('app_user', 'public.platform_admins', 'SELECT') AS app_can_read_allowlist,
+        (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_enabled,
+        (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_forced
     `;
     if (!platformAuditRole[0]?.role_exists || !platformAuditRole[0]?.connection_can_set_role) {
-      problems.push("platform_audit_reader: role is missing or the application database login cannot enter it.");
+      problems.push("platform_audit_reader: role is missing or the runtime database login cannot enter it.");
       console.log("  NO ROLE   platform_audit_reader");
     } else {
       console.log("  role      platform_audit_reader (restricted connection membership)");
+    }
+    if (!platformAuditRole[0]?.connection_can_set_app_role) {
+      problems.push("app_user: runtime database login cannot enter the restricted tenant role.");
+      console.log("  NO ROLE   app_user (runtime membership)");
+    }
+    if (platformAuditRole[0]?.app_can_set_platform_role) {
+      problems.push("platform_audit_reader: app_user must not be able to assume the platform reader role.");
+      console.log("  EXPOSED   app_user can SET ROLE platform_audit_reader");
+    }
+    if (!platformAuditRole[0]?.allowlist_rls_enabled || platformAuditRole[0]?.allowlist_rls_forced) {
+      problems.push("platform_admins: allow-list must have RLS enabled but not forced so only its trusted owner can check it.");
+      console.log("  BAD RLS   platform_admins allow-list");
     }
     if (platformAuditRole[0]?.app_can_read_allowlist) {
       problems.push("platform_admins: app_user must not read or enumerate the platform-admin allow-list.");
