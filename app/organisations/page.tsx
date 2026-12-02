@@ -109,7 +109,7 @@ export default async function OrganisationsPage({
                 </Link>
               </div>
 
-              <dl className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800">
+              <dl className="mt-4 grid grid-cols-2 gap-px sm:grid-cols-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800">
                 <div className="bg-zinc-900 px-3 py-2.5">
                   <dt className="text-[11.5px] text-zinc-500">Members</dt>
                   <dd className="text-[17px] font-semibold text-zinc-100">
@@ -123,9 +123,15 @@ export default async function OrganisationsPage({
                   </dd>
                 </div>
                 <div className="bg-zinc-900 px-3 py-2.5">
-                  <dt className="text-[11.5px] text-zinc-500">Subscribers</dt>
+                  <dt className="text-[11.5px] text-zinc-500">Service records</dt>
                   <dd className="text-[17px] font-semibold text-zinc-100">
                     {summary.subscribers}
+                  </dd>
+                </div>
+                <div className="bg-zinc-900 px-3 py-2.5">
+                  <dt className="text-[11.5px] text-zinc-500">Billable subscribers</dt>
+                  <dd className="text-[17px] font-semibold text-zinc-100">
+                    {summary.billableSubscribers}
                   </dd>
                 </div>
               </dl>
