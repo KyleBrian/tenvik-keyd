@@ -153,7 +153,7 @@ export async function POST(request: Request) {
     "account.email_changed",
     "identity",
     proof.identityId,
-    { after: { email: nextEmail } },
+    { after: { changed: true } },
   );
 
   return json({ ok: true, email: nextEmail });
