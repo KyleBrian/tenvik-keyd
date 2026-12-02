@@ -214,8 +214,11 @@ export async function POST(request: Request) {
   try {
     // The worker runs every five minutes. The database DELETE policy permits
     // removal only after the fixed 90-day retention window.
-    const pruned = await prisma.loginAttempt.deleteMany({
-      where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
+    const pruned = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
+      return tx.loginAttempt.deleteMany({
+        where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
+      });
     });
     expiredLoginAttemptsDeleted = pruned.count;
   } catch (error) {
