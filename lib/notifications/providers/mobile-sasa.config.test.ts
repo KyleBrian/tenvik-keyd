@@ -30,3 +30,16 @@ test("DLR callback URL derives from APP_BASE_URL", () => {
   });
   assert.equal(result.callbackUrl, "https://tenvik.example/api/webhooks/mobilesasa/dlr");
 });
+
+test("production preparation requires a public DLR callback URL", () => {
+  const productionConfig = mobileSasaConfigFromEnv({
+    NODE_ENV: "production",
+    MOBILESASA_API_TOKEN: "mbs_test_token",
+    MOBILESASA_SENDER_ID: "TENVIK",
+  });
+  const sender = new MobileSasaSender(productionConfig);
+  assert.throws(
+    () => sender.prepare(request),
+    /MOBILESASA_DLR_CALLBACK_URL/,
+  );
+});
