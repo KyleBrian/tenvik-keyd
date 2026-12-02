@@ -276,7 +276,8 @@ async function main() {
   const anonymisedActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
     tx.$executeRaw`
       UPDATE audit_logs
-         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
+         SET actor_identity_id = NULL, actor_staff_id = NULL,
+             ip = NULL, user_agent = NULL, request_id = NULL
        WHERE tenant_id = ${TENANT_A}::uuid
          AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
     `,
@@ -286,7 +287,7 @@ async function main() {
   );
   if (
     anonymisedActor < 1 ||
-    anonymisedRows.some((row) => row.actorIdentityId !== PLATFORM_ADMIN || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
+    anonymisedRows.some((row) => row.actorIdentityId !== null || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
   ) {
     problems.push("an identity could not safely anonymise its own audit actor metadata");
   }
@@ -304,7 +305,8 @@ async function main() {
   const anonymisedPlatformActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
     tx.$executeRaw`
       UPDATE audit_logs
-         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
+         SET actor_identity_id = NULL, actor_staff_id = NULL,
+             ip = NULL, user_agent = NULL, request_id = NULL
        WHERE tenant_id IS NULL
          AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
          AND action = ${platformAuditAction}
