@@ -77,6 +77,7 @@ export interface PortalUsage {
   inputOctets: bigint;
   outputOctets: bigint;
   sessionSeconds: number;
+  estimated: boolean;
 }
 
 export interface PortalPayment {
@@ -205,6 +206,7 @@ export const prismaPortalStore: PortalStore = {
           inputOctets: true,
           outputOctets: true,
           sessionSeconds: true,
+          estimated: true,
         },
       });
     });

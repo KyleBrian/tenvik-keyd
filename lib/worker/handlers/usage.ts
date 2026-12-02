@@ -3,9 +3,10 @@
  *
  * Two jobs:
  *
- *   - `ingest_usage` reads the FreeRADIUS accounting table and rolls it up
- *     into `usage_rollups`. It is idempotent: running it twice for the
- *     same window leaves exactly the same numbers behind.
+ *   - `ingest_usage` snapshots FreeRADIUS accounting and consumes the
+ *     timestamped RouterOS samples, then rolls counter deltas into
+ *     `usage_rollups`. It is idempotent: reprocessing samples replaces
+ *     absolute period totals rather than incrementing them.
  *   - `fup_enforce` finds the subscriptions that are over their fair-use
  *     cap and pushes a throttle to the live session with CoA.
  *
@@ -23,15 +24,21 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
+import { isIP } from "node:net";
 
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
+import { resolveRouter } from "@/lib/network/router-target";
+import { RouterOsClient } from "@/lib/network/routeros";
+import { maxLimitString, queueNameFor } from "@/lib/network/queues";
+import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import type { JobContext, JobResult } from "@/lib/worker/types";
+import type { CounterSample } from "@/lib/usage/counter-samples";
 import {
   persistRollups,
-  planRollups,
+  planCounterSampleRollups,
   RadiusAccountingSource,
   totalBytes,
   type AccountingRow,
@@ -72,11 +79,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Read the accounting table and roll it up.
  *
- * The window is derived from the tenant's own billing periods, so a
- * subscriber is measured against the period they are billed for. Sessions
- * are attributed to the period in which they started, and the previous
- * period is recomputed as well so that a session which closes late is not
- * lost.
+ * The window is derived from each tenant's billing periods. Cumulative
+ * RouterOS and FreeRADIUS counters are sampled over time, converted to
+ * deltas, and allocated to the billing periods they overlap. Boundary
+ * allocations and first-observation baselines are explicitly marked estimated.
  */
 export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   let url: string | null;
@@ -116,57 +122,45 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  let rows: AccountingRow[];
   const from = windows.reduce(
     (earliest, w) =>
       w.periods[0]!.periodStart < earliest ? w.periods[0]!.periodStart : earliest,
     windows[0]!.periods[0]!.periodStart,
   );
 
+  let sourceRowsRead = 0;
   try {
     if (url) {
-      rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
-    } else {
-      rows = await withTenant(ctx.tenantId, async (tx) => {
-        const snapshots = await tx.networkSessionLog.findMany({
-          where: {
-            tenantId: ctx.tenantId,
-            startedAt: { gte: from, lt: now },
-            username: { not: null },
-            accessType: { in: ["pppoe", "hotspot"] },
-          },
-          select: {
-            sessionKey: true,
-            username: true,
-            startedAt: true,
-            endedAt: true,
-            bytesIn: true,
-            bytesOut: true,
-            seconds: true,
-          },
-        });
-
-        return snapshots.map((session) => ({
-          acctsessionid: session.sessionKey ?? "",
-          username: session.username ?? "",
-          nasipaddress: null,
-          starttime: session.startedAt,
-          stoptime: session.endedAt,
-          acctinputoctets: session.bytesIn,
-          acctoutputoctets: session.bytesOut,
-          acctsessiontime: Number(session.seconds),
-          acctterminatecause: null,
-        }));
-      });
+      const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+      sourceRowsRead = rows.length;
+      await persistRadiusCounterSamples(ctx.tenantId, rows, now);
     }
   } catch (error) {
     return degrade(
       ctx,
-      `ingest_usage: the ${sourceName} source could not be read: ${message(error)}`,
+      `ingest_usage: the ${sourceName} source could not be read or sampled: ${message(error)}`,
     );
   }
 
-  const plan = planRollups(rows, windows);
+  let samples: CounterSample[];
+  try {
+    // A tenant's configured provisioning target determines the authoritative
+    // accounting source. RouterOS session discovery still runs for RADIUS
+    // NAS devices, but those samples must not be added on top of radacct.
+    samples = await loadCounterSamples(
+      ctx.tenantId,
+      from,
+      now,
+      url ? "radius" : "routeros",
+    );
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: counter sample history could not be read: ${message(error)}`,
+    );
+  }
+
+  const plan = planCounterSampleRollups(samples, windows);
   const writes = plan.writes;
 
   try {
@@ -192,10 +186,167 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   return {
     ok: true,
     detail:
-      `ingest_usage: ${rows.length} ${sourceName} rows read, ${writes.length} rollups written ` +
+      `ingest_usage: ${sourceRowsRead} ${sourceName} rows sampled, ${samples.length} counter observations read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
+}
+
+/**
+ * Load the last observation before the billing window plus every observation
+ * inside it. The prior sample is required to calculate the first in-window
+ * delta without counting the cumulative counter twice.
+ */
+async function loadCounterSamples(
+  tenantId: string,
+  from: Date,
+  to: Date,
+  source: "radius" | "routeros",
+): Promise<CounterSample[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        source_key: string;
+        username: string;
+        session_key: string;
+        session_started_at: Date;
+        sampled_at: Date;
+        input_octets: bigint;
+        output_octets: bigint;
+        session_seconds: bigint;
+        is_baseline: boolean;
+        is_incomplete: boolean;
+      }>
+    >`
+      WITH prior AS (
+        SELECT DISTINCT ON (source, source_key)
+          source_key, username, session_key, session_started_at, sampled_at,
+          input_octets, output_octets, session_seconds, is_baseline, is_incomplete
+        FROM usage_counter_samples
+        WHERE tenant_id = ${tenantId}
+          AND source = ${source}
+          AND sampled_at < ${from}
+          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
+        ORDER BY source, source_key, sampled_at DESC
+      ),
+      current_window AS (
+        SELECT
+          source_key, username, session_key, session_started_at, sampled_at,
+          input_octets, output_octets, session_seconds, is_baseline, is_incomplete
+        FROM usage_counter_samples
+        WHERE tenant_id = ${tenantId}
+          AND source = ${source}
+          AND sampled_at >= ${from}
+          AND sampled_at <= ${to}
+          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
+      )
+      SELECT * FROM prior
+      UNION ALL
+      SELECT * FROM current_window
+      ORDER BY source_key, sampled_at
+    `;
+
+    return rows.map((row) => ({
+      sourceKey: row.source_key,
+      username: row.username,
+      sessionKey: row.session_key,
+      sessionStartedAt: row.session_started_at,
+      sampledAt: row.sampled_at,
+      inputOctets: row.input_octets,
+      outputOctets: row.output_octets,
+      sessionSeconds: row.session_seconds,
+      isBaseline: row.is_baseline,
+      isIncomplete: row.is_incomplete,
+    }));
+  });
+}
+
+/**
+ * Persist the latest FreeRADIUS cumulative counters as immutable observations.
+ *
+ * A synthetic zero baseline at session start makes the first observed interval
+ * explicit and estimated. Later ingests add another observation; retries at
+ * the same timestamp are harmless because the sample key is unique.
+ */
+async function persistRadiusCounterSamples(
+  tenantId: string,
+  rows: readonly AccountingRow[],
+  sampledAt: Date,
+): Promise<void> {
+  const samples = rows.flatMap((row) => {
+    if (!row.username || !row.acctsessionid) return [];
+
+    const sourceKey = createHash("sha256")
+      .update([
+        row.nasipaddress ?? "",
+        row.acctsessionid,
+        row.username,
+        row.starttime.toISOString(),
+      ].join("\\0"))
+      .digest("hex");
+    const observedAt = row.stoptime ?? sampledAt;
+
+    return [
+      {
+        tenantId,
+        source: "radius",
+        sourceKey,
+        username: row.username,
+        nasAddress: row.nasipaddress,
+        sessionKey: row.acctsessionid,
+        sessionStartedAt: row.starttime,
+        sampledAt: row.starttime,
+        inputOctets: 0n,
+        outputOctets: 0n,
+        sessionSeconds: 0n,
+        isBaseline: true,
+      },
+      {
+        tenantId,
+        source: "radius",
+        sourceKey,
+        username: row.username,
+        nasAddress: row.nasipaddress,
+        sessionKey: row.acctsessionid,
+        sessionStartedAt: row.starttime,
+        sampledAt: observedAt,
+        inputOctets: row.acctinputoctets,
+        outputOctets: row.acctoutputoctets,
+        sessionSeconds: BigInt(Math.max(0, Math.floor(row.acctsessiontime))),
+        sessionEndedAt: row.stoptime,
+        isBaseline: false,
+      },
+    ];
+  });
+
+  if (samples.length === 0) return;
+  await withTenant(tenantId, async (tx) => {
+    await tx.usageCounterSample.createMany({
+      data: samples,
+      skipDuplicates: true,
+    });
+
+    for (const row of rows) {
+      if (!row.stoptime || !row.username || !row.acctsessionid) continue;
+      const sourceKey = createHash("sha256")
+        .update([
+          row.nasipaddress ?? "",
+          row.acctsessionid,
+          row.username,
+          row.starttime.toISOString(),
+        ].join("\\0"))
+        .digest("hex");
+      await tx.usageCounterSample.updateMany({
+        where: {
+          tenantId,
+          source: "radius",
+          sourceKey,
+          sessionEndedAt: null,
+        },
+        data: { sessionEndedAt: row.stoptime },
+      });
+    }
+  });
 }
 
 /**
@@ -305,18 +456,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
-  if (!url) {
-    return degrade(
-      ctx,
-      "fup_enforce: this tenant has no FreeRADIUS accounting source. " +
-        "RouterOS usage snapshots can populate usage rollups, but live fair-use " +
-        "throttling for local-authentication routers is not implemented yet. " +
-        "No fair-use throttle was applied.",
-    );
-  }
-
   const now = new Date();
-  const source = RadiusAccountingSource.forUrl(url);
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
 
   let state;
@@ -329,6 +469,11 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
+  if (!url) {
+    return enforceLocalAuthFairUse(ctx, state);
+  }
+
+  const source = RadiusAccountingSource.forUrl(url);
   const devices = await withTenant(ctx.tenantId, async (tx) =>
     nasTargetsFrom(
       await tx.nasDevice.findMany({ where: { isActive: true } }),
@@ -359,7 +504,71 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       vendor: vendorOf(subscription.plan),
     });
 
-    if (!decision.exceeded) continue;
+    const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
+    const planAttributes = projectPlanToAttributes(
+      {
+        downloadKbps: subscription.plan.downloadKbps,
+        uploadKbps: subscription.plan.uploadKbps,
+      },
+      vendorOf(subscription.plan),
+    );
+
+    if (!decision.exceeded) {
+      // A prior fair-use CoA must be actively reversed when the allowance
+      // resets or the plan changes. Otherwise the NAS keeps the reduced rate
+      // until the subscriber happens to reconnect.
+      if (!applied || sameAttributes(applied, planAttributes)) continue;
+
+      let liveRestore;
+      try {
+        liveRestore = await source.findLiveSession(subscription.radiusUsername);
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername}: the live session could not be read for throttle restoration (${message(error)})`,
+        );
+        failed++;
+        continue;
+      }
+      if (!liveRestore?.sessionId) {
+        noLiveSession++;
+        continue;
+      }
+
+      const deviceRestore = deviceFor(devices, liveRestore.nasIpAddress);
+      const hostRestore = deviceRestore?.ipAddress ?? liveRestore.nasIpAddress;
+      if (!deviceRestore || !hostRestore) {
+        problems.push(
+          `${subscription.radiusUsername}: no configured NAS is available to restore the original plan rate`,
+        );
+        failed++;
+        continue;
+      }
+
+      const restore: CoaThrottle = {
+        username: subscription.radiusUsername,
+        sessionId: liveRestore.sessionId,
+        attributes: [
+          { attribute: "Acct-Session-Id", value: liveRestore.sessionId },
+          ...planAttributes,
+        ],
+        throttleKbps: 0,
+        reason: "Fair-use allowance reset; restoring the subscription plan rate.",
+      };
+      const restored = await sendCoa(
+        { host: hostRestore, port: deviceRestore.coaPort || 3799, secret: deviceRestore.secret },
+        restore,
+      );
+      if (!restored.ok) {
+        problems.push(
+          `${subscription.radiusUsername}: plan-rate restoration was not accepted (${restored.error ?? "unknown error"})`,
+        );
+        failed++;
+        continue;
+      }
+      await recordThrottle(ctx.tenantId, subscription.id, planAttributes, now);
+      throttled++;
+      continue;
+    }
 
     let live;
     try {
@@ -386,7 +595,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     });
     if (!throttle) continue;
 
-    const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
     if (applied && sameAttributes(applied, decision.attributes)) {
       // The session is already running at the throttled rate. Re-sending
       // the same CoA every hour would be noise, not enforcement.
@@ -437,6 +645,216 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const summary =
     `fup_enforce: ${throttled} throttled, ${alreadyThrottled} already at the throttled rate, ` +
     `${noLiveSession} over the cap with no live session, ${failed} failed.`;
+
+  if (problems.length > 0) {
+    const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
+    console.error(`[usage] ${detail}`);
+    await markJobFailed(ctx, detail);
+    return { ok: false, detail };
+  }
+
+  return { ok: true, detail: summary };
+}
+
+/**
+ * Enforce fair use on RouterOS-local subscribers without touching RADIUS
+ * managed accounts. A managed simple queue is attached to each live session
+ * IP; removing that queue restores the subscriber's untouched plan/profile
+ * rate. The queue name and comment are tenant-scoped and deterministic.
+ */
+async function enforceLocalAuthFairUse(
+  ctx: JobContext,
+  state: FupSubscription[],
+): Promise<JobResult> {
+  const routerIds = await withTenant(ctx.tenantId, async (tx) =>
+    tx.nasDevice.findMany({
+      where: { isActive: true },
+      select: { id: true },
+    }),
+  );
+
+  let throttled = 0;
+  let alreadyThrottled = 0;
+  let restored = 0;
+  let noLiveSession = 0;
+  let failed = 0;
+  const problems: string[] = [];
+
+  for (const subscription of state) {
+    const cap = capBytesForPlan(subscription.plan);
+    const used = usedBytesForPeriod(
+      subscription.rollups,
+      subscription.currentPeriodStart,
+      subscription.currentPeriodEnd,
+    );
+    const exceeded = cap > 0n && used > cap;
+    const queueName = queueNameFor(`fup-${subscription.radiusUsername}`, ctx.tenantId);
+    const queueComment = `tenvik:fup:${ctx.tenantId}:${subscription.radiusUsername}`;
+
+    const liveSessions = exceeded
+      ? await withTenant(ctx.tenantId, (tx) =>
+          tx.networkSessionLog.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              username: subscription.radiusUsername,
+              endedAt: null,
+            },
+            orderBy: { startedAt: "desc" },
+            select: { nasDeviceId: true, ipAddress: true },
+          }),
+        )
+      : [];
+
+    if (exceeded && liveSessions.length === 0) noLiveSession++;
+
+    const liveByRouter = new Map<string, string>();
+    for (const session of liveSessions) {
+      if (!session.nasDeviceId || !session.ipAddress) continue;
+      const address = session.ipAddress.trim().split("/")[0]!;
+      const version = isIP(address);
+      if (version === 0) continue;
+      liveByRouter.set(session.nasDeviceId, `${address}/${version === 4 ? 32 : 128}`);
+    }
+
+    const routersToCheck = new Set(routerIds.map((router) => router.id));
+    for (const id of liveByRouter.keys()) routersToCheck.add(id);
+
+    let appliedToLiveSession = false;
+    for (const routerId of routersToCheck) {
+      const resolved = await resolveRouter(ctx.tenantId, routerId);
+      if (!resolved.ok) {
+        if (liveByRouter.has(routerId)) {
+          problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
+          failed++;
+        }
+        continue;
+      }
+
+      const client = new RouterOsClient({
+        host: resolved.router.host,
+        username: resolved.router.username,
+        password: resolved.router.password,
+        timeoutMs: 10_000,
+      });
+
+      try {
+        await client.login();
+        const queues = await client.listSimpleQueues();
+        const existing = queues.find((queue) => queue.name === queueName);
+        const isManaged = existing?.comment === queueComment;
+        const target = liveByRouter.get(routerId);
+
+        if (exceeded && target) {
+          if (existing && !isManaged) {
+            problems.push(
+              `${subscription.radiusUsername}: a queue named ${queueName} exists but is not Tenvik-managed; it was left untouched`,
+            );
+            failed++;
+            continue;
+          }
+
+          const localThrottleKbps = throttleKbpsFor(subscription.plan);
+          const maxLimit = maxLimitString(
+            localThrottleKbps,
+            localThrottleKbps,
+          );
+          if (isManaged) {
+            if (existing?.target === target && existing?.["max-limit"] === maxLimit) {
+              alreadyThrottled++;
+            } else {
+              await client.setSimpleQueue({ name: queueName, target, maxLimit });
+              throttled++;
+            }
+          } else {
+            await client.addSimpleQueue({
+              name: queueName,
+              target,
+              maxLimit,
+              comment: queueComment,
+              placeBefore: "0",
+            });
+            throttled++;
+          }
+          const localAttributes = [
+            { attribute: "Tenvik-Local-Queue", value: String(localThrottleKbps) },
+          ];
+          const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
+          if (!recordedAttributes || !sameAttributes(recordedAttributes, localAttributes)) {
+            await recordThrottle(
+              ctx.tenantId,
+              subscription.id,
+              localAttributes,
+              new Date(),
+            );
+          }
+          appliedToLiveSession = true;
+        } else if (isManaged) {
+          await client.removeSimpleQueue(queueName);
+          await recordThrottle(
+            ctx.tenantId,
+            subscription.id,
+            projectPlanToAttributes(
+              {
+                downloadKbps: subscription.plan.downloadKbps,
+                uploadKbps: subscription.plan.uploadKbps,
+              },
+              vendorOf(subscription.plan),
+            ),
+            new Date(),
+          );
+          restored++;
+        }
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername} on ${resolved.router.name}: ${message(error)}`,
+        );
+        failed++;
+      } finally {
+        client.close();
+      }
+    }
+
+    if (exceeded && liveSessions.length > 0 && !appliedToLiveSession && liveByRouter.size === 0) {
+      problems.push(`${subscription.radiusUsername}: live session has no valid IP/router identity; no throttle was applied`);
+      failed++;
+    }
+  }
+
+  // Suspended or deleted subscriptions are absent from the enforcement
+  // state. Sweep only queues carrying this tenant's explicit ownership
+  // marker so a stale fair-use queue cannot survive account suspension.
+  const activeUsernames = new Set(state.map((subscription) => subscription.radiusUsername));
+  const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
+  for (const router of routerIds) {
+    const resolved = await resolveRouter(ctx.tenantId, router.id);
+    if (!resolved.ok) continue;
+    const client = new RouterOsClient({
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+      timeoutMs: 10_000,
+    });
+    try {
+      await client.login();
+      const queues = await client.listSimpleQueues();
+      for (const queue of queues) {
+        const comment = queue.comment ?? "";
+        if (!comment.startsWith(orphanPrefix)) continue;
+        const owner = comment.slice(orphanPrefix.length);
+        if (activeUsernames.has(owner) || !queue.name) continue;
+        await client.removeSimpleQueue(queue.name);
+        restored++;
+      }
+    } catch (error) {
+      problems.push(`Router ${resolved.router.name}: orphaned fair-use queue cleanup failed (${message(error)})`);
+      failed++;
+    } finally {
+      client.close();
+    }
+  }
+
+  const summary =
+    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored/cleaned, ${noLiveSession} over-cap subscribers offline, ${failed} failed.`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;

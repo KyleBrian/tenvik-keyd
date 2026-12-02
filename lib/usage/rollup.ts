@@ -7,14 +7,11 @@
  * turns those rows into `usage_rollups` — one row per (subscription, billing
  * period) — and nothing else.
  *
- * The module is split in two halves on purpose:
- *
- *   - The pure half (`buildRollups`, `sessionSecondsOf`, `periodFor`) takes
- *     an array of accounting rows and returns the rollups to persist. It
- *     never touches a database, so the arithmetic can be tested without a
- *     FreeRADIUS server and without PostgreSQL.
- *   - The I/O half (`RadiusAccountingSource`, `persistRollups`) reads the
- *     accounting table and writes the rollups.
+ * The primary ingest path snapshots cumulative counters and uses
+ * `planCounterSampleRollups` to calculate interval deltas. The older pure
+ * `buildRollups` helper remains available for legacy callers, but new usage
+ * ingestion must use sample history so sessions can cross billing boundaries
+ * without assigning their entire lifetime to the start period.
  *
  * IDEMPOTENCE — the part that is easy to get wrong.
  *
@@ -38,6 +35,10 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import {
+  allocateCounterHistory,
+  type CounterSample,
+} from "@/lib/usage/counter-samples";
 
 /**
  * One row of the FreeRADIUS `radacct` table, normalised.
@@ -74,6 +75,8 @@ export interface RollupTotals {
   sessionSeconds: number;
   /** How many accounting rows made up this rollup. */
   sessions: number;
+  /** True when any part of the period was allocated across an observation gap. */
+  estimated: boolean;
 }
 
 /** A rollup that is ready to be written, with its subscription resolved. */
@@ -127,6 +130,7 @@ export interface UsageRollupStore {
         inputOctets: bigint;
         outputOctets: bigint;
         sessionSeconds: number;
+        estimated: boolean;
       };
       update: {
         username: string;
@@ -134,6 +138,7 @@ export interface UsageRollupStore {
         inputOctets: bigint;
         outputOctets: bigint;
         sessionSeconds: number;
+        estimated: boolean;
       };
     }): Promise<unknown>;
   };
@@ -244,6 +249,7 @@ export function buildRollups(
       outputOctets: row.acctoutputoctets,
       sessionSeconds,
       sessions: 1,
+      estimated: false,
     });
   }
 
@@ -306,6 +312,84 @@ export function planRollups(
   return { writes, unmatchedRows, zeroUsageRows };
 }
 
+/**
+ * Build rollups from timestamped cumulative-counter observations.
+ *
+ * Samples are grouped by their stable source key before deltas are calculated,
+ * so concurrent sessions for the same username can never be subtracted from
+ * one another. A session contributes once to each billing period it overlaps.
+ */
+export function planCounterSampleRollups(
+  samples: readonly CounterSample[],
+  windows: readonly SubscriptionWindow[],
+): RollupPlan {
+  const byUsername = new Map(windows.map((window) => [window.username, window]));
+  const grouped = new Map<string, CounterSample[]>();
+
+  for (const sample of samples) {
+    const key = sample.sourceKey;
+    const bucket = grouped.get(key) ?? [];
+    bucket.push(sample);
+    grouped.set(key, bucket);
+  }
+
+  const totals = new Map<string, RollupWrite>();
+  const sessionsByPeriod = new Map<string, Set<string>>();
+  let unmatchedRows = 0;
+  let zeroUsageRows = 0;
+  const matchedUsernames = new Set<string>();
+
+  for (const [sourceKey, history] of grouped) {
+    const username = history[0]?.username ?? "";
+    const window = byUsername.get(username);
+    if (!window) {
+      unmatchedRows += history.length;
+      continue;
+    }
+    matchedUsernames.add(username);
+
+    for (const delta of allocateCounterHistory(history, window.periods)) {
+      const key = `${window.subscriptionId}\\0${delta.periodStart.toISOString()}`;
+      const existing = totals.get(key);
+      if (existing) {
+        existing.inputOctets += delta.inputOctets;
+        existing.outputOctets += delta.outputOctets;
+        existing.sessionSeconds += Number(delta.sessionSeconds);
+        existing.estimated ||= delta.estimated;
+      } else {
+        totals.set(key, {
+          subscriptionId: window.subscriptionId,
+          username,
+          periodStart: delta.periodStart,
+          periodEnd: delta.periodEnd,
+          inputOctets: delta.inputOctets,
+          outputOctets: delta.outputOctets,
+          sessionSeconds: Number(delta.sessionSeconds),
+          sessions: 0,
+          estimated: delta.estimated,
+        });
+      }
+      const sessionSet = sessionsByPeriod.get(key) ?? new Set<string>();
+      sessionSet.add(sourceKey);
+      sessionsByPeriod.set(key, sessionSet);
+    }
+  }
+
+  for (const [key, total] of totals) {
+    total.sessions = sessionsByPeriod.get(key)?.size ?? 0;
+  }
+  zeroUsageRows = [...matchedUsernames].filter((username) =>
+    ![...totals.values()].some((row) => row.username === username),
+  ).length;
+
+  const writes = [...totals.values()].sort((a, b) => {
+    if (a.username !== b.username) return a.username < b.username ? -1 : 1;
+    return a.periodStart.getTime() - b.periodStart.getTime();
+  });
+
+  return { writes, unmatchedRows, zeroUsageRows };
+}
+
 /** Total bytes for a rollup. Bytes are bigint, never a number. */
 export function totalBytes(totals: {
   inputOctets: bigint;
@@ -349,6 +433,7 @@ export async function persistRollups(
         inputOctets: rollup.inputOctets,
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
+        estimated: rollup.estimated,
       },
       update: {
         username: rollup.username,
@@ -356,6 +441,7 @@ export async function persistRollups(
         inputOctets: rollup.inputOctets,
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
+        estimated: rollup.estimated,
       },
     });
   }
@@ -412,6 +498,8 @@ export interface RawAccountingRow {
   stoptime: Date | string | null;
   acctinputoctets: bigint | number | string | null;
   acctoutputoctets: bigint | number | string | null;
+  acctinputgigawords?: bigint | number | string | null;
+  acctoutputgigawords?: bigint | number | string | null;
   acctsessiontime: number | string | null;
   acctterminatecause: string | null;
 }
@@ -458,8 +546,12 @@ export function normaliseAccountingRow(
     nasipaddress: raw.nasipaddress ?? null,
     starttime,
     stoptime: toDate(raw.stoptime),
-    acctinputoctets: toBigInt(raw.acctinputoctets),
-    acctoutputoctets: toBigInt(raw.acctoutputoctets),
+    // FreeRADIUS stores 32-bit octet wrap counts separately. Reconstruct
+    // the full 64-bit counters before taking deltas.
+    acctinputoctets:
+      (toBigInt(raw.acctinputgigawords) << 32n) + toBigInt(raw.acctinputoctets),
+    acctoutputoctets:
+      (toBigInt(raw.acctoutputgigawords) << 32n) + toBigInt(raw.acctoutputoctets),
     acctsessiontime: toSeconds(raw.acctsessiontime),
     acctterminatecause: raw.acctterminatecause ?? null,
   };
@@ -511,10 +603,8 @@ export class RadiusAccountingSource implements AccountingSource {
   }
 
   /**
-   * Every accounting row that started inside the window.
-   *
-   * The window filters on the session start, because that is the timestamp
-   * the rollups are attributed to.
+   * Every accounting session that overlaps the requested window. Sessions
+   * may have started before the window and still carry traffic into it.
    */
   async readRows(window: {
     from: Date;
@@ -547,7 +637,7 @@ export class RadiusAccountingSource implements AccountingSource {
   }
 
   /**
-   * The accounting rows in a window, in start order.
+   * The accounting sessions that overlap a window, in start order.
    *
    * The stock FreeRADIUS schema calls the timestamps `starttime` and
    * `stoptime`; some deployments use `acctstarttime` and `acctstoptime`.
@@ -561,25 +651,59 @@ export class RadiusAccountingSource implements AccountingSource {
     from: Date,
     to: Date,
   ): Promise<RawAccountingRow[]> {
-    try {
-      return await this.client.$queryRaw<RawAccountingRow[]>`
-        SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
-               acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
-          FROM radacct
-         WHERE starttime >= ${from} AND starttime < ${to}
-         ORDER BY starttime
-      `;
-    } catch (error) {
-      if (!isMissingColumnError(error)) throw error;
+    const currentColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
+             acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
+    const currentWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
+             acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
 
-      return this.client.$queryRaw<RawAccountingRow[]>`
-        SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
-               acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
-          FROM radacct
-         WHERE acctstarttime >= ${from} AND acctstarttime < ${to}
-         ORDER BY acctstarttime
-      `;
+    try {
+      return await currentColumns();
+    } catch (currentError) {
+      if (!isMissingColumnError(currentError)) throw currentError;
     }
+    try {
+      return await legacyColumns();
+    } catch (legacyError) {
+      if (!isMissingColumnError(legacyError)) throw legacyError;
+    }
+    try {
+      return await currentWithoutGigawords();
+    } catch (currentFallbackError) {
+      if (!isMissingColumnError(currentFallbackError)) throw currentFallbackError;
+    }
+    return legacyWithoutGigawords();
   }
 
   /** The open session rows for a username, newest first. */

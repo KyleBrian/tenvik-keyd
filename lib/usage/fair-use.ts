@@ -251,6 +251,12 @@ function isThrottleRecord(
   plan: { downloadKbps: number; uploadKbps: number; radiusVendor: string },
 ): boolean {
   if (attributes.length === 0) return false;
+  // Local-auth MikroTik enforcement uses a managed RouterOS simple queue,
+  // not a RADIUS rate attribute. The marker is written to the same applied
+  // projection record so the fair-use board and throttle log show it too.
+  if (attributes.some((item) => item.attribute === "Tenvik-Local-Queue")) {
+    return true;
+  }
 
   const projection = projectPlanToAttributes(
     {
@@ -275,6 +281,12 @@ export function throttleKbpsFromAttributes(
   attributes: readonly RadiusAttribute[],
 ): number | null {
   for (const item of attributes) {
+    if (item.attribute === "Tenvik-Local-Queue") {
+      const kbps = Number.parseInt(item.value, 10);
+      if (Number.isFinite(kbps) && kbps > 0) return kbps;
+      continue;
+    }
+
     if (item.attribute === "Mikrotik-Rate-Limit") {
       // "rx/tx", where rx is the client's upload and tx its download.
       const parts = item.value.split("/");

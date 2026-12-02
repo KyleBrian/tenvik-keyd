@@ -1248,6 +1248,8 @@ export class RouterOsClient {
     /** "upload/download", both from the client's point of view. */
     maxLimit: string;
     comment?: string;
+    /** Insert before the named queue position; "0" gives it highest priority. */
+    placeBefore?: string;
   }): Promise<RouterOsReply> {
     const words = [
       "/queue/simple/add",
@@ -1256,6 +1258,9 @@ export class RouterOsClient {
       "=max-limit=" + params.maxLimit,
     ];
     if (params.comment) words.push("=comment=" + params.comment);
+    if (params.placeBefore !== undefined) {
+      words.push("=place-before=" + params.placeBefore);
+    }
 
     const res = await this.command(words);
     return this.createdRow(res[0]);
@@ -1298,6 +1303,30 @@ export class RouterOsClient {
       "/queue/simple/set",
       "=.id=" + row[".id"],
       "=max-limit=" + maxLimit,
+    ]);
+  }
+
+  /**
+   * Update the target address and rate of an existing simple queue.
+   *
+   * Used by fair-use enforcement when a subscriber reconnects with a new
+   * address. The managed queue is updated in place rather than duplicated.
+   */
+  async setSimpleQueue(params: {
+    name: string;
+    target: string;
+    maxLimit: string;
+  }): Promise<void> {
+    const rows = await this.command(["/queue/simple/print"]);
+    const row = rows.find((r) => r["name"] === params.name);
+    if (!row?.[".id"]) {
+      throw new RouterOsError(`no simple queue named ${params.name}`);
+    }
+    await this.command([
+      "/queue/simple/set",
+      "=.id=" + row[".id"],
+      "=target=" + params.target,
+      "=max-limit=" + params.maxLimit,
     ]);
   }
 

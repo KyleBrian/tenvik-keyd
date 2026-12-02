@@ -185,12 +185,31 @@ export function normaliseRadiusSession(
 export async function recordSessions(
   tenantId: string,
   sessions: NormalisedSession[],
-  options: { nasDeviceId?: string; subscriberIds?: Map<string, string> } = {},
+  options: {
+    nasDeviceId?: string;
+    subscriberIds?: Map<string, string>;
+    sampledAt?: Date;
+  } = {},
 ): Promise<{ inserted: number; updated: number }> {
   let inserted = 0;
   let updated = 0;
+  const sampledAt = options.sampledAt ?? new Date();
 
   await withTenant(tenantId, async (tx) => {
+    const counterSamples: Array<{
+      tenantId: string;
+      source: string;
+      sourceKey: string;
+      username: string;
+      nasAddress: string | null;
+      sessionKey: string;
+      sessionStartedAt: Date;
+      sampledAt: Date;
+      inputOctets: bigint;
+      outputOctets: bigint;
+      sessionSeconds: bigint;
+      isBaseline: boolean;
+    }> = [];
     const seenSessionKeys = new Set(
       sessions
         .filter((session) => session.sessionKey)
@@ -211,11 +230,22 @@ export async function recordSessions(
               sessionKey: session.sessionKey,
               endedAt: null,
             },
-            select: { id: true },
+            select: {
+              id: true,
+              startedAt: true,
+              bytesIn: true,
+              bytesOut: true,
+              seconds: true,
+            },
           })
         : null;
 
-      if (existing) {
+      const sessionRestarted = existing !== null && (
+        session.seconds < existing.seconds ||
+        Math.abs(session.startedAt.getTime() - existing.startedAt.getTime()) > 2000
+      );
+
+      if (existing && !sessionRestarted) {
         await tx.networkSessionLog.update({
           where: { id: existing.id },
           data: {
@@ -227,11 +257,82 @@ export async function recordSessions(
             ...(subscriberId ? { subscriberId } : {}),
           },
         });
+        if (session.sessionKey && options.nasDeviceId) {
+          const sourceKey = [
+            options.nasDeviceId,
+            session.accessType,
+            session.sessionKey,
+            existing.startedAt.toISOString(),
+          ].join(":");
+          counterSamples.push(
+            {
+              tenantId,
+              source: "routeros",
+              sourceKey,
+              username: session.username ?? "",
+              nasAddress: null,
+              sessionKey: session.sessionKey,
+              sessionStartedAt: existing.startedAt,
+              sampledAt: existing.startedAt,
+              inputOctets: 0n,
+              outputOctets: 0n,
+              sessionSeconds: 0n,
+              isBaseline: true,
+            },
+            {
+              tenantId,
+              source: "routeros",
+              sourceKey,
+              username: session.username ?? "",
+              nasAddress: null,
+              sessionKey: session.sessionKey,
+              sessionStartedAt: existing.startedAt,
+              sampledAt,
+              inputOctets: session.bytesIn,
+              outputOctets: session.bytesOut,
+              sessionSeconds: session.seconds,
+              isBaseline: false,
+            },
+          );
+        }
         updated++;
         continue;
       }
 
-      await tx.networkSessionLog.create({
+      if (existing && sessionRestarted) {
+        // RouterOS may recycle an internal session id after a reconnect.
+        // A decreasing uptime or a materially different derived start time
+        // means this is a new session. Byte-only counter resets stay on the
+        // same session and are marked estimated by the delta calculator.
+        await tx.networkSessionLog.update({
+          where: { id: existing.id },
+          data: { endedAt: sampledAt },
+        });
+        const previousSourceKey = [
+          options.nasDeviceId,
+          session.accessType,
+          session.sessionKey,
+          existing.startedAt.toISOString(),
+        ].join(":");
+        const lastSample = await tx.usageCounterSample.findFirst({
+          where: {
+            tenantId,
+            source: "routeros",
+            sourceKey: previousSourceKey,
+            sessionEndedAt: null,
+          },
+          orderBy: { sampledAt: "desc" },
+          select: { id: true },
+        });
+        if (lastSample) {
+          await tx.usageCounterSample.update({
+            where: { id: lastSample.id },
+            data: { sessionEndedAt: sampledAt, isIncomplete: true },
+          });
+        }
+      }
+
+      const created = await tx.networkSessionLog.create({
         data: {
           tenantId,
           subscriberId,
@@ -247,7 +348,52 @@ export async function recordSessions(
           startedAt: session.startedAt,
         },
       });
+      if (session.sessionKey && options.nasDeviceId) {
+        const sourceKey = [
+          options.nasDeviceId,
+          session.accessType,
+          session.sessionKey,
+          created.startedAt.toISOString(),
+        ].join(":");
+        counterSamples.push(
+          {
+            tenantId,
+            source: "routeros",
+            sourceKey,
+            username: session.username ?? "",
+            nasAddress: null,
+            sessionKey: session.sessionKey,
+            sessionStartedAt: created.startedAt,
+            sampledAt: created.startedAt,
+            inputOctets: 0n,
+            outputOctets: 0n,
+            sessionSeconds: 0n,
+            isBaseline: true,
+          },
+          {
+            tenantId,
+            source: "routeros",
+            sourceKey,
+            username: session.username ?? "",
+            nasAddress: null,
+            sessionKey: session.sessionKey,
+            sessionStartedAt: created.startedAt,
+            sampledAt,
+            inputOctets: session.bytesIn,
+            outputOctets: session.bytesOut,
+            sessionSeconds: session.seconds,
+            isBaseline: false,
+          },
+        );
+      }
       inserted++;
+    }
+
+    if (counterSamples.length > 0) {
+      await tx.usageCounterSample.createMany({
+        data: counterSamples,
+        skipDuplicates: true,
+      });
     }
 
     // A successful poll is a complete snapshot of this router's active
@@ -262,9 +408,9 @@ export async function recordSessions(
           endedAt: null,
           sessionKey: { not: null },
         },
-        select: { id: true, sessionKey: true, accessType: true },
+        select: { id: true, sessionKey: true, accessType: true, startedAt: true },
       });
-      const endedAt = new Date();
+      const endedAt = sampledAt;
       for (const open of openSessions) {
         const key = open.sessionKey ? `${open.accessType}:${open.sessionKey}` : null;
         if (key && !seenSessionKeys.has(key)) {
@@ -272,6 +418,30 @@ export async function recordSessions(
             where: { id: open.id },
             data: { endedAt },
           });
+          if (open.sessionKey) {
+            const sourceKey = [
+              options.nasDeviceId,
+              open.accessType,
+              open.sessionKey,
+              open.startedAt.toISOString(),
+            ].join(":");
+            const lastSample = await tx.usageCounterSample.findFirst({
+              where: {
+                tenantId,
+                source: "routeros",
+                sourceKey,
+                sessionEndedAt: null,
+              },
+              orderBy: { sampledAt: "desc" },
+              select: { id: true },
+            });
+            if (lastSample) {
+              await tx.usageCounterSample.update({
+                where: { id: lastSample.id },
+                data: { sessionEndedAt: endedAt, isIncomplete: true },
+              });
+            }
+          }
         }
       }
     }
