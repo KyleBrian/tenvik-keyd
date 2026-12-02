@@ -138,7 +138,7 @@ export default function HomePage() {
             name: "Tenvik",
             applicationCategory: "BusinessApplication",
             operatingSystem: "Web",
-            url: "https://v0-tenvikisup.vercel.app",
+            url: "https://tenvik-keyd.vercel.app",
             description:
               "Billing software for internet service providers: recurring invoicing, M-Pesa collection, MikroTik provisioning, hotspot vouchers and a customer portal, on a ledger that always balances.",
             featureList: [
