@@ -28,7 +28,7 @@
  *   pnpm exec tsx scripts/e2e-isolation.ts
  */
 import { PrismaClient } from "@prisma/client";
-import { withTenant } from "../lib/db";
+import { withPlatformAdmin, withTenant } from "../lib/db";
 import { loadEnv } from "./load-env.mjs";
 
 loadEnv({ root: process.cwd() });
@@ -155,6 +155,48 @@ async function main() {
       `tenant A was allowed to write to tenant B's customer row (${affected} rows affected)`,
     );
   }
+
+  // 6. Null-tenant platform audit events are not visible to tenant sessions.
+  const tenantAuditAction = "e2e.isolation.tenant_audit";
+  const platformAuditAction = "e2e.isolation.platform_audit";
+  await withTenant(TENANT_A, (tx) => tx.auditLog.create({
+    data: { tenantId: TENANT_A, action: tenantAuditAction, entity: "test", entityId: "tenant-a" },
+  }));
+  await prisma.auditLog.create({
+    data: { tenantId: null, action: platformAuditAction, entity: "test", entityId: "platform" },
+  });
+  const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
+    tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
+  );
+  if (tenantAuditRows.length !== 1 || tenantAuditRows[0]?.action !== tenantAuditAction) {
+    problems.push("tenant A could read a null-tenant platform audit event or missed its own event");
+  }
+  console.log("6. tenant audit scope -> " + tenantAuditRows.length + " own event(s), no platform event");
+
+  // 7. An ordinary tenant identity cannot enter platform-admin context.
+  const deniedPlatformContext = await withPlatformAdmin(TENANT_A, async () => true).then(
+    () => false,
+    () => true,
+  );
+  if (!deniedPlatformContext) problems.push("a non-allow-listed identity entered platform-admin context");
+  console.log("7. non-allow-listed platform context -> " + (deniedPlatformContext ? "refused" : "ALLOWED"));
+
+  // 8. Null-tenant login attempts are hidden from tenant sessions too.
+  const tenantAttemptEmail = "isolation-a@invalid.test";
+  const globalAttemptEmail = "isolation-global@invalid.test";
+  await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
+    data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false },
+  }));
+  await prisma.loginAttempt.create({
+    data: { tenantId: null, email: globalAttemptEmail, ip: "192.0.2.11", ok: false },
+  });
+  const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
+    where: { email: { in: [tenantAttemptEmail, globalAttemptEmail] } },
+  }));
+  if (tenantAttempts.length !== 1 || tenantAttempts[0]?.tenantId !== TENANT_A) {
+    problems.push("tenant A could read a null-tenant global login attempt");
+  }
+  console.log("8. login-attempt tenant scope -> " + tenantAttempts.length + " own row(s), no global row");
 
   // And the ledger, which is the most sensitive table there is.
   const ledgerNoContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
