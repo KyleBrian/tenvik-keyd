@@ -106,8 +106,8 @@ export async function withPlatformAdmin<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
-    // The allow-list is deliberately checked before switching to app_user:
-    // platform_admins is not readable by the tenant application role.
+    // The allow-list is checked under the trusted runtime principal before
+    // switching to the isolated, read-only platform audit role.
     const admin = await tx.platformAdmin.findUnique({
       where: { identityId },
       select: { identityId: true },
