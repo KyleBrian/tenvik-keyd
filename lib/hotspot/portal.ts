@@ -546,7 +546,12 @@ export async function restoreHotspotAccess(options: {
   const context = await withTenant(tenantId, async (tx) => {
     // The payment. A settled payment, for this customer, most recent first.
     const payment = await tx.paymentIntent.findFirst({
-      where: { tenantId, customerId: customer.id, status: "success" },
+      where: {
+        tenantId,
+        customerId: customer.id,
+        status: "success",
+        subscription: { is: { accessType: "hotspot" } },
+      },
       orderBy: { settledAt: "desc" },
       select: {
         id: true,
@@ -563,6 +568,7 @@ export async function restoreHotspotAccess(options: {
             id: payment.subscriptionId,
             tenantId,
             customerId: customer.id,
+            accessType: "hotspot",
           },
           select: {
             id: true,
