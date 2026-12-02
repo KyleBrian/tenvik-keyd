@@ -181,7 +181,7 @@ function friendlyUpdateError(error, fallback) {
   const message = raw.toLowerCase();
 
   if (
-    /(^|\\D)404(\\D|$)/.test(message) ||
+    message.includes("404") ||
     message.includes("latest.yml") ||
     message.includes("latest-linux.yml")
   ) {
@@ -189,7 +189,7 @@ function friendlyUpdateError(error, fallback) {
   }
 
   if (
-    /(^|\\D)(401|403)(\\D|$)/.test(message) ||
+    message.includes("401") || message.includes("403") ||
     message.includes("authentication token") ||
     message.includes("not authorized")
   ) {
