@@ -145,6 +145,11 @@ export async function exchangeNativeHandoff(input: {
     if (consumed.count !== 1) return null;
 
     if (payload.tenantId && payload.staffUserId) {
+      // staff_users remains tenant-scoped even though it is not forced.
+      // Re-establish the selected tenant context before its active-membership
+      // recheck and before creating the matching console session.
+      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${payload.tenantId}, true)`;
+
       const [staff, membership, tenant] = await Promise.all([
         tx.staffUser.findFirst({
           where: {
