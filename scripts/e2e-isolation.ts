@@ -187,6 +187,10 @@ async function main() {
       select: { identityId: true },
     });
     if (!handoff) throw new Error("native handoff fixture could not be read");
+    await tx.identityToken.update({
+      where: { tokenHash: handoffTokenHash },
+      data: { usedAt: new Date() },
+    });
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${handoff.identityId}, true)`;
     return tx.session.create({
       data: {
