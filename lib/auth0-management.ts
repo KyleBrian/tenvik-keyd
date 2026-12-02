@@ -147,6 +147,22 @@ export async function updateAuth0UserEmail(
   });
 }
 
+/** Temporarily block sign-in while a Tenvik account deletion is committed. */
+export async function blockAuth0User(userId: string): Promise<void> {
+  await managementRequest<Auth0User>(`users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ blocked: true }),
+  });
+}
+
+/** Roll back the temporary block if the local deletion transaction fails. */
+export async function unblockAuth0User(userId: string): Promise<void> {
+  await managementRequest<Auth0User>(`users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ blocked: false }),
+  });
+}
+
 /** Remove the Auth0 credential after Tenvik's account deletion is approved. */
 export async function deleteAuth0User(userId: string): Promise<void> {
   await managementRequest<void>(`users/${encodeURIComponent(userId)}`, {
