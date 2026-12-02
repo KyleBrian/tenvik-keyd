@@ -55,7 +55,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { json } from "@/lib/http";
 import { apiStaff } from "@/lib/auth";
-import { getPrisma } from "@/lib/db";
+import { getPrisma, withLoginAttemptRetention } from "@/lib/db";
 import { getJobHandler } from "@/lib/worker/registry";
 import { enqueueRecurringJobs } from "@/lib/worker/recurring";
 import { limit, BUDGETS } from "@/lib/rate-limit";
@@ -214,12 +214,11 @@ export async function POST(request: Request) {
   try {
     // The worker runs every five minutes. The database DELETE policy permits
     // removal only after the fixed 90-day retention window.
-    const pruned = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL ROLE app_user`;
-      return tx.loginAttempt.deleteMany({
+    const pruned = await withLoginAttemptRetention((tx) =>
+      tx.loginAttempt.deleteMany({
         where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
-      });
-    });
+      }),
+    );
     expiredLoginAttemptsDeleted = pruned.count;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
