@@ -195,7 +195,7 @@ export async function POST(request: Request) {
     // Invitations addressed to this identity are no longer actionable after
     // deletion. Replace the contact address with a non-routable tombstone;
     // revoke pending invitations while preserving accepted/revoked history.
-    const deletedEmail = `deleted+${identity.id}@invalid.invalid`;
+    const deletedEmail = "deleted-account@invalid.invalid";
     await tx.invitation.updateMany({
       where: { email: identity.email, status: "pending" },
       data: { email: deletedEmail, status: "revoked" },
