@@ -43,7 +43,7 @@ await new Promise((resolve, reject) => {
 
 let nextId = 1;
 
-function evaluate(expression) {
+function evaluateOnce(expression) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     let onMessage;
@@ -74,6 +74,32 @@ function evaluate(expression) {
       },
     }));
   });
+}
+
+function isTransientNavigationContextError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /cannot find default execution context|execution context was destroyed|inspected target navigated or closed/i.test(message);
+}
+
+async function evaluate(expression) {
+  let lastNavigationError = null;
+
+  // A failed main-frame navigation intentionally replaces the web page with
+  // the bundled offline file. During that transition Chromium briefly has no
+  // default execution context (or destroys the old one). Keep the same CDP
+  // target and retry only those navigation-race errors; real test failures
+  // still fail immediately.
+  while (Date.now() < deadline) {
+    try {
+      return await evaluateOnce(expression);
+    } catch (error) {
+      if (!isTransientNavigationContextError(error)) throw error;
+      lastNavigationError = error;
+      await sleep(150);
+    }
+  }
+
+  throw (lastNavigationError ?? new Error("Timed out waiting for the desktop renderer context."));
 }
 
 try {
