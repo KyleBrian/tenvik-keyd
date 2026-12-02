@@ -1592,6 +1592,7 @@ model UsageCounterSample {
   outputOctets     BigInt   @default(0) @map("output_octets")
   sessionSeconds   BigInt   @default(0) @map("session_seconds")
   sessionEndedAt   DateTime? @map("session_ended_at")
+  isBaseline       Boolean  @default(false) @map("is_baseline")
   createdAt        DateTime @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
