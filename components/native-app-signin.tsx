@@ -7,6 +7,7 @@ declare global {
   interface Window {
     tenvikDesktop?: {
       startNativeLogin: () => void;
+      onNativeLoginError: (callback: (message: string) => void) => () => void;
     };
   }
 }
@@ -25,7 +26,7 @@ export function NativeAppSignIn() {
   useEffect(() => {
     if (window.tenvikDesktop?.startNativeLogin) {
       setPlatform("desktop");
-      return;
+      return window.tenvikDesktop.onNativeLoginError(setError);
     }
 
     if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
