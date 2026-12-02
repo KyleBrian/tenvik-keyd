@@ -103,7 +103,6 @@ export function auditContext(
  */
 export function organisationContext(params: {
   identityId: string;
-  email: string | null;
   role: string | null;
   tenantId: string;
   request?: Request;
@@ -132,7 +131,6 @@ export function organisationContext(params: {
  */
 export function platformContext(
   identityId: string,
-  _email: string | null,
   request?: Request,
   requestId?: string,
 ): AuditContext {
@@ -410,8 +408,8 @@ export async function audit(
   payload?: AuditPayload,
 ): Promise<void> {
   // A platform-level action has no organisation, so there is no tenant
-  // context to set. The row is written with a null tenant, which the
-  // audit policies allow.
+  // context to set. The row is written with a null tenant, which only an
+  // allow-listed platform administrator may read.
   if (!context.tenantId) {
     await platformAudit(context, action, entity, entityId, payload);
     return;
