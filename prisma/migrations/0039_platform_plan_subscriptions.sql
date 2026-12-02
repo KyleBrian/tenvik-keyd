@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS platform_plan_versions (
   CONSTRAINT platform_plan_versions_price_nonnegative
     CHECK (base_price_minor >= 0),
   CONSTRAINT platform_plan_versions_allowance_nonnegative
-    CHECK (included_subscribers >= 0),
+    CHECK (included_subscribers > 0),
   CONSTRAINT platform_plan_versions_monthly_only
     CHECK (billing_interval = 'monthly'),
   CONSTRAINT platform_plan_versions_status
@@ -48,18 +48,12 @@ CREATE TABLE IF NOT EXISTS platform_plan_versions (
 CREATE INDEX IF NOT EXISTS platform_plan_versions_status_code_idx
   ON platform_plan_versions (status, code);
 
-ALTER TABLE platform_plan_versions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE platform_plan_versions FORCE ROW LEVEL SECURITY;
-
 DROP POLICY IF EXISTS platform_plan_versions_active_read
   ON platform_plan_versions;
 CREATE POLICY platform_plan_versions_active_read
   ON platform_plan_versions
   FOR SELECT TO app_user
   USING (status = 'active');
-
-REVOKE INSERT, UPDATE, DELETE ON platform_plan_versions FROM app_user;
-GRANT SELECT ON platform_plan_versions TO app_user;
 
 CREATE TABLE IF NOT EXISTS platform_subscriptions (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -120,3 +114,94 @@ CREATE POLICY platform_subscriptions_tenant_isolation
   );
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON platform_subscriptions TO app_user;
+
+-- Active plan versions are globally discoverable. Retired versions remain
+-- readable only by tenants that already hold a subscription to that version.
+ALTER TABLE platform_plan_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform_plan_versions FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS platform_plan_versions_active_read
+  ON platform_plan_versions;
+CREATE POLICY platform_plan_versions_active_read
+  ON platform_plan_versions
+  FOR SELECT TO app_user
+  USING (
+    status = 'active'
+    OR EXISTS (
+      SELECT 1
+      FROM platform_subscriptions ps
+      WHERE ps.plan_version_id = platform_plan_versions.id
+        AND ps.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    )
+  );
+
+REVOKE INSERT, UPDATE, DELETE ON platform_plan_versions FROM app_user;
+GRANT SELECT ON platform_plan_versions TO app_user;
+
+-- A published version is immutable. Commercial changes require a new version;
+-- retiring a version does not rewrite the terms existing customers accepted.
+CREATE OR REPLACE FUNCTION protect_platform_plan_version_terms()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  IF OLD.status <> 'draft' AND (
+    NEW.code IS DISTINCT FROM OLD.code
+    OR NEW.version IS DISTINCT FROM OLD.version
+    OR NEW.name IS DISTINCT FROM OLD.name
+    OR NEW.description IS DISTINCT FROM OLD.description
+    OR NEW.currency IS DISTINCT FROM OLD.currency
+    OR NEW.base_price_minor IS DISTINCT FROM OLD.base_price_minor
+    OR NEW.included_subscribers IS DISTINCT FROM OLD.included_subscribers
+    OR NEW.billing_interval IS DISTINCT FROM OLD.billing_interval
+    OR NEW.entitlements IS DISTINCT FROM OLD.entitlements
+  ) THEN
+    RAISE EXCEPTION 'Published platform plan versions are immutable; create a new version';
+  END IF;
+
+  IF OLD.status = 'retired' AND NEW.status <> 'retired' THEN
+    RAISE EXCEPTION 'A retired platform plan version cannot be reactivated';
+  END IF;
+
+  IF OLD.status = 'active' AND NEW.status NOT IN ('active', 'retired') THEN
+    RAISE EXCEPTION 'An active platform plan version can only remain active or be retired';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS platform_plan_versions_immutable_terms
+  ON platform_plan_versions;
+CREATE TRIGGER platform_plan_versions_immutable_terms
+  BEFORE UPDATE ON platform_plan_versions
+  FOR EACH ROW
+  EXECUTE FUNCTION protect_platform_plan_version_terms();
+
+-- New subscriptions can only attach to a currently published plan version.
+-- Existing subscriptions retain access to their retired version.
+CREATE OR REPLACE FUNCTION require_active_platform_plan_version()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+DECLARE
+  selected_status text;
+BEGIN
+  SELECT status INTO selected_status
+  FROM platform_plan_versions
+  WHERE id = NEW.plan_version_id;
+
+  IF selected_status IS DISTINCT FROM 'active' THEN
+    RAISE EXCEPTION 'A platform subscription requires an active plan version';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS platform_subscriptions_require_active_plan
+  ON platform_subscriptions;
+CREATE TRIGGER platform_subscriptions_require_active_plan
+  BEFORE INSERT OR UPDATE OF plan_version_id ON platform_subscriptions
+  FOR EACH ROW
+  EXECUTE FUNCTION require_active_platform_plan_version();
