@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { withIdentity, withToken } from "@/lib/db";
+import { withIdentity, withToken, type TenantClient } from "@/lib/db";
 
 const HANDOFF_PURPOSE = "native_handoff";
 const HANDOFF_TTL_MS = 2 * 60 * 1000;
@@ -64,11 +64,6 @@ export async function createNativeHandoff(input: {
   return code;
 }
 
-/**
- * Atomically consumes a short-lived handoff code and creates a fresh,
- * revocable Tenvik session. The raw session token is returned only once to
- * the native client over HTTPS; only its SHA-256 hash is stored in Postgres.
- */
 export async function exchangeNativeHandoff(input: {
   code: string;
   verifier: string;
@@ -76,6 +71,23 @@ export async function exchangeNativeHandoff(input: {
   userAgent: string | null;
   ipAddress: string | null;
 }): Promise<{ token: string; expiresAt: Date; tenantId: string | null } | null> {
+  return exchangeNativeHandoffWith(input, withToken);
+}
+
+/**
+ * Atomically consumes a short-lived handoff code and creates a fresh,
+ * revocable Tenvik session. The raw session token is returned only once to
+ * the native client over HTTPS; only its SHA-256 hash is stored in Postgres.
+ */
+type NativeTokenRunner = <T>(tokenHash: string, fn: (tx: TenantClient) => Promise<T>) => Promise<T>;
+
+export async function exchangeNativeHandoffWith(input: {
+  code: string;
+  verifier: string;
+  state: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+}, runWithToken: NativeTokenRunner): Promise<{ token: string; expiresAt: Date; tenantId: string | null } | null> {
   if (
     !/^[A-Za-z0-9_-]{43,128}$/.test(input.code) ||
     !/^[A-Za-z0-9._~-]{43,128}$/.test(input.verifier) ||
@@ -90,7 +102,7 @@ export async function exchangeNativeHandoff(input: {
   const tokenHash = sha256(input.code);
   const now = new Date();
 
-  return withToken(tokenHash, async (tx) => {
+  return runWithToken(tokenHash, async (tx) => {
     const handoff = await tx.identityToken.findFirst({
       where: {
         tokenHash,
