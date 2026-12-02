@@ -27,6 +27,7 @@
       "target": [
         "nsis"
       ],
+      "artifactName": "Tenvik-Windows-x64-v${version}.${ext}",
       "icon": "../public/android-chrome-512x512.png"
     },
     "nsis": {
@@ -39,6 +40,7 @@
       "target": [
         "AppImage"
       ],
+      "artifactName": "Tenvik-Linux-x64-v${version}.${ext}",
       "icon": "../public/android-chrome-512x512.png",
       "category": "Network"
     },
