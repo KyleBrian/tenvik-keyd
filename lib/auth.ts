@@ -40,20 +40,12 @@
  * expiry.
  */
 
-import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
-import { promisify } from "node:util";
+import { randomBytes, createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "./db";
 import type { StaffRole } from "./routes";
 
-const scryptAsync = promisify(scrypt) as (
-  password: string,
-  salt: string,
-  keylen: number,
-) => Promise<Buffer>;
-
-const KEYLEN = 64;
 const SESSION_COOKIE = "isp_session";
 const SESSION_TTL_DAYS = 14;
 
@@ -94,29 +86,6 @@ export interface StaffSession {
   role: StaffRole;
   tenantName: string;
   sessionId: string;
-}
-
-/** Hash a password with a random salt. Output format: scrypt$salt$hash. */
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString("hex");
-  const derived = await scryptAsync(password, salt, KEYLEN);
-  return `scrypt$${salt}$${derived.toString("hex")}`;
-}
-
-/** Constant-time password verification. Returns false on any malformed input. */
-export async function verifyPassword(
-  password: string,
-  stored: string,
-): Promise<boolean> {
-  const parts = stored.split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-
-  const [, salt, expectedHex] = parts;
-  const derived = await scryptAsync(password, salt, KEYLEN);
-  const expected = Buffer.from(expectedHex, "hex");
-
-  if (expected.length !== derived.length) return false;
-  return timingSafeEqual(derived, expected);
 }
 
 function hashToken(token: string): string {

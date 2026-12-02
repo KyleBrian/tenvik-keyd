@@ -8,16 +8,14 @@
  * and the account area, at the width a GitHub README is read at.
  *
  * The console pages need a session, so the script signs in once through
- * the API and reuses the cookie for every shot — the same way
- * `shoot-console.mjs` does it, and for the same reason: the sign-in form
- * is not the only thing on the login page, so a click on the wrong button
- * silently produces a gallery of sign-in screens.
+ * Auth0's hosted login and reuses the session for every shot.
  *
  *   node scripts/shoot-readme.mjs
  */
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { signIn } from "./lib/sign-in.mjs";
 
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = process.env.SHOT_OUT ?? "artifacts/readme";
@@ -76,15 +74,7 @@ async function shoot(auth) {
   });
 
   if (auth) {
-    const response = await context.request.post(`${BASE}/api/auth/login`, {
-      form: { email: EMAIL, password: PASSWORD },
-      maxRedirects: 0,
-    });
-    if (![302, 303, 200].includes(response.status())) {
-      console.warn(
-        `  sign-in returned ${response.status()} — the console shots may be the login page`,
-      );
-    }
+    await signIn(context, BASE, { email: EMAIL, password: PASSWORD });
   }
 
   for (const shot of SHOTS.filter((s) => Boolean(s.auth) === auth)) {

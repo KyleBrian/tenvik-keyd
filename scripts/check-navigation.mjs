@@ -21,6 +21,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { signIn } from "./lib/sign-in.mjs";
 
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = "artifacts/navigation";
@@ -53,13 +54,7 @@ for (const size of WIDTHS) {
     viewport: { width: size.width, height: size.height },
   });
 
-  const response = await context.request.post(`${BASE}/api/auth/login`, {
-    form: { email: EMAIL, password: PASSWORD },
-    maxRedirects: 0,
-  });
-  if (![302, 303, 200].includes(response.status())) {
-    console.warn(`  sign-in returned ${response.status()}`);
-  }
+  await signIn(context, BASE, { email: EMAIL, password: PASSWORD });
 
   const page = await context.newPage();
   await page.goto(`${BASE}${PAGE}`, { waitUntil: "networkidle" });

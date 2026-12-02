@@ -108,52 +108,6 @@ export function normaliseEmail(email: string): string {
 }
 
 /**
- * The credential, for a sign-in.
- *
- * This is the ONLY function that returns a password hash, and it is
- * called from exactly one place: the sign-in route. It returns the
- * identity the address belongs to and the one hash stored against it.
- *
- * There is no "or the hash on any of my staff rows" here, and there
- * cannot be: the credential is on the identity, once.
- */
-export async function credentialForEmail(
-  email: string,
-): Promise<{
-  identityId: string;
-  email: string;
-  fullName: string;
-  phone: string | null;
-  passwordHash: string | null;
-  hasPassword: boolean;
-} | null> {
-  const normalised = normaliseEmail(email);
-  if (normalised.length === 0) return null;
-
-  const identity = await getPrisma().identity.findUnique({
-    where: { email: normalised },
-    select: {
-      id: true,
-      email: true,
-      fullName: true,
-      phone: true,
-      passwordHash: true,
-    },
-  });
-
-  if (!identity) return null;
-
-  return {
-    identityId: identity.id,
-    email: identity.email,
-    fullName: identity.fullName,
-    phone: identity.phone,
-    passwordHash: identity.passwordHash,
-    hasPassword: identity.passwordHash !== null,
-  };
-}
-
-/**
  * Find the identity by email, with its organisations.
  *
  * The email is matched case-insensitively, because an operator typed
@@ -344,9 +298,8 @@ export async function staffFor(
 /**
  * Create an identity, or return the existing identity's id.
  *
- * Used by trusted internal flows that need to attach an identity to an
- * organisation. Public signup uses registerIdentity(), which refuses an
- * existing email rather than changing its password.
+ * Used by the sign-in bridge and by flows that attach an identity to an
+ * organisation. Auth0 owns the credential, so nothing here sets a password.
  *
  * The lookup is by the NORMALISED email, and the write is the
  * normalised email, so the unique constraint on identities.email

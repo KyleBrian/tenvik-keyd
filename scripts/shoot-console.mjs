@@ -10,6 +10,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { signIn } from "./lib/sign-in.mjs";
 
 const BASE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
 const OUT = "artifacts/console";
@@ -44,21 +45,9 @@ for (const size of SIZES) {
     viewport: { width: size.width, height: size.height },
   });
 
-  // Sign in once per context: the session cookie is what the console
-  // reads, and without it every shot is the sign-in page.
-  //
-  // The sign-in is done through the API rather than by filling the form,
-  // because the form is not the only thing on the login page and a click
-  // on the wrong button silently produces a page full of sign-in shots.
-  const response = await context.request.post(`${BASE}/api/auth/login`, {
-    form: { email: EMAIL, password: PASSWORD },
-    maxRedirects: 0,
-  });
-  if (![302, 303, 200].includes(response.status())) {
-    console.warn(
-      `  sign-in returned ${response.status()} — the shots may be the login page`,
-    );
-  }
+  // The session cookie is what the console reads, and without it every
+  // shot is the sign-in page.
+  await signIn(context, BASE, { email: EMAIL, password: PASSWORD });
 
   for (const shot of SHOTS) {
     const page = await context.newPage();

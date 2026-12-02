@@ -55,6 +55,15 @@ export async function GET(req: Request) {
     email,
     fullName: user.name ?? email,
   });
+
+  const identity = await getPrisma().identity.findUnique({
+    where: { id: identityId },
+    select: { phone: true },
+  });
+  if (!identity?.phone) {
+    return seeOther(new URL("/onboarding/phone", req.url));
+  }
+
   const ctx = await requestContext();
 
   const organisations = await organisationsFor(identityId);

@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { apiIdentity } from "@/lib/auth";
-import { verifyPassword } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
+import { normaliseEmail } from "@/lib/identity";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  password: z.string().min(1),
+  confirmEmail: z.string(),
 });
 
 /**
@@ -22,11 +22,11 @@ const Body = z.object({
  * and their ledger, because those belong to the organisation and not to
  * the person who was working in it.
  *
- * WHY IT ASKS FOR THE PASSWORD
+ * WHY IT ASKS YOU TO TYPE YOUR EMAIL
  *
- * Because somebody who finds an unlocked browser must not be able to
- * destroy the account. And because the password is the credential: if
- * you have it, you are the person.
+ * Somebody who finds an unlocked browser must not be able to destroy the
+ * account with one click. The live session proves who is asking; typing
+ * the address proves it was a deliberate choice.
  *
  * WHY IT REFUSES WHEN YOU ARE THE LAST ADMINISTRATOR
  *
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(body);
   if (!parsed.success) {
     return json(
-      { error: "invalid_request", message: "Enter your password." },
+      { error: "invalid_request", message: "Type your email address to confirm." },
       { status: 400 },
     );
   }
@@ -63,25 +63,17 @@ export async function POST(request: Request) {
 
   const identity = await prisma.identity.findUnique({
     where: { id: session.identityId },
-    select: { id: true, email: true, passwordHash: true },
+    select: { id: true, email: true },
   });
 
   if (!identity) {
     return json({ error: "unauthorised" }, { status: 401 });
   }
 
-  if (!identity.passwordHash) {
+  if (normaliseEmail(parsed.data.confirmEmail) !== identity.email) {
     return json(
-      { error: "invalid_request", message: "That account has no password." },
+      { error: "invalid_request", message: "That is not your email address." },
       { status: 400 },
-    );
-  }
-
-  const ok = await verifyPassword(parsed.data.password, identity.passwordHash);
-  if (!ok) {
-    return json(
-      { error: "forbidden", message: "That is not your password." },
-      { status: 403 },
     );
   }
 
@@ -137,12 +129,6 @@ export async function POST(request: Request) {
 
     await tx.identity.delete({ where: { id: identity.id } });
   });
-
-  // The audit row was written inside the transaction above, before the
-  // identity was deleted — a row that names a person who no longer
-  // exists is the only record that they ever did. Writing another one
-  // here would fail: the row names the identity, and the identity is
-  // gone.
 
   return json({ ok: true, deleted: true });
 }

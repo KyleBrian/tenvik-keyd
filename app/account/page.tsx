@@ -3,7 +3,6 @@ import Link from "next/link";
 import { requireIdentity } from "@/lib/auth";
 import { organisationSummaries } from "@/lib/organisations";
 import { getPrisma } from "@/lib/db";
-import { PasswordForm } from "./password-form";
 import { EmailForm } from "./email-form";
 import { SessionList } from "./session-list";
 import { LeaveOrganisation } from "./leave-organisation";
@@ -18,16 +17,11 @@ export const metadata: Metadata = {
 /**
  * The account.
  *
- * THE CREDENTIAL HAS A HOME
+ * THE ACCOUNT IS PLATFORM-LEVEL
  *
- * The password lives on the identity, so the things that change it are
- * platform-level, not per-organisation: change the password, change
- * the address, list the sessions, leave an organisation.
- *
- * Before this page existed there was nowhere to do any of that. The
- * only way to change a password was the forgotten-password flow, which
- * needs the email — and a person who had simply forgotten it was stuck
- * behind a mail round trip that looked like a bug.
+ * Sign-in belongs to Auth0, so what remains here is what belongs to the
+ * person rather than to an organisation: the address, the phone, the
+ * sessions, and leaving an organisation.
  *
  * IT IS NOT THE CONSOLE
  *
@@ -73,7 +67,7 @@ export default async function AccountPage() {
         Your account.
       </h1>
       <p className="mt-1.5 text-[13px] text-zinc-500">
-        One account, one password, and every organisation you operate.
+        One account, and every organisation you operate.
       </p>
 
       <section className="mt-8 rounded-panel border border-zinc-800 bg-zinc-900">
@@ -101,19 +95,6 @@ export default async function AccountPage() {
             <dd className="mt-0.5 text-zinc-100">{identity?.phone ?? "—"}</dd>
           </div>
         </dl>
-      </section>
-
-      <section className="mt-6 rounded-panel border border-zinc-800 bg-zinc-900">
-        <div className="border-b border-zinc-800 px-5 py-4">
-          <h2 className="text-[15px] font-semibold text-zinc-50">Password</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            One password, for every organisation. Changing it signs you out
-            everywhere.
-          </p>
-        </div>
-        <div className="p-5">
-          <PasswordForm />
-        </div>
       </section>
 
       <section className="mt-6 rounded-panel border border-zinc-800 bg-zinc-900">
@@ -162,8 +143,8 @@ export default async function AccountPage() {
             Your organisations
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            Leaving an organisation removes your access to it. Your password
-            is untouched, and your other organisations are unaffected.
+            Leaving an organisation removes your access to it. Your other
+            organisations are unaffected.
           </p>
         </div>
         <div className="p-5">
