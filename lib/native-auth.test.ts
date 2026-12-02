@@ -38,7 +38,7 @@ function createFixture(options: {
   const tx = {
     identityToken: {
       async findFirst() {
-        if (usedAt || revokedAt || (options.expiresAt ?? new Date(Date.now() + 60_000)) <= new Date()) {
+        if (usedAt || revokedAt || (options.expiresAt ?? new Date(Date.now() + 60_000)).getTime() <= Date.now()) {
           return null;
         }
         return { id: "handoff-1", identityId, payload };
