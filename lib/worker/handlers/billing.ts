@@ -54,6 +54,7 @@ import {
   syncSubscriptionToRadius,
 } from "@/lib/radius/sync";
 import { appUrlFor } from "@/lib/app-url";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 // ---------------------------------------------------------------------------
 // Payload helpers
@@ -941,6 +942,19 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const data: Prisma.SubscriptionUpdateInput = { status: "active" };
     if (subscription.endedAt) data.endedAt = null;
+
+    // A prepaid hotspot window begins when payment settles, not when the
+    // customer first requested the M-Pesa prompt. The inline portal status
+    // route uses the same pending-only transition, so the two paths race
+    // safely and cannot extend the packet on repeated polls.
+    if (subscription.accessType === "hotspot" && subscription.status === "pending") {
+      const period = hotspotAccessPeriod(
+        new Date(),
+        subscription.plan.validityDays,
+      );
+      data.currentPeriodStart = period.start;
+      data.currentPeriodEnd = period.end;
+    }
 
     const reason = metadataString(intent.metadata, "reason");
     if (subscription.isTrial && reason === "trial_conversion") {
