@@ -6,7 +6,9 @@
 #   3. the schema is on the database
 #   4. every tenant-scoped table really has row-level security
 #   5. the public pages publish nothing they should not
-#   6. a signup works, and a broken database is reported clearly
+#   6. the app builds
+#   7. sign-in is handed to Auth0, nothing accepts a password, and a broken
+#      database is reported clearly
 set -uo pipefail
 
 # The gate runs against the checkout it lives in, wherever that checkout is.
@@ -151,29 +153,26 @@ else
   bad "next build"; tail -20 /tmp/gate-build.log
 fi
 
-step "7. the live behaviour"
+step "7. the live behaviour: Auth0 is the only sign-in"
 GOOD=3200
 BAD=3201
 
-# The sign-up creates a real tenant, so the email has to be different on
-# every run. A fixed address means the second run of the gate against the
-# same database fails with "that email is already registered" — and a gate
-# that only passes the first time it is run is a gate nobody trusts.
-RUN_ID=$(date +%s)
-GATE_PASSWORD=$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('base64url'))")
+# The platform does not check passwords. Auth0 does, and the platform only
+# trusts a verified Auth0 profile. These checks prove that sign-in is handed
+# to Auth0, that nothing the platform still serves accepts a password, and
+# that a broken database is reported clearly.
+for variable in AUTH0_DOMAIN AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET AUTH0_SECRET; do
+  if [ -z "${!variable:-}" ]; then bad "$variable is not set, so Auth0 cannot be reached"; fi
+done
+AUTH0_HOST="${AUTH0_DOMAIN#https://}"
+AUTH0_HOST="${AUTH0_HOST%/}"
 
-# The wrong-password URL is derived from the real connection string rather
-# than written out by hand. A hardcoded one tests a different database than
-# the one the build just used, and if that database does not exist the test
-# fails for the wrong reason — which is the worst kind of gate failure,
-# because it looks like a real failure.
-#
-# The broken server has to be broken under BOTH names. The Prisma schema
-# reads POSTGRES_PRISMA_URL, and the scripts in this folder speak about
-# DATABASE_URL. Injecting the wrong URL under one of them leaves the app
-# reading the good one — so the "broken database" server was talking to a
-# perfectly healthy database, and the two checks below passed for the wrong
-# reason. A negative test that cannot go negative is not a test.
+# The broken-database server has to be broken under BOTH names. The Prisma
+# schema reads POSTGRES_PRISMA_URL, and the scripts in this folder speak
+# about DATABASE_URL. Injecting the wrong URL under one of them leaves the app
+# reading the good one, and a negative test that cannot go negative is not a
+# test. The URL is derived from the real connection string so the failure is
+# about the password, not about a database that does not exist.
 BAD_DATABASE_URL=$(node -e '
 const u = new URL(process.env.POSTGRES_PRISMA_URL || process.env.DATABASE_URL);
 u.password = "WRONG-PASSWORD";
@@ -187,168 +186,108 @@ process.stdout.write(u.toString());
 
 # A server left over from an earlier run would still be holding the port,
 # and the gate would then be testing THAT server instead of this build.
-# The gate has to be the thing it says it is.
-#
-# `fuser` is used because `ss` is not installed everywhere, and a cleanup
-# step that silently does nothing is a cleanup step that is not there.
 for port in $GOOD $BAD; do
   fuser -k "${port}/tcp" >/dev/null 2>&1 || true
 done
 sleep 2
 
-( "$BIN/next" start -p $GOOD >/tmp/gate-good.log 2>&1 & echo $! >/tmp/gate-good.pid )
-( POSTGRES_PRISMA_URL="$BAD_DATABASE_URL" DATABASE_URL="$BAD_DATABASE_URL" \
+# The good server signs users in through Auth0 and builds its callback from
+# APP_BASE_URL, so that is pointed at this server rather than production.
+( APP_BASE_URL="http://localhost:$GOOD" "$BIN/next" start -p $GOOD >/tmp/gate-good.log 2>&1 & echo $! >/tmp/gate-good.pid )
+( POSTGRES_PRISMA_URL="$BAD_DATABASE_URL" DATABASE_URL="$BAD_DATABASE_URL" APP_BASE_URL="http://localhost:$BAD" \
   "$BIN/next" start -p $BAD >/tmp/gate-bad.log 2>&1 & echo $! >/tmp/gate-bad.pid )
 sleep 14
 
-code=$(curl -s -o /tmp/gate-reg.txt -w "%{http_code}" -D /tmp/gate-reg.hdr \
-  -c /tmp/gate-good.cookies \
-  -X POST "http://localhost:$GOOD/api/auth/register" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
-  --data-urlencode "phone=+254700000001" --max-time 45)
-regloc=$(grep -i "^location:" /tmp/gate-reg.hdr | tr -d '\r' | awk '{print $2}')
+status_of() { curl -s -o /tmp/gate-probe.body -w "%{http_code}" --max-time 45 "$@"; }
+location_of() { curl -s -o /dev/null -D - --max-time 45 "$@" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}'; }
 
-# 303, NOT 307.
-#
-# The two differ in one way and it is the one that matters: 307 tells the
-# browser to repeat the POST at the new address, so the page the operator
-# lands on is a form submission. Reloading it raises "Confirm form
-# resubmission", and Forward after Back re-submits the form — which on this
-# endpoint means a second registration attempt.
-#
-# This gate checked for 307, so it was asserting the bug. The assertion is
-# also checked for the absence of 307 by name, because "the signup worked"
-# and "the signup left the operator on a page they can reload" are different
-# claims and the second one is the one users notice.
-# The signup creates the PERSON, and lands on the organisation home.
-#
-# It does not create an organisation any more: an organisation is created
-# by the person, at /organisations, and that is the only path that writes
-# a membership. So the signup lands somewhere with no organisation in it,
-# which is a real state and has to work.
-if [ "$code" = "303" ] && case "$regloc" in */organisations*) true ;; *) false ;; esac; then
-  ok "signup creates the account and signs them in (303, so the landing page is a GET)"
-elif [ "$code" = "303" ]; then
-  bad "signup answered 303 but landed on '$regloc' instead of the organisation home"
-elif [ "$code" = "307" ]; then
-  bad "signup answered 307 — the browser will re-POST and Back/Forward will misbehave"
-else
-  bad "signup returned $code"
-fi
-
-# The organisation home has to render for somebody with no organisation.
-#
-# The gate checked that a signup SUCCEEDED and redirected. It never loaded
-# the page the redirect lands on — and every operator page was returning a
-# 500, because getSession() called a third-party auth() unconditionally and
-# it throws when its middleware is not installed. The gate was green the
-# whole time. (That provider is gone; the rule stays.)
-SESSION_COOKIE=$(awk '$6=="isp_session"{print $7}' /tmp/gate-good.cookies | tail -1)
-code=$(curl -s -o /tmp/gate-orgs.txt -w "%{http_code}" \
-  -H "Cookie: isp_session=$SESSION_COOKIE" \
-  --max-time 45 "http://localhost:$GOOD/organisations")
-if [ "$code" = "200" ]; then
-  ok "the organisation home renders for a new account"
-else
-  bad "the organisation home answered $code for a signed-in account"; head -c 300 /tmp/gate-orgs.txt; echo
-fi
-
-# The console has to REFUSE a session with no organisation.
-#
-# A tenant-less session may list its organisations, create one and accept
-# an invitation. It may not read tenant-scoped data, and the console is
-# where that rule is enforced. If the console answers 200 here, the
-# strictness has been loosened.
-code=$(curl -s -o /tmp/gate-noconsole.txt -w "%{http_code}" \
-  -H "Cookie: isp_session=$SESSION_COOKIE" \
-  --max-time 45 "http://localhost:$GOOD/dashboard")
-case "$code" in
-  30*) ok "the console refuses a session with no organisation" ;;
-  *) bad "the console answered $code for a session with no organisation — it must refuse it" ;;
-esac
-
-# Creating an organisation has to work.
-code=$(curl -s -o /tmp/gate-neworg.json -w "%{http_code}" \
-  -X POST "http://localhost:$GOOD/api/organisations" \
-  -H "Cookie: isp_session=$SESSION_COOKIE" \
-  -H "Content-Type: application/json" \
-  --data '{"name":"Gate Check ISP"}' --max-time 45)
-GATE_TENANT=$(grep -o '"tenantId":"[^"]*"' /tmp/gate-neworg.json | cut -d'"' -f4)
-if [ "$code" = "201" ] && [ -n "$GATE_TENANT" ]; then
-  ok "creating an organisation works"
-else
-  bad "creating an organisation answered $code"; head -c 300 /tmp/gate-neworg.json; echo
-fi
-
-# And entering it has to work — that is the switch, which mints a new
-# session pinned to the organisation.
-code=$(curl -s -o /tmp/gate-switch.txt -w "%{http_code}" \
-  -c /tmp/gate-entered.cookies \
-  -X POST "http://localhost:$GOOD/api/auth/switch-organisation" \
-  -H "Cookie: isp_session=$SESSION_COOKIE" \
-  -H "Content-Type: application/json" \
-  --data "{\"tenantId\":\"$GATE_TENANT\"}" --max-time 45)
-if [ "$code" = "200" ]; then
-  ok "entering an organisation works"
-else
-  bad "entering an organisation answered $code"; head -c 300 /tmp/gate-switch.txt; echo
-fi
-
-# And the dashboard has to render once they are inside one.
-ENTERED_COOKIE=$(awk '$6=="isp_session"{print $7}' /tmp/gate-entered.cookies | tail -1)
-code=$(curl -s -o /tmp/gate-dash.txt -w "%{http_code}" \
-  -H "Cookie: isp_session=$ENTERED_COOKIE" \
-  --max-time 45 "http://localhost:$GOOD/dashboard")
-if [ "$code" = "200" ]; then
-  ok "the dashboard renders for a new operator"
-else
-  bad "the dashboard answered $code for a signed-in operator"; head -c 300 /tmp/gate-dash.txt; echo
-fi
-
-# A new operator has no router yet. The sign-in has to land on the step
-# that connects one, because an empty dashboard tells a new operator
-# nothing about what to do next.
-loc=$(curl -s -o /dev/null -D - -c /tmp/gate-flow.cookies \
-  -X POST "http://localhost:$GOOD/api/auth/login" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
-  --max-time 45 | grep -i "^location:" | tr -d '\r' | awk '{print $2}')
+# Sign-in is Auth0's. The platform's own /auth/login must hand the visitor to
+# Auth0's hosted authorise endpoint, and sign-up must reach Auth0's sign-up
+# screen. If either goes anywhere else, the platform is handling credentials
+# again.
+loc=$(location_of "http://localhost:$GOOD/auth/login")
 case "$loc" in
-  */dashboard/network*) ok "a new operator lands on the router step" ;;
-  *) bad "a new operator landed on '$loc' instead of the router step" ;;
+  "https://$AUTH0_HOST/authorize"*) ok "sign-in hands the visitor to Auth0" ;;
+  *) bad "sign-in went to '$loc' instead of Auth0" ;;
 esac
+
+loc=$(location_of "http://localhost:$GOOD/auth/login?screen_hint=signup")
+case "$loc" in
+  *"screen_hint=signup"*) ok "sign-up reaches Auth0's sign-up screen" ;;
+  *) bad "sign-up went to '$loc' instead of Auth0's sign-up screen" ;;
+esac
+
+# Sign-out ends the Auth0 session too, not only the platform cookie. Otherwise
+# the next sign-in silently reuses the previous account.
+loc=$(location_of "http://localhost:$GOOD/auth/logout")
+case "$loc" in
+  "https://$AUTH0_HOST/v2/logout"*) ok "sign-out ends the Auth0 session as well" ;;
+  *) bad "sign-out went to '$loc' instead of Auth0's logout" ;;
+esac
+
+# The password endpoints are gone. Their route files must not exist, and the
+# running server must not answer a password POST with anything that signs in.
+if [ ! -e app/api/auth/login/route.ts ] && [ ! -e app/api/auth/register/route.ts ]; then
+  ok "the password sign-in and sign-up routes are removed from the source"
+else
+  bad "a password sign-in or sign-up route still exists in the source"
+fi
+for route in login register; do
+  code=$(status_of -X POST "http://localhost:$GOOD/api/auth/$route")
+  case "$code" in
+    404) ok "POST /api/auth/$route no longer exists" ;;
+    *) bad "POST /api/auth/$route answered $code" ;;
+  esac
+done
+
+# The sign-in page offers Auth0 and no password field.
+code=$(status_of "http://localhost:$GOOD/login")
+if [ "$code" = "200" ] && ! grep -qi 'type="password"' /tmp/gate-probe.body; then
+  ok "the sign-in page renders with no password field"
+else
+  bad "the sign-in page answered $code or still has a password field"
+fi
+
+# Protected pages send a signed-out visitor to sign-in.
+loc=$(location_of "http://localhost:$GOOD/organisations")
+case "$loc" in
+  */login*) ok "a signed-out visitor is sent to sign-in" ;;
+  *) bad "a signed-out visitor to /organisations was sent to '$loc'" ;;
+esac
+
+# The bridge turns a verified Auth0 sign-in into the platform session. With no
+# Auth0 session it must refuse, not create one.
+loc=$(location_of "http://localhost:$GOOD/api/auth/bridge")
+case "$loc" in
+  */login*) ok "the bridge refuses a visitor Auth0 has not signed in" ;;
+  *) bad "the bridge sent a visitor with no Auth0 session to '$loc'" ;;
+esac
+
+# Signed-in pages (organisation home, dashboard, phone step) need a real Auth0
+# session, which a headless gate cannot create without a user's mailbox. They
+# are covered by the browser run of sign-up, email verification, sign-in and
+# sign-out, not by this gate.
+skip "signed-in pages: need a real Auth0 session (browser flow covers them)"
 
 # The customer portal has to load for a subscriber. It shares the root
 # layout with everything else, so anything that breaks the layout breaks
 # the portal — and a portal that returns 500 is a portal nobody can pay
 # their bill through.
-code=$(curl -s -o /tmp/gate-portal.txt -w "%{http_code}" \
-  --max-time 45 "http://localhost:$GOOD/portal/login")
+code=$(status_of "http://localhost:$GOOD/portal/login")
 if [ "$code" = "200" ]; then
   ok "the customer portal loads"
 else
-  bad "the customer portal answered $code"; head -c 300 /tmp/gate-portal.txt; echo
+  bad "the customer portal answered $code"; head -c 300 /tmp/gate-probe.body; echo
 fi
 
-code=$(curl -s -o /tmp/gate-badreg.txt -w "%{http_code}" -X POST "http://localhost:$BAD/api/auth/register" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "organisation=Gate Check ISP" --data-urlencode "yourName=Gate Admin" \
-  --data-urlencode "email=gate+$RUN_ID@example.com" --data-urlencode "password=$GATE_PASSWORD" \
-  --data-urlencode "phone=+254700000001" --max-time 45)
-if [ "$code" = "503" ] && grep -q "credentials_rejected" /tmp/gate-badreg.txt; then
-  ok "a broken database answers 503 and says why (not 500 with an empty body)"
-else
-  bad "a broken database answered $code"
-  head -c 300 /tmp/gate-badreg.txt; echo
-fi
-
-code=$(curl -s -o /tmp/gate-diag.txt -w "%{http_code}" "http://localhost:$BAD/api/diagnostic" --max-time 30)
+# A broken database answers 503 and names the failure, rather than 500 with
+# an empty body. The diagnostic endpoint is the owner's view of the same
+# failure.
+code=$(status_of "http://localhost:$BAD/api/diagnostic")
 if [ "$code" = "404" ]; then ok "the diagnostic endpoint is closed without the token"; else bad "diagnostics answered $code without a token"; fi
 
-code=$(curl -s -o /tmp/gate-diag2.txt -w "%{http_code}" -H "x-diagnostic-token: $DIAGNOSTIC_TOKEN" "http://localhost:$BAD/api/diagnostic" --max-time 30)
-if [ "$code" = "503" ] && grep -q "credentials_rejected" /tmp/gate-diag2.txt; then
+code=$(status_of -H "x-diagnostic-token: $DIAGNOSTIC_TOKEN" "http://localhost:$BAD/api/diagnostic")
+if [ "$code" = "503" ] && grep -q "credentials_rejected" /tmp/gate-probe.body; then
   ok "the diagnostic endpoint names the failure for the owner"
 else
   bad "the diagnostic endpoint answered $code"
