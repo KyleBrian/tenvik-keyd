@@ -19,13 +19,13 @@ import {
   type DispatchSummary,
   type NotificationStore,
 } from "@/lib/notifications/dispatcher";
-import { createAfricasTalkingSender } from "@/lib/notifications/providers/africas-talking";
+import { createPrimaryNotificationSender } from "@/lib/notifications/providers/primary";
 import type { NotificationSender } from "@/lib/notifications/types";
 
 export const DISPATCH_NOTIFICATIONS_JOB = "dispatch_notifications";
 
 export interface DispatchNotificationsOptions {
-  /** The provider. Defaults to Africa's Talking, configured from the environment. */
+  /** The provider. Defaults to Mobile Sasa for SMS; Africa's Talking remains the WhatsApp provider. */
   sender?: NotificationSender;
   /** Where the rows live. Defaults to the database. */
   store?: NotificationStore;
@@ -46,7 +46,7 @@ export async function dispatchNotificationsJob(
   ctx: JobContext,
   options: DispatchNotificationsOptions = {},
 ): Promise<JobResult> {
-  const sender = options.sender ?? createAfricasTalkingSender();
+  const sender = options.sender ?? createPrimaryNotificationSender();
 
   const summary: DispatchSummary = await dispatchNotifications({
     tenantId: ctx.tenantId,
