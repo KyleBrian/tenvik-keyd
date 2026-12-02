@@ -359,6 +359,25 @@ export async function writeAudit(
   entityId?: string | null,
   payload?: AuditPayload,
 ): Promise<void> {
+  // Null-tenant events are platform-level. Insert without RETURNING:
+  // only an allow-listed platform admin may SELECT these records.
+  if (!context.tenantId) {
+    const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before));
+    const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after));
+    await tx.$executeRaw`
+      INSERT INTO audit_logs (
+        tenant_id, actor_staff_id, actor_identity_id, actor_role,
+        action, entity, entity_id, before, after, ip, user_agent, request_id
+      ) VALUES (
+        NULL, ${context.actorStaffId}::uuid, ${context.actorIdentityId}::uuid,
+        ${context.actorRole}, ${action}, ${entity}, ${entityId ?? null},
+        ${before}::jsonb, ${after}::jsonb, ${context.ip},
+        ${context.userAgent}, ${context.requestId}
+      )
+    `;
+    return;
+  }
+
   await tx.auditLog.create({
     data: {
       tenantId: context.tenantId,
@@ -376,7 +395,6 @@ export async function writeAudit(
     },
   });
 }
-
 /**
  * Write an audit row in its own transaction.
  *
