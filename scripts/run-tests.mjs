@@ -1,0 +1,48 @@
+import { existsSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
+
+function collectTests(directory, pattern, found = []) {
+  if (!existsSync(directory)) return found;
+
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = resolve(directory, entry.name);
+    if (entry.isDirectory()) {
+      collectTests(path, pattern, found);
+    } else if (entry.isFile() && pattern.test(entry.name)) {
+      found.push(path);
+    }
+  }
+
+  return found;
+}
+
+function run(command, args, label) {
+  const result = spawnSync(command, args, { stdio: "inherit" });
+  if (result.error) {
+    console.error(`Unable to start ${label}:`, result.error.message);
+    process.exit(1);
+  }
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+const typeScriptTests = collectTests("lib", /\.test\.ts$/).sort();
+const desktopTests = collectTests("desktop", /\.test\.cjs$/).sort();
+
+if (typeScriptTests.length === 0 && desktopTests.length === 0) {
+  console.error("No test files were discovered.");
+  process.exit(1);
+}
+
+if (typeScriptTests.length > 0) {
+  const tsxCli = resolve("node_modules", "tsx", "dist", "cli.mjs");
+  if (!existsSync(tsxCli)) {
+    console.error("tsx is not installed. Run pnpm install before testing.");
+    process.exit(1);
+  }
+  run(process.execPath, [tsxCli, "--test", ...typeScriptTests], "TypeScript tests");
+}
+
+if (desktopTests.length > 0) {
+  run(process.execPath, ["--test", ...desktopTests], "desktop tests");
+}
