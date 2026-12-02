@@ -192,7 +192,7 @@ export function createMobileSasaSender(options: {
 }
 
 function normalizeKenyanPhone(phone: string): string {
-  const digits = phone.replace(/\\D/g, "");
+  const digits = phone.replace(/[^0-9]/g, "");
 
   if (digits.startsWith("00") && digits.length > 2) return `+${digits.slice(2)}`;
   if (digits.length === 10 && digits.startsWith("0")) return `254${digits.slice(1)}`;
@@ -220,5 +220,5 @@ function safeMessage(
 ): string {
   const message = parsed?.message?.trim();
   if (message) return message.slice(0, 300);
-  return body.replace(/\\s+/g, " ").trim().slice(0, 300) || "unknown provider error";
+  return body.replace(/[ ]+/g, " ").trim().slice(0, 300) || "unknown provider error";
 }
