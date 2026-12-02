@@ -83,6 +83,22 @@ END $;
 -- Apply the retention boundary to the existing dataset as well as future rows.
 DELETE FROM login_attempts WHERE created_at < now() - interval '90 days';
 
+-- A deleted site has no live row to justify retaining its identifying
+-- snapshot. Keep the fact that an event occurred, but remove the orphaned
+-- site identifier and before/after payload from the audit trail.
+UPDATE audit_logs a
+   SET entity_id = NULL,
+       before = NULL,
+       after = NULL
+ WHERE a.entity = 'site'
+   AND a.tenant_id IS NOT NULL
+   AND a.entity_id IS NOT NULL
+   AND NOT EXISTS (
+     SELECT 1 FROM sites s
+      WHERE s.id::text = a.entity_id
+        AND s.tenant_id = a.tenant_id
+   );
+
 ALTER TABLE audit_logs DROP COLUMN IF EXISTS actor_email;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
