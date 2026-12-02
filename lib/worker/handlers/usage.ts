@@ -126,6 +126,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   try {
     if (url) {
       rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
+      await persistRadiusCounterSamples(ctx.tenantId, rows, now);
     } else {
       rows = await withTenant(ctx.tenantId, async (tx) => {
         const snapshots = await tx.networkSessionLog.findMany({
@@ -196,6 +197,73 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage).`,
   };
+}
+
+/**
+ * Persist the latest FreeRADIUS cumulative counters as immutable observations.
+ *
+ * A synthetic zero baseline at session start makes the first observed interval
+ * explicit and estimated. Later ingests add another observation; retries at
+ * the same timestamp are harmless because the sample key is unique.
+ */
+async function persistRadiusCounterSamples(
+  tenantId: string,
+  rows: readonly AccountingRow[],
+  sampledAt: Date,
+): Promise<void> {
+  const samples = rows.flatMap((row) => {
+    if (!row.username || !row.acctsessionid) return [];
+
+    const sourceKey = createHash("sha256")
+      .update([
+        row.nasipaddress ?? "",
+        row.acctsessionid,
+        row.username,
+        row.starttime.toISOString(),
+      ].join("\\0"))
+      .digest("hex");
+    const observedAt = row.stoptime ?? sampledAt;
+
+    return [
+      {
+        tenantId,
+        source: "radius",
+        sourceKey,
+        username: row.username,
+        nasAddress: row.nasipaddress,
+        sessionKey: row.acctsessionid,
+        sessionStartedAt: row.starttime,
+        sampledAt: row.starttime,
+        inputOctets: 0n,
+        outputOctets: 0n,
+        sessionSeconds: 0n,
+        isBaseline: true,
+      },
+      {
+        tenantId,
+        source: "radius",
+        sourceKey,
+        username: row.username,
+        nasAddress: row.nasipaddress,
+        sessionKey: row.acctsessionid,
+        sessionStartedAt: row.starttime,
+        sampledAt: observedAt,
+        inputOctets: row.acctinputoctets,
+        outputOctets: row.acctoutputoctets,
+        sessionSeconds: BigInt(Math.max(0, Math.floor(row.acctsessiontime))),
+        sessionEndedAt: row.stoptime,
+        isBaseline: false,
+      },
+    ];
+  });
+
+  if (samples.length === 0) return;
+  await withTenant(tenantId, async (tx) => {
+    await tx.usageCounterSample.createMany({
+      data: samples,
+      skipDuplicates: true,
+    });
+  });
 }
 
 /**
