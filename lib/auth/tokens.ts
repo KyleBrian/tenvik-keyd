@@ -41,7 +41,8 @@ export type TokenPurpose =
   | "password_reset"
   | "claim_password"
   | "verify_email"
-  | "change_email"
+  | "change_email_old"
+  | "change_email_new"
   | "delete_account_reauth"
   | "delete_account_confirm";
 
@@ -206,5 +207,36 @@ export async function revokeIdentityToken(
     });
 
     return result.count > 0;
+  });
+}
+
+
+/**
+ * Check whether one half of a two-mailbox email change has already been
+ * proven. The changeId in payload binds the old and new proofs to the same
+ * request; an older request can never be combined with a newer one.
+ */
+export async function hasConsumedIdentityToken(params: {
+  identityId: string;
+  purpose: Extract<TokenPurpose, "change_email_old" | "change_email_new">;
+  payload: string;
+}): Promise<boolean> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${params.identityId}, true)`;
+
+    const record = await tx.identityToken.findFirst({
+      where: {
+        identityId: params.identityId,
+        purpose: params.purpose,
+        payload: params.payload,
+        usedAt: { not: null },
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+
+    return Boolean(record);
   });
 }
