@@ -28,8 +28,11 @@ for (const icon of manifest.icons) {
 }
 
 const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
-assert.match(offlinePage, /form class="actions" method="get"/, "Mobile offline retry must submit to the current URL without inline JavaScript.");
-assert.doesNotMatch(offlinePage, /https:\/\/tenvik-keyd\.vercel\.app\//, "Mobile offline retry must not force users onto a different supported Tenvik host.");
+const offlineRetry = readFileSync(join("public", "offline.js"), "utf8");
+assert.match(offlinePage, /button id="retry"[^>]*type="button"/, "Browser retry must reload the original URL rather than submit an empty GET form.");
+assert.match(offlinePage, /href="https:\/\/tenvik-keyd\.vercel\.app\//, "The native error page must provide an explicit route back to the configured production host.");
+assert.match(offlinePage, /<script src="\/offline\.js" defer><\/script>/, "Offline retry behavior must be loaded from a same-origin script.");
+assert.match(offlineRetry, /window\.location\.reload\(\)/, "Browser retry must reload the full current URL, including its query string.");
 
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
@@ -71,6 +74,8 @@ assert.match(nativeIntent, /validPkceChallenge/, "Native callback intent must va
 
 
 assert.ok(serviceWorker.includes("SHELL_ASSETS.includes(url.pathname)"), "The worker must serve its explicit public shell asset allowlist.");
+assert.ok(serviceWorker.includes('const MAX_STATIC_ASSETS = 80'), "The static asset cache must have a fixed storage bound.");
+assert.ok(serviceWorker.includes("await trimStaticCache(cache)"), "New static assets must trigger cache trimming.");
 assert.ok(serviceWorker.includes('url.pathname.startsWith("/api/")') && serviceWorker.includes('url.pathname.startsWith("/auth/")'), "API and auth routes must bypass the worker.");
 assert.ok(serviceWorker.includes('request.mode === "navigate"'), "Failed navigations must use the offline fallback.");
 assert.ok(serviceWorker.includes('url.pathname.startsWith("/_next/static/")'), "Only fingerprinted Next.js assets may be cached.");
