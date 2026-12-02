@@ -29,7 +29,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke",
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://v0-tenvikisup.vercel.app",
   ),
   title: {
     default: "Tenvik — billing software for internet service providers",
