@@ -27,6 +27,7 @@
  * Run it with:
  *   pnpm exec tsx scripts/e2e-isolation.ts
  */
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { withIdentity, withLoginAttemptRetention, withPlatformAdmin, withTenant } from "../lib/db";
 import { loadEnv } from "./load-env.mjs";
@@ -349,7 +350,9 @@ async function main() {
   const tenantAttemptEmail = "isolation-a@invalid.test";
   const tenantBAttemptEmail = "isolation-b@invalid.test";
   const globalAttemptEmail = "isolation-global@invalid.test";
-  const freshGlobalAttemptEmail = "isolation-global-fresh@invalid.test";
+  const freshGlobalAttemptEmail = `isolation-global-fresh-${Date.now()}@invalid.test`;
+  const expiredGlobalAttemptId = randomUUID();
+  const freshGlobalAttemptId = randomUUID();
   const oldAttemptAt = new Date(Date.now() - 91 * 86400000);
   await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
     data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false, createdAt: oldAttemptAt },
@@ -359,7 +362,7 @@ async function main() {
   }));
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$executeRaw`INSERT INTO login_attempts (tenant_id, email, ip, ok, created_at) VALUES (NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt}), (NULL, ${freshGlobalAttemptEmail}, '192.0.2.13', true, NOW())`;
+    await tx.$executeRaw`INSERT INTO login_attempts (id, tenant_id, email, ip, ok, created_at) VALUES (${expiredGlobalAttemptId}::uuid, NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt}), (${freshGlobalAttemptId}::uuid, NULL, ${freshGlobalAttemptEmail}, '192.0.2.13', true, NOW())`;
   });
   const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
     where: { email: { in: [tenantAttemptEmail, tenantBAttemptEmail, globalAttemptEmail] } },
@@ -402,19 +405,27 @@ async function main() {
       where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
     }),
   );
-  const globalAttemptsAfterRetention = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
-    tx.loginAttempt.findMany({
-      where: { tenantId: null },
-      select: { id: true, tenantId: true, createdAt: true },
-    }),
-  );
+  const [expiredGlobalAttempt, preservedFreshAttempt] = await Promise.all([
+    withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
+      tx.loginAttempt.findMany({
+        where: { id: expiredGlobalAttemptId },
+        select: { id: true, tenantId: true, createdAt: true },
+      }),
+    ),
+    withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
+      tx.loginAttempt.findMany({
+        where: { id: freshGlobalAttemptId },
+        select: { id: true, tenantId: true, createdAt: true },
+      }),
+    ),
+  ]);
   if (
-    globalAttemptsAfterRetention.length !== 1 ||
-    globalAttemptsAfterRetention[0]?.createdAt.getTime() < Date.now() - 90 * 86400000
+    expiredGlobalAttempt.length !== 0 ||
+    preservedFreshAttempt.length !== 1 ||
+    preservedFreshAttempt[0]?.createdAt.getTime() < Date.now() - 90 * 86400000
   ) {
-    problems.push("the retention role did not remove expired global login attempts while preserving recent telemetry");
+    problems.push("the retention role did not remove expired global attempts while preserving recent telemetry");
   }
-  await prisma.loginAttempt.deleteMany({ where: { tenantId: null, email: freshGlobalAttemptEmail } });
 
   await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
