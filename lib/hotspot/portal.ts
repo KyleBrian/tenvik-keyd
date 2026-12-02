@@ -53,10 +53,8 @@ import { RouterOsClient } from "@/lib/network/routeros";
 import { limitForPlan } from "@/lib/network/accounts";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
 import { advancePeriod } from "@/lib/billing/proration";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
-
-/** How long a hotspot packet lasts, in hours. */
-export const HOTSPOT_PACKET_HOURS = 24;
 
 /** What the portal looks like. Held in the operator's own settings. */
 export interface HotspotBranding {
@@ -96,6 +94,7 @@ export interface HotspotPackage {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes: bigint;
+  validityDays: number;
 }
 
 /**
@@ -147,6 +146,7 @@ export async function hotspotPackages(
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
+        validityDays: true,
       },
       orderBy: { priceMinor: "asc" },
     }),
@@ -324,14 +324,12 @@ export async function writeHotspotAccount(
 
     try {
       await client.login();
-      const existing = await client.command(
-        accessType === "hotspot"
-          ? ["/ip/hotspot/user/print"]
-          : ["/ppp/secret/print"],
-      );
-      const already = existing.some((r) => r["name"] === username);
+      const path =
+        accessType === "hotspot" ? "/ip/hotspot/user" : "/ppp/secret";
+      const existing = await client.command([path + "/print"]);
+      const row = existing.find((candidate) => candidate["name"] === username);
 
-      if (!already) {
+      if (!row) {
         if (accessType === "hotspot") {
           await client.addHotspotUser({
             name: username,
@@ -342,6 +340,21 @@ export async function writeHotspotAccount(
         } else {
           await client.addPppSecret({ name: username, password });
         }
+      } else {
+        if (!row[".id"]) {
+          throw new Error("the existing router account has no record id");
+        }
+        const words = [
+          path + "/set",
+          "=.id=" + row[".id"],
+          "=password=" + password,
+          "=disabled=no",
+        ];
+        if (accessType === "hotspot") {
+          words.push("=limit-up=" + limits.limitUp);
+          words.push("=limit-down=" + limits.limitDown);
+        }
+        await client.command(words);
       }
       return { ok: true };
     } catch (err) {
@@ -412,6 +425,7 @@ export async function grantHotspotAccess(options: {
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
+        validityDays: true,
       },
     });
     if (!plan) return { ok: false, error: "that package is not available" };
@@ -436,7 +450,9 @@ export async function grantHotspotAccess(options: {
 
     // A hotspot packet is a day, not a month. The period is anchored on the
     // purchase so the expiry is exactly what was sold.
-    const expiry = new Date(now.getTime() + (options.validityHours ?? HOTSPOT_PACKET_HOURS) * 60 * 60 * 1000);
+    const expiry = options.validityHours !== undefined
+      ? new Date(now.getTime() + options.validityHours * 60 * 60 * 1000)
+      : hotspotAccessPeriod(now, plan.validityDays).end;
 
     const subscription = await tx.subscription.create({
       data: {
@@ -541,18 +557,23 @@ export async function restoreHotspotAccess(options: {
       },
     });
 
-    const subscription = await tx.subscription.findFirst({
-      where: { tenantId, customerId: customer.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        status: true,
-        radiusUsername: true,
-        radiusPassword: true,
-        currentPeriodEnd: true,
-        plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
-      },
-    });
+    const subscription = payment?.subscriptionId
+      ? await tx.subscription.findFirst({
+          where: {
+            id: payment.subscriptionId,
+            tenantId,
+            customerId: customer.id,
+          },
+          select: {
+            id: true,
+            status: true,
+            radiusUsername: true,
+            radiusPassword: true,
+            currentPeriodEnd: true,
+            plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
+          },
+        })
+      : null;
 
     return { payment, subscription };
   });
@@ -563,12 +584,8 @@ export async function restoreHotspotAccess(options: {
   if (!context.payment) {
     return { error: "no payment has been received for that number yet" };
   }
-  if (
-    context.payment.settledAt &&
-    context.payment.settledAt.getTime() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000 <
-      Date.now()
-  ) {
-    return { error: "that payment has expired — buy a new packet to connect" };
+  if (context.subscription.currentPeriodEnd.getTime() <= Date.now()) {
+    return { error: "that package has expired — buy a new packet to connect" };
   }
 
   // The service is turned back on, and a fresh password is issued, because
@@ -582,9 +599,6 @@ export async function restoreHotspotAccess(options: {
         status: "active",
         endedAt: null,
         radiusPassword: encryptCredential(tenantId, "radius_password", password),
-        currentPeriodEnd: new Date(
-          Date.now() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000,
-        ),
       },
     });
 
@@ -617,7 +631,7 @@ export async function restoreHotspotAccess(options: {
     username: context.subscription.radiusUsername,
     password,
     planName: context.subscription.plan.name,
-    expiresAt: new Date(Date.now() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000),
+    expiresAt: context.subscription.currentPeriodEnd,
     subscriptionId: context.subscription.id,
     customerId: customer.id,
     router,
@@ -847,7 +861,9 @@ export async function redeemVoucherAccess(options: {
   const username = voucherAccountName(found.code);
   const password = generateRadiusPassword();
   const now = new Date();
-  const { start, end } = advancePeriod(now, "month");
+  const { start, end } = found.accessType === "hotspot"
+    ? hotspotAccessPeriod(now, found.plan.validityDays)
+    : advancePeriod(now, "month");
 
   const result = await withTenant(
     tenantId,
@@ -864,6 +880,7 @@ export async function redeemVoucherAccess(options: {
             downloadKbps: number;
             uploadKbps: number;
             dataCapBytes: bigint;
+            validityDays: number;
           };
         }
     > => {
