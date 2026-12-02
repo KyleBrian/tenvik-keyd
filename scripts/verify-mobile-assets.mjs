@@ -59,6 +59,7 @@ const consumeStart = androidNativeAuth.indexOf("private static Pending consumePe
 const stateGuard = androidNativeAuth.indexOf("if (!expectedState.equals", consumeStart);
 const pendingRemoval = androidNativeAuth.indexOf("preferences.edit().remove", consumeStart);
 assert.ok(consumeStart >= 0 && stateGuard > consumeStart && pendingRemoval > stateGuard, "Android must validate callback state before consuming the pending verifier.");
+assert.match(androidNativeAuth, /if \(pending == null\) \{\s*Log\.w\([\s\S]*?return;/, "Unrelated Android deep links must be ignored without navigating away from the active app.");
 
 const exchangeStart = androidNativeAuth.indexOf("private static void exchangeAndInstall");
 const uiDispatch = androidNativeAuth.indexOf("activity.runOnUiThread", exchangeStart);
