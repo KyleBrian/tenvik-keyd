@@ -352,6 +352,13 @@ async function main() {
       }
     }
 
+    const nativeSessionRead = (byTable.get("sessions") ?? []).some((policy) =>
+      policy.policyname === "sessions_read_identity" &&
+      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+      String(policy.roles ?? "").includes("app_user") &&
+      String(policy.qual ?? "").includes("app.identity_id") &&
+      String(policy.qual ?? "").includes("tenant_id IS NULL"),
+    );
     const nativeSessionInsert = (byTable.get("sessions") ?? []).some((policy) =>
       policy.policyname === "sessions_insert_identity" &&
       String(policy.cmd ?? "").toUpperCase() === "INSERT" &&
@@ -359,9 +366,9 @@ async function main() {
       String(policy.with_check ?? "").includes("app.identity_id") &&
       String(policy.with_check ?? "").includes("tenant_id IS NULL"),
     );
-    if (!nativeSessionInsert) {
-      problems.push("sessions: identity-scoped tenant-less native session insert policy is missing.");
-      console.log("  NO SESSION sessions_insert_identity");
+    if (!nativeSessionRead || !nativeSessionInsert) {
+      problems.push("sessions: identity-scoped tenant-less native session read/insert policies are missing.");
+      console.log("  NO SESSION sessions_read_identity / sessions_insert_identity");
     }
 
     const retentionPolicies = byTable.get("login_attempts") ?? [];
