@@ -253,7 +253,7 @@ autoUpdater.on("download-progress", (progress) => {
   updateDownloadInProgress = true;
   publishUpdateStatus({
     status: "downloading",
-    showPanel: true,
+    showPanel: false,
     version: lastUpdateStatus?.version,
     percent: progress.percent,
     bytesPerSecond: progress.bytesPerSecond,
