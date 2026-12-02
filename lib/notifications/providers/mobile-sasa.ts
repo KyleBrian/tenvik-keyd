@@ -19,6 +19,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 export interface MobileSasaConfig {
   token: string;
   senderId: string;
+  otpSenderId?: string;
   timeoutMs: number;
 }
 
@@ -85,6 +86,7 @@ export function mobileSasaConfigFromEnv(
   return {
     token,
     senderId,
+    otpSenderId: env.MOBILESASA_OTP_SENDER_ID?.trim() || undefined,
     timeoutMs:
       Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS,
   };
@@ -127,9 +129,17 @@ export class MobileSasaSender implements NotificationSender {
       );
     }
 
+    const senderId =
+      request.kind === "portal_otp" ? this.config.otpSenderId : this.config.senderId;
+    if (!senderId) {
+      throw new MobileSasaError(
+        "Portal OTP delivery requires MOBILESASA_OTP_SENDER_ID: configure a dedicated transactional sender with duplicate sends enabled.",
+      );
+    }
+
     const trackingId = request.trackingId?.trim() || randomUUID();
     const payload = {
-      senderID: this.config.senderId,
+      senderID,
       phone: normalizeKenyanPhone(request.recipient),
       message: request.body,
       trackingId,
