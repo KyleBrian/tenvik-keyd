@@ -38,10 +38,10 @@
  *
  * THE APPEND-ONLY RULE
  *
- * There is no update and no delete path in this module, and the database
- * policy in migration 0014 forbids both. An audit log that can be edited
- * is not an audit log — it is a log with an edit button, and whoever has
- * the button is the person you most need to catch.
+ * There is no general update or delete path. The database permits one
+ * narrow exception: an identity may clear its own actor identifiers and
+ * request metadata during account deletion. A trigger makes the event,
+ * target, timestamp, role and before/after evidence immutable.
  */
 
 import type { Prisma } from "@prisma/client";
