@@ -14,7 +14,8 @@ import { clientAddress } from "@/lib/rate-limit";
 import { safeReturnTo } from "@/lib/return-to";
 import {
   chooseOrganisation,
-  ensureIdentity,
+  Auth0IdentityConflict,
+  ensureAuth0Identity,
   normaliseEmail,
   organisationsFor,
   recordOrganisationUse,
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
   const auth = await auth0.getSession();
   const user = auth?.user;
 
-  if (!user?.email) {
+  if (!user?.email || !user.sub) {
     return seeOther(new URL("/login", req.url));
   }
 
@@ -63,10 +64,19 @@ export async function GET(req: Request) {
   const email = normaliseEmail(user.email);
   const ip = clientAddress(req);
   const userAgent = req.headers.get("user-agent");
-  const identityId = await ensureIdentity({
-    email,
-    fullName: user.name ?? email,
-  });
+  let identityId: string;
+  try {
+    identityId = await ensureAuth0Identity({
+      auth0UserId: user.sub,
+      email,
+      fullName: user.name ?? email,
+    });
+  } catch (error) {
+    if (error instanceof Auth0IdentityConflict) {
+      return signInFailure(req, error.message, next);
+    }
+    throw error;
+  }
 
   const identity = await getPrisma().identity.findUnique({
     where: { id: identityId },
