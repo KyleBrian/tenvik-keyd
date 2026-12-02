@@ -333,56 +333,62 @@ export function accountCreatedEmail(params: {
   nextEmail: string;
   confirmUrl: string;
   expiresAt: Date;
+  mailbox: "current" | "new";
 }): Mail {
   const minutes = Math.max(
     1,
     Math.round((params.expiresAt.getTime() - Date.now()) / 60000),
   );
+  const currentMailbox = params.mailbox === "current";
+  const subject = currentMailbox
+    ? "Approve the email change on your Tenvik account"
+    : "Verify your new Tenvik email address";
+  const heading = currentMailbox
+    ? "Approve this email change"
+    : "Verify your new email address";
+  const instruction = currentMailbox
+    ? "Confirm that you approve moving your Tenvik account away from this address."
+    : "Confirm that you can receive email at this new address.";
 
   const text = [
     `Hello${params.fullName ? ` ${params.fullName}` : ""},`,
     "",
-    `A request was made to change the email address on your Tenvik account from ${params.currentEmail} to ${params.nextEmail}.`,
-    "",
-    "If that was you, confirm it here:",
+    `A request was made to change your Tenvik account email from ${params.currentEmail} to ${params.nextEmail}.`,
+    instruction,
     "",
     params.confirmUrl,
     "",
-    `The link is valid for ${minutes} minutes and can be used once.`,
-    "If it was not you, ignore this message — your address has not changed, and somebody else cannot change it without this link.",
+    `This link expires in ${minutes} minutes and can be used once.`,
+    "The email address will not change until BOTH the current and new addresses have independently confirmed.",
+    "If you did not request this, ignore this message. Your account email has not changed.",
     "",
     `— Tenvik support, ${supportEmail()} · ${supportPhone()}`,
-  ].join("\n");
+  ].join("\\n");
 
   const html = `
 <div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
-  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Email address</p>
-  <h1 style="font-size:26px; margin:16px 0 8px">Confirm your new address</h1>
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Email address security</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">${heading}</h1>
   <p style="font-size:15px; line-height:1.6; color:#5A6470">
-    Hello${params.fullName ? ` ${params.fullName}` : ""}, a request was made to change the email address on your Tenvik account from
+    A request was made to change your Tenvik account email from
     <strong>${params.currentEmail}</strong> to <strong>${params.nextEmail}</strong>.
+    ${instruction}
   </p>
   <p style="margin:28px 0">
     <a href="${params.confirmUrl}"
        style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
               padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
-      Confirm the change
+      ${heading}
     </a>
   </p>
   <p style="font-size:13px; color:#8A8F98">
-    If the button does not work, paste this into your browser:<br />
-    <span style="color:#0C1013">${params.confirmUrl}</span>
+    The link expires in ${minutes} minutes. Both addresses must confirm before the change takes effect.
   </p>
   <p style="font-size:13px; color:#8A8F98; border-top:1px solid #E6E1D6; padding-top:16px; margin-top:28px">
-    The link works once and expires in ${minutes} minutes. If you did not ask for this, ignore this message — your address has not changed.<br />
+    If you did not request this, ignore this message. Your account email has not changed.<br />
     Tenvik support · ${supportEmail()} · ${supportPhone()}
   </p>
 </div>`.trim();
 
-  return {
-    to: params.to,
-    subject: "Confirm your new Tenvik email address",
-    text,
-    html,
-  };
+  return { to: params.to, subject, text, html };
 }
