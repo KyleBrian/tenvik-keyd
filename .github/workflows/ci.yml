@@ -54,6 +54,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   # -------------------------------------------------------------------------
@@ -168,9 +169,32 @@ jobs:
 
 
   # -------------------------------------------------------------------------
+  # Detect desktop-related changes before spending two platform build jobs.
+  # -------------------------------------------------------------------------
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - 'desktop/**'
+              - 'scripts/verify-desktop-client.mjs'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/desktop-release.yml'
+
+  # -------------------------------------------------------------------------
   # Desktop distribution builds
   # -------------------------------------------------------------------------
   desktop-build:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     name: Build desktop app (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -241,7 +265,7 @@ jobs:
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
 
       - name: Upload Windows installer and update metadata
-        if: runner.os == 'Windows'
+        if: github.event_name == 'pull_request' && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: tenvik-desktop-windows
@@ -250,10 +274,10 @@ jobs:
             release/*.blockmap
             release/latest.yml
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload Linux AppImage and update metadata
-        if: runner.os == 'Linux'
+        if: github.event_name == 'pull_request' && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: tenvik-desktop-linux
