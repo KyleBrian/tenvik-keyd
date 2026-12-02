@@ -471,7 +471,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   }
 
   if (!url) {
-    return enforceLocalAuthFairUse(ctx, state, now);
+    return enforceLocalAuthFairUse(ctx, state);
   }
 
   const devices = await withTenant(ctx.tenantId, async (tx) =>
@@ -665,7 +665,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 async function enforceLocalAuthFairUse(
   ctx: JobContext,
   state: FupSubscription[],
-  now: Date,
 ): Promise<JobResult> {
   const routerIds = await withTenant(ctx.tenantId, async (tx) =>
     tx.nasDevice.findMany({
