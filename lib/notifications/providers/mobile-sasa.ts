@@ -53,15 +53,22 @@ export class MobileSasaError extends Error {
   readonly provider = "mobile-sasa";
   readonly status?: number;
   readonly code?: string;
+  readonly deliveryOutcomeUnknown: boolean;
 
   constructor(
     message: string,
-    options: { status?: number; code?: string; cause?: unknown } = {},
+    options: {
+      status?: number;
+      code?: string;
+      cause?: unknown;
+      deliveryOutcomeUnknown?: boolean;
+    } = {},
   ) {
     super(message, { cause: options.cause });
     this.name = "MobileSasaError";
     this.status = options.status;
     this.code = options.code;
+    this.deliveryOutcomeUnknown = options.deliveryOutcomeUnknown ?? false;
   }
 }
 
@@ -182,8 +189,11 @@ export class MobileSasaSender implements NotificationSender {
         timeoutMs: this.config.timeoutMs,
       });
     } catch (error) {
-      throw new MobileSasaError("Mobile Sasa request failed before a response was received.", {
+      // A timeout/connection loss can happen after Mobile Sasa accepted the
+      // message. Retrying blindly could send the same customer SMS twice.
+      throw new MobileSasaError("Mobile Sasa request outcome is unknown; reconcile by tracking ID before retrying.", {
         cause: error,
+        deliveryOutcomeUnknown: true,
       });
     }
 
