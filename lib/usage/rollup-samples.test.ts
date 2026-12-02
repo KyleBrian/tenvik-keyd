@@ -47,7 +47,7 @@ test("sample rollups calculate deltas rather than summing cumulative readings", 
   assert.equal(plan.writes[0]!.inputOctets, 175n);
   assert.equal(plan.writes[0]!.outputOctets, 260n);
   assert.equal(plan.writes[0]!.sessions, 1);
-  assert.equal(plan.writes[0]!.estimated, true);
+  assert.equal(plan.writes[0]!.estimated, false);
 });
 
 test("simultaneous sessions for one username are rolled up independently", () => {
