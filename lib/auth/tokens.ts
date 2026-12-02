@@ -129,6 +129,7 @@ export async function consumeIdentityToken(params: {
       where: {
         tokenHash: hash,
         usedAt: null,
+        revokedAt: null,
         expiresAt: { gt: new Date() },
         ...(params.purposes ? { purpose: { in: params.purposes } } : {}),
       },
@@ -177,7 +178,7 @@ export async function outstandingTokens(
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
 
     return tx.identityToken.findMany({
-      where: { identityId, purpose: { in: purposes }, usedAt: null },
+      where: { identityId, purpose: { in: purposes }, usedAt: null, revokedAt: null },
       select: { id: true, purpose: true, expiresAt: true, createdAt: true },
       orderBy: { createdAt: "desc" },
     }) as Promise<
@@ -206,8 +207,8 @@ export async function revokeIdentityToken(
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
 
     const result = await tx.identityToken.updateMany({
-      where: { id: tokenId, identityId, usedAt: null },
-      data: { usedAt: new Date() },
+      where: { id: tokenId, identityId, usedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
     });
 
     return result.count > 0;
@@ -236,6 +237,7 @@ export async function hasConsumedIdentityToken(params: {
         purpose: params.purpose,
         payload: params.payload,
         usedAt: { not: null },
+        revokedAt: null,
         expiresAt: { gt: new Date() },
       },
       select: { id: true },
@@ -257,8 +259,9 @@ export async function revokePendingEmailChangeTokens(identityId: string): Promis
         identityId,
         purpose: { in: ["change_email_old", "change_email_new"] },
         usedAt: null,
+        revokedAt: null,
       },
-      data: { usedAt: new Date() },
+      data: { revokedAt: new Date() },
     });
   });
 }
@@ -290,6 +293,7 @@ export async function getConsumedIdentityToken(params: {
         identityId: params.identityId,
         purpose: { in: params.purposes },
         usedAt: { not: null },
+        revokedAt: null,
         expiresAt: { gt: new Date() },
       },
       select: { identityId: true, purpose: true, payload: true },
