@@ -39,7 +39,7 @@ Never publish a generic `app-release.apk`, `unknown`, or an asset without a plat
 - Windows uses an NSIS installer. Linux uses an AppImage.
 - The release workflow builds and smoke-tests each platform before attaching its assets.
 - The Windows installer is Authenticode-signed only when both signing secrets are configured. Without a certificate, it is intentionally unsigned and Windows SmartScreen may show an unknown-publisher warning.
-- Each platform publishes a SHA-256 manifest alongside its installer and updater metadata.
+- Each platform publishes a SHA-256 manifest alongside its installer and updater metadata. Keep filenames relative in the manifest so users can verify downloads in the same directory (for example, `sha256sum -c SHA256SUMS-Linux.txt`).
 - The app checks GitHub Releases for updates at startup. The GitHub provider uses the stable `latest` channel and `v` tag prefix.
 - Windows updater metadata includes `latest.yml` and blockmaps. Linux updater metadata includes `latest-linux.yml`.
 - A successful package build or offline-screen smoke test does not by itself prove that a real update from a previous installed version works. That must be verified separately before calling auto-update production-validated.
