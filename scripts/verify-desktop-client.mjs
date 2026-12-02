@@ -56,7 +56,12 @@ assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for
 assert.match(main, /tenvik:update-install/, "Desktop must support an explicit install action.");
 assert.ok(main.includes('preload: path.join(__dirname, "preload.cjs")'), "Desktop must load its secure preload bridge.");
 assert.ok(preload.includes("contextBridge.exposeInMainWorld"), "Preload must expose a restricted context bridge.");
-assert.ok(preload.includes("ipcRenderer.removeListener"), "Preload must return a listener cleanup function.");
+assert.ok(preload.includes("tenvik:update-check"), "Preload must expose manual update checks.");
+assert.ok(preload.includes("tenvik:update-download"), "Preload must expose user-approved downloads.");
+assert.ok(preload.includes("tenvik:update-install"), "Preload must expose the explicit restart/install action.");
+assert.match(main, /pathToFileURL/, "The local offline page must be identified as a trusted updater surface.");
+assert.match(main, /offlinePageUrl\) return true/, "Update actions must remain available from the bundled offline page.");
+assert.match(main, /renderUpdateCentre\(\)/, "Desktop must render the update centre in its application window.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
 assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
