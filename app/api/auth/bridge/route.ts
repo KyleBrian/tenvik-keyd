@@ -66,9 +66,14 @@ function signInFailure(req: Request, message: string, next: string | null) {
   return seeOther(url);
 }
 
-function phoneOnboardingUrl(req: Request, next: string | null): URL {
+function phoneOnboardingUrl(
+  req: Request,
+  next: string | null,
+  nativeNonce: string | null,
+): URL {
   const url = new URL("/onboarding/phone", req.url);
   if (next) url.searchParams.set("next", next);
+  if (nativeNonce) url.searchParams.set("native_intent", nativeNonce);
   return url;
 }
 
@@ -119,10 +124,7 @@ export async function GET(req: Request) {
     select: { phone: true },
   });
   if (!identity?.phone) {
-    return seeOther(phoneOnboardingUrl(
-      req,
-      native ? `/api/auth/bridge?native_intent=${encodeURIComponent(native.nonce)}` : next,
-    ));
+    return seeOther(phoneOnboardingUrl(req, next, native?.nonce ?? null));
   }
 
   const ctx = await requestContext();
