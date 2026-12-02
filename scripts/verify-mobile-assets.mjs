@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 const manifestPath = join("public", "site.webmanifest");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const serviceWorker = readFileSync(join("public", "sw.js"), "utf8");
+const pwaRegister = readFileSync(join("components", "pwa-register.tsx"), "utf8");
 
 assert.equal(manifest.name, "Tenvik", "Web app manifest must have the Tenvik name.");
 assert.equal(manifest.short_name, "Tenvik", "Web app manifest must have the Tenvik short name.");
@@ -38,5 +40,14 @@ assert.ok(
   existsSync(join("public", errorPath)),
   `Capacitor error page does not exist under public/: ${errorPath}`,
 );
+
+assert.match(serviceWorker, /SHELL_ASSETS/, "Browser offline support must precache the static shell assets.");
+assert.match(serviceWorker, /request\.mode === "navigate"/, "Offline navigation must fall back to the local offline page.");
+assert.match(serviceWorker, /fetch\(request\)\.catch/, "Offline fallback must handle failed network navigation.");
+assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/api\/["']\)/, "The service worker must not cache API responses.");
+assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/auth\/["']\)/, "The service worker must not cache authentication responses.");
+assert.match(pwaRegister, /navigator\.serviceWorker\.register\(["']\/sw\.js["']/, "Browser clients must register the offline shell.");
+assert.match(pwaRegister, /Capacitor\.isNativePlatform\(\)/, "The browser service worker must not replace native shell behaviour.");
+assert.match(pwaRegister, /window\.tenvikDesktop/, "The browser service worker must not replace Electron offline handling.");
 
 console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
