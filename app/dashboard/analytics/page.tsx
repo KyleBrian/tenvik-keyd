@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import {
   ACTIVITY_WINDOWS,
-  platformAnalytics,
+  organisationAnalytics,
 } from "@/lib/analytics/platform";
 import {
   networkAnalytics,
@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
  * Organisation analytics.
  *
  * Every other screen in the console is about the operator's money. This
- * one is about the platform: is it doing its job, is anybody using it,
+ * one is about this organisation's operation: is it doing its job,
  * and is it failing quietly.
  *
  * The window is a query parameter, because the right window depends on
@@ -55,7 +55,7 @@ function rateTone(value: number | null): "good" | "warn" | "bad" | undefined {
   return "bad";
 }
 
-export default async function PlatformAnalyticsPage({
+export default async function OrganisationAnalyticsPage({
   searchParams,
 }: {
   searchParams: Promise<{ window?: string }>;
@@ -63,7 +63,7 @@ export default async function PlatformAnalyticsPage({
   const session = await requireStaff("/dashboard/analytics");
   const params = await searchParams;
 
-  const a = await platformAnalytics(session.tenantId, params.window);
+  const a = await organisationAnalytics(session.tenantId, params.window);
   const net = await networkAnalytics(session.tenantId, a.window.days);
 
   // The access types that actually carry traffic in this window. A series
@@ -124,7 +124,7 @@ export default async function PlatformAnalyticsPage({
           wrong and they want to know whether it is them or the system. */}
       <Card
         title="Did it work?"
-        description="Outcomes, not intentions. A platform that fails quietly is worse than one that is down."
+        description="Outcomes, not intentions. A service that fails quietly is worse than one that is down."
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -180,7 +180,7 @@ export default async function PlatformAnalyticsPage({
       {/* THE NETWORK.
           *
           * This is the section the page was missing. Everything above it
-          * describes the platform; this describes the product. An ISP is a
+          * describes the organisation; this describes the product. An ISP is a
           * pipe, and the operator's first question about a pipe is how much is
           * going through it and who is pushing it.
           *
@@ -445,7 +445,7 @@ export default async function PlatformAnalyticsPage({
 
       <Card
         title="What happened, most recently"
-        description="The platform's own record, newest first"
+        description="This organisation's own activity record, newest first"
       >
         {a.feed.length === 0 ? (
           <EmptyState message="Nothing recorded yet." />
