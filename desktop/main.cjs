@@ -2,6 +2,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 
 const appUrl = process.env.TENVIK_APP_URL || "https://tenvik-keyd.vercel.app";
 const parsedAppUrl = new URL(appUrl);
@@ -29,8 +30,10 @@ function renderUpdateCentre() {
   if (!mainWindow || mainWindow.isDestroyed() || !lastUpdateStatus) return;
 
   const state = JSON.stringify(lastUpdateStatus);
+  const view = JSON.stringify(getUpdateView(lastUpdateStatus));
   const script = `(() => {
     const state = ${state};
+    const view = ${view};
     const rootId = "tenvik-desktop-update-centre";
     let root = document.getElementById(rootId);
 
@@ -51,6 +54,16 @@ function renderUpdateCentre() {
         "#tenvik-update-content { padding:16px; }",
         "#tenvik-update-title { margin:0; font-size:14px; font-weight:700; }",
         "#tenvik-update-description { margin:7px 0 0; color:rgba(255,255,255,.62); font-size:12px; line-height:1.6; }",
+        "#tenvik-update-checking { display:flex; align-items:center; gap:9px; margin-top:13px; color:rgba(255,255,255,.7); font-size:11px; }",
+        "#tenvik-update-checking[hidden], #tenvik-update-complete[hidden] { display:none !important; }",
+        "#tenvik-update-spinner { width:14px; height:14px; flex:0 0 14px; border:2px solid rgba(114,230,188,.22); border-top-color:#72e6bc; border-radius:50%; animation:tenvik-update-spin .75s linear infinite; }",
+        "#tenvik-update-complete { display:flex; align-items:center; gap:9px; margin-top:14px; padding:10px 11px; border:1px solid rgba(114,230,188,.2); border-radius:11px; background:rgba(114,230,188,.08); color:#a7f3d0; font-size:11px; font-weight:700; }",
+        "#tenvik-update-checkmark { display:grid; width:23px; height:23px; place-items:center; border-radius:50%; background:#72e6bc; color:#07110d; font-size:14px; animation:tenvik-update-pop .35s cubic-bezier(.2,.8,.2,1) both; }",
+        "#tenvik-update-dot.checking { animation:tenvik-update-pulse 1.2s ease-in-out infinite; }",
+        "@keyframes tenvik-update-spin { to { transform:rotate(360deg); } }",
+        "@keyframes tenvik-update-pop { from { transform:scale(.55); opacity:0; } to { transform:scale(1); opacity:1; } }",
+        "@keyframes tenvik-update-pulse { 50% { opacity:.35; transform:scale(.8); } }",
+        "@media (prefers-reduced-motion:reduce) { #tenvik-update-spinner, #tenvik-update-checkmark, #tenvik-update-dot.checking { animation:none; } }",
         "#tenvik-update-notes { max-height:112px; overflow:auto; margin-top:12px; padding:11px; border-radius:10px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.68); white-space:pre-wrap; font-size:11px; line-height:1.6; }",
         "#tenvik-update-progress { height:7px; margin-top:14px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.12); }",
         "#tenvik-update-progress-fill { width:0; height:100%; border-radius:99px; background:#72e6bc; transition:width .2s ease; }",
@@ -70,8 +83,10 @@ function renderUpdateCentre() {
         '<div id="tenvik-update-content">',
         '<p id="tenvik-update-title">Keep Tenvik up to date</p>',
         '<p id="tenvik-update-description">Tenvik checks for updates automatically.</p>',
+        '<div id="tenvik-update-checking" hidden><span id="tenvik-update-spinner" aria-hidden="true"></span><span>Checking the stable desktop release…</span></div>',
+        '<div id="tenvik-update-complete" hidden><span id="tenvik-update-checkmark" aria-hidden="true">✓</span><span>Update downloaded and verified. Ready to install.</span></div>',
         '<pre id="tenvik-update-notes" hidden></pre>',
-        '<div id="tenvik-update-progress" hidden><div id="tenvik-update-progress-fill"></div></div>',
+        '<div id="tenvik-update-progress" role="progressbar" aria-label="Update download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div id="tenvik-update-progress-fill"></div></div>',
         '<div id="tenvik-update-actions">',
         '<button id="tenvik-update-check" type="button">Check for updates</button>',
         '<button id="tenvik-update-download" class="primary" type="button" hidden>Download update</button>',
@@ -95,6 +110,8 @@ function renderUpdateCentre() {
     const title = root.querySelector("#tenvik-update-title");
     const description = root.querySelector("#tenvik-update-description");
     const notes = root.querySelector("#tenvik-update-notes");
+    const checking = root.querySelector("#tenvik-update-checking");
+    const complete = root.querySelector("#tenvik-update-complete");
     const progress = root.querySelector("#tenvik-update-progress");
     const progressFill = root.querySelector("#tenvik-update-progress-fill");
     const checkButton = root.querySelector("#tenvik-update-check");
@@ -105,12 +122,17 @@ function renderUpdateCentre() {
     root.querySelector("#tenvik-update-current").textContent = state.currentVersion ? "Installed version " + state.currentVersion : "Desktop application";
     notes.textContent = state.releaseNotes || "";
     notes.hidden = !state.releaseNotes;
-    progress.hidden = state.status !== "downloading";
-    progressFill.style.width = Math.max(0, Math.min(100, state.percent || 0)) + "%";
-    checkButton.hidden = !["idle", "current", "error"].includes(state.status);
-    downloadButton.hidden = state.status !== "available";
-    installButton.hidden = state.status !== "downloaded";
-    dot.style.background = ["available", "downloaded", "error"].includes(state.status) ? "#f6c66b" : "#72e6bc";
+    checking.hidden = !view.checking;
+    complete.hidden = !view.complete;
+    progress.hidden = !view.downloading;
+    progressFill.style.width = view.percent + "%";
+    progressFill.parentElement?.setAttribute("aria-valuenow", String(view.percent));
+    checkButton.hidden = !view.showCheckButton;
+    checkButton.textContent = view.checkButtonLabel;
+    downloadButton.hidden = !view.showDownloadButton;
+    installButton.hidden = !view.showInstallButton;
+    dot.style.background = view.warning ? "#f6c66b" : "#72e6bc";
+    dot.classList.toggle("checking", view.checking);
 
     const messages = {
       idle: ["Keep Tenvik up to date", "Tenvik checks for new desktop versions automatically. You can also check manually."],
@@ -200,7 +222,7 @@ async function checkForUpdates(manual = false) {
     publishUpdateStatus({
       status: "error",
       showPanel: manual,
-      error: error instanceof Error ? error.message : "The update check failed.",
+      error: friendlyUpdateError(error, "The update check failed. Try again in a moment."),
     });
   }
 }
@@ -216,7 +238,7 @@ async function downloadUpdate() {
     publishUpdateStatus({
       status: "error",
       showPanel: true,
-      error: error instanceof Error ? error.message : "The update download failed.",
+      error: friendlyUpdateError(error, "The update download failed. Try again in a moment."),
     });
   }
 }
@@ -279,7 +301,7 @@ autoUpdater.on("error", (error) => {
   publishUpdateStatus({
     status: "error",
     showPanel,
-    error: error instanceof Error ? error.message : "The desktop update service reported an error.",
+    error: friendlyUpdateError(error, "The desktop update service reported an error. Try again in a moment."),
   });
   manualUpdateCheck = false;
   console.error("Tenvik desktop update error:", error);

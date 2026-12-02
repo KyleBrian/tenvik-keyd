@@ -21,6 +21,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "update-feedback.cjs",
       "offline.html",
       "package.json"
     ],
