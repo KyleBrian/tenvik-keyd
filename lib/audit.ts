@@ -125,9 +125,7 @@ export function organisationContext(params: {
  * Changing your own password, creating an organisation, accepting an
  * invitation — these happen outside any organisation, so there is no
  * tenant to record. The audit row is written with a null tenant, which
- * the audit policies allow explicitly: a row with no tenant is a
- * platform-level event, and it is exactly the kind of thing an audit
- * log is for.
+ * only an allow-listed platform administrator may read.
  */
 export function platformContext(
   identityId: string,
