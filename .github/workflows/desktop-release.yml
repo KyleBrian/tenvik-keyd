@@ -96,9 +96,13 @@ jobs:
                 throw "Installer signature status is $($signature.Status): $($installer.Name)"
               }
             } else {
-              Get-FileHash -Path $installer.FullName -Algorithm SHA256
             }
           }
+          $checksumLines = foreach ($file in (Get-ChildItem -Path release -File | Where-Object { $_.Extension -in @(".exe", ".blockmap", ".yml") })) {
+            $hash = Get-FileHash -Path $file.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLower())  $($file.Name)"
+          }
+          $checksumLines | Set-Content -Path "release/SHA256SUMS-Windows.txt" -Encoding ascii
 
       - name: Install and smoke-test Windows app
         shell: pwsh
@@ -134,10 +138,20 @@ jobs:
             release/*.exe
             release/*.blockmap
             release/latest.yml
+            release/SHA256SUMS-Windows.txt
           body: |
             Tenvik desktop release ${{ github.ref_name }}.
 
-            Windows installer: ${{ env.WINDOWS_SIGNING_ENABLED == 'true' && 'Authenticode-signed.' || 'Unsigned. Windows SmartScreen may display a warning.' }}
+            ## Downloads
+            - **Windows:** download the versioned Windows installer and run it.
+            - **Linux:** download the versioned AppImage, make it executable, and launch it.
+            - **Checksums:** use the platform-specific SHA-256 manifest to verify downloaded assets.
+
+            ## Windows security
+            ${{ env.WINDOWS_SIGNING_ENABLED == 'true' && 'The Windows installer is Authenticode-signed.' || 'The Windows installer is unsigned. Windows SmartScreen may display an unknown-publisher warning.' }}
+
+            ## Updates
+            Tenvik checks GitHub Releases for desktop updates when the installed application starts. Android releases are separate and are not installed by the desktop updater.
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -193,7 +207,7 @@ jobs:
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
           test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
           chmod +x "${artifacts[@]}"
-          sha256sum "${artifacts[@]}"
+          sha256sum "${artifacts[@]}" > release/SHA256SUMS-Linux.txt
 
       - name: Ensure Xvfb is available
         shell: bash
