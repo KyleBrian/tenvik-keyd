@@ -175,14 +175,18 @@ For the people who are going to change the code rather than use it.
 
 ### The environment
 
-Copy `.env.example` to `.env` and fill it in. The four that are not optional:
+Copy `.env.example` to `.env` and fill it in. The core runtime values are:
 
 | | |
 |---|---|
 | `POSTGRES_PRISMA_URL` | the application database. The Prisma schema reads this name — `DATABASE_URL` is an alias the platform's own scripts accept, so setting only that one leaves the application unable to connect |
-| `APP_ENCRYPTION_KEY` | 32 bytes of hex, for the personal data at rest. It encrypts, and it is not a password you can change without re-encrypting what it protects |
-| `APP_URL` | the public origin of the deployment: the links in the reset mail, the payment callbacks, the M-Pesa redirect |
-| `DEFAULT_VAT_RATE` | the tax rate as a fraction — `0.16`, not `16`. Zero is a valid setting for a tax-exempt operator, and it is also what you get by accident, and an invoice raised at zero VAT is under-billed without ever looking wrong |
+| `APP_ENCRYPTION_KEY` | 32 bytes of hex, for personal data at rest |
+| `APP_URL` | the public origin used for email links and payment callbacks |
+| `DEFAULT_VAT_RATE` | the tax rate as a fraction — `0.16`, not `16` |
+| `AUTH0_DOMAIN` | your Auth0 tenant domain, without a protocol prefix |
+| `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | the credentials of the Auth0 Regular Web Application |
+| `AUTH0_SECRET` | a separate 32-byte hex secret used to encrypt Auth0 session cookies |
+| `APP_BASE_URL` | the canonical origin of this deployment, such as `https://your-domain.example`; keep it aligned with the Auth0 application settings |
 
 The ones that turn features on rather than switch them off: `RADIUS_DB_URL`
 for the FreeRADIUS accounting database, `ROUTEROS_USER` and
@@ -200,6 +204,15 @@ for a deployment that hosts more than one operator.
 stored somewhere else: a backup encrypted with the key that sits beside the
 data is a copy, and a copy does not survive the thing that destroyed the
 original.
+
+For Auth0, enable the Database connection and email verification. In the
+Auth0 Regular Web Application settings, add the deployment's
+`APP_BASE_URL/auth/callback` to **Allowed Callback URLs**, and the
+`APP_BASE_URL` origin to both **Allowed Logout URLs** and
+**Allowed Web Origins**. Repeat those entries for localhost when testing
+locally. The SDK's callback route is `/auth/callback`; the application
+then sends the verified profile through `/api/auth/bridge` to establish
+Tenvik's own revocable platform session.
 
 `.env.example` is the whole list, and every entry in it says what it is for.
 
