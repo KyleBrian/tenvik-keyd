@@ -16,6 +16,8 @@ jobs:
   windows:
     name: Build and publish Windows installer
     runs-on: windows-latest
+    env:
+      WINDOWS_SIGNING_ENABLED: "false"
 
     steps:
       - uses: actions/checkout@v4
