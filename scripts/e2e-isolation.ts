@@ -177,6 +177,27 @@ async function main() {
   }
   console.log("6. tenant audit scope -> " + tenantAuditRows.length + " own event(s), no platform event");
 
+  // Provision a disposable allow-listed identity to verify the positive path.
+  const PLATFORM_ADMIN = "cccccccc-3333-4333-8333-cccccccccccc";
+  const platformIdentity = await prisma.identity.upsert({
+    where: { id: PLATFORM_ADMIN },
+    update: { email: "isolation-platform-admin@invalid.test" },
+    create: { id: PLATFORM_ADMIN, email: "isolation-platform-admin@invalid.test", fullName: "Isolation Platform Admin" },
+    select: { id: true },
+  });
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY`;
+    await tx.$executeRaw`INSERT INTO platform_admins (identity_id) VALUES (${PLATFORM_ADMIN}::uuid) ON CONFLICT (identity_id) DO NOTHING`;
+    await tx.$executeRaw`ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY`;
+  });
+  const platformAdminEvents = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
+    tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } }),
+  );
+  if (platformAdminEvents.length < 1) {
+    problems.push("an allow-listed platform admin could not read a null-tenant audit event");
+  }
+  console.log("7. allow-listed platform admin -> " + platformAdminEvents.length + " global event(s)");
+
   // 7. An ordinary tenant identity cannot enter platform-admin context.
   const deniedPlatformContext = await withPlatformAdmin(TENANT_A, async () => true).then(
     () => false,
@@ -212,6 +233,13 @@ async function main() {
       email: { in: [tenantAttemptEmail, globalAttemptEmail] },
     },
   });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY`;
+    await tx.$executeRaw`DELETE FROM platform_admins WHERE identity_id = ${PLATFORM_ADMIN}::uuid`;
+    await tx.$executeRaw`ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY`;
+  });
+  await prisma.identity.delete({ where: { id: platformIdentity.id } });
 
   // And the ledger, which is the most sensitive table there is.
   const ledgerNoContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
