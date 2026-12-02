@@ -54,8 +54,8 @@ assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updat
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
 assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
 assert.equal(desktopPackage.build.publish[0]?.publishAutoUpdate, true, "Desktop packages must include auto-update configuration.");
-const desktopDispatchInput = desktopReleaseWorkflow.match(/workflow_dispatch:[\\s\\S]*?inputs:[\\s\\S]*?version:[\\s\\S]*?(?=\\n  push:)/)?.[0] ?? "";
-assert.match(desktopDispatchInput, /required:\\s*true/, "Manual desktop releases must require an explicit version.");
+const desktopDispatchInput = desktopReleaseWorkflow.match(/workflow_dispatch:[\s\S]*?inputs:[\s\S]*?version:[\s\S]*?(?=\n  push:)/)?.[0] ?? "";
+assert.match(desktopDispatchInput, /required:\s*true/, "Manual desktop releases must require an explicit version.");
 assert.doesNotMatch(desktopDispatchInput, /default:/, "Manual desktop releases must not default to a stale version.");
 assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed desktop release manifest must match the desktop package version.");
 assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
