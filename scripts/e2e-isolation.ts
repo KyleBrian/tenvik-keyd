@@ -29,7 +29,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { withIdentity, withLoginAttemptRetention, withPlatformAdmin, withTenant } from "../lib/db";
+import { withIdentity, withLoginAttemptRetention, withPlatformAdmin, withTenant, withToken } from "../lib/db";
 import { loadEnv } from "./load-env.mjs";
 
 loadEnv({ root: process.cwd() });
@@ -168,6 +168,47 @@ async function main() {
     create: { id: PLATFORM_ADMIN, email: "isolation-platform-admin@invalid.test", fullName: "Isolation Platform Admin" },
     select: { id: true },
   });
+  // A tenant-less native handoff must still be able to create a session,
+  // while an ordinary tenant context must not see that session.
+  const handoffTokenHash = `native-handoff-${randomUUID()}`;
+  await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.identityToken.create({
+      data: {
+        identityId: PLATFORM_ADMIN,
+        purpose: "native_handoff",
+        tokenHash: handoffTokenHash,
+        expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+      },
+    }),
+  );
+  const nativeSession = await withToken(handoffTokenHash, async (tx) => {
+    const handoff = await tx.identityToken.findUnique({
+      where: { tokenHash: handoffTokenHash },
+      select: { identityId: true },
+    });
+    if (!handoff) throw new Error("native handoff fixture could not be read");
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${handoff.identityId}, true)`;
+    return tx.session.create({
+      data: {
+        tokenHash: `native-session-${randomUUID()}`,
+        identityId: handoff.identityId,
+        tenantId: null,
+        staffUserId: null,
+        expiresAt: new Date(Date.now() + 14 * 86400000),
+      },
+      select: { id: true, identityId: true, tenantId: true },
+    });
+  });
+  if (nativeSession.identityId !== PLATFORM_ADMIN || nativeSession.tenantId !== null) {
+    problems.push("tenant-less native handoff did not create an identity-scoped session");
+  }
+  const tenantCannotReadNativeSession = await withTenant(TENANT_A, (tx) =>
+    tx.session.findMany({ where: { id: nativeSession.id } }),
+  );
+  if (tenantCannotReadNativeSession.length !== 0) {
+    problems.push("ordinary tenant session could read a tenant-less native session");
+  }
+
   await withTenant(TENANT_A, (tx) => tx.staffUser.create({
     data: {
       tenantId: TENANT_A,
