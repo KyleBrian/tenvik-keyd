@@ -9,9 +9,25 @@ const offlinePath = join("desktop", "offline.html");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 
+function readPngDimensions(filePath) {
+  const image = readFileSync(filePath);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.ok(image.subarray(0, 8).equals(signature), `Expected a PNG icon: ${filePath}`);
+  return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+}
+
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
+const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
+const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
+assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
+assert.ok(existsSync(linuxIconPath), "Linux application icon must exist.");
+const windowsIconDimensions = readPngDimensions(windowsIconPath);
+assert.ok(
+  windowsIconDimensions.width >= 256 && windowsIconDimensions.height >= 256,
+  `Windows PNG icon must be at least 256x256; received ${windowsIconDimensions.width}x${windowsIconDimensions.height}.`,
+);
 assert.equal(desktopPackage.build.publish[0]?.provider, "github", "Desktop updater must use GitHub Releases.");
 assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updater must only use v-prefixed desktop tags.");
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
