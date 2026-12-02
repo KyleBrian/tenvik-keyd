@@ -76,6 +76,7 @@ assert.match(main, /renderUpdateCentre\(\)/, "Desktop must render the update cen
 assert.match(main, /setAsDefaultProtocolClient\(["']tenvik["']\)/, "Desktop must register the Tenvik authentication callback protocol.");
 assert.match(main, /requestSingleInstanceLock/, "Desktop must route authentication callbacks to the running application instance.");
 assert.match(main, /safeStorage\.encryptString/, "Desktop PKCE verifiers must be encrypted with operating-system storage.");
+assert.match(main, /getSelectedStorageBackend\?\.\(\) === "basic_text"/, "Linux must reject Electron's insecure basic_text storage backend.");
 assert.match(main, /api\/auth\/native\/start/, "Desktop sign-in must start the browser PKCE handoff.");
 assert.match(main, /api\/auth\/native\/exchange/, "Desktop sign-in must exchange the one-time handoff code.");
 assert.match(main, /cookies\.set\(/, "Desktop must install the returned session as an HTTP-only application cookie.");
