@@ -1,6 +1,6 @@
 {
   "name": "tenvik-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "productName": "Tenvik",
   "description": "Tenvik desktop client",
   "author": "Tenvik",
@@ -50,11 +50,15 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["universal"]
+          "arch": [
+            "universal"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["universal"]
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "artifactName": "Tenvik-macOS-universal-v${version}.${ext}",
