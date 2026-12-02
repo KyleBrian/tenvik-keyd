@@ -8,10 +8,13 @@ const desktopRelease = JSON.parse(readFileSync(join(".github", "desktop-release.
 const mainPath = join("desktop", "main.cjs");
 const offlinePath = join("desktop", "offline.html");
 const preloadPath = join("desktop", "preload.cjs");
+const updateFeedbackPath = join("desktop", "update-feedback.cjs");
+const updateFeedbackTestPath = join("desktop", "update-feedback.test.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
+const updateFeedback = readFileSync(updateFeedbackPath, "utf8");
 
 function readPngDimensions(filePath) {
   const image = readFileSync(filePath);
@@ -31,6 +34,7 @@ assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
 assert.ok(desktopPackage.build.files.includes("preload.cjs"), "Desktop package must include its secure preload bridge.");
+assert.ok(desktopPackage.build.files.includes("update-feedback.cjs"), "Desktop package must include tested updater feedback logic.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
 assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
@@ -61,7 +65,9 @@ assert.match(main, /download-progress/, "Desktop must expose download progress."
 assert.match(main, /tenvik-update-spinner/, "The update centre must show an animated checking indicator.");
 assert.match(main, /tenvik-update-complete/, "The update centre must show a clear downloaded-and-ready completion state.");
 assert.match(main, /friendlyUpdateError/, "Updater failures must be translated into actionable user-facing messages.");
-assert.match(main, /stable desktop update metadata was not found/, "A missing latest.yml must not be misreported as an authentication-token problem.");
+assert.match(main, /getUpdateView/, "Visible updater states must be derived from a tested view model.");
+assert.match(updateFeedback, /latest(?:-linux)?\\.yml/, "Updater feedback must recognize desktop metadata filenames.");
+assert.ok(existsSync(updateFeedbackTestPath), "Updater behaviour tests must be present.");
 assert.match(main, /aria-valuemax="100"/, "Download progress must expose accessible progress semantics.");
 assert.match(main, /updateCheckIntervalMs/, "Desktop must periodically check for updates.");
 assert.match(main, /tenvik:update-install/, "Desktop must support an explicit install action.");
@@ -80,7 +86,10 @@ assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must dis
 assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
 assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
 
-for (const scriptPath of [mainPath, preloadPath, smokeTestPath]) {
+const feedbackTests = spawnSync(process.execPath, ["--test", updateFeedbackTestPath], { encoding: "utf8" });
+assert.equal(feedbackTests.status, 0, feedbackTests.stderr || feedbackTests.stdout || "Desktop updater behaviour tests failed.");
+
+for (const scriptPath of [mainPath, preloadPath, smokeTestPath, updateFeedbackPath, updateFeedbackTestPath]) {
   const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr || `Desktop script syntax check failed: ${scriptPath}`);
 }
