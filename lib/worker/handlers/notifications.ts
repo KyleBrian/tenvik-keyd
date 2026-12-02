@@ -19,13 +19,13 @@ import {
   type DispatchSummary,
   type NotificationStore,
 } from "@/lib/notifications/dispatcher";
-import { createAfricasTalkingSender } from "@/lib/notifications/providers/africas-talking";
+import { createPrimaryNotificationSender } from "@/lib/notifications/providers/primary";
 import type { NotificationSender } from "@/lib/notifications/types";
 
 export const DISPATCH_NOTIFICATIONS_JOB = "dispatch_notifications";
 
 export interface DispatchNotificationsOptions {
-  /** The provider. Defaults to Africa's Talking, configured from the environment. */
+  /** The provider. Defaults to Mobile Sasa for SMS; Africa's Talking remains the WhatsApp provider. */
   sender?: NotificationSender;
   /** Where the rows live. Defaults to the database. */
   store?: NotificationStore;
@@ -46,7 +46,7 @@ export async function dispatchNotificationsJob(
   ctx: JobContext,
   options: DispatchNotificationsOptions = {},
 ): Promise<JobResult> {
-  const sender = options.sender ?? createAfricasTalkingSender();
+  const sender = options.sender ?? createPrimaryNotificationSender();
 
   const summary: DispatchSummary = await dispatchNotifications({
     tenantId: ctx.tenantId,
@@ -60,10 +60,17 @@ export async function dispatchNotificationsJob(
 
   const detail =
     `dispatch_notifications: ${summary.sent} sent, ${summary.failed} failed, ` +
-    `${summary.skipped} already in flight, ${summary.retried} retried, ` +
+    `${summary.skipped} skipped, ${summary.retried} retried, ` +
+    `${summary.uncertain} uncertain, ` +
     `of ${summary.scanned} notification(s) considered.`;
+  const configurationDetail = summary.configurationErrors.length
+    ? ` Configuration issues: ${summary.configurationErrors.join("; ")}`
+    : "";
 
-  return { ok: summary.failed === 0, detail };
+  return {
+    ok: summary.failed === 0 && summary.uncertain === 0 && summary.configurationErrors.length === 0,
+    detail: detail + configurationDetail,
+  };
 }
 
 registerJobHandler(DISPATCH_NOTIFICATIONS_JOB, dispatchNotificationsJob);

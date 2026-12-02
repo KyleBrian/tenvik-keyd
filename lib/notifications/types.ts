@@ -15,6 +15,8 @@ export interface NotificationRequest {
   channel: NotificationChannel;
   recipient: string;
   body: string;
+  /** Stable platform row ID, used to correlate provider responses and delivery reports. */
+  trackingId?: string;
 }
 
 export interface NotificationSendResult {
@@ -24,5 +26,7 @@ export interface NotificationSendResult {
 }
 
 export interface NotificationSender {
+  /** Validate/load channel configuration before a notification row is claimed. */
+  prepare?(request: NotificationRequest): Promise<void> | void;
   send(request: NotificationRequest): Promise<NotificationSendResult>;
 }

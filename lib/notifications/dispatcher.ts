@@ -58,6 +58,8 @@ export const NOTIFICATION_STATUS = {
   sent: "sent",
   /** The last attempt failed. Terminal. */
   failed: "failed",
+  /** Provider may have accepted the message; reconcile before retrying. */
+  unknown: "unknown",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -114,6 +116,13 @@ export interface NotificationStore {
     id: string;
     providerRef: string;
     sentAt: Date;
+  }): Promise<void>;
+
+  /** Mark a row whose provider outcome is unknown; never retry it automatically. */
+  markUnknown?(params: {
+    tenantId: string;
+    id: string;
+    error: string;
   }): Promise<void>;
 
   /** Mark the row permanently failed. */
@@ -193,6 +202,20 @@ export function createPrismaNotificationStore(): NotificationStore {
             providerRef,
             sentAt,
             error: null,
+          },
+        });
+      });
+    },
+
+    async markUnknown({ tenantId, id, error }) {
+      await withTenant(tenantId, async (tx) => {
+        await tx.notification.updateMany({
+          // A fast delivery report can confirm acceptance before the original
+          // send request times out. Never downgrade that confirmed state.
+          where: { id, tenantId, status: NOTIFICATION_STATUS.sending },
+          data: {
+            status: "unknown",
+            error,
           },
         });
       });
@@ -301,6 +324,10 @@ export interface DispatchSummary {
   skipped: number;
   /** Send attempts that failed and were tried again. */
   retried: number;
+  /** Requests with an ambiguous provider outcome; never retried automatically. */
+  uncertain: number;
+  /** Provider configuration errors that left rows queued for a later run. */
+  configurationErrors: string[];
 }
 
 /**
@@ -327,6 +354,8 @@ export async function dispatchNotifications(
     failed: 0,
     skipped: 0,
     retried: 0,
+    uncertain: 0,
+    configurationErrors: [],
   };
 
   const candidates = await store.ready({ tenantId, limit, ids: options.ids });
@@ -360,6 +389,32 @@ export async function dispatchNotifications(
       continue;
     }
 
+    const channel = row.channel as NotificationChannel;
+    if (channel === "sms" || channel === "whatsapp") {
+      // Resolve provider credentials before claiming the row. A missing
+      // secret is an operator/configuration problem, not a failed delivery;
+      // leaving the row queued allows recovery once configuration is fixed.
+      try {
+        await options.sender.prepare?.({
+          tenantId: row.tenantId,
+          kind: row.kind,
+          channel,
+          recipient: row.recipient,
+          body: row.body,
+          trackingId: row.id,
+        });
+      } catch (error) {
+        // A row-specific configuration problem must not block unrelated
+        // notifications in this batch. Leave this row queued and report it
+        // in the dispatch summary for operator visibility.
+        summary.configurationErrors.push(
+          `${row.id} (${row.kind}/${channel}): ${message(error)}`,
+        );
+        summary.skipped++;
+        continue;
+      }
+    }
+
     const claimed = await store.claim({
       tenantId,
       row,
@@ -374,7 +429,6 @@ export async function dispatchNotifications(
       continue;
     }
 
-    const channel = row.channel as NotificationChannel;
     if (channel !== "sms" && channel !== "whatsapp") {
       await store.markFailed({
         tenantId,
@@ -393,6 +447,7 @@ export async function dispatchNotifications(
           channel,
           recipient: row.recipient,
           body: row.body,
+          trackingId: row.id,
         });
 
         await store.markSent({
@@ -405,6 +460,22 @@ export async function dispatchNotifications(
         break;
       } catch (error) {
         const text = message(error);
+
+        if (hasUnknownDeliveryOutcome(error)) {
+          if (store.markUnknown) {
+            await store.markUnknown({ tenantId, id: row.id, error: text });
+          } else {
+            // Test/custom stores without the extension still must not resend
+            // a request that may already have been accepted by the provider.
+            await store.markFailed({
+              tenantId,
+              id: row.id,
+              error: `Delivery outcome unknown; reconcile before retrying. ${text}`,
+            });
+          }
+          summary.uncertain++;
+          break;
+        }
 
         if (current >= maxAttempts) {
           // The last attempt. The provider's own error is what the operator
@@ -487,6 +558,15 @@ function isStale(row: NotificationRow, now: Date, staleClaimMs: number): boolean
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function hasUnknownDeliveryOutcome(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "deliveryOutcomeUnknown" in error &&
+    (error as { deliveryOutcomeUnknown?: unknown }).deliveryOutcomeUnknown === true
+  );
 }
 
 function sleep(ms: number): Promise<void> {
