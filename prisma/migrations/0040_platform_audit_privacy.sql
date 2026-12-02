@@ -19,6 +19,7 @@ BEGIN
   END IF;
 END
 $role$;
+ALTER ROLE platform_audit_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 DO $privileged_roles$
 BEGIN
   IF current_user = 'app_user' THEN
