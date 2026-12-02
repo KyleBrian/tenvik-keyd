@@ -39,5 +39,5 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             --header "Accept: application/json" \
-            https://v0-tenvikisup.vercel.app/api/jobs/run
+            https://tenvik-keyd.vercel.app/api/jobs/run
           echo
