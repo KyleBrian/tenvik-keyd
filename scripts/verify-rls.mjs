@@ -87,6 +87,8 @@ const EXTRA_POLICY_TABLES = [
   // The person. Platform-level: read before the identity is known, so it
   // is enabled but not forced — the same exemption as staff_users.
   "identities",
+  // Tenvik-owned catalogue: globally readable active versions, not tenant data.
+  "platform_plan_versions",
 ];
 
 /**
