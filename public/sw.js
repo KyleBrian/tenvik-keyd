@@ -62,10 +62,9 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/_next/image")) return;
 
-  const isImmutableAsset =
-    url.pathname.startsWith("/_next/static/") ||
-    /\.(?:css|js|woff2?|png|jpe?g|svg|ico|webp)$/.test(url.pathname);
-
+  // Only cache Next.js fingerprinted build assets. Arbitrary same-origin
+  // image URLs may be user uploads, so they are deliberately not cached.
+  const isImmutableAsset = url.pathname.startsWith("/_next/static/");
   if (!isImmutableAsset) return;
 
   event.respondWith(
