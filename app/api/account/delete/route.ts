@@ -177,12 +177,20 @@ export async function POST(request: Request) {
         actorIdentityId: null,
         actorStaffId: null,
         actorRole: null,
-        actorEmail: identity.email,
         action: "account.deleted",
         entity: "identity",
-        entityId: identity.id,
-        after: { email: identity.email, organisations: tenantIds.length },
+        entityId: null,
+        after: { organisations: tenantIds.length },
       },
+    });
+
+    // Remove the deleted person's email from retained sign-in telemetry.
+    // The identity context is checked by the login_attempts UPDATE policy;
+    // only attempts carrying this identity's own address can be anonymised.
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
+    await tx.loginAttempt.updateMany({
+      where: { email: identity.email },
+      data: { email: null },
     });
 
     await tx.identity.delete({ where: { id: identity.id } });
