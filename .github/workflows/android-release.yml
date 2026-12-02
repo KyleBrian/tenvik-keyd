@@ -22,7 +22,8 @@ on:
       - "pnpm-lock.yaml"
       - "next.config.*"
       - "tsconfig.json"
-      - "scripts/mobile-*" 
+      - "scripts/mobile-*"
+      - "scripts/verify-mobile-assets.mjs" 
 
   push:
     branches: [main]
@@ -38,6 +39,7 @@ on:
       - "next.config.*"
       - "tsconfig.json"
       - "scripts/mobile-*"
+      - "scripts/verify-mobile-assets.mjs"
     tags:
       - "android-v*"
 
@@ -97,6 +99,9 @@ jobs:
 
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify mobile assets
+        run: pnpm mobile:verify
 
       - name: Generate Tenvik Android branding
         shell: bash
@@ -212,6 +217,9 @@ jobs:
 
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify mobile assets
+        run: pnpm mobile:verify
 
       - name: Generate Tenvik Android branding
         shell: bash
