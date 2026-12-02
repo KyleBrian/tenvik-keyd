@@ -136,7 +136,7 @@ async function auditRevocation(
 
   const { platformAudit } = await import("@/lib/audit");
   await platformAudit(
-    platformContext(identityId, email, request),
+    platformContext(identityId, request),
     "account.session_revoked",
     "session",
     null,
