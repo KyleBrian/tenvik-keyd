@@ -24,7 +24,7 @@ for (const icon of manifest.icons) {
 const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
 assert.match(
   offlinePage,
-  /window\.location\.reload\(\)/,
+  /form class="actions" method="get"/,
   "Mobile offline retry must submit to the current URL without inline JavaScript.",
 );
 assert.doesNotMatch(
