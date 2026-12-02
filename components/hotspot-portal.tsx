@@ -440,7 +440,7 @@ export function HotspotPortal({
                         {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
                         {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
                         {Number(pack.dataCapBytes) > 0
-                          ? (Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB"
+                          ? (Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use"
                           : "unlimited data"}
                       </p>
                     </button>
