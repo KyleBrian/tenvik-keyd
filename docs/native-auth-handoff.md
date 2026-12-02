@@ -38,9 +38,10 @@ The next protected request therefore rejects a revoked session.
 ## Client storage
 
 - **Electron:** the temporary PKCE verifier and state are encrypted with
-  Electron `safeStorage`. The returned session token is installed directly
-  into Electron's persistent cookie store and is not written to a plaintext
-  file.
+  Electron `safeStorage`. On Linux, the client refuses the insecure
+  `basic_text` fallback when no desktop keyring is available. The returned
+  session token is installed directly into Electron's persistent cookie store
+  and is not written to a plaintext file.
 - **Android:** the verifier and state are encrypted with an AES-GCM key held
   by Android Keystore. Auth0 opens in Android Custom Tabs. The returned
   session is installed into the WebView cookie store as HTTP-only and Secure.
