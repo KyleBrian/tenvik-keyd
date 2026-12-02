@@ -307,7 +307,7 @@ export async function getCrmCustomerFacts(
         action: true,
         entity: true,
         entityId: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         after: true,
         createdAt: true,
       },
@@ -517,7 +517,7 @@ export async function getCrmCustomerFacts(
         detail: auditDetail(row.after),
         amountMinor: null,
         status: null,
-        actor: row.actorEmail,
+        actor: row.actorIdentity?.fullName ?? "Former account",
       });
     }
 
