@@ -58,6 +58,7 @@ import {
   type MergedDevice,
 } from "./identity";
 import { expandRange } from "../discover";
+import { staleDiscoveryScopeWhere } from "./staleness";
 
 /** What a discovery run is aimed at. */
 export type DiscoveryScopeKind = "seed" | "site" | "subnet";
@@ -624,6 +625,7 @@ export async function runDiscovery(
   );
 
   const outcomes: CollectorOutcome[] = [];
+  let subnetHosts: string[] = [];
 
   // The site the found devices belong to. A device seen in the neighbour
   // table of a router at Westlands is at Westlands, and inheriting it
@@ -641,6 +643,7 @@ export async function runDiscovery(
           "give a range on your own network, like 192.168.1.0/24 — addresses outside the private ranges are not scanned",
         );
       }
+      subnetHosts = expanded.hosts;
       outcomes.push(await collectSubnetSweep({ range: expanded.range }));
     } else {
       const seeds = await seedRoutersFor(tenantId, request);
@@ -718,21 +721,31 @@ export async function runDiscovery(
       );
     }
 
-    // A device that was found before and was not found now is not gone —
-    // it is just not answering. It is marked, not deleted, because
-    // deleting it would throw away the record of what was there.
-    if (touched.length > 0) {
+    // Only reconcile stale devices when the run covered a complete scope.
+    // A seed-router run is intentionally excluded: it sees one router's
+    // neighbourhood, not every device at the site. A failed collector also
+    // makes the inventory incomplete, so it must not mark anything offline.
+    const staleScope = staleDiscoveryScopeWhere(
+      request.scope,
+      inferredSiteId,
+      subnetHosts,
+    );
+    const collectorsComplete =
+      outcomes.length > 0 && outcomes.every((outcome) => outcome.ok);
+
+    if (staleScope && collectorsComplete) {
       await withTenant(tenantId, (tx) =>
         tx.discoveredDevice.updateMany({
           where: {
             tenantId,
-            id: { notIn: touched },
+            ...staleScope,
+            ...(touched.length > 0 ? { id: { notIn: touched } } : {}),
             status: { in: ["discovered", "unsupported"] },
           },
           data: {
             status: "unreachable",
             statusReason:
-              "the device was not seen in the latest discovery — it may be off, or it may be on a network this run did not reach",
+              "the device was not seen in the latest complete discovery of this network scope",
           },
         }),
       );
