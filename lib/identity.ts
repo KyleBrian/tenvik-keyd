@@ -383,7 +383,7 @@ export async function ensureAuth0Identity(params: {
           !auth0EmailMatchesIdentity(bySubject.email, email)
         ) {
           throw new Auth0IdentityConflict(
-            "Your Auth0 email does not match the email registered on this Tenvik account. Use the account email-change process or contact support.",
+            "Your Auth0 session may contain an outdated email address. Sign out and sign in again. If the mismatch continues, contact support.",
           );
         }
 
