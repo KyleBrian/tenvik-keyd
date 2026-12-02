@@ -108,6 +108,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release/*.exe
+            release/*.blockmap
             release/latest.yml
           body: |
             Tenvik desktop release ${{ github.ref_name }}.
