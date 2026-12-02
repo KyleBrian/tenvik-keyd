@@ -25,7 +25,7 @@ const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
 assert.match(
   offlinePage,
   /window\.location\.reload\(\)/,
-  "Mobile offline retry must reload the current URL and preserve its host, path, and query.",
+  "Mobile offline retry must submit to the current URL without inline JavaScript.",
 );
 assert.doesNotMatch(
   offlinePage,
