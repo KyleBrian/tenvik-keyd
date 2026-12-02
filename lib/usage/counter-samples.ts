@@ -135,12 +135,15 @@ export function allocateCounterInterval(
   if (overlaps.length === 0) return [];
 
   const delta = counterDelta(previous, current);
-  const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
   const input = allocateInteger(delta.inputOctets, overlaps, coveredDuration);
   const output = allocateInteger(delta.outputOctets, overlaps, coveredDuration);
   const seconds = allocateInteger(delta.sessionSeconds, overlaps, coveredDuration);
+  const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
   const estimated =
-    overlaps.length > 1 || delta.counterReset || previous.isBaseline === true;
+    overlaps.length > 1 ||
+    coveredDuration < duration ||
+    delta.counterReset ||
+    previous.isBaseline === true;
 
   return overlaps.map((overlap, index) => ({
     username: current.username,
