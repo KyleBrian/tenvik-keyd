@@ -457,7 +457,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   }
 
   const now = new Date();
-  const source = RadiusAccountingSource.forUrl(url);
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
 
   let state;
@@ -474,6 +473,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     return enforceLocalAuthFairUse(ctx, state);
   }
 
+  const source = RadiusAccountingSource.forUrl(url);
   const devices = await withTenant(ctx.tenantId, async (tx) =>
     nasTargetsFrom(
       await tx.nasDevice.findMany({ where: { isActive: true } }),
