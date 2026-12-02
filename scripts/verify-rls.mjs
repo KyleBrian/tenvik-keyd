@@ -258,7 +258,6 @@ async function main() {
       { table: "identity_tokens", setting: "app.identity_id" },
       { table: "invitations", setting: "app.invite_token" },
       { table: "invitations", setting: "app.tenant_id" },
-      { table: "platform_admins", setting: "app.identity_id" },
     ];
 
     for (const { table, setting } of expectContext) {
@@ -279,23 +278,43 @@ async function main() {
       console.log(`  scoped    ${table} (${setting})`);
     }
 
-    // Audit and sign-in records must not expose null-tenant rows to a tenant
-    // session. Both policies must require the verified platform-admin context.
+    // Null-tenant records are readable only under the dedicated, non-login
+    // role. app_user policies must remain tenant-only.
+    const platformAuditRole = await prisma.$queryRaw`
+      SELECT
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') AS role_exists,
+        pg_has_role(session_user, 'platform_audit_reader', 'MEMBER') AS connection_can_set_role,
+        has_table_privilege('app_user', 'public.platform_admins', 'SELECT') AS app_can_read_allowlist
+    `;
+    if (!platformAuditRole[0]?.role_exists || !platformAuditRole[0]?.connection_can_set_role) {
+      problems.push("platform_audit_reader: role is missing or the application database login cannot enter it.");
+      console.log("  NO ROLE   platform_audit_reader");
+    } else {
+      console.log("  role      platform_audit_reader (restricted connection membership)");
+    }
+    if (platformAuditRole[0]?.app_can_read_allowlist) {
+      problems.push("platform_admins: app_user must not read or enumerate the platform-admin allow-list.");
+      console.log("  EXPOSED   platform_admins (app_user SELECT)");
+    }
+
     for (const table of ["audit_logs", "login_attempts"]) {
-      const selectPolicy = (byTable.get(table) ?? []).find(
-        (policy) => String(policy.cmd ?? "").toUpperCase() === "SELECT",
+      const policies = byTable.get(table) ?? [];
+      const tenantPolicy = policies.some((policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("app_user") &&
+        String(policy.qual ?? "").includes("app.tenant_id") &&
+        !String(policy.qual ?? "").includes("platform_audit_reader"),
       );
-      const expression = String(selectPolicy?.qual ?? "");
-      const safe =
-        expression.includes("app.tenant_id") &&
-        expression.includes("app.platform_admin_id") &&
-        expression.includes("app.identity_id") &&
-        expression.includes("platform_admins");
-      if (!safe) {
-        problems.push(table + ": SELECT policy does not isolate null-tenant records behind the platform_admins allow-list.");
+      const platformPolicy = policies.some((policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("platform_audit_reader") &&
+        String(policy.qual ?? "").includes("tenant_id IS NULL"),
+      );
+      if (!tenantPolicy || !platformPolicy) {
+        problems.push(table + ": tenant-only app_user policy or dedicated platform-reader policy is missing.");
         console.log("  UNSCOPED  " + table + " (platform audit boundary)");
       } else {
-        console.log("  scoped    " + table + " (tenant or verified platform admin)");
+        console.log("  scoped    " + table + " (tenant role vs platform audit role)");
       }
     }
 
