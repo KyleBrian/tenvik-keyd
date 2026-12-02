@@ -98,7 +98,7 @@ export async function DELETE(request: Request) {
       data: { revokedAt: new Date() },
     });
 
-    await auditRevocation(session.identityId, session.email, request, result.count);
+    await auditRevocation(session.identityId, request, result.count);
 
     return json({ ok: true, revoked: result.count });
   }
@@ -128,7 +128,6 @@ export async function DELETE(request: Request) {
 
 async function auditRevocation(
   identityId: string,
-  email: string,
   request: Request,
   count: number,
 ) {
