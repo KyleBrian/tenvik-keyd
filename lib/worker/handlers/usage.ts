@@ -24,11 +24,16 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
+import { isIP } from "node:net";
 
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
+import { resolveRouter } from "@/lib/network/router-target";
+import { RouterOsClient } from "@/lib/network/routeros";
+import { maxLimitString, queueNameFor } from "@/lib/network/queues";
+import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import type { CounterSample } from "@/lib/usage/counter-samples";
 import {
@@ -440,16 +445,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
-  if (!url) {
-    return degrade(
-      ctx,
-      "fup_enforce: this tenant has no FreeRADIUS accounting source. " +
-        "RouterOS usage snapshots can populate usage rollups, but live fair-use " +
-        "throttling for local-authentication routers is not implemented yet. " +
-        "No fair-use throttle was applied.",
-    );
-  }
-
   const now = new Date();
   const source = RadiusAccountingSource.forUrl(url);
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
@@ -462,6 +457,10 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       ctx,
       `fup_enforce: could not read the subscriptions of tenant ${ctx.tenantId}: ${message(error)}`,
     );
+  }
+
+  if (!url) {
+    return enforceLocalAuthFairUse(ctx, state, now);
   }
 
   const devices = await withTenant(ctx.tenantId, async (tx) =>
@@ -572,6 +571,159 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const summary =
     `fup_enforce: ${throttled} throttled, ${alreadyThrottled} already at the throttled rate, ` +
     `${noLiveSession} over the cap with no live session, ${failed} failed.`;
+
+  if (problems.length > 0) {
+    const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
+    console.error(`[usage] ${detail}`);
+    await markJobFailed(ctx, detail);
+    return { ok: false, detail };
+  }
+
+  return { ok: true, detail: summary };
+}
+
+/**
+ * Enforce fair use on RouterOS-local subscribers without touching RADIUS
+ * managed accounts. A managed simple queue is attached to each live session
+ * IP; removing that queue restores the subscriber's untouched plan/profile
+ * rate. The queue name and comment are tenant-scoped and deterministic.
+ */
+async function enforceLocalAuthFairUse(
+  ctx: JobContext,
+  state: FupSubscription[],
+  now: Date,
+): Promise<JobResult> {
+  const routerIds = await withTenant(ctx.tenantId, async (tx) =>
+    tx.nasDevice.findMany({
+      where: { isActive: true },
+      select: { id: true },
+    }),
+  );
+
+  let throttled = 0;
+  let alreadyThrottled = 0;
+  let restored = 0;
+  let noLiveSession = 0;
+  let failed = 0;
+  const problems: string[] = [];
+
+  for (const subscription of state) {
+    const cap = capBytesForPlan(subscription.plan);
+    const used = usedBytesForPeriod(
+      subscription.rollups,
+      subscription.currentPeriodStart,
+      subscription.currentPeriodEnd,
+    );
+    const exceeded = cap > 0n && used > cap;
+    const queueName = queueNameFor(`fup-${subscription.radiusUsername}`, ctx.tenantId);
+    const queueComment = `tenvik:fup:${ctx.tenantId}:${subscription.radiusUsername}`;
+
+    const liveSessions = exceeded
+      ? await withTenant(ctx.tenantId, (tx) =>
+          tx.networkSessionLog.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              username: subscription.radiusUsername,
+              endedAt: null,
+            },
+            orderBy: { startedAt: "desc" },
+            select: { nasDeviceId: true, ipAddress: true },
+          }),
+        )
+      : [];
+
+    if (exceeded && liveSessions.length === 0) noLiveSession++;
+
+    const liveByRouter = new Map<string, string>();
+    for (const session of liveSessions) {
+      if (!session.nasDeviceId || !session.ipAddress) continue;
+      const address = session.ipAddress.trim().split("/")[0]!;
+      const version = isIP(address);
+      if (version === 0) continue;
+      liveByRouter.set(session.nasDeviceId, `${address}/${version === 4 ? 32 : 128}`);
+    }
+
+    const routersToCheck = new Set(routerIds.map((router) => router.id));
+    for (const id of liveByRouter.keys()) routersToCheck.add(id);
+
+    let appliedToLiveSession = false;
+    for (const routerId of routersToCheck) {
+      const resolved = await resolveRouter(ctx.tenantId, routerId);
+      if (!resolved.ok) {
+        if (liveByRouter.has(routerId)) {
+          problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
+          failed++;
+        }
+        continue;
+      }
+
+      const client = new RouterOsClient({
+        host: resolved.router.host,
+        username: resolved.router.username,
+        password: resolved.router.password,
+        timeoutMs: 10_000,
+      });
+
+      try {
+        await client.login();
+        const queues = await client.listSimpleQueues();
+        const existing = queues.find((queue) => queue.name === queueName);
+        const isManaged = existing?.comment === queueComment;
+        const target = liveByRouter.get(routerId);
+
+        if (exceeded && target) {
+          if (existing && !isManaged) {
+            problems.push(
+              `${subscription.radiusUsername}: a queue named ${queueName} exists but is not Tenvik-managed; it was left untouched`,
+            );
+            failed++;
+            continue;
+          }
+
+          const maxLimit = maxLimitString(
+            throttleKbpsFor(subscription.plan),
+            throttleKbpsFor(subscription.plan),
+          );
+          if (isManaged) {
+            if (existing?.target === target && existing?.["max-limit"] === maxLimit) {
+              alreadyThrottled++;
+            } else {
+              await client.setSimpleQueue({ name: queueName, target, maxLimit });
+              throttled++;
+            }
+          } else {
+            await client.addSimpleQueue({
+              name: queueName,
+              target,
+              maxLimit,
+              comment: queueComment,
+              placeBefore: "0",
+            });
+            throttled++;
+          }
+          appliedToLiveSession = true;
+        } else if (isManaged) {
+          await client.removeSimpleQueue(queueName);
+          restored++;
+        }
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername} on ${resolved.router.name}: ${message(error)}`,
+        );
+        failed++;
+      } finally {
+        client.close();
+      }
+    }
+
+    if (exceeded && liveSessions.length > 0 && !appliedToLiveSession && liveByRouter.size === 0) {
+      problems.push(`${subscription.radiusUsername}: live session has no valid IP/router identity; no throttle was applied`);
+      failed++;
+    }
+  }
+
+  const summary =
+    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored, ${noLiveSession} over-cap subscribers offline, ${failed} failed.`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
