@@ -1,6 +1,6 @@
 {
   "name": "tenvik-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "productName": "Tenvik",
   "description": "Tenvik desktop client",
   "author": "Tenvik",
@@ -20,6 +20,7 @@
     },
     "files": [
       "main.cjs",
+      "preload.cjs",
       "offline.html",
       "package.json"
     ],
