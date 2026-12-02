@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
@@ -10,6 +11,7 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 }
 
 const trustedOrigin = parsedAppUrl.origin;
+const offlinePageUrl = pathToFileURL(path.join(__dirname, "offline.html")).href;
 const updateCheckIntervalMs = 4 * 60 * 60 * 1000;
 let mainWindow = null;
 let updateCheckInProgress = false;
@@ -160,8 +162,11 @@ function isTrustedSender(event) {
     return false;
   }
 
+  const senderUrl = event.sender.getURL();
+  if (senderUrl === offlinePageUrl) return true;
+
   try {
-    return new URL(event.sender.getURL()).origin === trustedOrigin;
+    return new URL(senderUrl).origin === trustedOrigin;
   } catch {
     return false;
   }
@@ -376,8 +381,9 @@ function createWindow() {
 
   window.webContents.on("did-finish-load", () => {
     try {
-      if (new URL(window.webContents.getURL()).origin === trustedOrigin) {
-        showingOfflinePage = false;
+      const loadedUrl = window.webContents.getURL();
+      if (loadedUrl === offlinePageUrl || new URL(loadedUrl).origin === trustedOrigin) {
+        showingOfflinePage = loadedUrl === offlinePageUrl;
         renderUpdateCentre();
       }
     } catch {
