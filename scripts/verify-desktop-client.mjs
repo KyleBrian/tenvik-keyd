@@ -10,6 +10,8 @@ const offlinePath = join("desktop", "offline.html");
 const preloadPath = join("desktop", "preload.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
+const desktopReleaseWorkflow = readFileSync(join(".github", "workflows", "desktop-release.yml"), "utf8");
+const ciWorkflow = readFileSync(join(".github", "workflows", "ci.yml"), "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
 
@@ -58,6 +60,11 @@ assert.ok(
   "macOS must build a universal ZIP for manual installation and recovery.",
 );
 assert.equal(desktopPackage.build.mac.artifactName, "Tenvik-macOS-universal-v${version}.${ext}", "macOS packages must have a platform/version-specific name.");
+assert.match(main, /!\["win32", "linux"\]\.includes\(process\.platform\)/, "macOS automatic updates must remain disabled until signing and notarization are configured.");
+assert.match(desktopReleaseWorkflow, /runs-on: macos-latest/, "The desktop release workflow must build macOS packages on a macOS runner.");
+assert.match(desktopReleaseWorkflow, /--mac dmg zip --universal/, "The desktop release workflow must publish universal macOS DMG and ZIP packages.");
+assert.match(desktopReleaseWorkflow, /unsigned and not notarized/, "The release notes must disclose the unsigned macOS distribution status.");
+assert.match(ciWorkflow, /platform: macos[\s\S]*?os: macos-latest/, "CI must include the macOS build target.");
 assert.match(main, /https:\/\/tenvik-keyd\.vercel\.app/, "Desktop must default to the canonical Tenvik production URL.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
