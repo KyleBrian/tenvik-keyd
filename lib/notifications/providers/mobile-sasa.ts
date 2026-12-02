@@ -151,9 +151,12 @@ export class MobileSasaSender implements NotificationSender {
       );
     }
 
-    if (this.config.requireDlr && !this.config.callbackUrl) {
+    if (
+      this.config.requireDlr &&
+      (!this.config.callbackUrl || !this.config.callbackUrl.startsWith("https://"))
+    ) {
       throw new MobileSasaError(
-        "Production SMS requires MOBILESASA_DLR_CALLBACK_URL or APP_URL/APP_BASE_URL so delivery reports can be correlated.",
+        "Production SMS requires a public HTTPS MOBILESASA_DLR_CALLBACK_URL or HTTPS APP_URL/APP_BASE_URL so delivery reports can be correlated.",
       );
     }
   }
