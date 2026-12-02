@@ -59,6 +59,7 @@ export async function GET(request: Request) {
       members: summary.members,
       sites: summary.sites,
       subscribers: summary.subscribers,
+      billableSubscribers: summary.billableSubscribers,
       current: summary.tenantId === session.tenantId,
     })),
   });
