@@ -522,7 +522,6 @@ export async function disableAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "disable",
   });
 
@@ -572,7 +571,6 @@ export async function enableAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "enable",
   });
 
@@ -619,7 +617,6 @@ export async function reprovisionAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "enable",
   });
 
@@ -672,7 +669,6 @@ export async function deleteAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "remove",
   });
 
