@@ -76,8 +76,6 @@ export async function createInvitation(params: {
   email: string;
   role: string;
   invitedByIdentityId: string;
-  /** The inviter's address, for the audit row. */
-  invitedByEmail?: string | null;
   ttlDays?: number;
 }): Promise<CreateInvitationResult> {
   const prisma = getPrisma();
@@ -441,7 +439,6 @@ export async function revokeInvitation(params: {
   tenantId: string;
   invitationId: string;
   revokedByIdentityId: string;
-  revokedByEmail?: string | null;
 }): Promise<boolean> {
   const result = await withTenant(params.tenantId, async (tx) => {
     const revoked = await tx.invitation.updateMany({
