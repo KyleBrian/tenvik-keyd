@@ -284,7 +284,9 @@ async function main() {
     const platformAuditRole = await prisma.$queryRaw`
       SELECT
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') AS role_exists,
+        (SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'platform_audit_reader') AS platform_role_hardened,
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') AS retention_role_exists,
+        (SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'login_attempt_retention') AS retention_role_hardened,
         pg_has_role(session_user, 'platform_audit_reader', 'MEMBER') AS connection_can_set_role,
         pg_has_role(session_user, 'app_user', 'MEMBER') AS connection_can_set_app_role,
         pg_has_role(session_user, 'login_attempt_retention', 'MEMBER') AS connection_can_set_retention_role,
@@ -296,7 +298,7 @@ async function main() {
         (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_enabled,
         (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_forced
     `;
-    if (!platformAuditRole[0]?.role_exists || !platformAuditRole[0]?.connection_can_set_role) {
+    if (!platformAuditRole[0]?.role_exists || !platformAuditRole[0]?.platform_role_hardened || !platformAuditRole[0]?.connection_can_set_role) {
       problems.push("platform_audit_reader: role is missing or the runtime database login cannot enter it.");
       console.log("  NO ROLE   platform_audit_reader");
     } else {
@@ -312,6 +314,7 @@ async function main() {
     }
     if (
       !platformAuditRole[0]?.retention_role_exists ||
+      !platformAuditRole[0]?.retention_role_hardened ||
       !platformAuditRole[0]?.connection_can_set_retention_role ||
       !platformAuditRole[0]?.retention_can_delete ||
       !platformAuditRole[0]?.retention_can_read_expiry ||
