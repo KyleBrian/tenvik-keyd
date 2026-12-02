@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+const { pathToFileURL, fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
@@ -11,11 +11,13 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 }
 
 const trustedOrigin = parsedAppUrl.origin;
-const offlinePageUrl = pathToFileURL(path.join(__dirname, "offline.html")).href;
+const offlinePagePath = path.join(__dirname, "offline.html");
+const offlinePageUrl = pathToFileURL(offlinePagePath).href;
 const updateCheckIntervalMs = 4 * 60 * 60 * 1000;
 let mainWindow = null;
 let updateCheckInProgress = false;
 let updateDownloaded = false;
+let updateDownloadInProgress = false;
 let manualUpdateCheck = false;
 let lastUpdateStatus = { status: "idle" };
 let updateInterval = null;
@@ -83,7 +85,6 @@ function renderUpdateCentre() {
       const panel = root.querySelector("#tenvik-update-panel");
       root.querySelector("#tenvik-update-toggle").addEventListener("click", () => {
         panel.hidden = !panel.hidden;
-        if (!panel.hidden && state.status === "idle") window.tenvikDesktop?.checkForUpdates();
       });
       root.querySelector("#tenvik-update-close").addEventListener("click", () => { panel.hidden = true; });
       root.querySelector("#tenvik-update-check").addEventListener("click", () => window.tenvikDesktop?.checkForUpdates());
@@ -163,10 +164,13 @@ function isTrustedSender(event) {
   }
 
   const senderUrl = event.sender.getURL();
-  if (senderUrl === offlinePageUrl) return true;
 
   try {
-    return new URL(senderUrl).origin === trustedOrigin;
+    const sender = new URL(senderUrl);
+    if (sender.protocol === "file:") {
+      return fileURLToPath(sender) === offlinePagePath;
+    }
+    return sender.origin === trustedOrigin;
   } catch {
     return false;
   }
@@ -182,7 +186,7 @@ async function checkForUpdates(manual = false) {
     return;
   }
 
-  if (updateCheckInProgress) {
+  if (updateDownloaded || updateDownloadInProgress || updateCheckInProgress) {
     if (manual) publishUpdateStatus({ ...lastUpdateStatus, showPanel: true });
     return;
   }
@@ -203,11 +207,13 @@ async function checkForUpdates(manual = false) {
 }
 
 async function downloadUpdate() {
-  if (!app.isPackaged || updateCheckInProgress || updateDownloaded) return;
+  if (!app.isPackaged || updateCheckInProgress || updateDownloaded || updateDownloadInProgress) return;
 
+  updateDownloadInProgress = true;
   try {
     await autoUpdater.downloadUpdate();
   } catch (error) {
+    updateDownloadInProgress = false;
     publishUpdateStatus({
       status: "error",
       showPanel: true,
@@ -245,6 +251,7 @@ autoUpdater.on("update-not-available", () => {
 });
 
 autoUpdater.on("download-progress", (progress) => {
+  updateDownloadInProgress = true;
   publishUpdateStatus({
     status: "downloading",
     showPanel: true,
@@ -256,6 +263,7 @@ autoUpdater.on("download-progress", (progress) => {
 
 autoUpdater.on("update-downloaded", (info) => {
   updateCheckInProgress = false;
+  updateDownloadInProgress = false;
   updateDownloaded = true;
   publishUpdateStatus({
     status: "downloaded",
@@ -267,9 +275,11 @@ autoUpdater.on("update-downloaded", (info) => {
 
 autoUpdater.on("error", (error) => {
   updateCheckInProgress = false;
+  const showPanel = manualUpdateCheck || updateDownloadInProgress;
+  updateDownloadInProgress = false;
   publishUpdateStatus({
     status: "error",
-    showPanel: manualUpdateCheck || lastUpdateStatus?.status === "downloading",
+    showPanel,
     error: error instanceof Error ? error.message : "The desktop update service reported an error.",
   });
   manualUpdateCheck = false;
@@ -385,8 +395,10 @@ function createWindow() {
   window.webContents.on("did-finish-load", () => {
     try {
       const loadedUrl = window.webContents.getURL();
-      if (loadedUrl === offlinePageUrl || new URL(loadedUrl).origin === trustedOrigin) {
-        showingOfflinePage = loadedUrl === offlinePageUrl;
+      const loaded = new URL(loadedUrl);
+      const isOfflinePage = loaded.protocol === "file:" && fileURLToPath(loaded) === offlinePagePath;
+      if (isOfflinePage || loaded.origin === trustedOrigin) {
+        showingOfflinePage = isOfflinePage;
         setTimeout(() => renderUpdateCentre(), 1200);
       }
     } catch {
