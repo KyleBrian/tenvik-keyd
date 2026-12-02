@@ -44,6 +44,7 @@ export interface ExpectedAccount {
   subscriptionId: string;
   customerName: string;
   planName: string;
+  profile: string;
   downloadKbps: number;
   uploadKbps: number;
   status: string;
@@ -222,8 +223,7 @@ export function AccessConsole({ nasDeviceId, nasName, host }: AccessConsoleProps
                               : "create-pppoe",
                           name: want.name,
                           password: want.name,
-                          limitUp: String(want.uploadKbps * 1000),
-                          limitDown: String(want.downloadKbps * 1000),
+                          profile: want.profile,
                         },
                         `create:${want.name}`,
                       )
@@ -237,8 +237,8 @@ export function AccessConsole({ nasDeviceId, nasName, host }: AccessConsoleProps
           </Table>
           <p className="mt-2 text-xs text-zinc-500">
             The account is created with the subscriber&apos;s own name as the
-            password, and the plan&apos;s speed limits. Change the password
-            afterwards from the accounts list.
+            password and the plan&apos;s RouterOS profile, which enforces the
+            sold speed. Change the password afterwards from the accounts list.
           </p>
         </Card>
       )}
