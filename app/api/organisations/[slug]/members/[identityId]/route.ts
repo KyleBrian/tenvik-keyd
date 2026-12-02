@@ -314,7 +314,6 @@ export async function DELETE(
   await audit(
     organisationContext({
       identityId: session.identityId,
-      email: session.email,
       role: membership.role,
       tenantId: membership.tenantId,
       request,
