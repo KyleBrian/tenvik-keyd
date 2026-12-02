@@ -128,6 +128,7 @@ export async function POST(request: Request) {
   const approval = await consumeIdentityToken({
     token: approvalToken,
     purposes: ["delete_account_confirm"],
+    identityId: session.identityId,
   });
   if (!approval || approval.identityId !== session.identityId) {
     cookieStore.delete("tenvik_delete_confirm");
