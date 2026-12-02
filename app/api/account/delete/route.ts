@@ -184,7 +184,7 @@ export async function POST(request: Request) {
       tenantId: null,
       actorIdentityId: identity.id,
       actorStaffId: null,
-      actorRole: null,
+      actorRole: "identity_owner",
       ip: null,
       userAgent: null,
       requestId: null,
