@@ -191,6 +191,13 @@ BEGIN
 END
 $fk$;
 
+-- Remove the former identity-GUC self-read policies on upgrades as well.
+-- They were intentionally replaced with update-only anonymisation policies;
+-- ordinary app_user sessions must never read global null-tenant audit/attempts.
+DROP POLICY IF EXISTS audit_logs_read_self ON audit_logs;
+DROP POLICY IF EXISTS login_attempts_read_self ON login_attempts;
+DROP POLICY IF EXISTS invitations_read_self ON invitations;
+
 -- Tenant sessions see only their own rows. Platform-level rows require a
 -- separate database role; custom GUCs are not an authorisation boundary.
 DROP POLICY IF EXISTS audit_logs_tenant_isolation ON audit_logs;
