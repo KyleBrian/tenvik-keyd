@@ -50,6 +50,7 @@ export const dynamic = "force-dynamic";
 const REQUIRED_ENV = [
   "POSTGRES_PRISMA_URL",
   "APP_ENCRYPTION_KEY",
+  "CRON_SECRET",
   "APP_URL",
   "NEXT_PUBLIC_SITE_URL",
 ] as const;
@@ -61,6 +62,7 @@ const REQUIRED_ENV = [
 const FEATURE_ENV = [
   "RESEND_API_KEY",
   "MAIL_FROM",
+  "AFRICASTALKING_USERNAME",
   "AFRICASTALKING_API_KEY",
   "ROUTEROS_PASSWORD",
 ] as const;
