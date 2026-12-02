@@ -83,7 +83,7 @@ try {
       bodyText: document.body?.innerText ?? "",
       retryHref: document.getElementById("retry-link")?.href ?? "",
       protocol: window.location.protocol,
-      desktopBridgeAvailable: typeof window.tenvikDesktop === "object" && typeof window.tenvikDesktop.checkForUpdates === "function"
+      desktopBridgeAvailable: typeof window.tenvikDesktop === "object" && typeof window.tenvikDesktop.checkForUpdates === "function" && typeof window.tenvikDesktop.downloadUpdate === "function" && typeof window.tenvikDesktop.installUpdate === "function"
     })`);
 
     if (pageState?.bodyText?.includes("Let's try that again.")) break;
