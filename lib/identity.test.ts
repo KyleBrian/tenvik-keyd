@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addToOrganisationWithin } from "./identity";
+import { addToOrganisationWithin, auth0EmailMatchesIdentity } from "./identity";
 import type { TenantClient } from "./db";
 
 test("adding an organisation member writes the membership and linked staff role", async () => {
@@ -63,4 +63,11 @@ test("adding an organisation member writes the membership and linked staff role"
       phone: "254712345009",
     },
   });
+});
+
+
+test("an old Auth0 session email cannot overwrite the confirmed identity email", () => {
+  assert.equal(auth0EmailMatchesIdentity("new@example.com", "new@example.com"), true);
+  assert.equal(auth0EmailMatchesIdentity("new@example.com", "old@example.com"), false);
+  assert.equal(auth0EmailMatchesIdentity("New@Example.com", "new@example.com"), true);
 });
