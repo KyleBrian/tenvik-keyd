@@ -182,7 +182,7 @@ export async function POST(request: Request) {
     // writeAudit uses a non-RETURNING insert for null-tenant events.
     await writeAudit(tx, {
       tenantId: null,
-      actorIdentityId: null,
+      actorIdentityId: identity.id,
       actorStaffId: null,
       actorRole: null,
       ip: null,
