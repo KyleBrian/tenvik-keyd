@@ -97,7 +97,10 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
   FOR INSERT TO app_user
   WITH CHECK (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    OR tenant_id IS NULL
+    OR (
+      tenant_id IS NULL
+      AND actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+    )
   );
 
 -- An identity may anonymise invitations addressed to its own email when
