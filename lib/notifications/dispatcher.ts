@@ -58,6 +58,8 @@ export const NOTIFICATION_STATUS = {
   sent: "sent",
   /** The last attempt failed. Terminal. */
   failed: "failed",
+  /** Provider may have accepted the message; reconcile before retrying. */
+  unknown: "unknown",
 } as const;
 
 // ---------------------------------------------------------------------------
