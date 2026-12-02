@@ -49,7 +49,6 @@ import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import {
-  resolveRadiusTarget,
   suspendSubscriptionInRadius,
   syncSubscriptionToRadius,
 } from "@/lib/radius/sync";
@@ -1001,7 +1000,6 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       planVendor(subscription.plan.radiusVendor),
     );
 
-    const now = new Date();
     await tx.radiusProvision.upsert({
       where: { subscriptionId: subscription.id },
       create: {
@@ -1275,7 +1273,6 @@ export async function handleProvisionSubscription(
       attributes,
       group,
       planName: subscription.plan.name,
-      hasPassword: Boolean(subscription.radiusPassword),
     };
   });
 
