@@ -647,11 +647,8 @@ export const ROUTES: RouteDef[] = [
 export const API_ROUTES: RouteDef[] = [
   { path: "/api/health", label: "Health check", access: "public" },
   { path: "/api/contact", label: "Contact enquiry", access: "public" },
-  { path: "/api/auth/login", label: "Login", access: "public" },
+  { path: "/api/auth/bridge", label: "Auth0 session bridge", access: "public" },
   { path: "/api/auth/logout", label: "Logout", access: "public" },
-  { path: "/api/auth/register", label: "Create operator account", access: "public" },
-  { path: "/api/auth/forgot-password", label: "Request password reset", access: "public" },
-  { path: "/api/auth/reset-password", label: "Set new password", access: "public" },
   { path: "/api/auth/me", label: "Current user", access: "authenticated" },
   { path: "/api/subscribers", label: "Subscribers collection", access: "authenticated" },
   { path: "/api/subscribers/[id]", label: "Subscriber item", access: "authenticated", dynamic: true },

@@ -5,13 +5,11 @@ import { seeOther } from "@/lib/http";
 export async function POST(req: Request) {
   const session = await getSession();
   if (session) {
-    // Revoke server-side so the token is dead immediately, not merely
-    // forgotten by the browser.
     await revokeSession(session.sessionId);
   }
 
   const store = await cookies();
   store.delete(SESSION_COOKIE_NAME);
 
-  return seeOther(new URL("/login", req.url));
+  return seeOther(new URL("/auth/logout", req.url));
 }

@@ -1,0 +1,111 @@
+import { auth0 } from "@/lib/auth0";
+import {
+  createSession,
+  requestContext,
+  requestedOrganisationSlug,
+  sessionCookieOptions,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth";
+import { recordLoginAttempt } from "@/lib/audit";
+import { getPrisma } from "@/lib/db";
+import { landingFor } from "@/lib/landing";
+import { seeOther } from "@/lib/http";
+import { clientAddress } from "@/lib/rate-limit";
+import {
+  chooseOrganisation,
+  ensureIdentity,
+  normaliseEmail,
+  organisationsFor,
+  recordOrganisationUse,
+  staffFor,
+} from "@/lib/identity";
+
+export const dynamic = "force-dynamic";
+
+function signInFailure(req: Request, message: string) {
+  return seeOther(new URL(`/login?error=${encodeURIComponent(message)}`, req.url));
+}
+
+/**
+ * Turns a verified Auth0 sign-in into the platform session.
+ *
+ * Auth0 has already checked the password. This route refuses anything
+ * Auth0 has not verified, links the person to the identity by their
+ * verified email, and then applies the platform's organisation rules.
+ */
+export async function GET(req: Request) {
+  const auth = await auth0.getSession();
+  const user = auth?.user;
+
+  if (!user?.email) {
+    return seeOther(new URL("/login", req.url));
+  }
+
+  if (!user.email_verified) {
+    return signInFailure(
+      req,
+      "Verify your email address first. Check your inbox for the link, then sign in again.",
+    );
+  }
+
+  const email = normaliseEmail(user.email);
+  const ip = clientAddress(req);
+  const userAgent = req.headers.get("user-agent");
+  const identityId = await ensureIdentity({
+    email,
+    fullName: user.name ?? email,
+  });
+  const ctx = await requestContext();
+
+  const organisations = await organisationsFor(identityId);
+  const chosen = chooseOrganisation(
+    organisations,
+    await requestedOrganisationSlug(),
+  );
+
+  if (!chosen) {
+    const { token, expiresAt } = await createSession({ identityId, ...ctx });
+    await recordLoginAttempt({ email, ip, userAgent, ok: true });
+
+    const res = seeOther(new URL("/organisations", req.url));
+    res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
+    return res;
+  }
+
+  const staff = await staffFor(identityId, chosen.tenantId);
+  if (!staff || staff.status !== "active") {
+    await recordLoginAttempt({
+      tenantId: chosen.tenantId,
+      email,
+      ip,
+      userAgent,
+      ok: false,
+      reason: "disabled",
+    });
+    return signInFailure(req, "Your access to that organisation is not active.");
+  }
+
+  const { token, expiresAt } = await createSession({
+    identityId,
+    staffUserId: staff.id,
+    tenantId: chosen.tenantId,
+    ...ctx,
+  });
+
+  await getPrisma().staffUser.update({
+    where: { id: staff.id },
+    data: { lastLoginAt: new Date() },
+  });
+  await recordOrganisationUse(identityId, chosen.tenantId);
+  await recordLoginAttempt({
+    tenantId: chosen.tenantId,
+    email,
+    ip,
+    userAgent,
+    ok: true,
+  });
+
+  const res = seeOther(new URL(await landingFor(chosen.tenantId), req.url));
+  res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
+  return res;
+}

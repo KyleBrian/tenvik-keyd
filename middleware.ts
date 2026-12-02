@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isProtected } from "@/lib/routes";
+import { auth0 } from "@/lib/auth0";
 
 /**
  * Edge middleware performs a cheap cookie-presence check and redirects
@@ -88,6 +89,9 @@ function handle(req: NextRequest): NextResponse {
 export default async function middleware(
   req: NextRequest,
 ): Promise<NextResponse> {
+  if (req.nextUrl.pathname.startsWith("/auth/")) {
+    return auth0.middleware(req);
+  }
   return handle(req);
 }
 
