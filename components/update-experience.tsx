@@ -50,10 +50,6 @@ export function UpdateExperience({ initialBuildId }: { initialBuildId: string })
         if (["available", "downloading", "downloaded", "error"].includes(nextStatus.status)) {
           setDesktopOpen(true);
         }
-        if (nextStatus.status === "current") {
-          setDesktopOpen(true);
-          window.setTimeout(() => setDesktopOpen(false), 4500);
-        }
       });
       return unsubscribe;
     }
@@ -185,7 +181,14 @@ export function UpdateExperience({ initialBuildId }: { initialBuildId: string })
                 </button>
               </>
             )}
-            {status === "current" && <p className="text-sm text-white/75">You're up to date. You're running the latest desktop version.</p>}
+            {status === "current" && (
+              <>
+                <p className="text-sm text-white/75">You're up to date. You're running the latest desktop version.</p>
+                <button type="button" onClick={checkDesktop} className="mt-3 rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold hover:bg-white/10">
+                  Check again
+                </button>
+              </>
+            )}
             {status === "error" && (
               <>
                 <p className="text-sm font-semibold">We couldn't check for updates</p>
