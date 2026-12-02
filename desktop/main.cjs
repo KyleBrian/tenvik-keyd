@@ -17,6 +17,7 @@ const offlinePagePath = path.join(__dirname, "offline.html");
 const nativeVerifierPath = path.join(app.getPath("userData"), "native-login.bin");
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 let pendingNativeSession = null;
+let nativeCallbackInProgress = false;
 
 if (!gotSingleInstanceLock) {
   app.quit();
@@ -92,23 +93,35 @@ async function handleNativeCallback(rawUrl) {
 
   const code = callback.searchParams.get("code");
   const state = callback.searchParams.get("state");
-  if (!code || !state || !hasSecureNativeStorage()) return;
+  if (!code || !state || !hasSecureNativeStorage() || nativeCallbackInProgress) return;
+  nativeCallbackInProgress = true;
 
   let pending;
   try {
     const encrypted = await fs.readFile(nativeVerifierPath);
     pending = JSON.parse(safeStorage.decryptString(encrypted));
-    await fs.unlink(nativeVerifierPath);
   } catch {
+    nativeCallbackInProgress = false;
     return;
   }
 
+  // Validate the callback before consuming the pending verifier. A stray
+  // custom-scheme invocation must not cancel a legitimate login attempt.
   if (
     typeof pending.verifier !== "string" ||
     typeof pending.state !== "string" ||
     pending.state !== state ||
+    !Number.isFinite(pending.createdAt) ||
     Date.now() - pending.createdAt > 10 * 60 * 1000
   ) {
+    nativeCallbackInProgress = false;
+    return;
+  }
+
+  try {
+    await fs.unlink(nativeVerifierPath);
+  } catch {
+    nativeCallbackInProgress = false;
     return;
   }
 
@@ -145,6 +158,8 @@ async function handleNativeCallback(rawUrl) {
         "Tenvik could not complete the secure sign-in handoff. Start sign-in again.",
       );
     }
+  } finally {
+    nativeCallbackInProgress = false;
   }
 }
 
