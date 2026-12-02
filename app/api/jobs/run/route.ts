@@ -73,6 +73,7 @@ import type { JobContext } from "@/lib/worker/types";
  */
 import "@/lib/worker/handlers/billing";
 import "@/lib/worker/handlers/usage";
+import "@/lib/worker/handlers/platform";
 import "@/lib/worker/handlers/notifications";
 import "@/lib/worker/handlers/network";
 import "@/lib/worker/handlers/discovery";

@@ -155,6 +155,7 @@ model Tenant {
   networkSessionLogs    NetworkSessionLog[]
   paymentAllocations    PaymentAllocation[]
   platformTrial        PlatformTrial?
+  platformMeterSnapshots PlatformMeterSnapshot[]
 
   @@map("tenants")
 }
@@ -182,6 +183,31 @@ model PlatformTrial {
 
   @@index([endsAt])
   @@map("platform_trials")
+}
+
+// ---------------------------------------------------------------------------
+// Tenvik platform usage snapshots.
+//
+// These are historical measurements for Tenvik's own commercial metering.
+// They are not ISP usage rollups and do not create an invoice or enforce a
+// subscriber limit. The billing policy can later decide how monthly snapshots
+// are priced without losing the underlying observations.
+// ---------------------------------------------------------------------------
+
+model PlatformMeterSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  metricKey    String   @map("metric_key")
+  snapshotDate DateTime @map("snapshot_date") @db.Date
+  value        BigInt
+  measuredAt   DateTime @default(now()) @map("measured_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, metricKey, snapshotDate])
+  @@index([tenantId, snapshotDate])
+  @@map("platform_meter_snapshots")
 }
 
 // ---------------------------------------------------------------------------

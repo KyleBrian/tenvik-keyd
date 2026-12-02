@@ -41,6 +41,7 @@ import type { Prisma } from "@prisma/client";
 import { getPrisma } from "../db";
 import { FUP_ENFORCE_JOB } from "./handlers/usage";
 import { DISPATCH_NOTIFICATIONS_JOB } from "./handlers/notifications";
+import { CAPTURE_PLATFORM_METER_JOB } from "./handlers/platform";
 import {
   SYNC_NETWORK_DEVICES_JOB,
   PRUNE_DISCOVERED_DEVICES_JOB,
@@ -120,6 +121,13 @@ export const RECURRING_JOBS: RecurringJob[] = [
   {
     kind: DISPATCH_NOTIFICATIONS_JOB,
     everySeconds: 300,
+  },
+  {
+    // A daily observation of the distinct active/grace subscriber count.
+    // This records history only; it does not calculate charges or enforce
+    // plan allowances.
+    kind: CAPTURE_PLATFORM_METER_JOB,
+    everySeconds: 86400,
   },
 ];
 
