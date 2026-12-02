@@ -83,7 +83,7 @@ function renderUpdateCentre() {
         '<div id="tenvik-update-checking" hidden><span id="tenvik-update-spinner" aria-hidden="true"></span><span>Checking the stable desktop release…</span></div>',
         '<div id="tenvik-update-complete" hidden><span id="tenvik-update-checkmark" aria-hidden="true">✓</span><span>Update downloaded and verified. Ready to install.</span></div>',
         '<pre id="tenvik-update-notes" hidden></pre>',
-        '<div id="tenvik-update-progress" hidden><div id="tenvik-update-progress-fill"></div></div>',
+        '<div id="tenvik-update-progress" role="progressbar" aria-label="Update download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div id="tenvik-update-progress-fill"></div></div>',
         '<div id="tenvik-update-actions">',
         '<button id="tenvik-update-check" type="button">Check for updates</button>',
         '<button id="tenvik-update-download" class="primary" type="button" hidden>Download update</button>',
