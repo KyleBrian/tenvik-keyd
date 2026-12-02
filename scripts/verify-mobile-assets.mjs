@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const manifestPath = join("public", "site.webmanifest");
+const androidManifest = readFileSync(join("android", "app", "src", "main", "AndroidManifest.xml"), "utf8");
+const androidActivity = readFileSync(join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "MainActivity.java"), "utf8");
+const androidNativeAuthPath = join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "NativeAuthPlugin.java");
+const androidNativeAuth = readFileSync(androidNativeAuthPath, "utf8");
+const nativeSignIn = readFileSync(join("components", "native-app-signin.tsx"), "utf8");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 
 assert.equal(manifest.name, "Tenvik", "Web app manifest must have the Tenvik name.");
@@ -38,5 +43,15 @@ assert.ok(
   existsSync(join("public", errorPath)),
   `Capacitor error page does not exist under public/: ${errorPath}`,
 );
+
+assert.ok(existsSync(androidNativeAuthPath), "Android native authentication plugin must be packaged in the native project.");
+assert.match(androidManifest, /android:scheme="tenvik" android:host="auth" android:path="\/callback"/, "Android must register the Tenvik auth callback deep link.");
+assert.match(androidActivity, /registerPlugin\(NativeAuthPlugin\.class\)/, "Capacitor must register the Android native auth plugin.");
+assert.match(androidActivity, /NativeAuthPlugin\.handleCallback/, "Android must forward cold and warm deep-link callbacks to native auth.");
+assert.match(androidNativeAuth, /CustomTabsIntent/, "Android authentication must use the system browser, not an embedded Auth0 login.");
+assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier must be encrypted with Android Keystore.");
+assert.match(androidNativeAuth, /api\/auth\/native\/exchange/, "Android must exchange the one-time PKCE handoff.");
+assert.match(androidNativeAuth, /HttpOnly; SameSite=Lax/, "Android must install the Tenvik session as an HTTP-only cookie.");
+assert.match(nativeSignIn, /NativeAuth\.startLogin/, "The Android sign-in page must invoke the registered native plugin.");
 
 console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
