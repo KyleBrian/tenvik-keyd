@@ -208,16 +208,15 @@ export async function POST(request: Request) {
         after: { organisations: tenantIds.length },
       });
 
-      // Anonymise every prior event performed by this identity. The database
-      // policy and trigger allow only actor metadata to be cleared; the action,
-      // target and audit evidence remain immutable.
-      // Use a non-RETURNING update. The actor identity remains attached until
-      // the identity FK sets it to NULL at the end of this transaction; this
-      // keeps the update policy narrow without creating a read path to
-      // platform-level audit events.
+      // Anonymise every prior event performed by this identity. The event,
+      // action, target, role, timestamp and evidence remain immutable.
+      // Clear the identity reference in the same identity-scoped update so
+      // identity deletion does not invoke a separate FK update against the
+      // audit immutability trigger.
       await tx.$executeRaw`
         UPDATE audit_logs
-           SET actor_staff_id = NULL,
+           SET actor_identity_id = NULL,
+               actor_staff_id = NULL,
                ip = NULL,
                user_agent = NULL,
                request_id = NULL
