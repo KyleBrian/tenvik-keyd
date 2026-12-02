@@ -93,9 +93,10 @@ async function main() {
   void customerA;
 
   // 1. No tenant context at all.
-  const noContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
-    "SELECT count(*) AS count FROM customers",
-  );
+  const noContext = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    return tx.$queryRawUnsafe<{ count: bigint }[]>("SELECT count(*) AS count FROM customers");
+  });
   const noContextCount = Number(noContext[0]?.count ?? 0n);
   console.log(`1. no tenant context -> ${noContextCount} customer row(s) visible`);
   if (noContextCount !== 0) {
@@ -162,7 +163,10 @@ async function main() {
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
     data: { tenantId: TENANT_A, action: tenantAuditAction, entity: "test", entityId: "tenant-a" },
   }));
-  await prisma.$executeRaw`INSERT INTO audit_logs (tenant_id, action, entity, entity_id) VALUES (NULL, ${platformAuditAction}, 'test', 'platform')`;
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, action, entity, entity_id) VALUES (NULL, ${platformAuditAction}, 'test', 'platform')`;
+  });
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
   );
@@ -211,7 +215,10 @@ async function main() {
   await withTenant(TENANT_A, (tx) => tx.loginAttempt.create({
     data: { tenantId: TENANT_A, email: tenantAttemptEmail, ip: "192.0.2.10", ok: false, createdAt: oldAttemptAt },
   }));
-  await prisma.$executeRaw`INSERT INTO login_attempts (tenant_id, email, ip, ok, created_at) VALUES (NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt})`;
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$executeRaw`INSERT INTO login_attempts (tenant_id, email, ip, ok, created_at) VALUES (NULL, ${globalAttemptEmail}, '192.0.2.11', false, ${oldAttemptAt})`;
+  });
   const tenantAttempts = await withTenant(TENANT_A, (tx) => tx.loginAttempt.findMany({
     where: { email: { in: [tenantAttemptEmail, globalAttemptEmail] } },
   }));
@@ -230,11 +237,14 @@ async function main() {
     problems.push("an allow-listed platform admin could not read null-tenant login telemetry");
   }
   console.log("10. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
-  await prisma.loginAttempt.deleteMany({
-    where: {
-      createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
-      email: { in: [tenantAttemptEmail, globalAttemptEmail] },
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.loginAttempt.deleteMany({
+      where: {
+        createdAt: { lt: new Date(Date.now() - 90 * 86400000) },
+        email: { in: [tenantAttemptEmail, globalAttemptEmail] },
+      },
+    });
   });
 
   await prisma.$transaction(async (tx) => {
@@ -245,9 +255,10 @@ async function main() {
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
 
   // And the ledger, which is the most sensitive table there is.
-  const ledgerNoContext = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
-    "SELECT count(*) AS count FROM journal_lines",
-  );
+  const ledgerNoContext = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    return tx.$queryRawUnsafe<{ count: bigint }[]>("SELECT count(*) AS count FROM journal_lines");
+  });
   const ledgerCount = Number(ledgerNoContext[0]?.count ?? 0n);
   console.log(`11. no tenant context -> ${ledgerCount} ledger line(s) visible`);
   if (ledgerCount !== 0) {
