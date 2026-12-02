@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
+import { NetworkStatus } from "@/components/network-status";
 
 /**
  * The document shell.
@@ -28,7 +29,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik-keyd.vercel.app",
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke",
   ),
   title: {
     default: "Tenvik — billing software for internet service providers",
@@ -150,7 +151,10 @@ export default function RootLayout({
           <style>{`[data-reveal]{opacity:1!important;transform:none!important}`}</style>
         </noscript>
       </head>
-      <body className="min-h-screen bg-site-ground text-site-ink">{children}</body>
+      <body className="min-h-screen bg-site-ground text-site-ink">
+        <NetworkStatus />
+        {children}
+      </body>
     </html>
   );
 }
