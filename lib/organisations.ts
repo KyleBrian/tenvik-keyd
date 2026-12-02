@@ -36,6 +36,7 @@ import { bootstrapTenant } from "@/lib/tenant/bootstrap";
 import { addToOrganisationWithin, normaliseEmail } from "@/lib/identity";
 import { normalisePhone } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
+import { platformTrialWindow } from "@/lib/platform/trial";
 
 /**
  * A URL-safe slug from an organisation name.
@@ -300,6 +301,17 @@ export async function createOrganisation(params: {
       // discarded when the transaction ends, so it cannot leak onto a
       // pooled connection and give the next tenant this one's view.
       await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
+
+      // Start the organisation's Tenvik trial in the same transaction as
+      // tenant creation. This is not the ISP-customer trial on Subscription.
+      const trial = platformTrialWindow();
+      await tx.platformTrial.create({
+        data: {
+          tenantId: tenant.id,
+          startedAt: trial.startedAt,
+          endsAt: trial.endsAt,
+        },
+      });
 
       // The membership and the staff row. The same primitive the
       // invitation acceptance uses — there is no other way in.
