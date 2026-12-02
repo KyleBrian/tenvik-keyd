@@ -93,7 +93,7 @@ export async function POST(request: Request) {
   // The last administrator of any organisation cannot be deleted.
   const memberships = await prisma.tenantMembership.findMany({
     where: { identityId: identity.id },
-    select: { tenantId: true, role: true },
+    select: { tenantId: true, role: true, status: true },
   });
 
   for (const membership of memberships) {
