@@ -128,6 +128,8 @@ stringData:
   # DATABASE_URL: "postgresql://tenvik:REPLACE@tenvik-postgres:5432/tenvik"
   # REDIS_URL: "redis://tenvik-redis:6379"
   # RESEND_API_KEY: ""
+  # MOBILESASA_API_TOKEN: ""
+  # MOBILESASA_SENDER_ID: ""
   # AFRICASTALKING_USERNAME: ""
   # AFRICASTALKING_API_KEY: ""
   # ROUTEROS_USER: ""
