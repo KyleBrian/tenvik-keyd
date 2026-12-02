@@ -5,7 +5,7 @@ import { apiIdentity, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { normaliseEmail } from "@/lib/identity";
-import { consumeIdentityToken } from "@/lib/auth/tokens";
+import { consumeIdentityToken, issueIdentityToken } from "@/lib/auth/tokens";
 import { blockAuth0User, deleteAuth0User, unblockAuth0User } from "@/lib/auth0-management";
 
 export const dynamic = "force-dynamic";
@@ -71,18 +71,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const approval = await consumeIdentityToken({
-    token: approvalToken,
-    purposes: ["delete_account_confirm"],
-  });
-  cookieStore.delete("tenvik_delete_confirm");
-  if (!approval || approval.identityId !== session.identityId) {
-    return json(
-      { error: "reauth_expired", message: "Your confirmation has expired. Start the deletion process again." },
-      { status: 403 },
-    );
-  }
-
   const prisma = getPrisma();
 
   const identity = await prisma.identity.findUnique({
@@ -135,9 +123,42 @@ export async function POST(request: Request) {
     );
   }
 
+  // Validate the typed email and all account constraints BEFORE consuming
+  // the one-time approval. A typo or last-admin conflict must be retryable.
+  const approval = await consumeIdentityToken({
+    token: approvalToken,
+    purposes: ["delete_account_confirm"],
+  });
+  if (!approval || approval.identityId !== session.identityId) {
+    cookieStore.delete("tenvik_delete_confirm");
+    return json(
+      { error: "reauth_expired", message: "Your confirmation has expired. Start the deletion process again." },
+      { status: 403 },
+    );
+  }
+  cookieStore.delete("tenvik_delete_confirm");
+
   // Block the Auth0 account first so a failed cleanup can never leave an
   // active credential that silently recreates a deleted Tenvik identity.
-  await blockAuth0User(identity.auth0UserId);
+  try {
+    await blockAuth0User(identity.auth0UserId);
+  } catch (error) {
+    console.error("[account/delete] Auth0 block failed", error);
+    const retry = await issueIdentityToken({
+      identityId: identity.id,
+      purpose: "delete_account_confirm",
+      ttlMinutes: 5,
+      requestedIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    });
+    cookieStore.set("tenvik_delete_confirm", retry.token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/api/account/delete",
+      maxAge: 300,
+    });
+    return json({ error: "auth_provider_unavailable", message: "Auth0 could not prepare account deletion. You can retry without signing in again." }, { status: 503 });
+  }
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -171,7 +192,21 @@ export async function POST(request: Request) {
     } catch (unblockError) {
       console.error("[account/delete] failed to roll back Auth0 block", unblockError);
     }
-    throw error;
+    const retry = await issueIdentityToken({
+      identityId: identity.id,
+      purpose: "delete_account_confirm",
+      ttlMinutes: 5,
+      requestedIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    });
+    cookieStore.set("tenvik_delete_confirm", retry.token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/api/account/delete",
+      maxAge: 300,
+    });
+    console.error("[account/delete] local deletion failed; approval renewed", error);
+    return json({ error: "deletion_failed", message: "The account could not be deleted. You can safely retry." }, { status: 503 });
   }
 
   cookieStore.delete(SESSION_COOKIE_NAME);
