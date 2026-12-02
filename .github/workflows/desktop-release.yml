@@ -315,3 +315,93 @@ jobs:
             The Linux package is built and smoke-tested independently. If the Windows build did not succeed, this release may contain Linux assets only.
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  macos:
+    name: Build and publish universal macOS packages
+    runs-on: macos-latest
+    needs: [validate-release, linux]
+    if: always() && needs.validate-release.result == 'success' && needs.linux.result != 'cancelled'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install web workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify desktop configuration and assets
+        run: pnpm desktop:verify
+
+      - name: Install desktop package dependencies
+        run: pnpm desktop:install
+
+      - name: Build universal macOS DMG and ZIP without publishing
+        run: pnpm exec electron-builder --projectDir desktop --mac dmg zip --universal --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Verify universal macOS packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          zips=(release/*.zip)
+          test "${#dmgs[@]}" -gt 0 || { echo "No macOS DMG was produced." >&2; exit 1; }
+          test "${#zips[@]}" -gt 0 || { echo "No macOS ZIP was produced." >&2; exit 1; }
+          test -s release/latest-mac.yml || { echo "macOS updater metadata latest-mac.yml was not generated." >&2; exit 1; }
+          app_executable="$(find release -path '*/Tenvik.app/Contents/MacOS/Tenvik' -type f -print -quit)"
+          test -n "$app_executable" || { echo "Universal Tenvik.app executable was not produced." >&2; exit 1; }
+          lipo -info "$app_executable" | grep -q "x86_64" || { echo "macOS package is missing Intel support." >&2; exit 1; }
+          lipo -info "$app_executable" | grep -q "arm64" || { echo "macOS package is missing Apple Silicon support." >&2; exit 1; }
+          (
+            cd release
+            shasum -a 256 *.dmg *.zip latest-mac.yml > SHA256SUMS-macOS.txt
+          )
+          test -s release/SHA256SUMS-macOS.txt
+
+      - name: Upload macOS packages as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tenvik-macOS-universal-v${{ needs.validate-release.outputs.version }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/latest-mac.yml
+            release/SHA256SUMS-macOS.txt
+          retention-days: 30
+
+      - name: Publish verified macOS assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          name: Tenvik Desktop ${{ needs.validate-release.outputs.tag }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          target_commitish: ${{ github.sha }}
+          append_body: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*.dmg
+            release/*.zip
+            release/latest-mac.yml
+            release/SHA256SUMS-macOS.txt
+          body: |
+            ## macOS
+            - **Universal DMG:** installer for Intel and Apple Silicon Macs.
+            - **Universal ZIP:** portable application archive.
+            - **Checksums:** verify files with `SHA256SUMS-macOS.txt`.
+
+            These macOS packages are currently unsigned and not notarized. macOS Gatekeeper may block first launch; users may see an unidentified-developer warning. macOS automatic updates remain disabled until Developer ID signing and notarization are configured.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
