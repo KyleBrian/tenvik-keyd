@@ -79,6 +79,7 @@ jobs:
           foreach ($installer in $installers) {
             Get-FileHash -Path $installer.FullName -Algorithm SHA256
           }
+          if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
 
       - name: Verify Linux AppImage
         if: runner.os == 'Linux'
@@ -92,6 +93,7 @@ jobs:
           fi
           chmod +x "${artifacts[@]}"
           sha256sum "${artifacts[@]}"
+          test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
 
       - name: Upload desktop build artifact
         uses: actions/upload-artifact@v4
