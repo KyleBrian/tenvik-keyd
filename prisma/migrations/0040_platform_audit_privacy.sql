@@ -91,6 +91,8 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
 
 -- Sign-in telemetry follows the same read boundary. A person may also
 -- anonymise their own historic login attempts during account deletion.
+DROP POLICY IF EXISTS login_attempts_tenant_isolation ON login_attempts;
+DROP POLICY IF EXISTS login_attempts_tenant_insert ON login_attempts;
 DROP POLICY IF EXISTS login_attempts_read ON login_attempts;
 DROP POLICY IF EXISTS login_attempts_update ON login_attempts;
 DROP POLICY IF EXISTS login_attempts_delete ON login_attempts;
