@@ -19,14 +19,16 @@ BEGIN
   END IF;
 END
 $role$;
-GRANT platform_audit_reader TO CURRENT_USER;
-DO $app_role_grant$
+DO $privileged_roles$
 BEGIN
-  IF current_user <> 'app_user' THEN
-    EXECUTE format('GRANT app_user TO %I', current_user);
+  IF current_user = 'app_user' THEN
+    RAISE EXCEPTION 'Migrations must run as a trusted database owner, not app_user';
   END IF;
+  EXECUTE format('GRANT platform_audit_reader TO %I', current_user);
+  EXECUTE format('GRANT app_user TO %I', current_user);
 END
-$app_role_grant$;
+$privileged_roles$;
+REVOKE platform_audit_reader FROM app_user;
 
 -- The trusted database connection checks the allow-list before switching
 -- roles. app_user has no direct access to the allow-list.
@@ -313,12 +315,35 @@ CREATE POLICY login_attempts_anonymise_self ON login_attempts
   WITH CHECK (email IS NULL);
 
 -- Authentication telemetry is useful for incident response, but it is not
--- a permanent customer record. Keep 90 days, then allow only expired rows
--- to be removed. The scheduled worker runs this bounded cleanup every five minutes.
+-- a permanent customer record. Keep 90 days, then allow only the dedicated
+-- retention role to see the expiry timestamp and delete expired rows.
+DO $retention_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') THEN
+    EXECUTE 'CREATE ROLE login_attempt_retention NOLOGIN';
+  END IF;
+END
+$retention_role$;
+DO $retention_grant$
+BEGIN
+  IF current_user = 'app_user' THEN
+    RAISE EXCEPTION 'The retention role must be granted to a trusted runtime database principal';
+  END IF;
+  EXECUTE format('GRANT login_attempt_retention TO %I', current_user);
+END
+$retention_grant$;
+REVOKE login_attempt_retention FROM app_user;
+
 DROP POLICY IF EXISTS login_attempts_expired_delete ON login_attempts;
-CREATE POLICY login_attempts_expired_delete ON login_attempts
-  FOR DELETE TO app_user
+DROP POLICY IF EXISTS login_attempts_retention_read ON login_attempts;
+CREATE POLICY login_attempts_retention_read ON login_attempts
+  FOR SELECT TO login_attempt_retention
   USING (created_at < now() - interval '90 days');
+CREATE POLICY login_attempts_expired_delete ON login_attempts
+  FOR DELETE TO login_attempt_retention
+  USING (created_at < now() - interval '90 days');
+REVOKE ALL ON login_attempts FROM login_attempt_retention;
+GRANT SELECT (created_at), DELETE ON login_attempts TO login_attempt_retention;
 CREATE INDEX IF NOT EXISTS login_attempts_created_at_idx
   ON login_attempts (created_at);
 
