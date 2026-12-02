@@ -90,10 +90,13 @@ export default async function VouchersPage() {
         {vouchers.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
-          <Table headers={["Plan", "Price", "Status", "Sold", "Expires"]}>
+          <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
             {vouchers.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
+                <td className="px-3 py-2 font-mono text-zinc-400">
+                  {v.plan.validityDays} days
+                </td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
                   {formatMoney(v.priceMinor)}
                 </td>
