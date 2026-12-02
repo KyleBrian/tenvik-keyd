@@ -299,6 +299,34 @@ async function main() {
       }
     }
 
+    const auditAnonymise = (byTable.get("audit_logs") ?? []).some(
+      (policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "UPDATE" &&
+        String(policy.qual ?? "").includes("app.identity_id") &&
+        String(policy.with_check ?? "").includes("actor_identity_id IS NULL"),
+    );
+    if (!auditAnonymise) {
+      problems.push("audit_logs: no identity-bound actor anonymisation policy exists.");
+      console.log("  NO ANONYMISATION audit_logs (actor metadata)");
+    } else {
+      console.log("  anonymisation audit_logs (identity-bound metadata clearing)");
+    }
+
+    const auditTrigger = await prisma.$queryRaw`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_trigger
+         WHERE tgrelid = 'public.audit_logs'::regclass
+           AND tgname = 'audit_log_anonymisation_only'
+           AND NOT tgisinternal
+      ) AS present
+    `;
+    if (!auditTrigger[0]?.present) {
+      problems.push("audit_logs: immutable-evidence anonymisation trigger is missing.");
+      console.log("  NO TRIGGER audit_logs (immutable evidence)");
+    } else {
+      console.log("  trigger   audit_logs (immutable evidence)");
+    }
+
     const expiredDelete = (byTable.get("login_attempts") ?? []).some(
       (policy) => String(policy.cmd ?? "").toUpperCase() === "DELETE" && String(policy.qual ?? "").includes("90 days"),
     );
