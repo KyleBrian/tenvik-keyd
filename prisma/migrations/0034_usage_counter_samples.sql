@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS usage_counter_samples (
   output_octets      bigint NOT NULL DEFAULT 0,
   session_seconds    bigint NOT NULL DEFAULT 0,
   session_ended_at   timestamptz,
+  is_baseline        boolean NOT NULL DEFAULT false,
   created_at         timestamptz NOT NULL DEFAULT now()
 );
 
