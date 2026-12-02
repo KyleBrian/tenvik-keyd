@@ -22,6 +22,7 @@ export interface MobileSasaConfig {
   otpSenderId?: string;
   timeoutMs: number;
   callbackUrl?: string;
+  requireDlr?: boolean;
 }
 
 export interface MobileSasaTransportRequest {
@@ -103,6 +104,7 @@ export function mobileSasaConfigFromEnv(
       (appUrl
         ? `${appUrl.replace(/\\/$/, "")}/api/webhooks/mobilesasa/dlr`
         : undefined),
+    requireDlr: env.NODE_ENV === "production",
   };
 }
 
@@ -146,6 +148,12 @@ export class MobileSasaSender implements NotificationSender {
     if (request.kind === "portal_otp" && !this.config.otpSenderId) {
       throw new MobileSasaError(
         "Portal OTP delivery requires MOBILESASA_OTP_SENDER_ID: configure a dedicated transactional sender with duplicate sends enabled.",
+      );
+    }
+
+    if (this.config.requireDlr && !this.config.callbackUrl) {
+      throw new MobileSasaError(
+        "Production SMS requires MOBILESASA_DLR_CALLBACK_URL or APP_BASE_URL so delivery reports can be correlated.",
       );
     }
   }
