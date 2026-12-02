@@ -15,7 +15,6 @@ import {
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { limitForPlan } from "@/lib/network/accounts";
 
 /**
  * Redeem a voucher.
@@ -187,11 +186,6 @@ export async function POST(req: Request) {
       });
       try {
         await client.login();
-
-        const limits = limitForPlan(
-          found.plan.downloadKbps,
-          found.plan.uploadKbps,
-        );
 
         const existing = await client.command([
           found.accessType === "hotspot"
