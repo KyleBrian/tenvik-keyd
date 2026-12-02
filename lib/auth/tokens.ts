@@ -240,3 +240,21 @@ export async function hasConsumedIdentityToken(params: {
     return Boolean(record);
   });
 }
+
+
+/** Revoke every still-live half of an older email-change request. */
+export async function revokePendingEmailChangeTokens(identityId: string): Promise<void> {
+  const prisma = getPrisma();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
+    await tx.identityToken.updateMany({
+      where: {
+        identityId,
+        purpose: { in: ["change_email_old", "change_email_new"] },
+        usedAt: null,
+      },
+      data: { usedAt: new Date() },
+    });
+  });
+}
