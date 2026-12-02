@@ -2,6 +2,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 
 const appUrl = process.env.TENVIK_APP_URL || "https://tenvik-keyd.vercel.app";
 const parsedAppUrl = new URL(appUrl);
@@ -119,17 +120,18 @@ function renderUpdateCentre() {
     root.querySelector("#tenvik-update-current").textContent = state.currentVersion ? "Installed version " + state.currentVersion : "Desktop application";
     notes.textContent = state.releaseNotes || "";
     notes.hidden = !state.releaseNotes;
-    checking.hidden = state.status !== "checking";
-    complete.hidden = state.status !== "downloaded";
-    progress.hidden = state.status !== "downloading";
-    progressFill.style.width = Math.max(0, Math.min(100, state.percent || 0)) + "%";
-    progressFill.parentElement?.setAttribute("aria-valuenow", String(Math.round(Math.max(0, Math.min(100, state.percent || 0)))));
-    checkButton.hidden = !["idle", "current", "error"].includes(state.status);
-    checkButton.textContent = state.status === "error" ? "Try again" : "Check for updates";
-    downloadButton.hidden = state.status !== "available";
-    installButton.hidden = state.status !== "downloaded";
-    dot.style.background = ["available", "downloaded", "error"].includes(state.status) ? "#f6c66b" : "#72e6bc";
-    dot.classList.toggle("checking", state.status === "checking");
+    const view = getUpdateView(state);
+    checking.hidden = !view.checking;
+    complete.hidden = !view.complete;
+    progress.hidden = !view.downloading;
+    progressFill.style.width = view.percent + "%";
+    progressFill.parentElement?.setAttribute("aria-valuenow", String(view.percent));
+    checkButton.hidden = !view.showCheckButton;
+    checkButton.textContent = view.checkButtonLabel;
+    downloadButton.hidden = !view.showDownloadButton;
+    installButton.hidden = !view.showInstallButton;
+    dot.style.background = view.warning ? "#f6c66b" : "#72e6bc";
+    dot.classList.toggle("checking", view.checking);
 
     const messages = {
       idle: ["Keep Tenvik up to date", "Tenvik checks for new desktop versions automatically. You can also check manually."],
@@ -174,33 +176,6 @@ function getReleaseNotes(notes) {
       .slice(0, 5000);
   }
   return "";
-}
-
-function friendlyUpdateError(error, fallback) {
-  const raw = error instanceof Error ? error.message : String(error ?? "");
-  const message = raw.toLowerCase();
-
-  if (
-    message.includes("404") ||
-    message.includes("latest.yml") ||
-    message.includes("latest-linux.yml")
-  ) {
-    return "The stable desktop update metadata was not found. Check that a Windows or Linux desktop release—not an Android release—is marked as the latest GitHub release, then try again.";
-  }
-
-  if (
-    message.includes("401") || message.includes("403") ||
-    message.includes("authentication token") ||
-    message.includes("not authorized")
-  ) {
-    return "GitHub refused access to the desktop update files. Confirm the desktop release is public and includes its updater metadata.";
-  }
-
-  if (/enotfound|econnreset|etimedout|network|internet|fetch failed/.test(message)) {
-    return "Tenvik could not reach GitHub. Check your connection and try again.";
-  }
-
-  return raw.trim().slice(0, 500) || fallback;
 }
 
 function isTrustedSender(event) {
