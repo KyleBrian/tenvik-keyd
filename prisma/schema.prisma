@@ -154,8 +154,34 @@ model Tenant {
   invitations           Invitation[]
   networkSessionLogs    NetworkSessionLog[]
   paymentAllocations    PaymentAllocation[]
+  platformTrial        PlatformTrial?
 
   @@map("tenants")
+}
+
+// ---------------------------------------------------------------------------
+// Tenvik platform trial.
+//
+// This is the organisation's trial of Tenvik itself. It is deliberately
+// separate from Subscription.isTrial, which is an ISP's trial of internet
+// service for one of its customers. No ISP billing, RADIUS or network
+// lifecycle is driven by this record.
+// ---------------------------------------------------------------------------
+
+model PlatformTrial {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @unique @map("tenant_id") @db.Uuid
+
+  startedAt   DateTime  @default(now()) @map("started_at")
+  endsAt      DateTime  @map("ends_at")
+  convertedAt DateTime? @map("converted_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([endsAt])
+  @@map("platform_trials")
 }
 
 // ---------------------------------------------------------------------------
