@@ -75,34 +75,44 @@ jobs:
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
-      - name: Build and publish the Windows installer
-        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish always
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build Windows installer without publishing
+        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
 
-      - name: Verify Authenticode signature
-        if: env.WINDOWS_SIGNING_ENABLED == 'true'
+      - name: Verify Windows installer and update metadata
         shell: pwsh
         run: |
           $installers = Get-ChildItem -Path release -Filter "*.exe" -File
           if (-not $installers) { throw "No Windows installer was produced." }
+          if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
           foreach ($installer in $installers) {
-            $signature = Get-AuthenticodeSignature $installer.FullName
-            if ($signature.Status -ne "Valid") {
-              throw "Installer signature status is $($signature.Status): $($installer.Name)"
+            if ($env:WINDOWS_SIGNING_ENABLED -eq "true") {
+              $signature = Get-AuthenticodeSignature $installer.FullName
+              if ($signature.Status -ne "Valid") {
+                throw "Installer signature status is $($signature.Status): $($installer.Name)"
+              }
+            } else {
+              Get-FileHash -Path $installer.FullName -Algorithm SHA256
             }
           }
 
-      - name: Verify unsigned Windows installer
-        if: env.WINDOWS_SIGNING_ENABLED != 'true'
-        shell: pwsh
-        run: |
-          $installers = Get-ChildItem -Path release -Filter "*.exe" -File
-          if (-not $installers) { throw "No Windows installer was produced." }
-          foreach ($installer in $installers) {
-            Get-FileHash -Path $installer.FullName -Algorithm SHA256
-          }
-          Write-Host "Unsigned installer verified. Users may see a Windows SmartScreen warning."
+      - name: Publish verified Windows assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Tenvik Desktop ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release/*.exe
+            release/latest.yml
+          body: |
+            Tenvik desktop release ${{ github.ref_name }}.
+
+            Windows installer: ${{ env.WINDOWS_SIGNING_ENABLED == 'true' && 'Authenticode-signed.' || 'Unsigned. Windows SmartScreen may display a warning.' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   linux:
     name: Build and publish Linux AppImage
@@ -141,12 +151,10 @@ jobs:
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
-      - name: Build and publish the Linux AppImage
-        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish always
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build Linux AppImage without publishing
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
 
-      - name: Verify Linux AppImage
+      - name: Verify Linux AppImage and update metadata
         shell: bash
         run: |
           shopt -s nullglob
@@ -155,5 +163,20 @@ jobs:
             echo "No Linux AppImage was produced." >&2
             exit 1
           fi
+          test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
           chmod +x "${artifacts[@]}"
           sha256sum "${artifacts[@]}"
+
+      - name: Publish verified Linux assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Tenvik Desktop ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            release/*.AppImage
+            release/latest-linux.yml
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
