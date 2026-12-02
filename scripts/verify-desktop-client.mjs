@@ -35,6 +35,8 @@ assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updat
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
 assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
 assert.equal(desktopPackage.build.publish[0]?.publishAutoUpdate, true, "Desktop packages must include auto-update configuration.");
+assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");
+assert.equal(desktopPackage.build.linux.artifactName, "Tenvik-Linux-x64-v${version}.${ext}", "Linux AppImage must have a platform/version-specific name.");
 assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
