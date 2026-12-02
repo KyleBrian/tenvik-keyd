@@ -192,6 +192,20 @@ export async function POST(request: Request) {
       after: { organisations: tenantIds.length },
     });
 
+    // Anonymise every prior event performed by this identity. The database
+    // policy and trigger allow only actor metadata to be cleared; the action,
+    // target and audit evidence remain immutable.
+    await tx.auditLog.updateMany({
+      where: { actorIdentityId: identity.id },
+      data: {
+        actorIdentityId: null,
+        actorStaffId: null,
+        ip: null,
+        userAgent: null,
+        requestId: null,
+      },
+    });
+
     // Remove the deleted person's email from retained sign-in telemetry.
     // The identity context is checked by the login_attempts UPDATE policy;
     // only attempts carrying this identity's own address can be anonymised.
