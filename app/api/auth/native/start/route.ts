@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
   validNativeState,
@@ -22,21 +23,24 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "invalid_native_login_request" }, { status: 400 });
   }
 
-  // The callback is fixed to our registered application scheme. No caller-
-  // supplied redirect URL is accepted, preventing open-redirect handoffs.
+  // Bind the native intent to this exact Auth0 callback destination. A stale
+  // cookie cannot turn a later ordinary browser sign-in into an app handoff.
+  const nonce = randomBytes(32).toString("base64url");
   const intent = Buffer.from(
-    JSON.stringify({ platform, challenge, state }),
+    JSON.stringify({ platform, challenge, state, nonce }),
   ).toString("base64url");
 
+  const bridgeReturnTo = new URL("/api/auth/bridge", url);
+  bridgeReturnTo.searchParams.set("native_intent", nonce);
   const loginUrl = new URL("/auth/login", url);
-  loginUrl.searchParams.set("returnTo", "/api/auth/bridge");
+  loginUrl.searchParams.set("returnTo", `${bridgeReturnTo.pathname}${bridgeReturnTo.search}`);
 
   const response = NextResponse.redirect(loginUrl, 303);
   response.cookies.set(INTENT_COOKIE, intent, {
     httpOnly: true,
     secure: url.protocol === "https:",
     sameSite: "lax",
-    path: "/api/auth",
+    path: "/api/auth/bridge",
     maxAge: 10 * 60,
   });
 
