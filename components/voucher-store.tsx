@@ -26,6 +26,9 @@ export interface VoucherPlan {
   name: string;
   priceMinor: string;
   validityDays: number;
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: string;
 }
 
 export interface VoucherRouter {
@@ -151,6 +154,14 @@ export function VoucherStore({
                 (Number(p.priceMinor) > 0
                   ? formatMoney(BigInt(p.priceMinor))
                   : "free") +
+                " · " +
+                (p.downloadKbps / 1000).toFixed(0) +
+                "/" +
+                (p.uploadKbps / 1000).toFixed(0) +
+                " Mbps · " +
+                (Number(p.dataCapBytes) > 0
+                  ? (Number(p.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use"
+                  : "unlimited data") +
                 (accessType === "hotspot"
                   ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access")
                   : " · monthly access"),
