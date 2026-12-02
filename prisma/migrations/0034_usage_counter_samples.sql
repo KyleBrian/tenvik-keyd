@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS usage_counter_samples_tenant_source_sampled_idx
   ON usage_counter_samples (tenant_id, source_key, sampled_at);
 
 ALTER TABLE usage_counter_samples ENABLE ROW LEVEL SECURITY;
+ALTER TABLE usage_counter_samples FORCE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
