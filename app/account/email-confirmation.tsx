@@ -7,11 +7,13 @@ export function EmailChangeConfirmation({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [pending, setPending] = useState(false);
 
   async function confirm() {
     setBusy(true);
     setMessage(null);
     setError(false);
+    setPending(false);
 
     try {
       const response = await fetch("/api/account/email/confirm", {
@@ -30,6 +32,7 @@ export function EmailChangeConfirmation({ token }: { token: string }) {
         setError(true);
         setMessage(data.message ?? "This verification could not be completed.");
       } else {
+        setPending(Boolean(data.pending));
         setMessage(
           data.pending
             ? data.message ?? "This mailbox is verified. Waiting for the other mailbox."
@@ -57,11 +60,12 @@ export function EmailChangeConfirmation({ token }: { token: string }) {
           : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"}`}>
           {message}
         </p>
-      ) : (
+      ) : null}
+      {(!message || pending) ? (
         <Button type="button" disabled={busy} onClick={confirm} className="mt-4">
-          {busy ? "Verifying…" : "Confirm this email address"}
+          {busy ? "Checking…" : pending ? "Check verification status" : "Confirm this email address"}
         </Button>
-      )}
+      ) : null}
       <p className="mt-4 text-[12px] text-zinc-500">
         If you did not request this change, do not confirm it. Your existing
         email address will remain unchanged.
