@@ -7,14 +7,11 @@
  * turns those rows into `usage_rollups` — one row per (subscription, billing
  * period) — and nothing else.
  *
- * The module is split in two halves on purpose:
- *
- *   - The pure half (`buildRollups`, `sessionSecondsOf`, `periodFor`) takes
- *     an array of accounting rows and returns the rollups to persist. It
- *     never touches a database, so the arithmetic can be tested without a
- *     FreeRADIUS server and without PostgreSQL.
- *   - The I/O half (`RadiusAccountingSource`, `persistRollups`) reads the
- *     accounting table and writes the rollups.
+ * The primary ingest path snapshots cumulative counters and uses
+ * `planCounterSampleRollups` to calculate interval deltas. The older pure
+ * `buildRollups` helper remains available for legacy callers, but new usage
+ * ingestion must use sample history so sessions can cross billing boundaries
+ * without assigning their entire lifetime to the start period.
  *
  * IDEMPOTENCE — the part that is easy to get wrong.
  *
@@ -606,10 +603,8 @@ export class RadiusAccountingSource implements AccountingSource {
   }
 
   /**
-   * Every accounting row that started inside the window.
-   *
-   * The window filters on the session start, because that is the timestamp
-   * the rollups are attributed to.
+   * Every accounting session that overlaps the requested window. Sessions
+   * may have started before the window and still carry traffic into it.
    */
   async readRows(window: {
     from: Date;
@@ -642,7 +637,7 @@ export class RadiusAccountingSource implements AccountingSource {
   }
 
   /**
-   * The accounting rows in a window, in start order.
+   * The accounting sessions that overlap a window, in start order.
    *
    * The stock FreeRADIUS schema calls the timestamps `starttime` and
    * `stoptime`; some deployments use `acctstarttime` and `acctstoptime`.
