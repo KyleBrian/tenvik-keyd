@@ -139,7 +139,7 @@ export class MobileSasaSender implements NotificationSender {
 
     const trackingId = request.trackingId?.trim() || randomUUID();
     const payload = {
-      senderID,
+      senderID: senderId,
       phone: normalizeKenyanPhone(request.recipient),
       message: request.body,
       trackingId,
