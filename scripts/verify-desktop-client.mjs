@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8"));
+const desktopRelease = JSON.parse(readFileSync(join(".github", "desktop-release.json"), "utf8"));
 const mainPath = join("desktop", "main.cjs");
 const offlinePath = join("desktop", "offline.html");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
@@ -35,6 +36,8 @@ assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updat
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
 assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
 assert.equal(desktopPackage.build.publish[0]?.publishAutoUpdate, true, "Desktop packages must include auto-update configuration.");
+assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed desktop release manifest must match the desktop package version.");
+assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
 assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");
 assert.equal(desktopPackage.build.linux.artifactName, "Tenvik-Linux-x64-v${version}.${ext}", "Linux AppImage must have a platform/version-specific name.");
 assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");

@@ -1,9 +1,17 @@
 name: Desktop Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop release version (MAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+        default: "1.0.0"
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - ".github/desktop-release.json"
 
 permissions:
   contents: write
@@ -13,8 +21,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-release:
+    name: Validate desktop release version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release_version.outputs.tag }}
+      version: ${{ steps.release_version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve and validate desktop release version
+        id: release_version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Manual desktop releases must be dispatched from main." >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="$(node -p "require('./.github/desktop-release.json').version")"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Desktop release version must use MAJOR.MINOR.PATCH." >&2
+            exit 1
+          fi
+          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "Release version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
+            exit 1
+          fi
+          TAG="v$VERSION"
+          STATUS="$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
+          if [ "$STATUS" = "200" ]; then
+            echo "Desktop release tag $TAG already exists; refusing to overwrite an existing release." >&2
+            exit 1
+          fi
+          if [ "$STATUS" != "404" ]; then
+            echo "Unable to verify whether desktop release tag $TAG already exists (HTTP $STATUS)." >&2
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
+
   windows:
     name: Build and publish Windows installer
+    needs: validate-release
     runs-on: windows-latest
     env:
       WINDOWS_SIGNING_ENABLED: "false"
@@ -31,15 +90,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Verify release version
-        shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
-            exit 1
-          fi
 
       - name: Prepare optional Windows code-signing certificate
         id: signing
@@ -130,11 +180,12 @@ jobs:
       - name: Publish verified Windows assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Tenvik Desktop ${{ github.ref_name }}
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          name: Tenvik Desktop ${{ needs.validate-release.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
+          target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: |
             release/*.exe
@@ -142,7 +193,7 @@ jobs:
             release/latest.yml
             release/SHA256SUMS-Windows.txt
           body: |
-            Tenvik desktop release ${{ github.ref_name }}.
+            Tenvik desktop release ${{ needs.validate-release.outputs.tag }}.
 
             ## Downloads
             - **Windows:** download the versioned Windows installer and run it.
@@ -160,8 +211,8 @@ jobs:
   linux:
     name: Build and publish Linux AppImage
     runs-on: ubuntu-latest
-    needs: windows
-    if: always() && needs.windows.result != 'cancelled'
+    needs: [validate-release, windows]
+    if: always() && needs.validate-release.result == 'success' && needs.windows.result != 'cancelled'
 
     steps:
       - uses: actions/checkout@v4
@@ -175,15 +226,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Verify release version
-        shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PACKAGE_VERSION="$(node -p "require('./desktop/package.json').version")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "Tag version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
-            exit 1
-          fi
 
       - name: Install web workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -249,11 +291,12 @@ jobs:
       - name: Publish verified Linux assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Tenvik Desktop ${{ github.ref_name }}
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          name: Tenvik Desktop ${{ needs.validate-release.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: true
+          target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
           files: |
             release/*.AppImage
