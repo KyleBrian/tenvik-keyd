@@ -66,7 +66,7 @@ async function main() {
 
       const groups = new Map<string, typeof plans>();
       for (const plan of plans) {
-        const normalizedName = plan.name.normalize("NFKC").trim().toLocaleLowerCase("en");
+        const normalizedName = plan.name.normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("en");
         if (!normalizedName) continue;
 
         const group = groups.get(normalizedName) ?? [];
