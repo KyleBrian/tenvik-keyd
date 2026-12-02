@@ -47,15 +47,14 @@ Never publish a generic `app-release.apk`, `unknown`, or an asset without a plat
 
 ## Publication procedure
 
-1. Update `desktop/package.json` version.
-2. Ensure the release tag is unused and exactly matches the package version: `vX.Y.Z`.
-3. Merge the release-ready code to `main`.
-4. Create and push the version tag from the reviewed `main` commit.
-5. Wait for both platform jobs in the Desktop Release workflow.
-6. Verify the Windows installer, Linux AppImage, updater metadata, checksums, and release notes on GitHub Releases.
-7. Test installation on each supported operating system. Test a real update from the previous version before claiming auto-update is verified.
+1. Update `desktop/package.json` and `.github/desktop-release.json` to the same MAJOR.MINOR.PATCH version.
+2. Merge the reviewed release-manifest change to `main`; that reviewed change triggers the desktop release workflow. A maintainer can also use the workflow's manual version input.
+3. The Windows job validates that the matching `vX.Y.Z` tag does not already exist, builds and publishes the Windows assets, and creates the release tag.
+4. The Linux job runs after the Windows job and attaches its assets and checksum manifest to the same release. If Windows fails, Linux may still publish a clearly documented Linux-only release.
+5. Verify the Windows installer, Linux AppImage, updater metadata, checksums, and release notes on GitHub Releases.
+6. Test installation on each supported operating system. Test a real update from the previous version before claiming auto-update is verified.
 
-Do not create a release tag from an unreviewed branch.
+Never reuse an existing desktop release tag or publish from an unreviewed branch.
 
 ## Publication acceptance
 
