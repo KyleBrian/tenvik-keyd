@@ -185,6 +185,7 @@ jobs:
           filters: |
             desktop:
               - 'desktop/**'
+              - 'public/**'
               - 'scripts/verify-desktop-client.mjs'
               - 'scripts/smoke-test-desktop.mjs'
               - 'package.json'
