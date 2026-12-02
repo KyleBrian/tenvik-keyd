@@ -940,7 +940,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       };
     }
 
-    const data: Prisma.SubscriptionUpdateInput = { status: "active" };
+    const data: Prisma.SubscriptionUpdateManyMutationInput = { status: "active" };
     if (subscription.endedAt) data.endedAt = null;
 
     // A prepaid hotspot window begins when payment settles, not when the
@@ -962,10 +962,33 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       data.trialConvertedAt = new Date();
     }
 
-    await tx.subscription.update({
-      where: { id: subscription.id },
+    const transitioned = await tx.subscription.updateMany({
+      where: {
+        id: subscription.id,
+        tenantId: ctx.tenantId,
+        status: subscription.status,
+        suspendReason: subscription.suspendReason,
+      },
       data,
     });
+
+    if (transitioned.count === 0) {
+      // The portal poll may have activated a pending hotspot packet while
+      // this worker was processing the same payment. Continue only when the
+      // resulting state is already active and not operator-paused.
+      const current = await tx.subscription.findFirst({
+        where: { id: subscription.id, tenantId: ctx.tenantId },
+        select: { status: true, suspendReason: true },
+      });
+      if (!current || current.status !== "active" || current.suspendReason) {
+        return {
+          released: false,
+          subscriptionId: null,
+          attributes: 0,
+          detail: `Subscription ${subscription.id} changed while payment release was being applied; the operator's state was preserved`,
+        };
+      }
+    }
 
     // Project the plan again, so the subscriber can log back in.
     const attributes = projectPlanToAttributes(
