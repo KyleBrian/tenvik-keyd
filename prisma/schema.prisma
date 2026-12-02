@@ -1141,7 +1141,7 @@ model StaffUser {
 
   tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions           Session[]
-  identity           Identity?           @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  identity           Identity?           @relation(fields: [identityId], references: [id], onDelete: Cascade)
   refundsRequested   Refund[]            @relation("RefundRequested")
   refundsApproved    Refund[]            @relation("RefundApproved")
   creditNotesIssued  CreditNote[]
