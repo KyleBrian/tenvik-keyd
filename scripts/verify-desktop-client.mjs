@@ -44,7 +44,9 @@ assert.match(offline, /retryUrl/, "Offline page must accept the configured retry
 assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
 assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
 
-const syntax = spawnSync(process.execPath, ["--check", mainPath], { encoding: "utf8" });
-assert.equal(syntax.status, 0, syntax.stderr || "Desktop main process syntax check failed.");
+for (const scriptPath of [mainPath, smokeTestPath]) {
+  const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr || `Desktop script syntax check failed: ${scriptPath}`);
+}
 
 console.log("Desktop client verified: package assets, updater channel, navigation security, offline fallback, and main-process syntax.");
