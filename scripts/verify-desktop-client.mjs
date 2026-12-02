@@ -49,6 +49,15 @@ assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed deskt
 assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
 assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");
 assert.equal(desktopPackage.build.linux.artifactName, "Tenvik-Linux-x64-v${version}.${ext}", "Linux AppImage must have a platform/version-specific name.");
+assert.ok(
+  desktopPackage.build.mac.target.some((target) => typeof target === "object" && target.target === "dmg" && target.arch.includes("universal")),
+  "macOS must build a universal DMG for Apple Silicon and Intel Macs.",
+);
+assert.ok(
+  desktopPackage.build.mac.target.some((target) => typeof target === "object" && target.target === "zip" && target.arch.includes("universal")),
+  "macOS must build a universal ZIP for manual installation and recovery.",
+);
+assert.equal(desktopPackage.build.mac.artifactName, "Tenvik-macOS-universal-v${version}.${ext}", "macOS packages must have a platform/version-specific name.");
 assert.match(main, /https:\/\/tenvik-keyd\.vercel\.app/, "Desktop must default to the canonical Tenvik production URL.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
