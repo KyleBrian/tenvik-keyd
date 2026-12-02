@@ -214,6 +214,16 @@ locally. The SDK's callback route is `/auth/callback`; the application
 then sends the verified profile through `/api/auth/bridge` to establish
 Tenvik's own revocable platform session.
 
+For server-side Auth0 user lifecycle operations, create a separate
+**Machine-to-Machine Application** and authorize it for **Auth0 Management API**
+with only `read:users`, `update:users` and `delete:users`. Do not grant
+all Management API permissions. Set its credentials as
+`AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET` in the deployment
+environment. Tenvik uses the client-credentials flow on the server only; these
+credentials and Management API access tokens must never reach the browser.
+The regular web application credentials above remain responsible for
+interactive Universal Login.
+
 `.env.example` is the whole list, and every entry in it says what it is for.
 
 ### The database
