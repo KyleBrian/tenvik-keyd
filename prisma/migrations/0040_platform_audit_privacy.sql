@@ -78,7 +78,7 @@ BEGIN
                         ELSE after END
      WHERE action IN ('account.email_changed', 'invitation.created');
   END IF;
-END $;
+END $migration$;
 
 -- Apply the retention boundary to the existing dataset as well as future rows.
 DELETE FROM login_attempts WHERE created_at < now() - interval '90 days';
@@ -144,7 +144,7 @@ CREATE OR REPLACE FUNCTION prevent_audit_log_rewrite()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $audit$
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
@@ -166,7 +166,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$audit$;
 
 DROP TRIGGER IF EXISTS audit_log_anonymisation_only ON audit_logs;
 CREATE TRIGGER audit_log_anonymisation_only
