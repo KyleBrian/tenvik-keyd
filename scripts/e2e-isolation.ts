@@ -159,6 +159,14 @@ async function main() {
   }
 
   // 6. Null-tenant platform audit events are not visible to tenant sessions.
+  // Provision a disposable allow-listed identity to verify the positive path.
+  const PLATFORM_ADMIN = "cccccccc-3333-4333-8333-cccccccccccc";
+  const platformIdentity = await prisma.identity.upsert({
+    where: { id: PLATFORM_ADMIN },
+    update: { email: "isolation-platform-admin@invalid.test" },
+    create: { id: PLATFORM_ADMIN, email: "isolation-platform-admin@invalid.test", fullName: "Isolation Platform Admin" },
+    select: { id: true },
+  });
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const platformAuditAction = "e2e.isolation.platform_audit";
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
@@ -166,7 +174,8 @@ async function main() {
   }));
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, action, entity, entity_id) VALUES (NULL, ${platformAuditAction}, 'test', 'platform')`;
+    await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
+    await tx.$executeRaw`INSERT INTO audit_logs (tenant_id, actor_identity_id, action, entity, entity_id) VALUES (NULL, ${PLATFORM_ADMIN}::uuid, ${platformAuditAction}, 'test', 'platform')`;
   });
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, platformAuditAction] } } }),
@@ -180,14 +189,6 @@ async function main() {
   }
   console.log("6. tenant audit scope -> " + tenantAuditRows.length + " own event(s), no platform event");
 
-  // Provision a disposable allow-listed identity to verify the positive path.
-  const PLATFORM_ADMIN = "cccccccc-3333-4333-8333-cccccccccccc";
-  const platformIdentity = await prisma.identity.upsert({
-    where: { id: PLATFORM_ADMIN },
-    update: { email: "isolation-platform-admin@invalid.test" },
-    create: { id: PLATFORM_ADMIN, email: "isolation-platform-admin@invalid.test", fullName: "Isolation Platform Admin" },
-    select: { id: true },
-  });
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`ALTER TABLE platform_admins NO FORCE ROW LEVEL SECURITY`;
     await tx.$executeRaw`INSERT INTO platform_admins (identity_id) VALUES (${PLATFORM_ADMIN}::uuid) ON CONFLICT (identity_id) DO NOTHING`;
