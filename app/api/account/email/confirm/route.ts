@@ -41,6 +41,7 @@ export async function POST(request: Request) {
   const proof = await consumeIdentityToken({
     token: parsed.data.token,
     purposes: ["change_email_old", "change_email_new"],
+    identityId: session.identityId,
   });
   if (!proof) {
     return json({ error: "invalid_token", message: "That verification link has expired or has already been used." }, { status: 400 });
