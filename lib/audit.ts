@@ -358,6 +358,7 @@ export async function writeAudit(
   // Null-tenant events are platform-level. Insert without RETURNING:
   // only an allow-listed platform admin may SELECT these records.
   if (!context.tenantId) {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before)) ?? "null";
     const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after)) ?? "null";
     await tx.$executeRaw`
@@ -645,10 +646,13 @@ export async function recordLoginAttempt(params: {
     } else {
       // No tenant, no context. Insert without RETURNING because the read
       // policy reserves null-tenant attempts for platform administrators.
-      await getPrisma().$executeRaw`
-        INSERT INTO login_attempts (tenant_id, email, ip, user_agent, ok, reason)
-        VALUES (NULL, ${data.email}, ${data.ip}, ${data.userAgent}, ${data.ok}, ${data.reason})
-      `;
+      await getPrisma().$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        await tx.$executeRaw`
+          INSERT INTO login_attempts (tenant_id, email, ip, user_agent, ok, reason)
+          VALUES (NULL, ${data.email}, ${data.ip}, ${data.userAgent}, ${data.ok}, ${data.reason})
+        `;
+      });
     }
   } catch {
     // Recording an attempt must never be the reason a sign-in fails.
