@@ -211,21 +211,33 @@ export class MobileSasaSender implements NotificationSender {
     if (response.status < 200 || response.status >= 300) {
       throw new MobileSasaError(
         `Mobile Sasa rejected the SMS with HTTP ${response.status}: ${safeMessage(parsed, response.body)}`,
-        { status: response.status, code: parsed?.responseCode },
+        {
+          status: response.status,
+          code: parsed?.responseCode,
+          deliveryOutcomeUnknown: response.status >= 500 || parsed?.responseCode === "0409",
+        },
       );
     }
 
     if (parsed?.status !== true || parsed.responseCode !== "0200") {
       throw new MobileSasaError(
         `Mobile Sasa did not accept the SMS: ${safeMessage(parsed, response.body)}`,
-        { status: response.status, code: parsed?.responseCode },
+        {
+          status: response.status,
+          code: parsed?.responseCode,
+          deliveryOutcomeUnknown: parsed?.responseCode === "0409",
+        },
       );
     }
 
     if (!parsed.messageId) {
       throw new MobileSasaError(
         "Mobile Sasa accepted the request but returned no message ID.",
-        { status: response.status, code: parsed.responseCode },
+        {
+          status: response.status,
+          code: parsed.responseCode,
+          deliveryOutcomeUnknown: true,
+        },
       );
     }
 
