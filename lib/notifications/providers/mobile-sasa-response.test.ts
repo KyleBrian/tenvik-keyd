@@ -15,7 +15,7 @@ const config = { token: "mbs_test_token", senderId: "TENVIK", timeoutMs: 1000 };
 
 test("duplicate-blocked response is quarantined as an ambiguous prior send", async () => {
   const sender = new MobileSasaSender(config, async () => ({
-    status: 409,
+    status: 200,
     body: JSON.stringify({ status: false, responseCode: "0409", message: "Duplicate blocked" }),
   }));
   await assert.rejects(sender.send(request), (error: unknown) =>
