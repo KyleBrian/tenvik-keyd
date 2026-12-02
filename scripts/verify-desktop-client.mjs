@@ -12,6 +12,8 @@ const updateFeedbackPath = join("desktop", "update-feedback.cjs");
 const updateFeedbackTestPath = join("desktop", "update-feedback.test.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
+const desktopReleaseWorkflow = readFileSync(join(".github", "workflows", "desktop-release.yml"), "utf8");
+const ciWorkflow = readFileSync(join(".github", "workflows", "ci.yml"), "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
 const nativeAuth = readFileSync(join("lib", "native-auth.ts"), "utf8");
@@ -56,6 +58,23 @@ assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed deskt
 assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
 assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");
 assert.equal(desktopPackage.build.linux.artifactName, "Tenvik-Linux-x64-v${version}.${ext}", "Linux AppImage must have a platform/version-specific name.");
+assert.ok(
+  desktopPackage.build.mac.target.some((target) => typeof target === "object" && target.target === "dmg" && target.arch.includes("universal")),
+  "macOS must build a universal DMG for Apple Silicon and Intel Macs.",
+);
+assert.ok(
+  desktopPackage.build.mac.target.some((target) => typeof target === "object" && target.target === "zip" && target.arch.includes("universal")),
+  "macOS must build a universal ZIP for manual installation and recovery.",
+);
+assert.equal(desktopPackage.build.mac.artifactName, "Tenvik-macOS-universal-v${version}.${ext}", "macOS packages must have a platform/version-specific name.");
+assert.equal(desktopPackage.build.mac.icon, "tenvik.icns", "macOS must use a native ICNS application icon.");
+assert.ok(existsSync(join("public", "android-chrome-512x512.png")), "The source Tenvik application icon must exist.");
+assert.ok(existsSync(join("scripts", "create-macos-icon.sh")), "The macOS icon generation script must be present.");
+assert.match(main, /!\["win32", "linux"\]\.includes\(process\.platform\)/, "macOS automatic updates must remain disabled until signing and notarization are configured.");
+assert.match(desktopReleaseWorkflow, /runs-on: macos-latest/, "The desktop release workflow must build macOS packages on a macOS runner.");
+assert.match(desktopReleaseWorkflow, /--mac dmg zip --universal/, "The desktop release workflow must publish universal macOS DMG and ZIP packages.");
+assert.match(desktopReleaseWorkflow, /unsigned and not notarized/, "The release notes must disclose the unsigned macOS distribution status.");
+assert.match(ciWorkflow, /platform: macos[\s\S]*?os: macos-latest/, "CI must include the macOS build target.");
 assert.match(main, /https:\/\/tenvik-keyd\.vercel\.app/, "Desktop must default to the canonical Tenvik production URL.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");

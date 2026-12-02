@@ -46,6 +46,21 @@
       "icon": "../public/android-chrome-512x512.png",
       "category": "Network"
     },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["universal"]
+        },
+        {
+          "target": "zip",
+          "arch": ["universal"]
+        }
+      ],
+      "artifactName": "Tenvik-macOS-universal-v${version}.${ext}",
+      "icon": "tenvik.icns",
+      "category": "public.app-category.business"
+    },
     "publish": [
       {
         "provider": "github",
