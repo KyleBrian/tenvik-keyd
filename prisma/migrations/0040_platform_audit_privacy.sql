@@ -25,6 +25,7 @@ ALTER TABLE audit_logs NO FORCE ROW LEVEL SECURITY;
 DROP TRIGGER IF EXISTS audit_log_anonymisation_only ON audit_logs;
 ALTER TABLE login_attempts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitations NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE staff_users NO FORCE ROW LEVEL SECURITY;
 
 DO $migration$
 BEGIN
@@ -38,6 +39,16 @@ BEGIN
          FROM audit_logs
         WHERE action = 'account.deleted' AND actor_email IS NOT NULL
      );
+
+    -- Older account deletion code could leave disabled staff rows behind
+    -- after the identity FK set identity_id to NULL. Remove those rows too.
+    DELETE FROM staff_users
+     WHERE identity_id IS NULL
+       AND lower(email) IN (
+         SELECT DISTINCT lower(actor_email)
+           FROM audit_logs
+          WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+       );
 
     UPDATE invitations
        SET email = 'deleted-account@invalid.invalid',
@@ -106,6 +117,34 @@ ALTER TABLE audit_logs DROP COLUMN IF EXISTS actor_email;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
+ALTER TABLE staff_users FORCE ROW LEVEL SECURITY;
+
+-- Identity deletion must remove its staff authorisation rows, not leave
+-- orphaned email/name/phone records with identity_id set to NULL.
+DO $fk$
+DECLARE
+  constraint_row record;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'public.staff_users'::regclass
+       AND contype = 'f'
+       AND pg_get_constraintdef(oid) ILIKE '%FOREIGN KEY (identity_id)%ON DELETE CASCADE%'
+  ) THEN
+    FOR constraint_row IN
+      SELECT conname FROM pg_constraint
+       WHERE conrelid = 'public.staff_users'::regclass
+         AND contype = 'f'
+         AND pg_get_constraintdef(oid) ILIKE '%FOREIGN KEY (identity_id)%'
+    LOOP
+      EXECUTE format('ALTER TABLE public.staff_users DROP CONSTRAINT %I', constraint_row.conname);
+    END LOOP;
+    ALTER TABLE staff_users
+      ADD CONSTRAINT staff_users_identity_id_fkey
+      FOREIGN KEY (identity_id) REFERENCES identities(id) ON DELETE CASCADE;
+  END IF;
+END
+$fk$;
 
 -- Tenant sessions see only their own rows. Null-tenant records are
 -- accessible only through a verified platform-admin context. The
