@@ -1149,8 +1149,6 @@ export class RouterOsClient {
     password: string;
     profile?: string;
     server?: string;
-    limitUp?: string;
-    limitDown?: string;
   }): Promise<RouterOsReply> {
     const words = [
       "/ip/hotspot/user/add",
@@ -1159,8 +1157,6 @@ export class RouterOsClient {
     ];
     if (params.profile) words.push("=profile=" + params.profile);
     if (params.server) words.push("=server=" + params.server);
-    if (params.limitUp) words.push("=limit-up=" + params.limitUp);
-    if (params.limitDown) words.push("=limit-down=" + params.limitDown);
 
     const res = await this.command(words);
     return this.createdRow(res[0]);
