@@ -95,7 +95,6 @@ jobs:
               if ($signature.Status -ne "Valid") {
                 throw "Installer signature status is $($signature.Status): $($installer.Name)"
               }
-            } else {
             }
           }
           $checksumLines = foreach ($file in (Get-ChildItem -Path release -File | Where-Object { $_.Extension -in @(".exe", ".blockmap", ".yml") })) {
@@ -208,6 +207,7 @@ jobs:
           test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
           chmod +x "${artifacts[@]}"
           sha256sum "${artifacts[@]}" > release/SHA256SUMS-Linux.txt
+          test -s release/SHA256SUMS-Linux.txt || { echo "Linux SHA-256 manifest is empty." >&2; exit 1; }
 
       - name: Ensure Xvfb is available
         shell: bash
