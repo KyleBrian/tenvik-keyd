@@ -258,7 +258,8 @@ export async function revokePendingEmailChangeTokens(identityId: string): Promis
       where: {
         identityId,
         purpose: { in: ["change_email_old", "change_email_new"] },
-        usedAt: null,
+        // Revoke consumed and unconsumed proofs alike. A canceled request
+        // must never be interpreted as evidence from either mailbox.
         revokedAt: null,
       },
       data: { revokedAt: new Date() },
