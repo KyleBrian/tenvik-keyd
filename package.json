@@ -65,7 +65,8 @@
     "db:backfill-clerk": "tsx scripts/backfill-clerk-cohort.ts",
     "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "test:e2e-radius": "tsx scripts/e2e-radius.ts",
-    "mobile:verify": "node scripts/verify-mobile-assets.mjs"
+    "mobile:verify": "node scripts/verify-mobile-assets.mjs",
+    "desktop:verify": "node scripts/verify-desktop-client.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
