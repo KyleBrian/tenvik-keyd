@@ -164,6 +164,9 @@ jobs:
       - name: Verify tenant isolation
         run: pnpm db:verify
 
+      - name: Prove tenant and platform audit isolation
+        run: pnpm test:e2e-isolation
+
       - name: Check the schema
         run: pnpm db:check
 
