@@ -241,7 +241,7 @@ async function main() {
     // to a context setting, rather than "USING (true)".
 
     const platformPolicies = await prisma.$queryRaw`
-      SELECT tablename, policyname, cmd, qual, with_check
+      SELECT tablename, policyname, cmd, qual, with_check, roles
         FROM pg_policies
        WHERE schemaname = 'public'
          AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts', 'staff_users')
@@ -332,6 +332,36 @@ async function main() {
     if (platformAuditRole[0]?.app_can_read_allowlist) {
       problems.push("platform_admins: app_user must not read or enumerate the platform-admin allow-list.");
       console.log("  EXPOSED   platform_admins (app_user SELECT)");
+    }
+
+    const selfReadPolicies = [
+      { table: "audit_logs", name: "audit_logs_read_self", context: "app.identity_id" },
+      { table: "login_attempts", name: "login_attempts_read_self", context: "app.identity_id" },
+      { table: "invitations", name: "invitations_read_self", context: "app.identity_id" },
+    ];
+    for (const expected of selfReadPolicies) {
+      const present = (byTable.get(expected.table) ?? []).some((policy) =>
+        policy.policyname === expected.name &&
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("app_user") &&
+        String(policy.qual ?? "").includes(expected.context),
+      );
+      if (!present) {
+        problems.push(expected.table + ": identity-scoped self-read policy is missing for safe account deletion.");
+        console.log("  NO SELF   " + expected.table);
+      }
+    }
+
+    const nativeSessionInsert = (byTable.get("sessions") ?? []).some((policy) =>
+      policy.policyname === "sessions_insert_identity" &&
+      String(policy.cmd ?? "").toUpperCase() === "INSERT" &&
+      String(policy.roles ?? "").includes("app_user") &&
+      String(policy.with_check ?? "").includes("app.identity_id") &&
+      String(policy.with_check ?? "").includes("tenant_id IS NULL"),
+    );
+    if (!nativeSessionInsert) {
+      problems.push("sessions: identity-scoped tenant-less native session insert policy is missing.");
+      console.log("  NO SESSION sessions_insert_identity");
     }
 
     const retentionPolicies = byTable.get("login_attempts") ?? [];
