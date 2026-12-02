@@ -164,81 +164,81 @@ export async function POST(request: Request) {
 
   try {
     await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
-    await tx.session.deleteMany({ where: { identityId: identity.id } });
-    await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
+      await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
+      await tx.session.deleteMany({ where: { identityId: identity.id } });
+      await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
 
-    // The database permits identity-scoped deletion of this person's own
-    // staff rows across tenants, including legacy rows whose identity_id is null.
-    await tx.staffUser.deleteMany({
-      where: {
-        OR: [
-          { identityId: identity.id },
-          { identityId: null, email: identity.email },
-        ],
-      },
-    });
+      // The database permits identity-scoped deletion of this person's own
+      // staff rows across tenants, including legacy rows whose identity_id is null.
+      await tx.staffUser.deleteMany({
+        where: {
+          OR: [
+            { identityId: identity.id },
+            { identityId: null, email: identity.email },
+          ],
+        },
+      });
 
-    // Membership rows are tenant-scoped. Delete them inside each
-    // organisation context rather than relying on an unscoped bulk delete.
-    for (const tenantId of tenantIds) {
-      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-      await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
-    }
-    await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
+      // Membership rows are tenant-scoped. Delete them inside each
+      // organisation context rather than relying on an unscoped bulk delete.
+      for (const tenantId of tenantIds) {
+        await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+        await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
+      }
+      await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
 
-    // Record deletion without retaining the deleted identity's contact details.
-    // writeAudit uses a non-RETURNING insert for null-tenant events.
-    await writeAudit(tx, {
-      tenantId: null,
-      actorIdentityId: identity.id,
-      actorStaffId: null,
-      actorRole: "identity_owner",
-      ip: null,
-      userAgent: null,
-      requestId: null,
-    }, "account.deleted", "identity", null, {
-      after: { organisations: tenantIds.length },
-    });
-
-    // Anonymise every prior event performed by this identity. The database
-    // policy and trigger allow only actor metadata to be cleared; the action,
-    // target and audit evidence remain immutable.
-    await tx.auditLog.updateMany({
-      where: { actorIdentityId: identity.id },
-      data: {
-        actorIdentityId: null,
+      // Record deletion without retaining the deleted identity's contact details.
+      // writeAudit uses a non-RETURNING insert for null-tenant events.
+      await writeAudit(tx, {
+        tenantId: null,
+        actorIdentityId: identity.id,
         actorStaffId: null,
+        actorRole: "identity_owner",
         ip: null,
         userAgent: null,
         requestId: null,
-      },
-    });
+      }, "account.deleted", "identity", null, {
+        after: { organisations: tenantIds.length },
+      });
 
-    // Remove the deleted person's email from retained sign-in telemetry.
-    // The identity context is checked by the login_attempts UPDATE policy;
-    // only attempts carrying this identity's own address can be anonymised.
-    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
-    await tx.loginAttempt.updateMany({
-      where: { email: identity.email },
-      data: { email: null },
-    });
+      // Anonymise every prior event performed by this identity. The database
+      // policy and trigger allow only actor metadata to be cleared; the action,
+      // target and audit evidence remain immutable.
+      await tx.auditLog.updateMany({
+        where: { actorIdentityId: identity.id },
+        data: {
+          actorIdentityId: null,
+          actorStaffId: null,
+          ip: null,
+          userAgent: null,
+          requestId: null,
+        },
+      });
 
-    // Invitations addressed to this identity are no longer actionable after
-    // deletion. Replace the contact address with a non-routable tombstone;
-    // revoke pending invitations while preserving accepted/revoked history.
-    const deletedEmail = "deleted-account@invalid.invalid";
-    await tx.invitation.updateMany({
-      where: { email: identity.email, status: "pending" },
-      data: { email: deletedEmail, status: "revoked" },
-    });
-    await tx.invitation.updateMany({
-      where: { email: identity.email, status: { not: "pending" } },
-      data: { email: deletedEmail },
-    });
+      // Remove the deleted person's email from retained sign-in telemetry.
+      // The identity context is checked by the login_attempts UPDATE policy;
+      // only attempts carrying this identity's own address can be anonymised.
+      await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
+      await tx.loginAttempt.updateMany({
+        where: { email: identity.email },
+        data: { email: null },
+      });
 
-    await tx.identity.delete({ where: { id: identity.id } });
+      // Invitations addressed to this identity are no longer actionable after
+      // deletion. Replace the contact address with a non-routable tombstone;
+      // revoke pending invitations while preserving accepted/revoked history.
+      const deletedEmail = "deleted-account@invalid.invalid";
+      await tx.invitation.updateMany({
+        where: { email: identity.email, status: "pending" },
+        data: { email: deletedEmail, status: "revoked" },
+      });
+      await tx.invitation.updateMany({
+        where: { email: identity.email, status: { not: "pending" } },
+        data: { email: deletedEmail },
+      });
+
+      await tx.identity.delete({ where: { id: identity.id } });
     });
   } catch (error) {
     try {
