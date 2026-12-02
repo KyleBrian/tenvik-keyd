@@ -119,6 +119,7 @@ model Tenant {
   nasDevices            NasDevice[]
   jobQueue              JobQueue[]
   usageRollups          UsageRollup[]
+  usageCounterSamples   UsageCounterSample[]
   fiscalPeriods         FiscalPeriod[]
   etimsConfig           EtimsConfig?
   portalSessions        PortalSession[]
