@@ -11,6 +11,7 @@ import { getPrisma } from "@/lib/db";
 import { landingFor } from "@/lib/landing";
 import { seeOther } from "@/lib/http";
 import { clientAddress } from "@/lib/rate-limit";
+import { safeReturnTo } from "@/lib/return-to";
 import {
   chooseOrganisation,
   ensureIdentity,
@@ -26,6 +27,12 @@ function signInFailure(req: Request, message: string) {
   return seeOther(new URL(`/login?error=${encodeURIComponent(message)}`, req.url));
 }
 
+function phoneOnboardingUrl(req: Request, next: string | null): URL {
+  const url = new URL("/onboarding/phone", req.url);
+  if (next) url.searchParams.set("next", next);
+  return url;
+}
+
 /**
  * Turns a verified Auth0 sign-in into the platform session.
  *
@@ -34,6 +41,7 @@ function signInFailure(req: Request, message: string) {
  * verified email, and then applies the platform's organisation rules.
  */
 export async function GET(req: Request) {
+  const next = safeReturnTo(new URL(req.url).searchParams.get("next"));
   const auth = await auth0.getSession();
   const user = auth?.user;
 
@@ -61,7 +69,7 @@ export async function GET(req: Request) {
     select: { phone: true },
   });
   if (!identity?.phone) {
-    return seeOther(new URL("/onboarding/phone", req.url));
+    return seeOther(phoneOnboardingUrl(req, next));
   }
 
   const ctx = await requestContext();
@@ -76,7 +84,7 @@ export async function GET(req: Request) {
     const { token, expiresAt } = await createSession({ identityId, ...ctx });
     await recordLoginAttempt({ email, ip, userAgent, ok: true });
 
-    const res = seeOther(new URL("/organisations", req.url));
+    const res = seeOther(new URL(next ?? "/organisations", req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;
   }
@@ -114,7 +122,9 @@ export async function GET(req: Request) {
     ok: true,
   });
 
-  const res = seeOther(new URL(await landingFor(chosen.tenantId), req.url));
+  const res = seeOther(
+    new URL(next ?? (await landingFor(chosen.tenantId)), req.url),
+  );
   res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
   return res;
 }
