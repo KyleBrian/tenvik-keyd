@@ -40,13 +40,14 @@ assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed deskt
 assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
 assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");
 assert.equal(desktopPackage.build.linux.artifactName, "Tenvik-Linux-x64-v${version}.${ext}", "Linux AppImage must have a platform/version-specific name.");
-assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");
+assert.match(main, /https:\/\/v0-tenvikisup\.vercel\.app/, "Desktop must default to the active Vercel origin.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
 assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
+assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
 assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
 assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
 
