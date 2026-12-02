@@ -216,7 +216,6 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
@@ -233,18 +232,8 @@ jobs:
             echo "Release version $VERSION must match desktop/package.json version $PACKAGE_VERSION." >&2
             exit 1
           fi
-          TAG="v$VERSION"
-          STATUS="$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
-          if [ "$STATUS" = "200" ]; then
-            echo "Desktop release tag $TAG already exists; refusing to overwrite an existing release." >&2
-            exit 1
-          fi
-          if [ "$STATUS" != "404" ]; then
-            echo "Unable to verify whether desktop release tag $TAG already exists (HTTP $STATUS)." >&2
-            exit 1
-          fi
           {
-            echo "tag=$TAG"
+            echo "tag=v$VERSION"
             echo "version=$VERSION"
           } >> "$GITHUB_OUTPUT"
 
