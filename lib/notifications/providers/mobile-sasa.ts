@@ -122,6 +122,20 @@ export class MobileSasaSender implements NotificationSender {
     this.transport = transport ?? createMobileSasaTransport();
   }
 
+  prepare(request: NotificationRequest): void {
+    if (request.channel !== "sms") {
+      throw new MobileSasaError(
+        `Mobile Sasa SMS provider cannot prepare channel "${String(request.channel)}".`,
+      );
+    }
+
+    if (request.kind === "portal_otp" && !this.config.otpSenderId) {
+      throw new MobileSasaError(
+        "Portal OTP delivery requires MOBILESASA_OTP_SENDER_ID: configure a dedicated transactional sender with duplicate sends enabled.",
+      );
+    }
+  }
+
   async send(request: NotificationRequest): Promise<NotificationSendResult> {
     if (request.channel !== "sms") {
       throw new MobileSasaError(
