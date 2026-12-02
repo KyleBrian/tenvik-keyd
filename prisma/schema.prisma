@@ -1393,7 +1393,7 @@ model Notification {
   channel     String    @default("sms") // sms | whatsapp
   recipient   String
   body        String
-  status      String    @default("queued") // queued | sent | failed
+  status      String    @default("queued") // queued | sending | sent | failed | unknown
   providerRef String?   @map("provider_ref")
   // Provider acceptance and handset delivery are separate states.
   deliveryStatus   String?   @map("delivery_status")
