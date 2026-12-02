@@ -1,62 +1,41 @@
 /**
- * Scope stale-device reconciliation to a network the run actually covered.
+ * Scope stale-device reconciliation to a complete site inventory.
  *
- * A seed-router run is not a complete inventory of its site: it sees only
- * neighbours visible from that router. Site runs cover all active routers
- * at the site. Subnet runs cover the exact hosts swept, but a responding
- * non-MikroTik host must not be labelled unreachable just because it was
- * not one of the routers the sweep identifies.
+ * A seed run sees only one router's neighbourhood. A subnet sweep identifies
+ * MikroTik management interfaces, not every kind of live device on that
+ * subnet. Neither is sufficient evidence to mark other saved devices offline.
  */
 export type DiscoveryScopeKind = "seed" | "site" | "subnet";
 
 export interface StaleDiscoveryUpdateInput {
   scope: DiscoveryScopeKind;
   siteId: string | null;
-  subnetHosts: string[];
-  responsiveHosts: string[];
   touchedIds: string[];
   collectorsComplete: boolean;
 }
 
 export interface StaleDiscoveryWhere {
-  siteId?: string;
-  ipAddress?: { in: string[]; notIn?: string[] };
+  siteId: string;
   id?: { notIn: string[] };
   status: { in: string[] };
 }
 
 /**
  * Build the exact Prisma filter for a stale-device update, or null when the
- * run cannot safely establish reachability for a complete scope.
+ * run cannot safely establish reachability for the complete site.
  */
 export function staleDiscoveryUpdateWhere(
   input: StaleDiscoveryUpdateInput,
 ): StaleDiscoveryWhere | null {
-  if (!input.collectorsComplete) return null;
-
-  const where: Omit<StaleDiscoveryWhere, "status"> = {};
-
-  if (input.scope === "site" && input.siteId) {
-    where.siteId = input.siteId;
-  } else if (input.scope === "subnet" && input.subnetHosts.length > 0) {
-    where.ipAddress = {
-      in: [...new Set(input.subnetHosts)],
-      ...(input.responsiveHosts.length > 0
-        ? { notIn: [...new Set(input.responsiveHosts)] }
-        : {}),
-    };
-  } else {
-    // A seed sees one router's neighbourhood, not the whole site. There is
-    // no persisted router-of-origin field yet, so stale marking is unsafe.
+  if (!input.collectorsComplete || input.scope !== "site" || !input.siteId) {
     return null;
   }
 
-  if (input.touchedIds.length > 0) {
-    where.id = { notIn: [...new Set(input.touchedIds)] };
-  }
-
   return {
-    ...where,
+    siteId: input.siteId,
+    ...(input.touchedIds.length > 0
+      ? { id: { notIn: [...new Set(input.touchedIds)] } }
+      : {}),
     status: { in: ["discovered", "unsupported"] },
   };
 }
