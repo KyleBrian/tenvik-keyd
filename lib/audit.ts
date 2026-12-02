@@ -360,8 +360,8 @@ export async function writeAudit(
   // Null-tenant events are platform-level. Insert without RETURNING:
   // only an allow-listed platform admin may SELECT these records.
   if (!context.tenantId) {
-    const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before));
-    const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after));
+    const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before)) ?? "null";
+    const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after)) ?? "null";
     await tx.$executeRaw`
       INSERT INTO audit_logs (
         tenant_id, actor_staff_id, actor_identity_id, actor_role,
