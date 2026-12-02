@@ -1,4 +1,4 @@
-import type { TokenPurpose } from "@/lib/auth/tokens";
+import type { TokenPurpose } from "./auth/tokens";
 
 export type EmailChangePayload = {
   changeId: string;
