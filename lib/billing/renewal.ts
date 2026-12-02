@@ -303,11 +303,10 @@ export function dueRenewalWhere(tenantId: string, now: Date) {
   };
 }
 
-/** Only live hotspot entitlements whose paid access window has ended. */
-export function dueHotspotExpiryWhere(tenantId: string, now: Date) {
+/** All non-renewing paid entitlements whose purchased period has ended. */
+export function dueNonRenewingExpiryWhere(tenantId: string, now: Date) {
   return {
     tenantId,
-    accessType: "hotspot",
     autoRenew: false,
     status: { in: ["active", "grace"] },
     currentPeriodEnd: { lte: now },
@@ -315,20 +314,18 @@ export function dueHotspotExpiryWhere(tenantId: string, now: Date) {
 }
 
 /**
- * Expire prepaid hotspot access without creating another invoice.
- *
- * The entitlement transition and its disconnect job are committed together.
- * If the worker crashes, the outbox still contains the disconnect; if two
- * scheduler ticks race, only one can move the subscription out of service.
+ * Expire prepaid hotspot and PPPoE voucher access without creating another
+ * invoice. The expected period end travels with the disconnect job so a
+ * renewal that wins the race makes the old job harmless.
  */
-export async function expireDueHotspotSubscriptions(
+export async function expireDueNonRenewingSubscriptions(
   tenantId: string,
   now = new Date(),
   limit = 500,
 ): Promise<{ scanned: number; expired: number }> {
   const due = await withTenant(tenantId, (tx) =>
     tx.subscription.findMany({
-      where: dueHotspotExpiryWhere(tenantId, now),
+      where: dueNonRenewingExpiryWhere(tenantId, now),
       orderBy: { currentPeriodEnd: "asc" },
       take: limit,
       select: { id: true, currentPeriodEnd: true },
@@ -341,7 +338,7 @@ export async function expireDueHotspotSubscriptions(
       const transition = await tx.subscription.updateMany({
         where: {
           id: subscription.id,
-          ...dueHotspotExpiryWhere(tenantId, now),
+          ...dueNonRenewingExpiryWhere(tenantId, now),
         },
         data: { status: "expired", endedAt: now },
       });
@@ -354,10 +351,11 @@ export async function expireDueHotspotSubscriptions(
           kind: "suspend_subscription",
           payload: {
             subscriptionId: subscription.id,
-            reason: "hotspot_package_expired",
+            reason: "prepaid_period_expired",
+            expectedPeriodEnd: subscription.currentPeriodEnd.toISOString(),
           },
           idempotencyKey:
-            `hotspot-expiry:${subscription.id}:${subscription.currentPeriodEnd.getTime()}`,
+            `prepaid-expiry:${subscription.id}:${subscription.currentPeriodEnd.getTime()}`,
         },
       });
       return true;
