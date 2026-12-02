@@ -44,7 +44,7 @@
       if (retryUrl) {
         try {
           const target = new URL(retryUrl);
-          if (target.protocol === "https:" || target.hostname === "localhost") {
+          if (target.protocol === "https:" || (target.protocol === "http:" && target.hostname === "localhost")) {
             retryLink.href = target.toString();
           }
         } catch {
