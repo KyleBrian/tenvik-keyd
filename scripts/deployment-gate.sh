@@ -161,8 +161,8 @@ BAD=3201
 # trusts a verified Auth0 profile. These checks prove that sign-in is handed
 # to Auth0, that nothing the platform still serves accepts a password, and
 # that a broken database is reported clearly.
-for variable in AUTH0_DOMAIN AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET AUTH0_SECRET; do
-  if [ -z "${!variable:-}" ]; then bad "$variable is not set, so Auth0 cannot be reached"; fi
+for variable in AUTH0_DOMAIN AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET AUTH0_SECRET AUTH0_MGMT_CLIENT_ID AUTH0_MGMT_CLIENT_SECRET; do
+  if [ -z "${!variable:-}" ]; then bad "$variable is not set, so the Auth0 integration is incomplete"; fi
 done
 AUTH0_HOST="${AUTH0_DOMAIN#https://}"
 AUTH0_HOST="${AUTH0_HOST%/}"
