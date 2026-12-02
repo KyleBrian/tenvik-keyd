@@ -243,7 +243,7 @@ async function main() {
       SELECT tablename, policyname, cmd, qual, with_check
         FROM pg_policies
        WHERE schemaname = 'public'
-         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts')
+         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts', 'staff_users')
     `;
 
     const byTable = new Map();
@@ -297,6 +297,19 @@ async function main() {
       } else {
         console.log("  scoped    " + table + " (tenant or verified platform admin)");
       }
+    }
+
+    const staffSelfDelete = (byTable.get("staff_users") ?? []).some(
+      (policy) =>
+        String(policy.policyname ?? "") === "staff_users_delete_identity" &&
+        String(policy.cmd ?? "").toUpperCase() === "DELETE" &&
+        String(policy.qual ?? "").includes("app.identity_id"),
+    );
+    if (!staffSelfDelete) {
+      problems.push("staff_users: identity-scoped cleanup policy is missing.");
+      console.log("  NO SELF DELETE staff_users (account deletion)");
+    } else {
+      console.log("  self-delete staff_users (identity-scoped cleanup)");
     }
 
     const auditAnonymise = (byTable.get("audit_logs") ?? []).some(
