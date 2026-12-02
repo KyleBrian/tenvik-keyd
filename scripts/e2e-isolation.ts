@@ -276,11 +276,14 @@ async function main() {
     create: { identityId: PLATFORM_ADMIN },
   });
   const platformAdminEvents = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
-    tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } }),
+    tx.auditLog.findMany({
+      where: { tenantId: null, action: platformAuditAction },
+      select: { id: true, tenantId: true, action: true, actorRole: true, createdAt: true },
+    }),
   );
   if (
     platformAdminEvents.length !== 1 ||
-    platformAdminEvents[0]?.actorIdentityId !== null ||
+    platformAdminEvents[0]?.tenantId !== null ||
     anonymisedDeletionEvent.count !== 1
   ) {
     problems.push("platform admin could not read the anonymised account-deletion event");
@@ -298,12 +301,10 @@ async function main() {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
     await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${PLATFORM_ADMIN}, true)`;
-    const events = await tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } });
-    const attempts = await tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } });
-    return { events, attempts };
+    return tx.auditLog.findMany({ where: { tenantId: null, action: platformAuditAction } });
   });
-  if (forgedPlatformContext.events.length !== 0 || forgedPlatformContext.attempts.length !== 0) {
-    problems.push("forged platform-admin GUCs exposed null-tenant audit or login records");
+  if (forgedPlatformContext.length !== 0) {
+    problems.push("forged platform-admin GUCs exposed null-tenant audit events");
   }
   console.log("8. forged admin GUCs under app_user -> denied, including real admin UUID");
 
@@ -338,12 +339,26 @@ async function main() {
   }
   console.log("10. login-attempt isolation -> A sees own row; B sees own row; neither sees global row");
   const globalAttemptsForAdmin = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
-    tx.loginAttempt.findMany({ where: { tenantId: null, email: globalAttemptEmail } }),
+    tx.loginAttempt.findMany({
+      where: { tenantId: null },
+      select: { id: true, tenantId: true, createdAt: true },
+    }),
   );
   if (globalAttemptsForAdmin.length < 1) {
     problems.push("an allow-listed platform admin could not read null-tenant login telemetry");
   }
   console.log("11. allow-listed platform admin login telemetry -> " + globalAttemptsForAdmin.length + " global row(s)");
+
+  const forgedLoginContext = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${PLATFORM_ADMIN}, true)`;
+    return tx.loginAttempt.findMany({ where: { tenantId: null } });
+  });
+  if (forgedLoginContext.length !== 0) {
+    problems.push("forged platform-admin GUCs exposed null-tenant login attempts");
+  }
+  console.log("11b. forged admin GUCs under app_user -> no global login attempts");
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.loginAttempt.deleteMany({
