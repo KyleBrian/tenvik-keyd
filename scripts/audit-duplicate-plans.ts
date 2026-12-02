@@ -9,6 +9,7 @@
  */
 
 import { getPrisma, withTenant } from "@/lib/db";
+import { normalizePlanName } from "@/lib/plans/normalize-name";
 
 async function main() {
   const prisma = getPrisma();
@@ -66,7 +67,7 @@ async function main() {
 
       const groups = new Map<string, typeof plans>();
       for (const plan of plans) {
-        const normalizedName = plan.name.normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("en");
+        const normalizedName = normalizePlanName(plan.name);
         if (!normalizedName) continue;
 
         const group = groups.get(normalizedName) ?? [];
