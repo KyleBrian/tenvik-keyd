@@ -3,6 +3,7 @@ import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 import { NetworkStatus } from "@/components/network-status";
 import { UpdateExperience } from "@/components/update-experience";
+import { PwaRegister } from "@/components/pwa-register";
 
 /**
  * The document shell.
@@ -154,6 +155,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-site-ground text-site-ink">
         <NetworkStatus />
+        <PwaRegister />
         <UpdateExperience initialBuildId={process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? process.env.NEXT_PUBLIC_BUILD_ID ?? "unknown"} />
         {children}
       </body>
