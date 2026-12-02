@@ -47,7 +47,7 @@ assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain 
 assert.match(main, /did-fail-load/, "Desktop must handle failed main-frame navigation.");
 assert.match(main, /loadFile\(path\.join\(__dirname,\s*["']offline\.html["']\)/, "Desktop must load its bundled offline page.");
 assert.match(offline, /retryUrl/, "Offline page must accept the configured retry URL.");
-assert.match(offline, /data:image\\/png;base64,/, "Offline fallback must display the real Tenvik app mark.");
+assert.ok(offline.includes("data:image/png;base64,"), "Offline fallback must display the real Tenvik app mark.");
 assert.match(offline, /target\.protocol === ["']https:["']/, "Offline retry must allow HTTPS.");
 assert.match(offline, /target\.protocol === ["']http:["'] && target\.hostname === ["']localhost["']/, "Offline retry may allow HTTP only for localhost.");
 
