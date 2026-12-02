@@ -402,6 +402,15 @@ CREATE POLICY sessions_insert_identity ON sessions
     tenant_id IS NULL
     AND staff_user_id IS NULL
     AND identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM identity_tokens handoff
+       WHERE handoff.token_hash = nullif(current_setting('app.token_hash', true), '')
+         AND handoff.identity_id = sessions.identity_id
+         AND handoff.purpose = 'native_handoff'
+         AND handoff.used_at IS NOT NULL
+         AND handoff.revoked_at IS NULL
+         AND handoff.expires_at > now()
+    )
   );
 
 -- Platform admins are provisioned by a database owner, never by a tenant
