@@ -36,9 +36,9 @@ function renderUpdateCentre() {
     if (!root) {
       const style = document.createElement("style");
       style.textContent = [
-        "#${rootId} { position:fixed; right:20px; bottom:20px; z-index:2147483000; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f5f7f5; }",
-        "#${rootId} * { box-sizing:border-box; }",
-        "#${rootId} button { cursor:pointer; font:inherit; }",
+        "#tenvik-desktop-update-centre { position:fixed; right:20px; bottom:20px; z-index:2147483000; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color:#f5f7f5; }",
+        "#tenvik-desktop-update-centre * { box-sizing:border-box; }",
+        "#tenvik-desktop-update-centre button { cursor:pointer; font:inherit; }",
         "#tenvik-update-toggle { display:flex; align-items:center; gap:9px; border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:10px 15px; background:#101713; color:#f5f7f5; box-shadow:0 12px 36px rgba(0,0,0,.28); font-size:12px; font-weight:700; }",
         "#tenvik-update-dot { width:8px; height:8px; border-radius:50%; background:#72e6bc; }",
         "#tenvik-update-panel { width:min(390px,calc(100vw - 40px)); margin-bottom:10px; overflow:hidden; border:1px solid rgba(255,255,255,.12); border-radius:17px; background:#101713; box-shadow:0 22px 60px rgba(0,0,0,.42); }",
@@ -57,7 +57,7 @@ function renderUpdateCentre() {
         "#tenvik-update-actions button { border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:9px 12px; background:transparent; color:#f5f7f5; font-size:11px; font-weight:700; }",
         "#tenvik-update-actions button.primary { border-color:#72e6bc; background:#72e6bc; color:#07110d; }",
         "#tenvik-update-actions button[hidden], #tenvik-update-notes[hidden], #tenvik-update-progress[hidden] { display:none !important; }",
-        "@media (max-width:520px) { #${rootId} { right:12px; bottom:12px; } }"
+        "@media (max-width:520px) { #tenvik-desktop-update-centre { right:12px; bottom:12px; } }"
       ].join("");
       document.head.appendChild(style);
 
