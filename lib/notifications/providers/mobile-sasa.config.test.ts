@@ -43,3 +43,17 @@ test("production preparation requires a public DLR callback URL", () => {
     /MOBILESASA_DLR_CALLBACK_URL/,
   );
 });
+
+test("production preparation rejects an internal HTTP callback URL", () => {
+  const productionConfig = mobileSasaConfigFromEnv({
+    NODE_ENV: "production",
+    MOBILESASA_API_TOKEN: "mbs_test_token",
+    MOBILESASA_SENDER_ID: "TENVIK",
+    APP_URL: "http://tenvik-web:3000",
+  });
+  const sender = new MobileSasaSender(productionConfig);
+  assert.throws(
+    () => sender.prepare(request),
+    /public HTTPS/,
+  );
+});
