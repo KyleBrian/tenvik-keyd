@@ -167,6 +167,17 @@ async function main() {
     create: { id: PLATFORM_ADMIN, email: "isolation-platform-admin@invalid.test", fullName: "Isolation Platform Admin" },
     select: { id: true },
   });
+  await withTenant(TENANT_A, (tx) => tx.staffUser.create({
+    data: {
+      tenantId: TENANT_A,
+      identityId: PLATFORM_ADMIN,
+      email: "isolation-platform-admin@invalid.test",
+      fullName: "Isolation Platform Admin",
+      role: "viewer",
+      status: "active",
+    },
+  }));
+
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const platformAuditAction = "e2e.isolation.platform_audit";
   await withTenant(TENANT_A, (tx) => tx.auditLog.create({
@@ -291,6 +302,12 @@ async function main() {
     await tx.$executeRaw`ALTER TABLE platform_admins FORCE ROW LEVEL SECURITY`;
   });
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
+  const orphanedStaffRows = await withTenant(TENANT_A, (tx) =>
+    tx.staffUser.findMany({ where: { identityId: PLATFORM_ADMIN } }),
+  );
+  if (orphanedStaffRows.length !== 0) {
+    problems.push("identity deletion left staff authorisation records behind");
+  }
 
   // And the ledger, which is the most sensitive table there is.
   const ledgerNoContext = await prisma.$transaction(async (tx) => {
