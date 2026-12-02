@@ -37,15 +37,18 @@ export type PlatformEntitlementParseResult =
 
 export type PlatformLimitResult =
   | { ok: true; limit: number | null }
-  | { ok: false; reason: PlatformEntitlementParseResult extends infer _T ? string : never };
+  | {
+      ok: false;
+      reason:
+        | "invalid_limit_key"
+        | "invalid_document"
+        | "unsupported_schema_version"
+        | "invalid_document_keys"
+        | "invalid_features"
+        | "invalid_limits";
+    };
 
 const ENTITLEMENT_KEY = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/;
-
-const EMPTY_ENTITLEMENTS: PlatformEntitlementDocument = {
-  schemaVersion: 1,
-  features: {},
-  limits: {},
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return (
