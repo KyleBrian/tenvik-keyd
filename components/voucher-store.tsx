@@ -151,10 +151,9 @@ export function VoucherStore({
                 (Number(p.priceMinor) > 0
                   ? formatMoney(BigInt(p.priceMinor))
                   : "free") +
-                " · " +
                 (accessType === "hotspot"
                   ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access")
-                  : ""),
+                  : " · monthly access"),
             }))}
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
