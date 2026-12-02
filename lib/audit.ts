@@ -68,7 +68,6 @@ export interface AuditContext {
   actorIdentityId: string | null;
   actorStaffId: string | null;
   actorRole: string | null;
-  actorEmail: string | null;
   ip: string | null;
   userAgent: string | null;
   requestId: string | null;
@@ -87,7 +86,6 @@ export function auditContext(
     actorIdentityId: session.identityId,
     actorStaffId: session.staffUserId,
     actorRole: session.role,
-    actorEmail: session.email,
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
@@ -116,7 +114,6 @@ export function organisationContext(params: {
     actorIdentityId: params.identityId,
     actorStaffId: null,
     actorRole: params.role,
-    actorEmail: params.email,
     ip: params.request ? requestIp(params.request) : null,
     userAgent: params.request?.headers.get("user-agent") ?? null,
     requestId: params.requestId ?? null,
@@ -135,7 +132,7 @@ export function organisationContext(params: {
  */
 export function platformContext(
   identityId: string,
-  email: string | null,
+  _email: string | null,
   request?: Request,
   requestId?: string,
 ): AuditContext {
@@ -144,7 +141,6 @@ export function platformContext(
     actorIdentityId: identityId,
     actorStaffId: null,
     actorRole: null,
-    actorEmail: email,
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
@@ -168,7 +164,6 @@ export function systemContext(
     actorIdentityId: null,
     actorStaffId: null,
     actorRole: null,
-    actorEmail: null,
     ip: null,
     userAgent: null,
     requestId: requestId ?? null,
@@ -370,7 +365,6 @@ export async function writeAudit(
       actorIdentityId: context.actorIdentityId,
       actorStaffId: context.actorStaffId,
       actorRole: context.actorRole,
-      actorEmail: context.actorEmail,
       action,
       entity,
       entityId: entityId ?? null,
@@ -530,7 +524,7 @@ export async function trailFor(
   Array<{
     id: string;
     action: string;
-    actorEmail: string | null;
+    actorName: string | null;
     actorRole: string | null;
     before: unknown;
     after: unknown;
@@ -538,23 +532,27 @@ export async function trailFor(
     createdAt: Date;
   }>
 > {
-  return withTenant(tenantId, (tx) =>
-    tx.auditLog.findMany({
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.auditLog.findMany({
       where: { entity, entityId },
       orderBy: { createdAt: "desc" },
       take: Math.min(limit, 200),
       select: {
         id: true,
         action: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         actorRole: true,
         before: true,
         after: true,
         ip: true,
         createdAt: true,
       },
-    }),
-  );
+    });
+    return rows.map(({ actorIdentity, ...row }) => ({
+      ...row,
+      actorName: actorIdentity?.fullName ?? null,
+    }));
+  });
 }
 
 /**
@@ -569,12 +567,12 @@ export async function recentActivity(
     action: string;
     entity: string;
     entityId: string | null;
-    actorEmail: string | null;
+    actorName: string | null;
     createdAt: Date;
   }>
 > {
-  return withTenant(tenantId, (tx) =>
-    tx.auditLog.findMany({
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.auditLog.findMany({
       orderBy: { createdAt: "desc" },
       take: Math.min(limit, 500),
       select: {
@@ -582,13 +580,16 @@ export async function recentActivity(
         action: true,
         entity: true,
         entityId: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         createdAt: true,
       },
-    }),
-  );
+    });
+    return rows.map(({ actorIdentity, ...row }) => ({
+      ...row,
+      actorName: actorIdentity?.fullName ?? null,
+    }));
+  });
 }
-
 /**
  * Record a sign-in attempt.
  *
