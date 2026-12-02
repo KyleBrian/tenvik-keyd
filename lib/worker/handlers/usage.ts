@@ -221,7 +221,7 @@ async function loadCounterSamples(
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
           AND sampled_at >= ${from}
-          AND sampled_at < ${to}
+          AND sampled_at <= ${to}
           AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
       )
       SELECT * FROM prior
