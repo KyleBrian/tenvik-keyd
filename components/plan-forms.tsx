@@ -25,6 +25,7 @@ export interface PlanFormValues {
   downloadKbps: number;
   uploadKbps: number;
   dataCapGb: number;
+  validityDays: number;
   radiusGroup: string;
   isHotspot: boolean;
   isActive: boolean;
@@ -85,9 +86,11 @@ function usePlanForm(path: string, method: "POST" | "PUT") {
 function PlanFields({
   plan,
   showActive,
+  defaultValidityDays = 30,
 }: {
   plan?: PlanFormValues;
   showActive?: boolean;
+  defaultValidityDays?: number;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -104,7 +107,7 @@ function PlanFields({
         type="number"
         defaultValue={plan?.price ?? ""}
         placeholder="2000"
-        hint="What they pay, per validity period."
+        hint="What they pay for this package."
       />
       <Input
         label="Download (kbps)"
@@ -127,6 +130,14 @@ function PlanFields({
         defaultValue={plan?.dataCapGb ?? 0}
         placeholder="Unlimited"
         hint="Leave it empty for unlimited."
+      />
+      <Input
+        label="Hotspot access (days)"
+        name="validityDays"
+        type="number"
+        defaultValue={plan?.validityDays ?? defaultValidityDays}
+        placeholder="30"
+        hint="How long a prepaid hotspot purchase lasts after activation. Router session timeout is separate."
       />
       <Input
         label="Profile / RADIUS group"
@@ -169,12 +180,16 @@ function PlanFields({
 /**
  * Add a package.
  */
-export function PlanCreateForm() {
+export function PlanCreateForm({
+  defaultValidityDays = 30,
+}: {
+  defaultValidityDays?: number;
+}) {
   const { state, onSubmit } = usePlanForm("/api/plans", "POST");
 
   return (
     <form onSubmit={onSubmit}>
-      <PlanFields />
+      <PlanFields defaultValidityDays={defaultValidityDays} />
 
       {state.kind === "error" && (
         <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
