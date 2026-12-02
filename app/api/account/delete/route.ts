@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { json } from "@/lib/http";
-import { apiIdentity } from "@/lib/auth";
+import { apiIdentity, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { normaliseEmail } from "@/lib/identity";
@@ -173,6 +173,8 @@ export async function POST(request: Request) {
     }
     throw error;
   }
+
+  cookieStore.delete(SESSION_COOKIE_NAME);
 
   try {
     await deleteAuth0User(identity.auth0UserId);
