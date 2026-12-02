@@ -387,7 +387,7 @@ function createWindow() {
       const loadedUrl = window.webContents.getURL();
       if (loadedUrl === offlinePageUrl || new URL(loadedUrl).origin === trustedOrigin) {
         showingOfflinePage = loadedUrl === offlinePageUrl;
-        renderUpdateCentre();
+        setTimeout(() => renderUpdateCentre(), 1200);
       }
     } catch {
       // Local file pages and non-URL states are not trusted app pages.
