@@ -4,6 +4,7 @@ import { apiPermission, apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { audit, auditContext } from "@/lib/audit";
 import { groupNameFor, uniqueSlug } from "@/lib/plans/naming";
+import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
 
 export async function GET() {
   const session = await apiStaff();
@@ -77,11 +78,20 @@ export async function POST(req: Request) {
       ? BigInt(Math.round(dataCapGb)) * 1024n * 1024n * 1024n
       : 0n;
 
-  const validityDays = Number(text("validityDays"));
-  const sessionTimeoutSeconds =
-    Number.isFinite(validityDays) && validityDays > 0
-      ? Math.round(validityDays) * 86_400
-      : 3600;
+  const rawValidityDays = text("validityDays");
+  const validityDays = rawValidityDays
+    ? Number(rawValidityDays)
+    : DEFAULT_PLAN_DEFAULTS.defaultValidityDays;
+  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 3650) {
+    return json(
+      { error: "Hotspot access validity must be a whole number of days from 1 to 3650." },
+      { status: 400 },
+    );
+  }
+
+  // RouterOS session-timeout / PPP idle-timeout is a separate control.
+  // It must not be derived from the package's prepaid access duration.
+  const sessionTimeoutSeconds = 3600;
 
   const requestedGroup = text("radiusGroup");
   const group =
@@ -106,6 +116,7 @@ export async function POST(req: Request) {
         radiusGroup: group,
         radiusVendor: "mikrotik",
         sessionTimeoutSeconds,
+        validityDays,
         isHotspot: form.get("isHotspot") === "on",
       },
     }),
@@ -125,6 +136,7 @@ export async function POST(req: Request) {
         uploadKbps: plan.uploadKbps,
         radiusGroup: plan.radiusGroup,
         isHotspot: plan.isHotspot,
+        validityDays: plan.validityDays,
       },
     },
   );

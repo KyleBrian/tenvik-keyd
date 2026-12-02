@@ -36,7 +36,7 @@ import {
   tenantProviderFields,
 } from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
-import { renewDueSubscriptions } from "@/lib/billing/renewal";
+import { expireDueHotspotSubscriptions, renewDueSubscriptions } from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
@@ -54,6 +54,7 @@ import {
   syncSubscriptionToRadius,
 } from "@/lib/radius/sync";
 import { appUrlFor } from "@/lib/app-url";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 // ---------------------------------------------------------------------------
 // Payload helpers
@@ -939,8 +940,21 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       };
     }
 
-    const data: Prisma.SubscriptionUpdateInput = { status: "active" };
+    const data: Prisma.SubscriptionUpdateManyMutationInput = { status: "active" };
     if (subscription.endedAt) data.endedAt = null;
+
+    // A prepaid hotspot window begins when payment settles, not when the
+    // customer first requested the M-Pesa prompt. The inline portal status
+    // route uses the same pending-only transition, so the two paths race
+    // safely and cannot extend the packet on repeated polls.
+    if (subscription.accessType === "hotspot" && subscription.status === "pending") {
+      const period = hotspotAccessPeriod(
+        new Date(),
+        subscription.plan.validityDays,
+      );
+      data.currentPeriodStart = period.start;
+      data.currentPeriodEnd = period.end;
+    }
 
     const reason = metadataString(intent.metadata, "reason");
     if (subscription.isTrial && reason === "trial_conversion") {
@@ -948,10 +962,33 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       data.trialConvertedAt = new Date();
     }
 
-    await tx.subscription.update({
-      where: { id: subscription.id },
+    const transitioned = await tx.subscription.updateMany({
+      where: {
+        id: subscription.id,
+        tenantId: ctx.tenantId,
+        status: subscription.status,
+        suspendReason: subscription.suspendReason,
+      },
       data,
     });
+
+    if (transitioned.count === 0) {
+      // The portal poll may have activated a pending hotspot packet while
+      // this worker was processing the same payment. Continue only when the
+      // resulting state is already active and not operator-paused.
+      const current = await tx.subscription.findFirst({
+        where: { id: subscription.id, tenantId: ctx.tenantId },
+        select: { status: true, suspendReason: true },
+      });
+      if (!current || current.status !== "active" || current.suspendReason) {
+        return {
+          released: false,
+          subscriptionId: null,
+          attributes: 0,
+          detail: `Subscription ${subscription.id} changed while payment release was being applied; the operator's state was preserved`,
+        };
+      }
+    }
 
     // Project the plan again, so the subscriber can log back in.
     const attributes = projectPlanToAttributes(
@@ -1043,7 +1080,7 @@ export async function handleSuspendSubscription(
         subscriptionId: subscription.id,
         customerId: subscription.customerId,
         status: "suspended",
-        reason: subscriptionId,
+        reason,
       });
     }
 
@@ -1651,8 +1688,23 @@ registerJobHandler("apply_payment", handleApplyPayment);
 registerJobHandler("verify_airtel_payment", handleVerifyAirtelPayment);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
+registerJobHandler("expire_hotspot_access", handleExpireHotspotSubscriptions);
 registerJobHandler("provision_subscription", handleProvisionSubscription);
 registerJobHandler("initiate_trial_conversion", handleInitiateTrialConversion);
 registerJobHandler("generate_invoices", handleGenerateInvoices);
+/**
+ * Expire prepaid hotspot packets whose purchased access window has ended.
+ * The renewal worker deliberately does not renew these subscriptions.
+ */
+export async function handleExpireHotspotSubscriptions(
+  ctx: JobContext,
+): Promise<JobResult> {
+  const result = await expireDueHotspotSubscriptions(ctx.tenantId);
+  return {
+    ok: true,
+    detail: `Scanned ${result.scanned} expired-window hotspot packet(s); ${result.expired} entitlement(s) expired and queued for disconnect`,
+  };
+}
+
 registerJobHandler("renew_subscriptions", handleRenewSubscriptions);
 registerJobHandler("check_trial_expiry", handleCheckTrialExpiry);

@@ -26,7 +26,6 @@
 import { withTenant } from "@/lib/db";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
-import { limitForPlan } from "@/lib/network/accounts";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { suspendSubscriptionInRadius } from "@/lib/radius/sync";
@@ -171,7 +170,6 @@ async function applyToRouters(params: {
   accessType: string;
   /** The password, when there is one to write. */
   password: string | null;
-  limits: { limitUp: string; limitDown: string };
   mode: "create" | "disable" | "enable" | "remove";
 }): Promise<string[]> {
   const notes: string[] = [];
@@ -217,8 +215,6 @@ async function applyToRouters(params: {
           await client.addHotspotUser({
             name: params.username,
             password: params.password ?? "",
-            limitUp: params.limits.limitUp,
-            limitDown: params.limits.limitDown,
           });
         } else {
           await client.addPppSecret({ name: params.username, password: params.password ?? "" });
@@ -388,10 +384,6 @@ export async function createAccessAccount(params: {
     username,
     accessType: params.accessType,
     password: params.password,
-    limits: limitForPlan(
-      subject.downloadKbps,
-      subject.uploadKbps,
-    ),
     mode: "create",
   });
 
@@ -481,7 +473,6 @@ export async function resetAccessPassword(params: {
     username: subject.username,
     accessType: subject.accessType,
     password,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "enable",
   });
 

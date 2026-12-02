@@ -9,6 +9,7 @@ import {
   profileNameFor,
   writeProfile,
 } from "@/lib/network/mikrotik-profiles";
+import { groupNameFor } from "@/lib/plans/naming";
 
 export const dynamic = "force-dynamic";
 
@@ -104,20 +105,31 @@ export async function POST(
       : 0n;
 
   const name = text("name");
+  const nextName = name || plan.name;
   const description = text("description");
   const radiusGroup = text("radiusGroup");
+  const validityDays = Number(text("validityDays"));
+  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 3650) {
+    return json(
+      { error: "Hotspot access validity must be a whole number of days from 1 to 3650." },
+      { status: 400 },
+    );
+  }
 
   const updated = await withTenant(session.tenantId, (tx) =>
     tx.plan.update({
       where: { id: plan.id },
       data: {
         ...(name.length > 0 ? { name } : {}),
-        ...(description.length > 0 ? { description } : {}),
-        ...(radiusGroup.length > 0 ? { radiusGroup } : {}),
+        ...(form.has("description") ? { description: description || null } : {}),
+        ...(form.has("radiusGroup")
+          ? { radiusGroup: radiusGroup || groupNameFor(nextName) }
+          : {}),
         priceMinor: BigInt(Math.round(price * 100)),
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
+        validityDays,
         isHotspot: form.get("isHotspot") === "on",
         isActive: form.get("isActive") === "on",
       },
@@ -137,6 +149,7 @@ export async function POST(
         uploadKbps: updated.uploadKbps,
         radiusGroup: updated.radiusGroup,
         isHotspot: updated.isHotspot,
+        validityDays: updated.validityDays,
         isActive: updated.isActive,
       },
     },

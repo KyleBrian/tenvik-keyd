@@ -16,7 +16,7 @@ import {
  * Make a batch of hotspot vouchers.
  *
  * The operator sells these off the counter, so the batch is the unit: one
- * plan, one price, one expiry, and a number of codes. The codes are
+ * plan, one price, one redeem-by expiry, and a number of codes. The codes are
  * returned once, in the response, because they are the thing being sold
  * and the platform does not keep them in the clear.
  *
@@ -30,7 +30,7 @@ const Body = z.object({
   planId: z.string().uuid(),
   quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
   priceMinor: z.string().optional(),
-  validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+  validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]), // code expiry, not service duration
   accessType: z.enum(["hotspot", "pppoe"]).default("hotspot"),
 });
 
@@ -98,6 +98,7 @@ export async function POST(req: Request) {
         currency: "KES",
         status: "unused",
         expiresAt,
+        accessType: input.accessType,
       })),
     }),
   );
@@ -116,7 +117,8 @@ export async function POST(req: Request) {
         planId: plan.id,
         planName: plan.name,
         priceMinor: priceMinor.toString(),
-        validityDays: input.validityDays,
+        redeemByDays: input.validityDays,
+        expiresAt: expiresAt.toISOString(),
         accessType: input.accessType,
       },
     },

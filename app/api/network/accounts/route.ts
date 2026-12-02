@@ -43,7 +43,7 @@ async function expectedAccounts(
         accessType: true,
         status: true,
         customer: { select: { fullName: true } },
-        plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
+        plan: { select: { name: true, slug: true, radiusGroup: true, downloadKbps: true, uploadKbps: true } },
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -54,6 +54,7 @@ async function expectedAccounts(
       subscriptionId: row.id,
       customerName: row.customer.fullName,
       planName: row.plan.name,
+      profile: profileNameFor(row.plan),
       downloadKbps: row.plan.downloadKbps,
       uploadKbps: row.plan.uploadKbps,
       status: row.status,
@@ -162,15 +163,10 @@ export async function POST(req: Request) {
           );
         }
         const profile = String(form.get("profile") ?? "") || undefined;
-        const limitUp = String(form.get("limitUp") ?? "") || undefined;
-        const limitDown = String(form.get("limitDown") ?? "") || undefined;
-
         const created = await client.addHotspotUser({
           name,
           password,
           profile,
-          limitUp,
-          limitDown,
         });
         return json({ ok: true, action, created });
       }

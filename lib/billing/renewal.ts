@@ -287,6 +287,87 @@ export async function renewSubscription(
  * run that stops at the first error leaves every subscription after it
  * unbilled, and the operator only finds out when a customer complains.
  */
+/**
+ * Exact selection for automatically renewed subscriptions.
+ *
+ * Prepaid hotspot packets and any other subscription with auto-renew turned
+ * off must never be invoiced again by the recurring renewal worker.
+ */
+export function dueRenewalWhere(tenantId: string, now: Date) {
+  return {
+    tenantId,
+    autoRenew: true,
+    isTrial: false,
+    status: { in: ["active", "grace", "pending"] },
+    currentPeriodEnd: { lte: now },
+  };
+}
+
+/** Only live hotspot entitlements whose paid access window has ended. */
+export function dueHotspotExpiryWhere(tenantId: string, now: Date) {
+  return {
+    tenantId,
+    accessType: "hotspot",
+    autoRenew: false,
+    status: { in: ["active", "grace"] },
+    currentPeriodEnd: { lte: now },
+  };
+}
+
+/**
+ * Expire prepaid hotspot access without creating another invoice.
+ *
+ * The entitlement transition and its disconnect job are committed together.
+ * If the worker crashes, the outbox still contains the disconnect; if two
+ * scheduler ticks race, only one can move the subscription out of service.
+ */
+export async function expireDueHotspotSubscriptions(
+  tenantId: string,
+  now = new Date(),
+  limit = 500,
+): Promise<{ scanned: number; expired: number }> {
+  const due = await withTenant(tenantId, (tx) =>
+    tx.subscription.findMany({
+      where: dueHotspotExpiryWhere(tenantId, now),
+      orderBy: { currentPeriodEnd: "asc" },
+      take: limit,
+      select: { id: true, currentPeriodEnd: true },
+    }),
+  );
+
+  let expired = 0;
+  for (const subscription of due) {
+    const changed = await withTenant(tenantId, async (tx) => {
+      const transition = await tx.subscription.updateMany({
+        where: {
+          id: subscription.id,
+          ...dueHotspotExpiryWhere(tenantId, now),
+        },
+        data: { status: "expired", endedAt: now },
+      });
+      if (transition.count === 0) return false;
+
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          tenantId,
+          kind: "suspend_subscription",
+          payload: {
+            subscriptionId: subscription.id,
+            reason: "hotspot_package_expired",
+          },
+          idempotencyKey:
+            `hotspot-expiry:${subscription.id}:${subscription.currentPeriodEnd.getTime()}`,
+        },
+      });
+      return true;
+    });
+    if (changed) expired += 1;
+  }
+
+  return { scanned: due.length, expired };
+}
+
 export async function renewDueSubscriptions(
   tenantId: string,
   options: {
@@ -308,12 +389,7 @@ export async function renewDueSubscriptions(
 
   const due = await withTenant(tenantId, (tx) =>
     tx.subscription.findMany({
-      where: {
-        tenantId,
-        isTrial: false,
-        status: { in: ["active", "grace", "pending"] },
-        currentPeriodEnd: { lte: new Date() },
-      },
+      where: dueRenewalWhere(tenantId, new Date()),
       orderBy: { currentPeriodEnd: "asc" },
       take: limit,
       select: { id: true, plan: { select: { priceMinor: true } } },

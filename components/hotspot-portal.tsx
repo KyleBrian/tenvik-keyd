@@ -35,6 +35,8 @@ export interface PortalPackage {
   priceMinor: string;
   downloadKbps: number;
   uploadKbps: number;
+  dataCapBytes: string;
+  validityDays: number;
 }
 
 export interface PortalBranding {
@@ -418,15 +420,29 @@ export function HotspotPortal({
                           {money(pack.priceMinor)}
                         </span>
                       </div>
-                      <div
-                        className="mt-1 text-[13px]"
+                      {pack.description && (
+                        <p
+                          className="mt-1 text-[13px]"
+                          style={{
+                            color: chosen?.id === pack.id ? "#EAF6F1" : "#7A8391",
+                          }}
+                        >
+                          {pack.description}
+                        </p>
+                      )}
+                      <p
+                        className="mt-2 text-[12px]"
                         style={{
                           color: chosen?.id === pack.id ? "#EAF6F1" : "#7A8391",
                         }}
                       >
-                        {pack.description ??
-                          `${Math.round(pack.downloadKbps / 1000)} Mbps · 24 hours`}
-                      </div>
+                        {Math.round(pack.downloadKbps / 1000)} Mbps down ·{" "}
+                        {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
+                        {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
+                        {Number(pack.dataCapBytes) > 0
+                          ? (Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB"
+                          : "unlimited data"}
+                      </p>
                     </button>
                   </li>
                 ))}

@@ -87,13 +87,10 @@ export async function writeAccount(
 
     if (!existing?.[".id"]) {
       if (account.kind === "hotspot") {
-        const [up, down] = (account.rateLimit ?? "/").split("/");
         await client.addHotspotUser({
           name: account.username,
           password: account.password ?? "",
           profile: account.profile || undefined,
-          limitUp: up || undefined,
-          limitDown: down || undefined,
         });
       } else {
         const words = [`${path}/add`, `=name=${account.username}`];
@@ -110,11 +107,6 @@ export async function writeAccount(
     if (account.password) words.push(`=password=${account.password}`);
     if (account.profile) words.push(`=profile=${account.profile}`);
     if (account.secret) words.push(`=secret=${account.secret}`);
-    if (account.kind === "hotspot" && account.rateLimit) {
-      const [up, down] = account.rateLimit.split("/");
-      if (up) words.push(`=limit-up=${up}`);
-      if (down) words.push(`=limit-down=${down}`);
-    }
     await client.command(words);
 
     return { ok: true, detail: "the account was updated", reason: null };
