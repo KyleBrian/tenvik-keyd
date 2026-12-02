@@ -36,8 +36,24 @@ autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.allowPrerelease = false;
 
+function hasSecureNativeStorage() {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+
+  // Electron's Linux basic_text backend is not protected by the user's
+  // desktop keyring. Refuse native handoff rather than persist a verifier
+  // encrypted with a predictable fallback key.
+  if (
+    process.platform === "linux" &&
+    safeStorage.getSelectedStorageBackend?.() === "basic_text"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 async function startNativeLogin() {
-  if (!safeStorage.isEncryptionAvailable()) {
+  if (!hasSecureNativeStorage()) {
     throw new Error("Secure operating-system storage is unavailable. Use the browser sign-in instead.");
   }
 
@@ -76,7 +92,7 @@ async function handleNativeCallback(rawUrl) {
 
   const code = callback.searchParams.get("code");
   const state = callback.searchParams.get("state");
-  if (!code || !state || !safeStorage.isEncryptionAvailable()) return;
+  if (!code || !state || !hasSecureNativeStorage()) return;
 
   let pending;
   try {
