@@ -52,7 +52,7 @@ test("Mobile Sasa sends v2 SMS with bearer auth, E.164 phone and stable tracking
     senderID: "TENVIKOTP",
     phone: "254712345678",
     message: "Your Tenvik code is 1234",
-    trackingId: "notification-123",
+    trackingId: "tenant-1:notification-123",
   });
   assert.deepEqual(result, {
     providerRef: "provider-message-1",
