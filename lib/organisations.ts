@@ -343,7 +343,6 @@ export async function createOrganisation(params: {
           actorIdentityId: params.identityId,
           actorStaffId: null,
           actorRole: role,
-          actorEmail: email,
           ip: null,
           userAgent: null,
           requestId: null,
