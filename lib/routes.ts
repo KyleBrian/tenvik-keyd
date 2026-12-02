@@ -373,12 +373,11 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/analytics",
-    label: "Platform analytics",
+    label: "Organisation analytics",
     group: "Overview",
     access: "authenticated",
     roles: ["admin"],
-    hidden: true,
-    description: "Retired pending a privacy and access-control review",
+    description: "Operational performance and activity for this organisation"
   },
   {
     path: "/dashboard/capabilities",
