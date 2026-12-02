@@ -3,6 +3,7 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
 import {
   readAccessAccounts,
