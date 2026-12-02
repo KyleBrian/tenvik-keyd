@@ -109,7 +109,7 @@ export const RECURRING_JOBS: RecurringJob[] = [
   {
     // Prepaid hotspot access is withdrawn promptly after its purchased
     // validity window; it is never billed as a recurring subscription.
-    kind: "expire_hotspot_access",
+    kind: "expire_nonrenewing_access",
     everySeconds: 60,
   },
   {
