@@ -753,9 +753,10 @@ async function enforceLocalAuthFairUse(
             continue;
           }
 
+          const localThrottleKbps = throttleKbpsFor(subscription.plan);
           const maxLimit = maxLimitString(
-            throttleKbpsFor(subscription.plan),
-            throttleKbpsFor(subscription.plan),
+            localThrottleKbps,
+            localThrottleKbps,
           );
           if (isManaged) {
             if (existing?.target === target && existing?.["max-limit"] === maxLimit) {
@@ -774,9 +775,27 @@ async function enforceLocalAuthFairUse(
             });
             throttled++;
           }
+          await recordThrottle(
+            ctx.tenantId,
+            subscription.id,
+            [{ attribute: "Tenvik-Local-Queue", value: String(localThrottleKbps) }],
+            new Date(),
+          );
           appliedToLiveSession = true;
         } else if (isManaged) {
           await client.removeSimpleQueue(queueName);
+          await recordThrottle(
+            ctx.tenantId,
+            subscription.id,
+            projectPlanToAttributes(
+              {
+                downloadKbps: subscription.plan.downloadKbps,
+                uploadKbps: subscription.plan.uploadKbps,
+              },
+              vendorOf(subscription.plan),
+            ),
+            new Date(),
+          );
           restored++;
         }
       } catch (error) {
