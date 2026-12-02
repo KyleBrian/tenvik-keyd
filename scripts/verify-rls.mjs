@@ -364,6 +364,9 @@ async function main() {
       String(policy.cmd ?? "").toUpperCase() === "INSERT" &&
       String(policy.roles ?? "").includes("app_user") &&
       String(policy.with_check ?? "").includes("app.identity_id") &&
+      String(policy.with_check ?? "").includes("app.token_hash") &&
+      String(policy.with_check ?? "").includes("identity_tokens") &&
+      String(policy.with_check ?? "").includes("native_handoff") &&
       String(policy.with_check ?? "").includes("tenant_id IS NULL"),
     );
     if (!nativeSessionRead || !nativeSessionInsert) {
