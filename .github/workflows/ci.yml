@@ -252,6 +252,7 @@ jobs:
             Get-FileHash -Path $installer.FullName -Algorithm SHA256
           }
           if (-not (Test-Path "release/latest.yml")) { throw "Windows auto-update metadata latest.yml was not generated." }
+          if (-not (Test-Path "release/win-unpacked/resources/app-update.yml")) { throw "Windows packaged app-update.yml was not generated." }
           if (-not (Get-ChildItem -Path release -Filter "*.blockmap" -File)) { throw "Windows NSIS blockmap was not generated." }
 
       - name: Verify Linux AppImage and update metadata
@@ -267,6 +268,7 @@ jobs:
           chmod +x "${artifacts[@]}"
           sha256sum "${artifacts[@]}"
           test -s release/latest-linux.yml || { echo "Linux auto-update metadata latest-linux.yml was not generated." >&2; exit 1; }
+          test -s release/linux-unpacked/resources/app-update.yml || { echo "Linux packaged app-update.yml was not generated." >&2; exit 1; }
 
       - name: Install and smoke-test Windows app
         if: runner.os == 'Windows'
