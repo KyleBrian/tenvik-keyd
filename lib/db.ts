@@ -7,11 +7,11 @@
  *      every edit, and a new client per reload exhausts the Postgres
  *      connection pool.
  *
- *   2. Business data is only ever read or written inside withTenant(), which
- *      sets the transaction-local `app.tenant_id`. The row-level security
- *      policies bind every tenant-scoped table to that setting, so a query
- *      that forgets its WHERE clause returns nothing rather than another
- *      operator's customers.
+ *   2. Scoped work runs as `app_user` and inside a transaction-local context.
+ *      withTenant() sets `app.tenant_id`; withIdentity(), withToken() and
+ *      withInvite() set their corresponding identity/token contexts. SET LOCAL
+ *      ROLE ensures a privileged deployment connection cannot silently bypass
+ *      the RLS policies that protect tenant and platform data.
  *
  * `set_config(..., true)` is transaction-local on purpose. A session-level
  * setting would survive on a pooled connection and leak one tenant's context
