@@ -52,7 +52,7 @@ assert.match(serviceWorker, /SHELL_ASSETS\.includes\(url\.pathname\)/, "The serv
 assert.match(serviceWorker, /cache\.put\(request, response\.clone\(\)\)[\s\S]*?catch/, "Static asset cache writes must not break successful network responses.");
 assert.match(serviceWorker, /Only cache Next\.js fingerprinted build assets/, "The browser cache must avoid arbitrary same-origin user-upload URLs.");
 assert.match(serviceWorker, /request\.mode === "navigate"/, "Offline navigation must fall back to the local offline page.");
-assert.match(serviceWorker, /fetch\(request\)\.catch/, "Offline fallback must handle failed network navigation.");
+assert.match(serviceWorker, /return await fetch\(request\);[\s\S]*?catch/, "Offline navigation must handle failed network requests and return the cached fallback.");
 assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/api\/["']\)/, "The service worker must not cache API responses.");
 assert.match(serviceWorker, /url\.pathname\.startsWith\(["']\/auth\/["']\)/, "The service worker must not cache authentication responses.");
 assert.match(pwaRegister, /navigator\.serviceWorker\.register\(["']\/sw\.js["']/, "Browser clients must register the offline shell.");
@@ -62,4 +62,4 @@ assert.match(pwaRegister, /window\.tenvikDesktop/, "The browser service worker m
 const serviceWorkerTests = spawnSync(process.execPath, ["--test", "scripts/service-worker.test.mjs"], { encoding: "utf8" });
 assert.equal(serviceWorkerTests.status, 0, serviceWorkerTests.stderr || serviceWorkerTests.stdout || "Service worker behavior tests failed.");
 
-console.log("Mobile assets verified: manifest identity, icons, canonical production URL, and local error page.");
+console.log("Mobile assets verified: manifest identity, icons, privacy-safe offline fallback, and service worker behavior.");
