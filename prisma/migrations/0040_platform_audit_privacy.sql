@@ -23,6 +23,7 @@ GRANT SELECT ON platform_admins TO app_user;
 -- persistent actor-email column entirely.
 ALTER TABLE audit_logs NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE invitations NO FORCE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
@@ -31,6 +32,15 @@ BEGIN
                AND column_name = 'actor_email') THEN
     UPDATE login_attempts
        SET email = NULL
+     WHERE lower(email) IN (
+       SELECT DISTINCT lower(actor_email)
+         FROM audit_logs
+        WHERE action = 'account.deleted' AND actor_email IS NOT NULL
+     );
+
+    UPDATE invitations
+       SET email = 'deleted+' || id::text || '@invalid.invalid',
+           status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
      WHERE lower(email) IN (
        SELECT DISTINCT lower(actor_email)
          FROM audit_logs
@@ -61,6 +71,7 @@ END $$;
 ALTER TABLE audit_logs DROP COLUMN IF EXISTS actor_email;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_attempts FORCE ROW LEVEL SECURITY;
+ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
 
 -- Tenant sessions see only their own rows. Null-tenant records are
 -- accessible only through a verified platform-admin context. The
@@ -88,6 +99,19 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
     OR tenant_id IS NULL
   );
+
+-- An identity may anonymise invitations addressed to its own email when
+-- deleting its account. The new email must be a non-routable tombstone.
+DROP POLICY IF EXISTS invitations_anonymise_self ON invitations;
+CREATE POLICY invitations_anonymise_self ON invitations
+  FOR UPDATE TO app_user
+  USING (
+    email = (
+      SELECT i.email FROM identities i
+       WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
+    )
+  )
+  WITH CHECK (email LIKE 'deleted+%@invalid.invalid');
 
 -- Sign-in telemetry follows the same read boundary. A person may also
 -- anonymise their own historic login attempts during account deletion.
