@@ -210,6 +210,19 @@ export async function POST(request: Request) {
 
   const handled: string[] = [];
   const failed: string[] = [];
+  let expiredLoginAttemptsDeleted = 0;
+  try {
+    // The worker runs every five minutes. The database DELETE policy permits
+    // removal only after the fixed 90-day retention window.
+    const pruned = await prisma.loginAttempt.deleteMany({
+      where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
+    });
+    expiredLoginAttemptsDeleted = pruned.count;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[jobs] login telemetry retention failed: ${message}`);
+    failed.push(`privacy_retention: ${message}`);
+  }
 
   for (const job of claimed) {
     const handler = getJobHandler(job.kind);
@@ -287,6 +300,7 @@ export async function POST(request: Request) {
     claimed: claimed.length,
     handled,
     failed,
+    retention: { expiredLoginAttemptsDeleted },
     ...(scheduled ? { scheduled } : {}),
   });
 }
