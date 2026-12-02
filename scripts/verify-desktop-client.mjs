@@ -60,8 +60,9 @@ assert.ok(
   "macOS must build a universal ZIP for manual installation and recovery.",
 );
 assert.equal(desktopPackage.build.mac.artifactName, "Tenvik-macOS-universal-v${version}.${ext}", "macOS packages must have a platform/version-specific name.");
-assert.equal(desktopPackage.build.mac.icon, "../public/icon.svg", "macOS must use the Tenvik vector application mark.");
-assert.ok(existsSync(join("public", "icon.svg")), "The vector Tenvik application mark must exist.");
+assert.equal(desktopPackage.build.mac.icon, "tenvik.icns", "macOS must use a native ICNS application icon.");
+assert.ok(existsSync(join("public", "android-chrome-512x512.png")), "The source Tenvik application icon must exist.");
+assert.ok(existsSync(join("scripts", "create-macos-icon.sh")), "The macOS icon generation script must be present.");
 assert.match(main, /!\["win32", "linux"\]\.includes\(process\.platform\)/, "macOS automatic updates must remain disabled until signing and notarization are configured.");
 assert.match(desktopReleaseWorkflow, /runs-on: macos-latest/, "The desktop release workflow must build macOS packages on a macOS runner.");
 assert.match(desktopReleaseWorkflow, /--mac dmg zip --universal/, "The desktop release workflow must publish universal macOS DMG and ZIP packages.");
