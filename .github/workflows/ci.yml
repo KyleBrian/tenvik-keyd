@@ -192,6 +192,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - '.github/workflows/ci.yml'
               - '.github/workflows/desktop-release.yml'
+              - '.github/desktop-release.json'
 
   # -------------------------------------------------------------------------
   # Desktop distribution builds
