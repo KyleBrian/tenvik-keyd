@@ -139,6 +139,12 @@ async function handleNativeCallback(rawUrl) {
     }
   } catch (error) {
     console.error("Tenvik native sign-in failed:", error);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(
+        "tenvik:native-login-error",
+        "Tenvik could not complete the secure sign-in handoff. Start sign-in again.",
+      );
+    }
   }
 }
 
@@ -427,6 +433,12 @@ ipcMain.on("tenvik:native-login", (event) => {
   if (isTrustedSender(event)) {
     void startNativeLogin().catch((error) => {
       console.error("Unable to start Tenvik native sign-in:", error);
+      event.sender.send(
+        "tenvik:native-login-error",
+        error instanceof Error && error.message.includes("Secure operating-system storage")
+          ? error.message
+          : "Tenvik could not open the system browser. Please try again.",
+      );
     });
   }
 });
