@@ -164,10 +164,19 @@ export async function POST(request: Request) {
 
   try {
     await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
     await tx.session.deleteMany({ where: { identityId: identity.id } });
     await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
-    await tx.staffUser.deleteMany({ where: { identityId: identity.id } });
-    await tx.tenantMembership.deleteMany({ where: { identityId: identity.id } });
+
+    // Staff and membership rows are tenant-scoped. Delete them inside each
+    // organisation context rather than relying on an unscoped bulk delete.
+    for (const tenantId of tenantIds) {
+      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx.staffUser.deleteMany({ where: { identityId: identity.id, tenantId } });
+      await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
+    }
+    await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
 
     // Record deletion without retaining the deleted identity's contact details.
     // writeAudit uses a non-RETURNING insert for null-tenant events.
