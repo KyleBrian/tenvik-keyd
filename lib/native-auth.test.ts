@@ -7,6 +7,7 @@ import {
   validPkceChallenge,
 } from "./native-auth";
 import type { TenantClient } from "./db";
+import { parseNativeIntentCookie } from "./native-auth-intent";
 
 const code = "C".repeat(43);
 const verifier = "V".repeat(43);
@@ -179,4 +180,24 @@ test("creates a session only after revalidating active tenant membership", async
   assert.equal(sessionData.staffUserId, staffUserId);
   assert.equal(sessionData.userAgent, "Tenvik Android");
   assert.equal(sessionData.ipAddress, "192.0.2.10");
+});
+
+test("native intent is accepted only for the matching Auth0 callback nonce", () => {
+  const nonce = "N".repeat(43);
+  const raw = Buffer.from(JSON.stringify({
+    platform: "android",
+    challenge,
+    state,
+    nonce,
+  })).toString("base64url");
+
+  assert.deepEqual(parseNativeIntentCookie(raw, nonce), {
+    platform: "android",
+    challenge,
+    state,
+    nonce,
+  });
+  assert.equal(parseNativeIntentCookie(raw, "X".repeat(43)), null);
+  assert.equal(parseNativeIntentCookie(raw, null), null);
+  assert.equal(parseNativeIntentCookie(undefined, nonce), null);
 });
