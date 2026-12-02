@@ -14,6 +14,7 @@ assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package 
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
 assert.equal(desktopPackage.build.publish[0]?.provider, "github", "Desktop updater must use GitHub Releases.");
 assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updater must only use v-prefixed desktop tags.");
+assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
 assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
 assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik origin.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
