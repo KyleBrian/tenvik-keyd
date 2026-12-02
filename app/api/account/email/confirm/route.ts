@@ -115,15 +115,26 @@ export async function POST(request: Request) {
   }
 
   try {
+    const memberships = await prisma.tenantMembership.findMany({
+      where: { identityId: proof.identityId },
+      select: { tenantId: true },
+    });
+
     await prisma.$transaction(async (tx) => {
       await tx.identity.update({
         where: { id: proof.identityId },
         data: { email: nextEmail, emailVerifiedAt: new Date() },
       });
-      await tx.staffUser.updateMany({
-        where: { identityId: proof.identityId },
-        data: { email: nextEmail },
-      });
+
+      // StaffUser is tenant-RLS protected. Switch tenant context for each
+      // membership instead of attempting a cross-tenant update without scope.
+      for (const membership of memberships) {
+        await tx.$queryRaw`SELECT set_config('app.tenant_id', ${membership.tenantId}, true)`;
+        await tx.staffUser.updateMany({
+          where: { identityId: proof.identityId, tenantId: membership.tenantId },
+          data: { email: nextEmail },
+        });
+      }
     });
   } catch (error) {
     // Best-effort compensation keeps Auth0 and Tenvik aligned if the local
