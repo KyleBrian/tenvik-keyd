@@ -370,16 +370,17 @@ export async function ensureAuth0Identity(params: {
       });
 
       if (bySubject) {
-        if (byEmail && byEmail.id !== bySubject.id) {
+        // Auth0 subject is the immutable identity key. A session can be old:
+        // never let its email claim overwrite the platform's confirmed address.
+        if (!byEmail || byEmail.id !== bySubject.id) {
           throw new Auth0IdentityConflict(
-            "That verified email is already attached to another Tenvik identity. Contact support before proceeding.",
+            "Your Auth0 email does not match the email registered on this Tenvik account. Use the account email-change process or contact support.",
           );
         }
 
         await tx.identity.update({
           where: { id: bySubject.id },
           data: {
-            email,
             fullName: params.fullName,
             emailVerifiedAt: new Date(),
           },
