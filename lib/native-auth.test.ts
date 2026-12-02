@@ -76,8 +76,10 @@ function createFixture(options: {
     },
   };
 
-  const runWithToken = async <T>(_hash: string, callback: (client: TenantClient) => Promise<T>) =>
-    callback(tx as unknown as TenantClient);
+  const runWithToken = async <T>(hash: string, callback: (client: TenantClient) => Promise<T>) => {
+    assert.equal(hash, createHash("sha256").update(code).digest("hex"));
+    return callback(tx as unknown as TenantClient);
+  };
 
   return {
     runWithToken,
@@ -180,6 +182,8 @@ test("creates a session only after revalidating active tenant membership", async
   assert.equal(sessionData.staffUserId, staffUserId);
   assert.equal(sessionData.userAgent, "Tenvik Android");
   assert.equal(sessionData.ipAddress, "192.0.2.10");
+  assert.match(String(sessionData.tokenHash), /^[a-f0-9]{64}$/);
+  assert.notEqual(sessionData.tokenHash, result.token, "only a hash of the new session token may be persisted.");
 });
 
 test("native intent is accepted only for the matching Auth0 callback nonce", () => {
