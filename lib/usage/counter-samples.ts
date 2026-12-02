@@ -149,7 +149,6 @@ export function allocateCounterInterval(
     overlaps.length > 1 ||
     coveredDuration < duration ||
     delta.counterReset ||
-    previous.isBaseline === true ||
     current.isIncomplete === true;
 
   return overlaps.map((overlap, index) => ({
