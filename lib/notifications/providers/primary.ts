@@ -9,19 +9,29 @@ import { createAfricasTalkingSender } from "./africas-talking";
 import { createMobileSasaSender } from "./mobile-sasa";
 import type { NotificationRequest, NotificationSender } from "../types";
 
-export function createPrimaryNotificationSender(): NotificationSender {
+export function createPrimaryNotificationSender(options: {
+  env?: NodeJS.ProcessEnv;
+} = {}): NotificationSender {
   let smsSender: ReturnType<typeof createMobileSasaSender> | undefined;
   let whatsappSender: ReturnType<typeof createAfricasTalkingSender> | undefined;
 
-  return {
-    send(request: NotificationRequest) {
-      if (request.channel === "sms") {
-        smsSender ??= createMobileSasaSender();
-        return smsSender.send(request);
-      }
+  const getSmsSender = () => {
+    smsSender ??= createMobileSasaSender({ env: options.env });
+    return smsSender;
+  };
+  const getWhatsAppSender = () => {
+    whatsappSender ??= createAfricasTalkingSender({ env: options.env });
+    return whatsappSender;
+  };
 
-      whatsappSender ??= createAfricasTalkingSender();
-      return whatsappSender.send(request);
+  return {
+    prepare(request: NotificationRequest) {
+      if (request.channel === "sms") getSmsSender();
+      else if (request.channel === "whatsapp") getWhatsAppSender();
+    },
+    send(request: NotificationRequest) {
+      if (request.channel === "sms") return getSmsSender().send(request);
+      return getWhatsAppSender().send(request);
     },
   };
 }
