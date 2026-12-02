@@ -57,6 +57,7 @@
         }
       ],
       "artifactName": "Tenvik-macOS-universal-v${version}.${ext}",
+      "icon": "../public/icon.svg",
       "category": "public.app-category.business"
     },
     "publish": [
