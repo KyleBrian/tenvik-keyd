@@ -89,6 +89,7 @@ const EXTRA_POLICY_TABLES = [
   "identities",
   // Tenvik-owned catalogue: globally readable active versions, not tenant data.
   "platform_plan_versions",
+  "platform_admins",
 ];
 
 /**
@@ -242,7 +243,7 @@ async function main() {
       SELECT tablename, policyname, cmd, qual, with_check
         FROM pg_policies
        WHERE schemaname = 'public'
-         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships')
+         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts')
     `;
 
     const byTable = new Map();
@@ -257,6 +258,7 @@ async function main() {
       { table: "identity_tokens", setting: "app.identity_id" },
       { table: "invitations", setting: "app.invite_token" },
       { table: "invitations", setting: "app.tenant_id" },
+      { table: "platform_admins", setting: "app.identity_id" },
     ];
 
     for (const { table, setting } of expectContext) {
@@ -275,6 +277,36 @@ async function main() {
       }
 
       console.log(`  scoped    ${table} (${setting})`);
+    }
+
+    // Audit and sign-in records must not expose null-tenant rows to a tenant
+    // session. Both policies must require the verified platform-admin context.
+    for (const table of ["audit_logs", "login_attempts"]) {
+      const selectPolicy = (byTable.get(table) ?? []).find(
+        (policy) => String(policy.cmd ?? "").toUpperCase() === "SELECT",
+      );
+      const expression = String(selectPolicy?.qual ?? "");
+      const safe =
+        expression.includes("app.tenant_id") &&
+        expression.includes("app.platform_admin_id") &&
+        expression.includes("app.identity_id") &&
+        expression.includes("platform_admins");
+      if (!safe) {
+        problems.push(table + ": SELECT policy does not isolate null-tenant records behind the platform_admins allow-list.");
+        console.log("  UNSCOPED  " + table + " (platform audit boundary)");
+      } else {
+        console.log("  scoped    " + table + " (tenant or verified platform admin)");
+      }
+    }
+
+    const expiredDelete = (byTable.get("login_attempts") ?? []).some(
+      (policy) => String(policy.cmd ?? "").toUpperCase() === "DELETE" && String(policy.qual ?? "").includes("90 days"),
+    );
+    if (!expiredDelete) {
+      problems.push("login_attempts: no database-enforced 90-day expiry delete policy exists.");
+      console.log("  NO RETENTION login_attempts (90-day expiry)");
+    } else {
+      console.log("  retention login_attempts (90-day expiry)");
     }
 
     // The memberships are app-filtered on purpose: the brief's rule is
