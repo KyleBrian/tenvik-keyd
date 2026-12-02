@@ -39,7 +39,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { getPrisma } from "../db";
-import { FUP_ENFORCE_JOB } from "./handlers/usage";
+import { INGEST_USAGE_JOB } from "./handlers/usage";
 import { DISPATCH_NOTIFICATIONS_JOB } from "./handlers/notifications";
 import { CAPTURE_PLATFORM_METER_JOB } from "./handlers/platform";
 import {
@@ -115,7 +115,9 @@ export const RECURRING_JOBS: RecurringJob[] = [
     everySeconds: 3600,
   },
   {
-    kind: FUP_ENFORCE_JOB,
+    // Refresh RADIUS/RouterOS counters first. A successful ingest queues the
+    // fair-use enforcement job against those freshly written rollups.
+    kind: INGEST_USAGE_JOB,
     everySeconds: 900,
   },
   {
