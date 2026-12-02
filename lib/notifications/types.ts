@@ -26,5 +26,7 @@ export interface NotificationSendResult {
 }
 
 export interface NotificationSender {
+  /** Validate/load channel configuration before a notification row is claimed. */
+  prepare?(request: NotificationRequest): Promise<void> | void;
   send(request: NotificationRequest): Promise<NotificationSendResult>;
 }
