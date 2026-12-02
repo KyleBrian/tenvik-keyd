@@ -1,11 +1,8 @@
 import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
-import {
-  resolveHotspotTenant,
-  writeHotspotAccount,
-} from "@/lib/hotspot/portal";
+import { resolveHotspotTenant } from "@/lib/hotspot/portal";
+import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
-import { limitForPlan } from "@/lib/network/accounts";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 export const dynamic = "force-dynamic";
@@ -137,17 +134,8 @@ export async function GET(
     return current?.currentPeriodEnd ?? subscription.currentPeriodEnd;
   });
 
-  const limits = limitForPlan(
-    subscription.plan.downloadKbps,
-    subscription.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenant.id,
-    "hotspot",
-    subscription.radiusUsername,
-    password,
-    limits,
-  );
+  const synced = await syncSubscriptionToRadius(tenant.id, subscription.id);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return json({
     ok: true,
