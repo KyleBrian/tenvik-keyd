@@ -21,7 +21,7 @@ let lastUpdateStatus = { status: "idle" };
 let updateInterval = null;
 
 autoUpdater.autoDownload = false;
-autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.allowPrerelease = false;
 
 function renderUpdateCentre() {
@@ -182,7 +182,10 @@ async function checkForUpdates(manual = false) {
     return;
   }
 
-  if (updateCheckInProgress) return;
+  if (updateCheckInProgress) {
+    if (manual) publishUpdateStatus({ ...lastUpdateStatus, showPanel: true });
+    return;
+  }
   updateCheckInProgress = true;
   manualUpdateCheck = manual;
   publishUpdateStatus({ status: "checking", showPanel: manual });
