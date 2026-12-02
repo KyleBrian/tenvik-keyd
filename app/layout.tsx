@@ -154,7 +154,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-site-ground text-site-ink">
         <NetworkStatus />
-        <UpdateExperience initialBuildId={process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "unknown"} />
+        <UpdateExperience initialBuildId={process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? process.env.NEXT_PUBLIC_BUILD_ID ?? "unknown"} />
         {children}
       </body>
     </html>
