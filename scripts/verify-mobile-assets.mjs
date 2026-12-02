@@ -33,6 +33,38 @@ assert.doesNotMatch(
   "Mobile offline retry must not force users onto a different supported Tenvik host.",
 );
 
+const androidManifest = readFileSync(join("android", "app", "src", "main", "AndroidManifest.xml"), "utf8");
+const androidActivity = readFileSync(join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "MainActivity.java"), "utf8");
+const androidNativeAuthPath = join("android", "app", "src", "main", "java", "ke", "co", "tenvik", "app", "NativeAuthPlugin.java");
+const androidNativeAuth = readFileSync(androidNativeAuthPath, "utf8");
+const nativeSignIn = readFileSync(join("components", "native-app-signin.tsx"), "utf8");
+const nativeIntent = readFileSync(join("lib", "native-auth-intent.ts"), "utf8");
+
+assert.ok(existsSync(androidNativeAuthPath), "Android native authentication plugin must be packaged in the native project.");
+assert.match(androidManifest, /android:scheme="tenvik" android:host="auth" android:path="\\/callback"/, "Android must register the Tenvik auth callback deep link.");
+assert.match(androidActivity, /registerPlugin\\(NativeAuthPlugin\\.class\\)/, "Capacitor must register the Android native auth plugin.");
+assert.match(androidActivity, /NativeAuthPlugin\\.handleCallback/, "Android must forward cold and warm deep-link callbacks to native auth.");
+assert.match(androidNativeAuth, /CustomTabsIntent/, "Android authentication must use the system browser, not an embedded Auth0 login.");
+assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier must be encrypted with Android Keystore.");
+assert.match(androidNativeAuth, /api\\/auth\\/native\\/exchange/, "Android must exchange the one-time PKCE handoff.");
+assert.match(androidNativeAuth, /HttpOnly; SameSite=Lax/, "Android must install the Tenvik session as an HTTP-only cookie.");
+
+assert.match(nativeSignIn, /NativeAuth\\.startLogin/, "The Android sign-in page must invoke the registered native plugin.");
+
+const consumeStart = androidNativeAuth.indexOf("private static Pending consumePending");
+const stateGuard = androidNativeAuth.indexOf("if (!expectedState.equals", consumeStart);
+const pendingRemoval = androidNativeAuth.indexOf("preferences.edit().remove", consumeStart);
+assert.ok(consumeStart >= 0 && stateGuard > consumeStart && pendingRemoval > stateGuard, "Android must validate callback state before consuming the pending verifier.");
+assert.match(androidNativeAuth, /if \\(pending == null\\) \\{\\s*Log\\.w\\([\\s\\S]*?return;/, "Unrelated Android deep links must be ignored without navigating away from the active app.");
+
+const exchangeStart = androidNativeAuth.indexOf("private static void exchangeAndInstall");
+const uiDispatch = androidNativeAuth.indexOf("activity.runOnUiThread", exchangeStart);
+const cookieWrite = androidNativeAuth.indexOf("cookies.setCookie", uiDispatch);
+assert.ok(exchangeStart >= 0 && uiDispatch > exchangeStart && cookieWrite > uiDispatch, "Android WebView cookie writes must execute on the UI thread.");
+
+assert.match(nativeIntent, /value\\.nonce !== callbackNonce/, "A stale native intent cookie must not authorize a later browser callback.");
+assert.match(nativeIntent, /validPkceChallenge/, "Native callback intent must validate the PKCE challenge.");
+
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
   capacitorConfig,
