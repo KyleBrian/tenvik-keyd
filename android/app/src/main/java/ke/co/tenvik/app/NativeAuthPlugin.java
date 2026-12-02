@@ -159,7 +159,9 @@ public class NativeAuthPlugin extends Plugin {
                 cookies.setCookie(APP_URL, cookie, accepted -> {
                     if (!Boolean.TRUE.equals(accepted)) {
                         Log.e(TAG, "Android WebView refused the Tenvik session cookie");
-                        activity.getBridge().getWebView().loadUrl(APP_URL + "/login?error=native_signin_failed");
+                        if (activity.getBridge() != null && activity.getBridge().getWebView() != null) {
+                            activity.getBridge().getWebView().loadUrl(APP_URL + "/login?error=native_signin_failed");
+                        }
                         return;
                     }
                     cookies.flush();
