@@ -49,7 +49,7 @@ Never publish a generic `app-release.apk`, `unknown`, or an asset without a plat
 
 1. Update `desktop/package.json` and `.github/desktop-release.json` to the same MAJOR.MINOR.PATCH version.
 2. Merge the reviewed release-manifest change to `main`; that reviewed change triggers the desktop release workflow. A maintainer can also use the workflow's manual version input.
-3. The Windows job validates that the matching `vX.Y.Z` tag does not already exist, builds and publishes the Windows assets, and creates the release tag.
+3. A dedicated validation job checks that the matching `vX.Y.Z` tag does not already exist and publishes the resolved version to both platform jobs. Windows builds and publishes first, creating the release tag.
 4. The Linux job runs after the Windows job and attaches its assets and checksum manifest to the same release. If Windows fails, Linux may still publish a clearly documented Linux-only release.
 5. Verify the Windows installer, Linux AppImage, updater metadata, checksums, and release notes on GitHub Releases.
 6. Test installation on each supported operating system. Test a real update from the previous version before claiming auto-update is verified.
