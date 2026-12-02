@@ -935,6 +935,8 @@ model IdentityToken {
 
   expiresAt   DateTime  @map("expires_at")
   usedAt      DateTime? @map("used_at")
+  // Revocation is distinct from consumption: a canceled link is never proof.
+  revokedAt   DateTime? @map("revoked_at")
   requestedIp String?   @map("requested_ip")
 
   createdAt DateTime @default(now()) @map("created_at")
