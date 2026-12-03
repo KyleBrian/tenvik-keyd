@@ -13,6 +13,7 @@ const updateFeedbackTestPath = join("desktop", "update-feedback.test.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const desktopReleaseWorkflow = readFileSync(join(".github", "workflows", "desktop-release.yml"), "utf8");
+const desktopUpdateGuide = readFileSync(join("desktop", "UPDATES.md"), "utf8");
 const ciWorkflow = readFileSync(join(".github", "workflows", "ci.yml"), "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
@@ -56,6 +57,7 @@ assert.equal(
   "Desktop updater must not read the repository's mixed Android/desktop latest-release feed.",
 );
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
+assert.match(desktopUpdateGuide, /Android releases.*cannot be mistaken for desktop releases/i, "Desktop update documentation must explain the cross-package feed isolation.");
 assert.match(desktopReleaseWorkflow, /desktop-latest/, "Desktop release workflow must publish the dedicated updater feed.");
 assert.match(desktopReleaseWorkflow, /gh release download/, "The updater feed must copy assets from the completed versioned release.");
 assert.match(desktopReleaseWorkflow, /gh release upload desktop-latest .*--clobber/, "The updater feed must replace its assets atomically for each desktop version.");
