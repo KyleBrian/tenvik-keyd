@@ -965,7 +965,7 @@ function Connected({
   const usedBytes = usage?.usageBytes ? BigInt(usage.usageBytes) : 0n;
   const capBytes = usage ? BigInt(usage.dataCapBytes) : 0n;
   const usagePercent =
-    capBytes > 0n
+    usage && usage.usageBytes !== null && capBytes > 0n
       ? usedBytes >= capBytes
         ? 100
         : Number((usedBytes * 10000n) / capBytes) / 100
@@ -1001,7 +1001,7 @@ function Connected({
                   : usage
                     ? formatPortalBytes(usage.usageBytes ?? "0")
                     : "Usage unavailable"}
-              {usage && capBytes > 0n
+              {usage && usage.usageBytes !== null && capBytes > 0n
                 ? ` of ${formatPortalBytes(usage.dataCapBytes)}`
                 : ""}
             </p>
@@ -1016,7 +1016,7 @@ function Connected({
           </button>
         </div>
 
-        {usage && usagePercent !== null && (
+        {usage && usage.usageBytes !== null && usagePercent !== null && (
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(usagePercent)}>
             <div
               className="h-full rounded-full"
@@ -1025,6 +1025,11 @@ function Connected({
           </div>
         )}
 
+        {usage && usage.usageBytes === null && capBytes > 0n && (
+          <p className="mt-2 text-[12px] text-site-faint">
+            Fair-use allowance: {formatPortalBytes(usage.dataCapBytes)}. Usage will appear after the next successful network sample.
+          </p>
+        )}
         {usageError && (
           <p className="mt-2 text-[12px] text-site-faint">
             {usageError}
