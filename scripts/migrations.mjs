@@ -105,6 +105,18 @@ export function migrationFiles() {
     });
 }
 
+function sqlLiteral(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+/** Build a migration and its ledger update as one SQL script. */
+export function migrationSqlWithLedger(file) {
+  const migration = readFileSync(file.path, "utf8").trimEnd();
+  const ledger = `INSERT INTO ${LEDGER_TABLE} (filename, checksum) VALUES (${sqlLiteral(file.name)}, ${sqlLiteral(file.checksum)})\n` +
+    `ON CONFLICT (filename) DO UPDATE SET checksum = EXCLUDED.checksum, applied_at = now();`;
+  return `${migration}\n\n${ledger}\n`;
+}
+
 /** A short, stable checksum of a file's contents. */
 export function checksumOf(contents) {
   return createHash("sha256").update(contents).digest("hex").slice(0, 16);
