@@ -97,7 +97,12 @@ export function HotspotPortal({
   useEffect(() => {
     try {
       const saved = window.sessionStorage.getItem(pendingPaymentStorageKey);
-      if (saved && /^[0-9a-f-]{36}$/i.test(saved)) {
+      if (saved === "unknown") {
+        setError(
+          "A previous payment request could not be confirmed. Check your M-Pesa messages or contact your provider before trying again.",
+        );
+        setStep("payment_pending");
+      } else if (saved && /^[0-9a-f-]{36}$/i.test(saved)) {
         setPendingIntentId(saved);
         setError(
           "A previous M-Pesa request is still being checked. Do not start another payment until its status is clear.",
@@ -128,7 +133,7 @@ export function HotspotPortal({
     if (!response.ok) {
       throw Object.assign(
         new Error(payload.error ?? "that did not work. try again."),
-        { reason: payload.reason },
+        { reason: payload.reason, status: response.status },
       );
     }
     return payload;
@@ -229,8 +234,33 @@ export function HotspotPortal({
       }
       await poll(intentId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "the payment could not start.");
-      setStep("buy");
+      const details =
+        typeof err === "object" && err !== null
+          ? (err as { status?: unknown; reason?: unknown })
+          : {};
+      const status = typeof details.status === "number" ? details.status : null;
+      const ambiguous =
+        status === null ||
+        (status >= 500 && details.reason !== "payment_configuration");
+
+      if (ambiguous) {
+        // The browser may have lost the response after the server sent the
+        // STK request. Without an intent id, block another attempt in this
+        // tab rather than risk charging the customer twice.
+        setPendingIntentId(null);
+        try {
+          window.sessionStorage.setItem(pendingPaymentStorageKey, "unknown");
+        } catch {
+          // The warning remains visible for this page session.
+        }
+        setError(
+          "We could not confirm whether the payment request reached M-Pesa. Check your messages and contact your provider before trying again.",
+        );
+        setStep("payment_pending");
+      } else {
+        setError(err instanceof Error ? err.message : "the payment could not start.");
+        setStep("buy");
+      }
     } finally {
       setBusy(false);
     }
@@ -620,31 +650,33 @@ export function HotspotPortal({
           </div>
         )}
 
-        {step === "payment_pending" && pendingIntentId && (
+        {step === "payment_pending" && (
           <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
             <p className="display text-[22px]">Payment status pending</p>
             <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
-              Do not pay again yet. Check your M-Pesa messages, then ask us to
-              check the same payment request again.
+              Do not pay again yet. Check your M-Pesa messages or contact your
+              provider so the same request can be reconciled.
             </p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                setStep("paying");
-                try {
-                  await poll(pendingIntentId);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="mt-6 w-full rounded-xl px-5 py-3 text-[14px] font-semibold text-white disabled:opacity-40"
-              style={{ background: accent }}
-            >
-              {busy ? "Checking…" : "Check payment status"}
-            </button>
+            {pendingIntentId && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  setStep("paying");
+                  try {
+                    await poll(pendingIntentId);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="mt-6 w-full rounded-xl px-5 py-3 text-[14px] font-semibold text-white disabled:opacity-40"
+                style={{ background: accent }}
+              >
+                {busy ? "Checking…" : "Check payment status"}
+              </button>
+            )}
           </div>
         )}
 
