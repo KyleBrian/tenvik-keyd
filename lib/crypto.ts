@@ -35,6 +35,7 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   randomBytes,
   scryptSync,
 } from "node:crypto";
@@ -229,4 +230,29 @@ export function decryptSecret(
  */
 export function secretContext(tenantId: string, field: string): string {
   return `${tenantId}:${field}`;
+}
+
+
+/**
+ * Deterministic, keyed lookup hash for bearer secrets that must be searchable
+ * without storing their plaintext. The derived HMAC key is domain-separated
+ * from the AES-GCM encryption key and the caller's context binds the hash to
+ * its tenant and field.
+ */
+export function hashSecret(
+  plaintext: string,
+  options: SecretCryptoOptions = {},
+): string {
+  const master = deriveKey(
+    requireKey(options.env),
+    Buffer.from("tenvik-deterministic-hash-v1", "utf8"),
+  );
+  const key = createHmac("sha256", master)
+    .update("tenvik:hmac-subkey:v1", "utf8")
+    .digest();
+  const hmac = createHmac("sha256", key);
+  if (options.context) {
+    hmac.update(options.context, "utf8").update("\\0", "utf8");
+  }
+  return hmac.update(plaintext, "utf8").digest("hex");
 }
