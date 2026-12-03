@@ -122,17 +122,18 @@ export async function withPlatformAdmin<T>(
 }
 
 /**
- * Run the bounded sign-in telemetry retention task. The dedicated role can
- * inspect only created_at for expired rows and can delete only those rows.
+ * Run the bounded sign-in telemetry retention function. The database
+ * function owns the narrowly scoped retention role; callers remain app_user.
  */
-export async function withLoginAttemptRetention<T>(
-  fn: (tx: TenantClient) => Promise<T>,
-): Promise<T> {
+export async function cleanupExpiredLoginAttempts(): Promise<number> {
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SET LOCAL ROLE login_attempt_retention`;
-    return fn(tx);
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    const rows = await tx.$queryRaw<Array<{ deleted: number }>>`
+      SELECT cleanup_expired_login_attempts() AS deleted
+    `;
+    return Number(rows[0]?.deleted ?? 0);
   });
 }
 /**

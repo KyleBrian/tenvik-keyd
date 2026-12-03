@@ -29,7 +29,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { withIdentity, withLoginAttemptRetention, withPlatformAdmin, withTenant, withToken } from "../lib/db";
+import { cleanupExpiredLoginAttempts, withIdentity, withPlatformAdmin, withTenant, withToken } from "../lib/db";
 import { loadEnv } from "./load-env.mjs";
 
 loadEnv({ root: process.cwd() });
@@ -356,16 +356,24 @@ async function main() {
   const appRoleMemberships = await prisma.$queryRaw<Array<{
     canReadPlatformAudit: boolean;
     canRunRetention: boolean;
+    runtimeCanRunRetention: boolean;
+    runtimeCanRunIdentityRetention: boolean;
   }>>`
     SELECT
       pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS "canReadPlatformAudit",
-      pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS "canRunRetention"
+      pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS "canRunRetention",
+      pg_has_role(current_user, 'login_attempt_retention', 'MEMBER') AS "runtimeCanRunRetention",
+      pg_has_role(current_user, 'identity_retention', 'MEMBER') AS "runtimeCanRunIdentityRetention"
   `;
   if (appRoleMemberships[0]?.canReadPlatformAudit) {
     problems.push("app_user can assume the platform audit reader role");
   }
-  if (appRoleMemberships[0]?.canRunRetention) {
-    problems.push("app_user can assume the login-attempt retention role");
+  if (
+    appRoleMemberships[0]?.canRunRetention ||
+    appRoleMemberships[0]?.runtimeCanRunRetention ||
+    appRoleMemberships[0]?.runtimeCanRunIdentityRetention
+  ) {
+    problems.push("application roles retain membership in a privileged retention role");
   }
 
   const platformAdminEvents = await withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
@@ -457,11 +465,7 @@ async function main() {
     problems.push("forged platform-admin GUCs exposed null-tenant login attempts");
   }
   console.log("11b. forged admin GUCs under app_user -> no global login attempts");
-  await withLoginAttemptRetention((tx) =>
-    tx.loginAttempt.deleteMany({
-      where: { createdAt: { lt: new Date(Date.now() - 90 * 86400000) } },
-    }),
-  );
+  await cleanupExpiredLoginAttempts();
   const [expiredGlobalAttempt, preservedFreshAttempt] = await Promise.all([
     withPlatformAdmin(PLATFORM_ADMIN, (tx) =>
       tx.loginAttempt.findMany({

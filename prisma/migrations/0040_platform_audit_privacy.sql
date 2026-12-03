@@ -363,6 +363,14 @@ CREATE POLICY audit_logs_tenant_insert ON audit_logs
 
 -- Account cleanup uses UPDATE policies only; it does not grant a SELECT
 -- path to other tenants' invitation rows or global login telemetry.
+DROP POLICY IF EXISTS invitations_read ON invitations;
+CREATE POLICY invitations_read ON invitations
+  FOR SELECT TO app_user
+  USING (
+    token_hash = nullif(current_setting('app.invite_token', true), '')
+    OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+  );
+
 DROP POLICY IF EXISTS invitations_anonymise_self ON invitations;
 CREATE POLICY invitations_anonymise_self ON invitations
   FOR UPDATE TO app_user
@@ -420,14 +428,13 @@ BEGIN
 END
 $retention_role$;
 ALTER ROLE login_attempt_retention NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-DO $retention_grant$
+-- Remove any historical membership from the connection principal. The
+-- cleanup function below is the only supported entry point.
+DO $retention_revoke$
 BEGIN
-  IF current_user = 'app_user' THEN
-    RAISE EXCEPTION 'The retention role must be granted to a trusted runtime database principal';
-  END IF;
-  EXECUTE format('GRANT login_attempt_retention TO %I', current_user);
+  EXECUTE format('REVOKE login_attempt_retention FROM %I', current_user);
 END
-$retention_grant$;
+$retention_revoke$;
 REVOKE login_attempt_retention FROM app_user;
 
 DROP POLICY IF EXISTS login_attempts_expired_delete ON login_attempts;
@@ -442,6 +449,31 @@ REVOKE ALL ON login_attempts FROM login_attempt_retention;
 GRANT SELECT (created_at), DELETE ON login_attempts TO login_attempt_retention;
 CREATE INDEX IF NOT EXISTS login_attempts_created_at_idx
   ON login_attempts (created_at);
+
+
+-- Run the bounded retention operation through a narrow SECURITY DEFINER
+-- entry point. The role itself is never granted to the runtime principal.
+CREATE OR REPLACE FUNCTION cleanup_expired_login_attempts()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $cleanup$
+DECLARE
+  v_deleted integer;
+BEGIN
+  DELETE FROM public.login_attempts
+   WHERE created_at < now() - interval '90 days';
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$cleanup$;
+
+GRANT login_attempt_retention TO current_user;
+ALTER FUNCTION cleanup_expired_login_attempts() OWNER TO login_attempt_retention;
+REVOKE login_attempt_retention FROM current_user;
+REVOKE ALL ON FUNCTION cleanup_expired_login_attempts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cleanup_expired_login_attempts() TO app_user;
 
 -- A tenant-less native session is still a real identity session. Permit its
 -- creation and subsequent identity-scoped lookup only when the authenticated
@@ -471,6 +503,15 @@ CREATE POLICY sessions_insert_identity ON sessions
          AND handoff.revoked_at IS NULL
          AND handoff.expires_at > now()
     )
+  );
+
+-- An identity may revoke its own sessions across organisations. This does
+-- not grant access to another identity's session or to session contents.
+DROP POLICY IF EXISTS sessions_delete_identity ON sessions;
+CREATE POLICY sessions_delete_identity ON sessions
+  FOR DELETE TO app_user
+  USING (
+    identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
   );
 
 -- Platform admins are provisioned by a database owner, never by a tenant
