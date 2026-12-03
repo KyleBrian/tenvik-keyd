@@ -277,6 +277,7 @@ async function main() {
       SELECT
         current_user AS role,
         current_database() AS database,
+        current_setting('server_version_num')::integer AS server_version_num,
         r.rolsuper AS is_superuser,
         (r.rolsuper OR r.rolcreaterole) AS can_create_roles,
         has_database_privilege(current_user, current_database(), 'CREATE') AS database_create,
@@ -292,7 +293,7 @@ async function main() {
         END AS ledger_schema_writable,
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') AS app_user_exists,
         CASE
-          WHEN r.rolsuper THEN true
+          WHEN r.rolsuper OR (r.rolcreaterole AND current_setting('server_version_num')::integer < 160000) THEN true
           ELSE EXISTS (
             SELECT 1
               FROM pg_auth_members am
@@ -303,7 +304,7 @@ async function main() {
           )
         END AS app_user_admin_option,
         CASE
-          WHEN r.rolsuper THEN true
+          WHEN r.rolsuper OR (r.rolcreaterole AND current_setting('server_version_num')::integer < 160000) THEN true
           WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') THEN true
           ELSE EXISTS (
             SELECT 1 FROM pg_auth_members am
@@ -314,7 +315,7 @@ async function main() {
           )
         END AS platform_audit_reader_admin_option,
         CASE
-          WHEN r.rolsuper THEN true
+          WHEN r.rolsuper OR (r.rolcreaterole AND current_setting('server_version_num')::integer < 160000) THEN true
           WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_retention') THEN true
           ELSE EXISTS (
             SELECT 1 FROM pg_auth_members am
@@ -325,7 +326,7 @@ async function main() {
           )
         END AS identity_retention_admin_option,
         CASE
-          WHEN r.rolsuper THEN true
+          WHEN r.rolsuper OR (r.rolcreaterole AND current_setting('server_version_num')::integer < 160000) THEN true
           WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') THEN true
           ELSE EXISTS (
             SELECT 1 FROM pg_auth_members am
@@ -344,7 +345,7 @@ async function main() {
     }
 
     console.log(
-      `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, superuser=${migrationPrincipal.is_superuser}, createrole=${migrationPrincipal.can_create_roles}, database_create=${migrationPrincipal.database_create}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}, ledger_schema_exists=${migrationPrincipal.ledger_schema_exists}, ledger_schema_writable=${migrationPrincipal.ledger_schema_writable}, app_user_exists=${migrationPrincipal.app_user_exists}, app_user_admin_option=${migrationPrincipal.app_user_admin_option}, platform_audit_reader_admin_option=${migrationPrincipal.platform_audit_reader_admin_option}, identity_retention_admin_option=${migrationPrincipal.identity_retention_admin_option}, login_attempt_retention_admin_option=${migrationPrincipal.login_attempt_retention_admin_option}`,
+      `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, postgres_version=${migrationPrincipal.server_version_num}, superuser=${migrationPrincipal.is_superuser}, createrole=${migrationPrincipal.can_create_roles}, database_create=${migrationPrincipal.database_create}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}, ledger_schema_exists=${migrationPrincipal.ledger_schema_exists}, ledger_schema_writable=${migrationPrincipal.ledger_schema_writable}, app_user_exists=${migrationPrincipal.app_user_exists}, app_user_admin_option=${migrationPrincipal.app_user_admin_option}, platform_audit_reader_admin_option=${migrationPrincipal.platform_audit_reader_admin_option}, identity_retention_admin_option=${migrationPrincipal.identity_retention_admin_option}, login_attempt_retention_admin_option=${migrationPrincipal.login_attempt_retention_admin_option}`,
     );
 
     const privilegeFailures = [];
