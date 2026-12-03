@@ -1317,6 +1317,7 @@ model Voucher {
   tenantId String @map("tenant_id") @db.Uuid
 
   code           String
+  codeEncrypted  String? @map("code_encrypted")
   planId         String @map("plan_id") @db.Uuid
   batchId        String? @map("batch_id") @db.Uuid
   // The RADIUS username the voucher provisions.
