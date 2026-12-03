@@ -164,7 +164,7 @@ export async function handleStkCallback(
   if (resultCode !== 0) {
     const moved = await deps.transitionIntent(
       intent.id,
-      ["initiated", "pending"],
+      ["initiated", "pending", "unknown"],
       "failed",
     );
 
@@ -198,7 +198,7 @@ export async function handleStkCallback(
   // posted twice.
   const moved = await deps.transitionIntent(
     intent.id,
-    ["initiated", "pending"],
+    ["initiated", "pending", "unknown"],
     "success",
     {
       ...(receipt ? { mpesaReceiptNumber: receipt } : {}),
