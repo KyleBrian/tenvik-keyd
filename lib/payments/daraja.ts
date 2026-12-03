@@ -255,7 +255,15 @@ export async function stkPush(
     );
   }
 
-  if (Number(parsed.ResponseCode) !== 0) {
+  const responseCode = Number(parsed.ResponseCode);
+  if (!Number.isFinite(responseCode)) {
+    throw new DarajaStkPushError(
+      "Daraja returned an invalid STK result code; the payment outcome is unknown",
+      "unknown",
+    );
+  }
+
+  if (responseCode !== 0) {
     throw new DarajaStkPushError(
       `Daraja rejected the STK push: ${parsed.ResponseDescription ?? text}`,
       "rejected",
