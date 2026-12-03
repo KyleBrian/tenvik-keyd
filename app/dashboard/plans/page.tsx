@@ -168,9 +168,7 @@ export default async function PlansPage() {
                             sessionTimeoutMinutes: Math.round(p.sessionTimeoutSeconds / 60),
                             onlineTimeLimitHours: Math.round(p.onlineTimeLimitSeconds / 3600),
                             maxDevices: p.maxDevices,
-                            hotspotDataLimitGb: Number(
-                              p.hotspotDataLimitBytes / (1024n * 1024n * 1024n),
-                            ),
+                            hotspotDataLimitGb: Number(p.hotspotDataLimitBytes) / (1024 ** 3),
                             validityDays: p.validityDays,
                             radiusGroup: p.radiusGroup,
                             isHotspot: p.isHotspot,
