@@ -771,18 +771,21 @@ export async function redeemVoucherAccess(options: {
   const phone = options.phone ? normalisePhone(options.phone) : "";
 
   const codeHash = hashVoucherCode(tenantId, normalised);
-  const found = await withTenant(tenantId, (tx) =>
-    tx.voucher.findMany({
-      where: { tenantId },
+  const found = await withTenant(tenantId, async (tx) => {
+    const protectedVoucher = await tx.voucher.findFirst({
+      where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
       include: { plan: true },
-    }),
-  ).then((rows) =>
-    rows.find((voucher) =>
-      voucher.codeEncrypted
-        ? voucher.code === codeHash
-        : normaliseVoucherCode(voucher.code) === normalised,
-    ) ?? null,
-  );
+    });
+    if (protectedVoucher) return protectedVoucher;
+
+    const legacyVouchers = await tx.voucher.findMany({
+      where: { tenantId, codeEncrypted: null },
+      include: { plan: true },
+    });
+    return legacyVouchers.find(
+      (voucher) => normaliseVoucherCode(voucher.code) === normalised,
+    ) ?? null;
+  });
 
   if (!found) {
     return {
@@ -838,7 +841,13 @@ export async function redeemVoucherAccess(options: {
         }
     > => {
       const existing = await tx.customer.findFirst({
-        where: { tenantId, accountNumber: `voucher-${found.id}` },
+        where: {
+          tenantId,
+          OR: [
+            { accountNumber: `voucher-${found.id}` },
+            { accountNumber: `voucher-${normalised}` },
+          ],
+        },
         select: { id: true },
       });
       if (existing) {
