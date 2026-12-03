@@ -39,6 +39,7 @@ import type { CounterSample } from "@/lib/usage/counter-samples";
 import {
   persistRollups,
   planCounterSampleRollups,
+  previousUsagePeriod,
   RadiusAccountingSource,
   totalBytes,
   type AccountingRow,
@@ -397,23 +398,12 @@ async function loadSubscriptionWindows(
         { periodStart: currentStart, periodEnd: currentEnd },
       ];
 
-      const previousBounds = subscription.accessType === "hotspot"
-        ? {
-            start: new Date(
-              currentStart.getTime() -
-              Math.max(1, subscription.plan.validityDays) * DAY_MS,
-            ),
-            end: currentStart,
-          }
-        : advancePeriod(
-            subscription.cycleAnchor,
-            "month",
-            new Date(currentStart.getTime() - 1),
-          );
-      const previous: UsagePeriod = {
-        periodStart: previousBounds.start,
-        periodEnd: previousBounds.end,
-      };
+      const previous = previousUsagePeriod({
+        cycleAnchor: subscription.cycleAnchor,
+        currentPeriodStart: currentStart,
+        accessType: subscription.accessType,
+        validityDays: subscription.plan.validityDays,
+      });
       if (previous.periodEnd > windowFrom && previous.periodStart < now) {
         periods.unshift(previous);
       }
