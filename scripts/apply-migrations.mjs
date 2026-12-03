@@ -1,470 +1,165 @@
-#!/usr/bin/env node
 /**
- * Apply every SQL migration, in order, in one run.
+ * The migration ledger, and the shared facts about the migration set.
  *
- * WHY THIS EXISTS
+ * WHY A LEDGER EXISTS
  *
- * The migrations in prisma/migrations/ are plain .sql files, not the folder
- * layout `prisma migrate deploy` expects, so `migrate deploy` silently applies
- * nothing. The only thing that applied them was a hand-written list in
- * package.json — and that list stopped at 0003. Migrations 0004, 0005 and 0006
- * were never run by it.
+ * The migrations in prisma/migrations/ are plain .sql files applied with
+ * `prisma db execute`, not the folder layout `prisma migrate deploy` expects.
+ * So there is no `_prisma_migrations` table, and nothing anywhere records
+ * which files a given database has actually run.
  *
- * That is not a cosmetic gap. 0005 and 0006 are the files that turn on
- * row-level security for `password_reset_tokens` and `network_session_logs`.
- * A database set up with the old script has those two tables with NO tenant
- * policy: the first holds the hash of every password-reset token, the second
- * holds every subscriber's MAC and IP. One missing WHERE clause and a
- * compromised application role reads another operator's subscribers.
+ * The consequence is that "is this database migrated?" has no answer. You can
+ * look at the tables, and you can compare the columns against the Prisma
+ * schema — `npm run db:check` does that — but neither of those can tell you
+ * that migration 0015 never ran on a database whose columns happen to match,
+ * or that the migrations stopped halfway through 0019 and left the policies
+ * half-written. That question is exactly the one an operator asks when a
+ * signup is failing on the deployment, and it is the question this table
+ * answers.
  *
- * So: one script, every file, sorted, and it fails loudly if one fails.
+ * WHY THE LEDGER IS IN ITS OWN SCHEMA
  *
- * WHAT CHANGED, AND WHY
+ * Because `prisma db push` reconciles the database against prisma/schema.prisma
+ * — and a table that is not in the schema is one it will try to DROP. The
+ * ledger has to outlive a schema sync, so it lives in a schema Prisma does not
+ * manage. Prisma only manages `public` here, because the datasource block
+ * declares no `schemas` list, so `tenvik_migrations` is untouched by a push
+ * and by a migrate alike.
  *
- * Three things were wrong with the version this replaced. All three of them
- * had the same effect — a deployment whose database was quietly a long way
- * behind the code, and an operator with no way to find out which migrations
- * their database had actually run.
+ * WHY THE LEDGER IS NOT THE ONLY SAFETY
  *
- * 1. IT COULD NOT BRING AN EMPTY DATABASE UP AT ALL.
+ * A ledger says which files ran. It does not stop a file from failing
+ * halfway. So the runner also:
  *
- *    `prisma db execute` validates the SQL against the live database before
- *    it runs it: a file that alters `journal_lines` is refused with
- *
- *        The underlying table for model `journal_lines` does not exist.
- *
- *    So the migrations — every one of which assumes the tables are already
- *    there — could only ever run against a database that had been created by
- *    `prisma db push` first. The CI job applied the migrations to a brand new
- *    Postgres service and never pushed, so it could not have worked.
- *
- *    Now the script creates the base schema itself when the database has none,
- *    and never touches a database that already has tables — a push reconciles
- *    by RESETTING when it cannot alter in place, and a reset on a deployment
- *    with customers in it is not a thing anybody wants to discover.
- *
- * 2. IT COULD NOT SAY WHAT HAD ALREADY BEEN APPLIED.
- *
- *    There was no ledger, so the only answer to "which migrations does this
- *    database have?" was "run them all again and watch". Now every file is
- *    recorded in tenvik_migrations.applied_migrations as it is applied, and
- *    `npm run db:status` prints the difference between the files in the
- *    repository and the files the database has run.
- *
- * 3. IT WAS NOT SAFE TO RUN TWICE.
- *
- *    The script's own failure message promised that every file was safe to
- *    re-run. It was not: migration 0019 created a policy without dropping it
- *    first, so a second run died with
- *
- *        ERROR: policy "tenant_memberships_read" for table
- *        "tenant_memberships" already exists
- *
- *    and left the deployment's database half-migrated. The SQL has been fixed
- *    to match the promise.
- *
- * AND THE LOCK
- *
- * Three replicas of the application can start at the same time. Each one
- * applies migrations before it serves traffic, and without a lock they would
- * apply the same file at the same time. So this script takes a PostgreSQL
- * advisory lock first, and holds it for the whole run. The second replica
- * waits, and then finds everything already applied.
- *
- * Usage:  node scripts/apply-migrations.mjs [--status]
+ *   * wraps every file in a transaction, so a failure rolls that file back
+ *     rather than leaving half of it applied, and
+ *   * requires the SQL itself to be safe to re-run, because a file that
+ *     failed is not recorded and will be run again.
  */
 
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
-import { loadEnv, databaseUrl } from "./load-env.mjs";
-import {
-  ROOT,
-  SCHEMA_PATH,
-  LEDGER_STATEMENTS,
-  LEDGER_TABLE,
-  MIGRATION_LOCK_KEY,
-  migrationFiles,
-  hasBaseSchema,
-} from "./migrations.mjs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-loadEnv({ root: ROOT });
+const here = dirname(fileURLToPath(import.meta.url));
 
-const configuredDatabaseUrl = databaseUrl();
-const migrationDatabaseUrl =
-  process.env.POSTGRES_URL_NON_POOLING || configuredDatabaseUrl;
+/** The repository root, which is the parent of scripts/. */
+export const ROOT = resolve(here, "..");
 
-if (!migrationDatabaseUrl) {
-  console.error(
-    "No database connection string is set. The migrations need one — POSTGRES_URL_NON_POOLING, POSTGRES_PRISMA_URL, or DATABASE_URL.",
-  );
-  process.exit(1);
-}
+/** Where the .sql files live. */
+export const MIGRATIONS_DIR = join(ROOT, "prisma", "migrations");
 
-// Schema Engine DDL must not use Supabase's transaction-mode pooler. Use the
-// dedicated migration URL for both this PrismaClient and its CLI subprocesses.
-process.env.POSTGRES_PRISMA_URL = migrationDatabaseUrl;
-process.env.DATABASE_URL = migrationDatabaseUrl;
+/** The Prisma schema file, which `prisma db execute` is pointed at. */
+export const SCHEMA_PATH = join(ROOT, "prisma", "schema.prisma");
+
+/** The schema the ledger lives in. Not managed by Prisma. */
+export const LEDGER_SCHEMA = "tenvik_migrations";
+
+/** The ledger table. */
+export const LEDGER_TABLE = `${LEDGER_SCHEMA}.applied_migrations`;
 
 /**
- * How to run the Prisma CLI, resolved for the platform we are actually on.
+ * The advisory lock key.
  *
- * WHY THIS IS NOT JUST `join(ROOT, "node_modules", ".bin", "prisma")`
- *
- * Because on Windows that path is a POSIX shell script. `node_modules/.bin/`
- * contains `prisma` (a `#!/bin/sh` shim), `prisma.cmd` (the Windows batch
- * shim) and `prisma.ps1`. `spawnSync` on Windows has no shell and no
- * shebang handling, so asking it to execute the extensionless file fails
- * with ENOENT and `status: null`.
- *
- * The failure was invisible, which is what made it expensive. `existsSync`
- * passed — the file IS there — and the code reported `ok: false` with an
- * EMPTY output string, because `result.stdout` and `result.stderr` are both
- * empty when the process never started, and `result.error` was never read.
- * The symptom was a runner that printed
- *
- *     Could not create the base schema:
- *
- * and then nothing at all — on a Windows machine where the same file applied
- * perfectly when the command was typed by hand. An error message with no
- * error in it is worse than no message, because it sends the reader looking
- * for a bug in their SQL.
- *
- * AND WHY IT DOES NOT SIMPLY RUN `prisma.cmd`
- *
- * Because Node will not. Since the fix for CVE-2024-27980, `spawnSync` of a
- * `.cmd` file without `shell: true` fails with `EINVAL` — Node refuses to
- * hand a batch file to CreateProcess because the argument escaping is not
- * safe. Turning `shell: true` on would reintroduce exactly the injection
- * hole that change closed.
- *
- * So the CLI is run the way npm's own shims run it: as `node build/index.js`.
- * That is a real executable, it needs no shell, and it behaves identically
- * on every platform. The entry point is read from the package's own `bin`
- * field rather than hardcoded, so a Prisma release that moves it does not
- * silently break the migration runner.
+ * Every process that wants to migrate takes this lock first, so that three
+ * replicas of the application starting at the same time cannot apply the same
+ * file at the same time. It is an arbitrary constant; what matters is that it
+ * is the same number everywhere and that it does not collide with anything
+ * else in the database.
  */
-function resolvePrismaCommand() {
-  const packageJson = join(ROOT, "node_modules", "prisma", "package.json");
-  if (existsSync(packageJson)) {
-    try {
-      const pkg = JSON.parse(readFileSync(packageJson, "utf8"));
-      const entry =
-        typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.prisma;
-      if (entry) {
-        const script = join(ROOT, "node_modules", "prisma", entry);
-        if (existsSync(script)) {
-          return { command: process.execPath, prefix: [script] };
-        }
-      }
-    } catch {
-      // A package.json that cannot be parsed falls through to the shims.
-    }
-  }
+export const MIGRATION_LOCK_KEY = 8_675_309;
 
-  // Fallbacks, in order of preference: a real executable, then the batch
-  // shim which requires a shell.
-  const bin = join(ROOT, "node_modules", ".bin");
-  if (process.platform === "win32") {
-    const cmd = join(bin, "prisma.cmd");
-    if (existsSync(cmd)) return { command: cmd, prefix: [], shell: true };
-  } else {
-    const shim = join(bin, "prisma");
-    if (existsSync(shim)) return { command: shim, prefix: [] };
-  }
+/**
+ * The DDL that creates the ledger. Safe to run every time.
+ *
+ * One statement per entry, because a prepared statement can only carry one
+ * command — "cannot insert multiple commands into a prepared statement" is
+ * what Postgres says when a client sends two at once.
+ */
+export const LEDGER_STATEMENTS = [
+  `CREATE SCHEMA IF NOT EXISTS ${LEDGER_SCHEMA}`,
+  `CREATE TABLE IF NOT EXISTS ${LEDGER_TABLE} (
+     filename   text PRIMARY KEY,
+     checksum   text        NOT NULL,
+     applied_at timestamptz NOT NULL DEFAULT now()
+   )`,
+];
 
-  return null;
+/**
+ * The migration files, in the order they must be applied.
+ *
+ * Sorted by filename, which is what the platform has always done. The names
+ * carry a numeric prefix for that reason — and they are not unique, because
+ * two migrations were numbered 0014, two 0015, two 0016 and two 0017 at
+ * different times. The sort is therefore by full filename, and the ledger
+ * keys on the full filename, so two files with the same number never collide.
+ */
+export function migrationFiles() {
+  return readdirSync(MIGRATIONS_DIR)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => {
+      const path = join(MIGRATIONS_DIR, name);
+      return { name, path, checksum: checksumOf(readFileSync(path, "utf8")) };
+    });
 }
 
-const prismaCommand = resolvePrismaCommand();
-
-/** Run the Prisma CLI. Returns { ok, output }. */
-function runPrisma(args) {
-  if (!prismaCommand) {
-    return {
-      ok: false,
-      output:
-        "The Prisma CLI is not installed in this environment (no prisma entry point under node_modules/prisma).\n" +
-        "The migrations cannot be applied without it. Install dependencies first:\n" +
-        "  pnpm install\n",
-    };
-  }
-
-  const result = spawnSync(
-    prismaCommand.command,
-    [...prismaCommand.prefix, ...args],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-      encoding: "utf8",
-      env: process.env,
-      shell: prismaCommand.shell === true,
-    },
-  );
-
-  // `spawnSync` reports a process that never started through `error`, not
-  // through a non-zero status. Without this the reason is silently lost.
-  if (result.error) {
-    return {
-      ok: false,
-      output: `could not run ${prismaCommand.command}: ${result.error.message}`,
-    };
-  }
-
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
-  return {
-    ok: result.status === 0,
-    output:
-      output ||
-      (result.status === 0
-        ? ""
-        : `the Prisma CLI exited with status ${result.status} and wrote nothing to stdout or stderr.`),
-  };
+function sqlLiteral(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
 }
 
-/** Indent a block of output so it reads as part of the log. */
-function indent(text) {
-  return text
-    .split("\n")
-    .map((line) => `    ${line}`)
-    .join("\n");
+/** Build a migration and its ledger update as one SQL script. */
+export function migrationSqlWithLedger(file) {
+  const migration = readFileSync(file.path, "utf8").trimEnd();
+  const ledger = `INSERT INTO ${LEDGER_TABLE} (filename, checksum) VALUES (${sqlLiteral(file.name)}, ${sqlLiteral(file.checksum)})\n` +
+    `ON CONFLICT (filename) DO UPDATE SET checksum = EXCLUDED.checksum, applied_at = now();`;
+  return `${migration}\n\n${ledger}\n`;
 }
 
-/** The files the database has already run. */
-async function readLedger(tx) {
-  const rows = await tx.$queryRawUnsafe(
-    `SELECT filename, checksum, applied_at FROM ${LEDGER_TABLE}`,
-  );
-  return new Map(rows.map((row) => [row.filename, row]));
+/** A short, stable checksum of a file's contents. */
+export function checksumOf(contents) {
+  return createHash("sha256").update(contents).digest("hex").slice(0, 16);
 }
 
-/** The base schema, for a database that has none. */
-function createBaseSchema() {
-  console.log(
-    "  the database has no platform schema — creating it from prisma/schema.prisma",
-  );
-  const result = runPrisma(["db", "push", "--skip-generate", "--accept-data-loss"]);
-  if (!result.ok) {
-    console.error("\nCould not create the base schema:\n");
-    console.error(result.output);
-    console.error(
-      "\nThis usually means the database is reachable but the account cannot create tables in it.\n",
-    );
-    process.exit(1);
-  }
-  if (result.output) console.log(indent(result.output));
+/**
+ * The table whose absence means "this database has no platform schema yet".
+ *
+ * `tenants` is the first table in the schema and every other table hangs off
+ * it, so it is the one whose presence tells us the base schema exists.
+ */
+export const BASE_TABLE = "tenants";
+
+/**
+ * Does the database already have the base schema?
+ *
+ * The answer decides whether `prisma db push` may run. It may run when the
+ * database is empty, because there is no data to lose and the push only
+ * creates what the schema describes. It must NOT run when the database has
+ * tables already, because a push reconciles by RESETTING when it cannot alter
+ * in place, and a reset on a deployment with customers in it is not a thing
+ * anybody wants to discover.
+ *
+ * The transaction client is passed as an object rather than as a bound
+ * method, because a tagged template called as a bare function loses the `this`
+ * that Prisma needs.
+ */
+export async function hasBaseSchema(tx) {
+  // The interpolation is NOT quoted. In a Prisma tagged template the
+  // interpolated value becomes a bind parameter, so writing
+  //
+  //     AND table_name = '${BASE_TABLE}'
+  //
+  // sends the literal string `'$1'` to Postgres and compares every table name
+  // against it. The answer is always "no", which means the check believes a
+  // live database is empty — and a live database is the one thing that must
+  // never be pushed.
+  const rows = await tx.$queryRaw`
+    SELECT 1
+      FROM information_schema.tables
+     WHERE table_schema = 'public'
+       AND table_name = ${BASE_TABLE}
+     LIMIT 1
+  `;
+  return rows.length > 0;
 }
-
-async function main() {
-  const statusOnly = process.argv.includes("--status");
-  const files = migrationFiles();
-
-  if (files.length === 0) {
-    console.error("No .sql files found in prisma/migrations/.");
-    process.exit(1);
-  }
-
-  const prisma = new PrismaClient();
-
-  try {
-    // The whole run is one transaction, which is what holds the advisory
-    // lock. `pg_advisory_xact_lock` is released when the transaction ends —
-    // including when it is rolled back — so a crashed run does not leave the
-    // database locked for the next hour.
-    await prisma.$transaction(
-      async (tx) => {
-        // The lock. `SELECT 1 FROM pg_advisory_xact_lock(...)` rather than
-        // `SELECT pg_advisory_xact_lock(...)`, because the function returns
-        // void and Prisma cannot deserialise a void column.
-        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${MIGRATION_LOCK_KEY})`;
-
-        // Record the actual database principal and its schema privileges before
-        // running DDL. Supabase pooler URLs can authenticate as a role that is
-        // not the intended migration owner; the generic PostgreSQL error
-        // "permission denied for schema public" otherwise hides that mismatch.
-        const [migrationPrincipal] = await tx.$queryRaw`
-          SELECT
-            current_user AS role,
-            current_database() AS database,
-            pg_get_userbyid(nsp.nspowner) AS public_schema_owner,
-            has_schema_privilege(current_user, 'public', 'USAGE') AS public_usage,
-            has_schema_privilege(current_user, 'public', 'CREATE') AS public_create
-          FROM pg_namespace nsp
-          WHERE nsp.nspname = 'public'
-        `;
-        if (!migrationPrincipal) {
-          throw new Error("could not inspect the public schema migration privileges");
-        }
-        console.log(
-          `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}`,
-        );
-        if (!migrationPrincipal.public_create) {
-          throw new Error(
-            `database role "${migrationPrincipal.role}" lacks CREATE on schema public. Configure POSTGRES_URL_NON_POOLING with the trusted Supabase migration-owner connection, or grant CREATE on public to this dedicated migration role. Do not grant schema ownership or broad privileges to app_user.`,
-          );
-        }
-
-        // 1. The base schema.
-        //
-        //    Only when the database has no platform tables at all. A database
-        //    that has SOME tables is a live one, and a push on a live database
-        //    is how a deployment loses its data.
-        if (!(await hasBaseSchema(tx))) {
-          if (statusOnly) {
-            console.log(
-              "\nThe database has no platform schema yet. Every migration is pending.\n",
-            );
-          } else {
-            createBaseSchema();
-            if (!(await hasBaseSchema(tx))) {
-              throw new Error(
-                "the base schema was not created — the database still has no `tenants` table",
-              );
-            }
-          }
-        }
-
-        // 2. The ledger.
-        for (const statement of LEDGER_STATEMENTS) {
-          await tx.$executeRawUnsafe(statement);
-        }
-        const applied = await readLedger(tx);
-
-        // 3. The migrations.
-        const pending = [];
-        const changed = [];
-
-        for (const file of files) {
-          const record = applied.get(file.name);
-          if (!record) {
-            pending.push(file);
-            continue;
-          }
-          if (record.checksum !== file.checksum) {
-            changed.push(file);
-            pending.push(file);
-          }
-        }
-
-        if (statusOnly) {
-          report(files, applied, pending, changed);
-          // A pending migration is a database that is behind the code, and
-          // this command is used as a gate. So it fails when there is
-          // something to apply, and passes when there is not.
-          if (pending.length > 0) {
-            process.exitCode = 1;
-          }
-          return;
-        }
-
-        console.log(`Applying migrations to the database:\n`);
-
-        for (const file of files) {
-          const record = applied.get(file.name);
-          if (record && record.checksum === file.checksum) {
-            console.log(`  ${file.name} ... already applied`);
-            continue;
-          }
-          if (record) {
-            console.log(
-              `  ${file.name} ... CHANGED since it was applied (${record.checksum} -> ${file.checksum})`,
-            );
-            console.log(
-              `    the file was edited after it ran. Applying it again; every migration is written to be safe to re-run.`,
-            );
-          }
-
-          process.stdout.write(`  ${file.name} ... `);
-
-          const result = runPrisma([
-            "db",
-            "execute",
-            "--file",
-            file.path,
-            "--schema",
-            SCHEMA_PATH,
-          ]);
-
-          if (!result.ok) {
-            console.log("FAILED");
-            console.error(
-              `\n${file.name} did not apply.\n\n` +
-                `The statements in this file were rolled back — prisma db execute runs a\n` +
-                `file in one transaction — but the files before it have been applied, so\n` +
-                `the database is in a partial state. Fix the cause and run this again;\n` +
-                `every file in this script is safe to re-run.\n\n`,
-            );
-            if (result.output) console.error(result.output.trim());
-            throw new Error(`${file.name} did not apply`);
-          }
-
-          await tx.$executeRawUnsafe(
-            `INSERT INTO ${LEDGER_TABLE} (filename, checksum) VALUES ($1, $2)
-             ON CONFLICT (filename) DO UPDATE SET checksum = EXCLUDED.checksum, applied_at = now()`,
-            file.name,
-            file.checksum,
-          );
-
-          console.log("ok");
-        }
-
-        console.log("\nAll migrations applied.");
-        console.log(
-          "Now verify the tenant isolation actually landed:  npm run db:verify",
-        );
-      },
-      {
-        // The run can take a while on a slow link, and a second replica
-        // waits for the lock for as long as the first one needs.
-        timeout: 15 * 60 * 1000,
-        maxWait: 2 * 60 * 1000,
-      },
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`\nThe migrations did not finish: ${message}\n`);
-    process.exitCode = 1;
-  } finally {
-    await prisma.$disconnect();
-  }
-}
-
-/** The report `db:status` prints. */
-function report(files, applied, pending, changed) {
-  console.log("\nMigrations\n");
-
-  for (const file of files) {
-    const record = applied.get(file.name);
-    const when = record
-      ? new Date(record.applied_at).toISOString().slice(0, 19).replace("T", " ")
-      : "";
-    if (!record) {
-      console.log(`  pending   ${file.name}`);
-    } else if (record.checksum !== file.checksum) {
-      console.log(`  CHANGED   ${file.name}  (applied ${when})`);
-    } else {
-      console.log(`  applied   ${file.name}  (${when})`);
-    }
-  }
-
-  const pendingCount = pending.length;
-  const changedCount = changed.length;
-
-  console.log("");
-  if (pendingCount === 0) {
-    console.log(
-      `Every migration has been applied. ${files.length} file(s), nothing pending.`,
-    );
-  } else {
-    console.log(
-      `${pendingCount} migration(s) have not been applied${changedCount ? ` (${changedCount} of them were edited after they ran)` : ""}.`,
-    );
-    console.log("Apply them with:  npm run db:migrate");
-  }
-  console.log("");
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
