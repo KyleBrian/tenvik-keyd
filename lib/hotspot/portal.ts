@@ -292,6 +292,9 @@ export async function grantHotspotAccess(options: {
   username?: string;
 }): Promise<GrantOutcome | HotspotAccess> {
   const { tenantId, phone, planId } = options;
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
+  if (routerSelection.error) return { ok: false, error: routerSelection.error };
+  const routerId = routerSelection.routerId;
   const digits = normalisePhone(phone).replace(/\D/g, "");
   if (digits.length < 9) {
     return { ok: false, error: "that phone number is not complete" };
@@ -365,7 +368,7 @@ export async function grantHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
+        payload: { subscriptionId: subscription.id, routerId },
         idempotencyKey: `provision:${subscription.id}`,
         tenantId,
       },
@@ -377,7 +380,7 @@ export async function grantHotspotAccess(options: {
 
   if (!result.ok) return result;
 
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
@@ -747,6 +750,11 @@ export async function redeemVoucherAccess(options: {
   | { ok: false; error: string; reason: string }
 > {
   const { tenantId, code } = options;
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
+  if (routerSelection.error) {
+    return { ok: false, error: routerSelection.error, reason: "router_required" };
+  }
+  const routerId = routerSelection.routerId;
   const normalised = normaliseVoucherCode(code);
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
@@ -866,7 +874,7 @@ export async function redeemVoucherAccess(options: {
         data: {
           id: crypto.randomUUID(),
           kind: "provision_subscription",
-          payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
+          payload: { subscriptionId: subscription.id, routerId },
           idempotencyKey: `provision:${subscription.id}`,
           tenantId,
         },
@@ -906,7 +914,7 @@ export async function redeemVoucherAccess(options: {
 
   // The router account, outside the transaction on purpose: a router that
   // cannot be reached must not roll back a sale that has already been made.
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
