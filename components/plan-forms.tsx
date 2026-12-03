@@ -194,7 +194,7 @@ function PlanFields({
         type="number"
         defaultValue={plan?.onlineTimeLimitHours ?? 0}
         placeholder="Unlimited"
-        hint="Cumulative connected time across sessions. Use 0 for unlimited."
+        hint="Cumulative connected time across sessions on local MikroTik HotSpot authentication. FreeRADIUS requires its own cumulative-session counter policy. Use 0 for unlimited."
       />
       <Input
         label="Maximum simultaneous devices"
