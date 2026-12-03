@@ -221,6 +221,13 @@ export function HotspotPortal({
         setStep("buy");
         return;
       }
+      if (payload.status === "suspended") {
+        setError(
+          "Your payment was received, but this service is paused. Please contact your provider.",
+        );
+        setStep("buy");
+        return;
+      }
       await new Promise((resolve) => {
         pollRef.current = window.setTimeout(resolve, 2000);
       });

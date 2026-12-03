@@ -50,7 +50,7 @@ import {
 } from "@/lib/billing/vouchers";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
-import { prepaidAccessPeriod } from "@/lib/hotspot/validity";
+import { hotspotAccessPeriod, prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
 
 /** What the portal looks like. Held in the operator's own settings. */

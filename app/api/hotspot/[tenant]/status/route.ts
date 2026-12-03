@@ -143,10 +143,13 @@ export async function GET(
   ) {
     // A successful payment does not override an operator pause or a
     // suspension that the billing worker has not yet safely released.
+    const paused = Boolean(current?.suspendReason) || current?.status === "suspended";
     return json({
       ok: false,
-      status: "provisioning",
-      message: "Payment received. Your service is being checked before access is restored.",
+      status: paused ? "suspended" : "provisioning",
+      message: paused
+        ? "Payment received, but this service is paused. Please contact your provider."
+        : "Payment received. Your service is being checked before access is restored.",
     }, { status: 202 });
   }
 
