@@ -366,6 +366,7 @@ async function syncSubscriptionToRouter(
       kind,
       profile: profileNameFor(subscription.plan),
       rateLimit: `${rateLimit}`,
+      enabled: true,
     });
 
     return {

@@ -41,3 +41,22 @@ test("renewal keeps current package terms when no package change is scheduled", 
   const current = { id: "plan-daily", priceMinor: 500n, validityDays: 1 };
   assert.deepEqual(renewalPlanTerms(current, null), current);
 });
+
+
+test("a scheduled hotspot package supplies its own renewed validity window", () => {
+  const current = { id: "plan-daily", priceMinor: 500n, validityDays: 1 };
+  const pending = { id: "plan-weekly", priceMinor: 2500n, validityDays: 7 };
+  const effective = renewalPlanTerms(current, pending);
+  const now = new Date("2026-12-03T09:00:00.000Z");
+  const period = nextRenewalPeriod({
+    accessType: "hotspot",
+    cycleAnchor: now,
+    now,
+    validityDays: effective.validityDays,
+  });
+
+  assert.equal(
+    period.end.getTime() - period.start.getTime(),
+    7 * 24 * 60 * 60 * 1000,
+  );
+});

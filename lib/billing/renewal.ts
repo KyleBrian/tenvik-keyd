@@ -96,6 +96,31 @@ export function renewalPlanTerms(
   return pendingPlan ?? currentPlan;
 }
 
+/** Resolve the next period from the immutable cycle anchor or prepaid duration. */
+export function nextRenewalPeriod(input: {
+  accessType: string;
+  cycleAnchor: Date;
+  now: Date;
+  validityDays: number;
+}): { start: Date; end: Date } {
+  return input.accessType === "hotspot"
+    ? hotspotAccessPeriod(input.now, input.validityDays)
+    : advancePeriod(input.cycleAnchor, "month", input.now);
+}
+
+/** An expiry job is current only for the exact expired period it observed. */
+export function isExpiryJobCurrent(
+  subscription: { status: string; currentPeriodEnd: Date },
+  expectedPeriodEnd: string,
+): boolean {
+  const expected = new Date(expectedPeriodEnd);
+  return (
+    Number.isFinite(expected.getTime()) &&
+    subscription.status === "expired" &&
+    subscription.currentPeriodEnd.getTime() === expected.getTime()
+  );
+}
+
 /**
  * Renew a subscription now.
  *
@@ -167,9 +192,12 @@ export async function renewSubscription(
     // the day it started, so the periods keep lining up with the
     // calendar rather than drifting by a day each time somebody renews
     // early.
-    const next = subscription.accessType === "hotspot"
-      ? hotspotAccessPeriod(now, renewalPlan.validityDays)
-      : advancePeriod(subscription.currentPeriodStart, "month", now);
+    const next = nextRenewalPeriod({
+      accessType: subscription.accessType,
+      cycleAnchor: subscription.cycleAnchor,
+      now,
+      validityDays: renewalPlan.validityDays,
+    });
 
     // A subscription whose period has not ended yet is already current.
     // Renewing it now would be billing twice for the same period.

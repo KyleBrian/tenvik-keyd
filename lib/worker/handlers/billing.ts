@@ -36,7 +36,11 @@ import {
   tenantProviderFields,
 } from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
-import { expireDueNonRenewingSubscriptions, renewDueSubscriptions } from "@/lib/billing/renewal";
+import {
+  expireDueNonRenewingSubscriptions,
+  isExpiryJobCurrent,
+  renewDueSubscriptions,
+} from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
@@ -1086,15 +1090,11 @@ export async function handleSuspendSubscription(
     // Expiry jobs carry the exact period end they observed. A renewal that
     // advanced the subscription before this job ran makes the old disconnect
     // stale; never let an old expiry job undo that renewal.
-    if (expectedPeriodEnd) {
-      const expected = new Date(expectedPeriodEnd);
-      if (
-        !Number.isFinite(expected.getTime()) ||
-        subscription.status !== "expired" ||
-        subscription.currentPeriodEnd.getTime() !== expected.getTime()
-      ) {
-        return { stale: true as const, id: subscription.id };
-      }
+    if (
+      expectedPeriodEnd &&
+      !isExpiryJobCurrent(subscription, expectedPeriodEnd)
+    ) {
+      return { stale: true as const, id: subscription.id };
     }
 
     // Withdraw the entitlement first. Even if the disconnect fails, the
@@ -1198,12 +1198,7 @@ export async function handleSuspendSubscription(
         select: { status: true, currentPeriodEnd: true },
       }),
     );
-    const expected = new Date(expectedPeriodEnd);
-    if (
-      current &&
-      (current.status !== "expired" ||
-        current.currentPeriodEnd.getTime() !== expected.getTime())
-    ) {
+    if (current && !isExpiryJobCurrent(current, expectedPeriodEnd)) {
       const reapplied = await syncSubscriptionToRadius(
         ctx.tenantId,
         subject.id,
