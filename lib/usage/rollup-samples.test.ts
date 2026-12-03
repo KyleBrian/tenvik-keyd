@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { normaliseAccountingRow, planCounterSampleRollups, previousUsagePeriod } from "./rollup";
+import {
+  accountingObservationAt,
+  normaliseAccountingRow,
+  planCounterSampleRollups,
+  previousUsagePeriod,
+} from "./rollup";
 import type { CounterSample } from "./counter-samples";
 
 const periodStart = new Date("2026-01-01T00:00:00Z");
@@ -93,6 +98,27 @@ test("a boundary-crossing session is split into separate billing periods", () =>
 });
 
 
+test("poll-time RADIUS observations without a reliable update timestamp stay estimated", () => {
+  const plan = planCounterSampleRollups(
+    [
+      {
+        ...sample("radius:session-a", "2026-01-02T00:00:00Z", 0n, 0n, true),
+        isFreshnessSample: false,
+      },
+      {
+        ...sample("radius:session-a", "2026-01-03T00:00:00Z", 500n, 900n),
+        isFreshnessSample: false,
+      },
+    ],
+    windows,
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 500n);
+  assert.equal(plan.writes[0]!.outputOctets, 900n);
+  assert.equal(plan.writes[0]!.estimated, true);
+});
+
 test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () => {
   const row = normaliseAccountingRow({
     acctsessionid: "session-64",
@@ -112,6 +138,35 @@ test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () =>
   assert.equal(row?.acctoutputoctets, (1n << 32n) + 75n);
 });
 
+
+test("RADIUS counter freshness uses the actual interim or stop timestamp, never poll time", () => {
+  const startedAt = new Date("2026-01-02T00:00:00Z");
+  const sampledAt = new Date("2026-01-02T00:20:00Z");
+  const interimAt = new Date("2026-01-02T00:15:00Z");
+  const stoppedAt = new Date("2026-01-02T00:18:00Z");
+
+  assert.equal(
+    accountingObservationAt(
+      { starttime: startedAt, stoptime: null, acctupdatetime: interimAt },
+      sampledAt,
+    ),
+    interimAt,
+  );
+  assert.equal(
+    accountingObservationAt(
+      { starttime: startedAt, stoptime: stoppedAt, acctupdatetime: interimAt },
+      sampledAt,
+    ),
+    stoppedAt,
+  );
+  assert.equal(
+    accountingObservationAt(
+      { starttime: startedAt, stoptime: null, acctupdatetime: null },
+      sampledAt,
+    ),
+    null,
+  );
+});
 
 test("the first monthly billing period has no preceding usage window", () => {
   const anchor = new Date("2026-12-03T08:00:00.000Z");
