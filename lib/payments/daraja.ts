@@ -40,6 +40,19 @@ export interface StkPushResult {
   merchantRequestId: string;
 }
 
+/** Whether Daraja definitely rejected a push or its outcome is ambiguous. */
+export type StkPushOutcome = "rejected" | "unknown";
+
+export class DarajaStkPushError extends Error {
+  readonly outcome: StkPushOutcome;
+
+  constructor(message: string, outcome: StkPushOutcome) {
+    super(message);
+    this.name = "DarajaStkPushError";
+    this.outcome = outcome;
+  }
+}
+
 export interface StkCallbackBody {
   stkCallback: {
     CheckoutRequestID: string;
@@ -156,7 +169,17 @@ export async function stkPush(
     throw new Error("M-Pesa passkey is not configured for this operator");
   }
 
-  const token = await getOAuthToken(creds);
+  // OAuth is completed before an STK request is sent, so its failure is
+  // definitive: no customer prompt could have been created.
+  let token: string;
+  try {
+    token = await getOAuthToken(creds);
+  } catch (error) {
+    throw new DarajaStkPushError(
+      error instanceof Error ? error.message : "Daraja authentication failed",
+      "rejected",
+    );
+  }
   const now = new Date();
 
   const body = {
@@ -173,30 +196,69 @@ export async function stkPush(
     TransactionDesc: request.transactionDesc,
   };
 
-  const res = await fetch(`${baseUrl(creds.env)}/mpesa/stkpush/v1/processrequest`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`Daraja STK push failed with ${res.status}: ${text}`);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl(creds.env)}/mpesa/stkpush/v1/processrequest`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    // The request may have reached Daraja before the connection failed.
+    // Do not tell the caller it failed or encourage another prompt.
+    throw new DarajaStkPushError(
+      error instanceof Error ? error.message : "Daraja request outcome is unknown",
+      "unknown",
+    );
   }
 
-  const parsed = JSON.parse(text) as {
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (error) {
+    throw new DarajaStkPushError(
+      error instanceof Error ? error.message : "Daraja response could not be read",
+      "unknown",
+    );
+  }
+
+  if (!res.ok) {
+    const outcome = res.status >= 500 ? "unknown" : "rejected";
+    throw new DarajaStkPushError(
+      `Daraja STK push failed with ${res.status}: ${text}`,
+      outcome,
+    );
+  }
+
+  let parsed: {
     CheckoutRequestID?: string;
     MerchantRequestID?: string;
     ResponseCode?: number;
     ResponseDescription?: string;
   };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw new DarajaStkPushError(
+      "Daraja returned an unreadable STK response; the payment outcome is unknown",
+      "unknown",
+    );
+  }
 
-  if (parsed.ResponseCode !== 0 || !parsed.CheckoutRequestID) {
-    throw new Error(
+  if (parsed.ResponseCode !== 0) {
+    throw new DarajaStkPushError(
       `Daraja rejected the STK push: ${parsed.ResponseDescription ?? text}`,
+      "rejected",
+    );
+  }
+
+  if (!parsed.CheckoutRequestID) {
+    throw new DarajaStkPushError(
+      "Daraja accepted the STK push but returned no checkout identifier",
+      "unknown",
     );
   }
 
