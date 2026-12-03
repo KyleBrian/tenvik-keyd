@@ -6,6 +6,7 @@ import {
   matchesHotspotRouterHost,
   validatedRouterLoginUrl,
   routerOsChapResponse,
+  buildRouterOsLoginHtml,
 } from "./router-binding";
 
 const router = { ipAddress: "192.168.88.1", nasName: "gateway.local" };
@@ -61,4 +62,32 @@ test("refuses malformed or incomplete CHAP challenges instead of sending plainte
   assert.equal(routerOsChapResponse(null, "secret", "\\000"), null);
   assert.equal(routerOsChapResponse("\\001", "secret", "\\000\\\\bad"), null);
   assert.equal(routerOsChapResponse("\\001", "secret", "\\000"), null);
+});
+
+
+test("accepts RouterOS link-orig as a normal URL and keeps legacy base64 URLs", () => {
+  assert.equal(
+    hotspotDestination("https://example.com/welcome?from=hotspot"),
+    "https://example.com/welcome?from=hotspot",
+  );
+  assert.equal(
+    hotspotDestination(btoa("https://example.com/welcome")),
+    "https://example.com/welcome",
+  );
+});
+
+test("builds a local RouterOS redirect page that forwards CHAP and router identity", () => {
+  const html = buildRouterOsLoginHtml("https://tenvik.co.ke/hotspot/demo", "router-id");
+  assert.match(html, /name="chap-id" value="\$\\(chap-id\\)"/);
+  assert.match(html, /name="chap-challenge" value="\$\\(chap-challenge\\)"/);
+  assert.match(html, /name="link-login" value="\$\\(link-login-only\\)"/);
+  assert.match(html, /name="routerId" value="router-id"/);
+  assert.match(html, /action="https:\/\/tenvik\.co\.ke\/hotspot\/demo"/);
+});
+
+test("rejects non-HTTPS router portal targets", () => {
+  assert.throws(
+    () => buildRouterOsLoginHtml("http://tenvik.co.ke/hotspot/demo", "router-id"),
+    /HTTPS URL/,
+  );
 });
