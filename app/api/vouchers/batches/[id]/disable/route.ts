@@ -4,6 +4,7 @@ import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { json } from "@/lib/http";
+import { voucherBatchDisableWhere } from "@/lib/billing/voucher-batch-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +39,7 @@ export async function POST(
     if (!batch) return { kind: "missing" as const };
 
     const updated = await tx.voucher.updateMany({
-      where: {
-        tenantId: auth.session.tenantId,
-        batchId: batch.id,
-        status: "unused",
-        expiresAt: { gt: now },
-      },
+      where: voucherBatchDisableWhere(auth.session.tenantId, batch.id, now),
       data: { status: "disabled" },
     });
 
