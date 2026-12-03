@@ -278,7 +278,7 @@ async function main() {
         current_user AS role,
         current_database() AS database,
         r.rolsuper AS is_superuser,
-        r.rolcreaterole AS can_create_roles,
+        (r.rolsuper OR r.rolcreaterole) AS can_create_roles,
         has_database_privilege(current_user, current_database(), 'CREATE') AS database_create,
         pg_get_userbyid(nsp.nspowner) AS public_schema_owner,
         has_schema_privilege(current_user, 'public', 'USAGE') AS public_usage,
@@ -290,7 +290,51 @@ async function main() {
           ELSE has_schema_privilege(current_user, 'tenvik_migrations', 'USAGE')
             AND has_schema_privilege(current_user, 'tenvik_migrations', 'CREATE')
         END AS ledger_schema_writable,
-        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') AS app_user_exists
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') AS app_user_exists,
+        CASE
+          WHEN r.rolsuper THEN true
+          ELSE EXISTS (
+            SELECT 1
+              FROM pg_auth_members am
+              JOIN pg_roles target_role ON target_role.oid = am.roleid
+             WHERE am.member = r.oid
+               AND target_role.rolname = 'app_user'
+               AND am.admin_option
+          )
+        END AS app_user_admin_option,
+        CASE
+          WHEN r.rolsuper THEN true
+          WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') THEN true
+          ELSE EXISTS (
+            SELECT 1 FROM pg_auth_members am
+            JOIN pg_roles target_role ON target_role.oid = am.roleid
+            WHERE am.member = r.oid
+              AND target_role.rolname = 'platform_audit_reader'
+              AND am.admin_option
+          )
+        END AS platform_audit_reader_admin_option,
+        CASE
+          WHEN r.rolsuper THEN true
+          WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_retention') THEN true
+          ELSE EXISTS (
+            SELECT 1 FROM pg_auth_members am
+            JOIN pg_roles target_role ON target_role.oid = am.roleid
+            WHERE am.member = r.oid
+              AND target_role.rolname = 'identity_retention'
+              AND am.admin_option
+          )
+        END AS identity_retention_admin_option,
+        CASE
+          WHEN r.rolsuper THEN true
+          WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') THEN true
+          ELSE EXISTS (
+            SELECT 1 FROM pg_auth_members am
+            JOIN pg_roles target_role ON target_role.oid = am.roleid
+            WHERE am.member = r.oid
+              AND target_role.rolname = 'login_attempt_retention'
+              AND am.admin_option
+          )
+        END AS login_attempt_retention_admin_option
       FROM pg_roles r
       JOIN pg_namespace nsp ON nsp.nspname = 'public'
       WHERE r.rolname = current_user
@@ -300,7 +344,7 @@ async function main() {
     }
 
     console.log(
-      `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, superuser=${migrationPrincipal.is_superuser}, createrole=${migrationPrincipal.can_create_roles}, database_create=${migrationPrincipal.database_create}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}, ledger_schema_exists=${migrationPrincipal.ledger_schema_exists}, ledger_schema_writable=${migrationPrincipal.ledger_schema_writable}, app_user_exists=${migrationPrincipal.app_user_exists}`,
+      `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, superuser=${migrationPrincipal.is_superuser}, createrole=${migrationPrincipal.can_create_roles}, database_create=${migrationPrincipal.database_create}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}, ledger_schema_exists=${migrationPrincipal.ledger_schema_exists}, ledger_schema_writable=${migrationPrincipal.ledger_schema_writable}, app_user_exists=${migrationPrincipal.app_user_exists}, app_user_admin_option=${migrationPrincipal.app_user_admin_option}, platform_audit_reader_admin_option=${migrationPrincipal.platform_audit_reader_admin_option}, identity_retention_admin_option=${migrationPrincipal.identity_retention_admin_option}, login_attempt_retention_admin_option=${migrationPrincipal.login_attempt_retention_admin_option}`,
     );
 
     const privilegeFailures = [];
@@ -319,6 +363,17 @@ async function main() {
     }
     if (!migrationPrincipal.app_user_exists) {
       privilegeFailures.push('the app_user database role (required by migration grants)');
+    } else if (!migrationPrincipal.app_user_admin_option) {
+      privilegeFailures.push('ADMIN OPTION on app_user (migration 0040 grants app_user membership to the migration principal)');
+    }
+    for (const [role, hasAdminOption] of [
+      ['platform_audit_reader', migrationPrincipal.platform_audit_reader_admin_option],
+      ['identity_retention', migrationPrincipal.identity_retention_admin_option],
+      ['login_attempt_retention', migrationPrincipal.login_attempt_retention_admin_option],
+    ]) {
+      if (!hasAdminOption) {
+        privilegeFailures.push(`ADMIN OPTION on ${role} (migration 0040 reuses and grants membership in this role)`);
+      }
     }
     if (privilegeFailures.length > 0) {
       throw new Error(
