@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { json } from "@/lib/http";
+import { audit, type AuditContext } from "@/lib/audit";
 import { getPortalSession } from "@/lib/portal/session";
 import { normaliseMacAddress } from "@/lib/portal/devices";
 import { withTenant } from "@/lib/db";
@@ -16,6 +17,21 @@ const AddDevice = z.object({
 const RemoveDevice = z.object({
   deviceId: z.string().uuid(),
 });
+
+function portalAuditContext(
+  session: { tenantId: string },
+  request: Request,
+): AuditContext {
+  return {
+    tenantId: session.tenantId,
+    actorIdentityId: null,
+    actorStaffId: null,
+    actorRole: "customer_portal",
+    ip: null,
+    userAgent: request.headers.get("user-agent"),
+    requestId: null,
+  };
+}
 
 async function ownedVoucher(tenantId: string, customerId: string, voucherId: string) {
   return withTenant(tenantId, (tx) =>
@@ -123,6 +139,21 @@ export async function POST(
   if (result.kind === "owned-elsewhere") return json({ error: "That device is already registered to another account." }, { status: 409 });
   if (result.kind === "linked-elsewhere") return json({ error: "Remove this device from its current voucher before linking it here." }, { status: 409 });
   if (result.kind === "limit") return json({ error: `This plan allows ${result.maxDevices} associated device(s).` }, { status: 409 });
+  if (result.kind === "linked") {
+    await audit(
+      portalAuditContext(session, req),
+      "voucher.device_linked",
+      "voucher",
+      id,
+      {
+        after: {
+          customerId: session.customerId,
+          deviceId: result.device.id,
+          macAddress: result.device.macAddress,
+        },
+      },
+    );
+  }
   return json({ ok: true, device: result.kind === "linked" ? result.device : null });
 }
 
@@ -216,6 +247,20 @@ export async function DELETE(
       },
       data: { voucherId: null },
     }),
+  );
+  await audit(
+    portalAuditContext(session, req),
+    "voucher.device_unlinked",
+    "voucher",
+    voucher.id,
+    {
+      after: {
+        customerId: session.customerId,
+        deviceId: device.id,
+        macAddress: device.macAddress,
+        disconnected: routers.length > 0,
+      },
+    },
   );
 
   return json({ ok: true, disconnected: routers.length > 0 });
