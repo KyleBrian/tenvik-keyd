@@ -35,6 +35,10 @@ interface PlanRow {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes: string;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: string;
   validityDays: number;
   isActive: boolean;
   isHotspot: boolean;
