@@ -78,54 +78,6 @@ export function validatedRouterLoginUrl(
   }
 }
 
-function escapeHtmlAttribute(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-/**
- * RouterOS serves this local page before the customer reaches Tenvik. It
- * forwards the router login URL, original destination, CHAP bytes and the
- * registered router identity to the tenant's branded portal.
- */
-export function buildRouterOsLoginHtml(
-  portalUrl: string,
-  routerId: string,
-): string {
-  const target = new URL(portalUrl);
-  if (target.protocol !== "https:" || target.username || target.password) {
-    throw new Error("The hotspot portal must use a credential-free HTTPS URL.");
-  }
-  const action = escapeHtmlAttribute(target.toString());
-  const safeRouterId = escapeHtmlAttribute(routerId);
-  return \`<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connecting to WiFi</title>
-</head>
-<body>
-  <p>Connecting to your WiFi provider…</p>
-  <form name="redirect" action="\${action}" method="get">
-    <input type="hidden" name="routerId" value="\${safeRouterId}">
-    <input type="hidden" name="link-login" value="$(link-login-only)">
-    <input type="hidden" name="link-orig" value="$(link-orig)">
-    <input type="hidden" name="chap-id" value="$(chap-id)">
-    <input type="hidden" name="chap-challenge" value="$(chap-challenge)">
-    <input type="hidden" name="mac" value="$(mac)">
-    <input type="hidden" name="ip" value="$(ip)">
-    <input type="hidden" name="username" value="$(username)">
-  </form>
-  <noscript><p>Enable JavaScript and reload to continue.</p></noscript>
-  <script>document.forms.redirect.submit();</script>
-</body>
-</html>\`;
-}
-
 /**
  * Decode RouterOS CHAP variables.
  *
@@ -192,8 +144,8 @@ export function routerOsChapResponse(
 }
 
 /**
- * Accept RouterOS's link-orig URL directly. Older Tenvik portal links used
- * a base64 value, so retain that form as a compatibility fallback.
+ * Escape the generated portal target before embedding it in the router's
+ * local HTML file.
  */
 function escapeHtmlAttribute(value: string): string {
   return value
