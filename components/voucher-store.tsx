@@ -153,7 +153,7 @@ export function VoucherStore({
     <div className="grid gap-4 lg:grid-cols-2">
       <Card
         title="Make a batch"
-        description="The codes are shown once. Print them or write them down."
+        description="Generate a named series, then print or export it now or retrieve it from batch history."
       >
         <div className="space-y-3">
           <Select
