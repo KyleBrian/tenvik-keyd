@@ -44,3 +44,31 @@ test("PPPoE and unlimited HotSpot plans do not receive a HotSpot total limit", (
   assert.equal(pppoe.some((item) => item.attribute === "Mikrotik-Total-Limit"), false);
   assert.equal(unlimited.some((item) => item.attribute === "Mikrotik-Total-Limit"), false);
 });
+
+
+test("MikroTik HotSpot traffic limits above 4 GiB use the gigawords attribute", () => {
+  const total = 6n * 1024n * 1024n * 1024n;
+  const attributes = projectPlanToAttributes(
+    {
+      downloadKbps: 10_000,
+      uploadKbps: 2_000,
+      hotspotDataLimitBytes: total,
+      accessType: "hotspot",
+    },
+    "mikrotik",
+  );
+
+  assert.deepEqual(
+    attributes.filter((item) => item.attribute.startsWith("Mikrotik-Total-Limit")),
+    [
+      {
+        attribute: "Mikrotik-Total-Limit",
+        value: (total % 4_294_967_296n).toString(),
+      },
+      {
+        attribute: "Mikrotik-Total-Limit-Gigawords",
+        value: (total / 4_294_967_296n).toString(),
+      },
+    ],
+  );
+});
