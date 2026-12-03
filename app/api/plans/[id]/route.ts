@@ -10,7 +10,6 @@ import {
   writeProfile,
 } from "@/lib/network/mikrotik-profiles";
 import { groupNameFor } from "@/lib/plans/naming";
-import { resolveRadiusTarget } from "@/lib/radius/database";
 
 export const dynamic = "force-dynamic";
 
@@ -161,18 +160,6 @@ export async function POST(
       { error: "Cumulative online-time and hard data quotas are HotSpot-only policies. Mark this package as a HotSpot package or remove those limits." },
       { status: 400 },
     );
-  }
-  if (isHotspot && onlineTimeLimitHours > 0) {
-    const radius = await resolveRadiusTarget(session.tenantId);
-    if (radius.url) {
-      return json(
-        {
-          error:
-            "Cumulative online-time limits currently require local MikroTik HotSpot authentication. This operator has FreeRADIUS configured; remove that RADIUS target or use a package without a cumulative online-time limit.",
-        },
-        { status: 400 },
-      );
-    }
   }
 
   const updated = await withTenant(session.tenantId, (tx) =>
