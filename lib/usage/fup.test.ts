@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildCoaThrottle, coaThrottleFromDecision, evaluateFup, throttleKbpsFor } from "./fup";
+import {
+  buildCoaThrottle,
+  coaThrottleFromDecision,
+  evaluateFup,
+  shouldPauseFairUseEnforcement,
+  throttleKbpsFor,
+} from "./fup";
 
 const base = {
   usedBytes: 11n,
@@ -82,4 +88,31 @@ test("monitor-only decisions never produce a CoA packet", () => {
     sessionId: "session-1",
     decision,
   }), null);
+});
+
+
+test("live sessions fail closed when usage is unmeasured or stale", () => {
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: true,
+    measured: false,
+    measurementFresh: true,
+  }), true);
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: true,
+    measured: true,
+    measurementFresh: false,
+  }), true);
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: true,
+    measured: true,
+    measurementFresh: true,
+  }), false);
+});
+
+test("a disconnected subscriber is not held by stale-session enforcement", () => {
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: false,
+    measured: false,
+    measurementFresh: false,
+  }), false);
 });

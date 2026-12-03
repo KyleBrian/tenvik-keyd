@@ -126,6 +126,22 @@ export const DEFAULT_FUP_THROTTLE_RATIO = 0.25;
 export const MIN_FUP_THROTTLE_KBPS = 64;
 
 /**
+ * Whether a live subscriber can safely receive a new usage-based decision.
+ *
+ * A failed or stale poll is not evidence of zero usage. Keep the last
+ * verified network state for live sessions until a fresh counter sample is
+ * reconciled. With no live session, the worker may still clean up an orphaned
+ * Tenvik-managed queue, but it cannot throttle a disconnected subscriber.
+ */
+export function shouldPauseFairUseEnforcement(input: {
+  hasLiveSession: boolean;
+  measured: boolean;
+  measurementFresh: boolean;
+}): boolean {
+  return input.hasLiveSession && (!input.measurementFresh || !input.measured);
+}
+
+/**
  * The cap of a plan, normalised.
  *
  * Zero (and anything negative, which would be a data-entry accident) means

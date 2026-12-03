@@ -510,8 +510,11 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   for (const subscription of state) {
     // Never turn a failed/stale poll into a zero-usage decision. Preserve the
     // last verified network state until a fresh sample can be reconciled.
-    if (subscription.hasLiveSession &&
-        (!subscription.measurementFresh || !subscription.measured)) {
+    if (shouldPauseFairUseEnforcement({
+      hasLiveSession: subscription.hasLiveSession,
+      measured: subscription.measured,
+      measurementFresh: subscription.measurementFresh,
+    })) {
       continue;
     }
 
@@ -710,8 +713,11 @@ async function enforceLocalAuthFairUse(
   const problems: string[] = [];
 
   for (const subscription of state) {
-    if (subscription.hasLiveSession &&
-        (!subscription.measurementFresh || !subscription.measured)) {
+    if (shouldPauseFairUseEnforcement({
+      hasLiveSession: subscription.hasLiveSession,
+      measured: subscription.measured,
+      measurementFresh: subscription.measurementFresh,
+    })) {
       continue;
     }
 
