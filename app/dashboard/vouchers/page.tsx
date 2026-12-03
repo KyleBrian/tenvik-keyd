@@ -26,10 +26,10 @@ const VOUCHER_STATUS: Record<string, string> = {
  * The counter. A batch of codes is made here and sold off the shelf; a
  * code is redeemed here when somebody pays for it.
  *
- * The list underneath is the operator's record of what has been sold. It
- * does not show the codes themselves — they are not kept in the clear —
- * so a lost sheet cannot be reprinted. It does show which plan a code was
- * sold on, what it was worth, and whether it has been used.
+ * The list underneath is the operator's record of what has been sold.
+ * Raw codes are not displayed in the register. Persistent batch history
+ * supports reprinting and export; at-rest code protection is tracked in
+ * issue #104 and remains a production security requirement.
  */
 export default async function VouchersPage() {
   const session = await requireStaff("/dashboard/vouchers");
