@@ -376,8 +376,12 @@ model Plan {
   // Service parameters, projected into RADIUS reply attributes.
   downloadKbps          Int    @map("download_kbps")
   uploadKbps            Int    @map("upload_kbps")
-  dataCapBytes          BigInt @map("data_cap_bytes")
-  radiusGroup           String @map("radius_group")
+  dataCapBytes          BigInt  @map("data_cap_bytes")
+  fairUseEnabled        Boolean @default(true) @map("fair_use_enabled")
+  fairUseAccess         String  @default("both") @map("fair_use_access")
+  fairUseAction         String  @default("throttle") @map("fair_use_action")
+  fairUseThrottleKbps   Int?    @map("fair_use_throttle_kbps")
+  radiusGroup           String  @map("radius_group")
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
   sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
   // How long a prepaid hotspot package lasts after activation.

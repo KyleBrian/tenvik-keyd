@@ -109,6 +109,20 @@ export async function POST(
   const description = text("description");
   const radiusGroup = text("radiusGroup");
   const validityDays = Number(text("validityDays"));
+  const fairUseAccess = text("fairUseAccess") || "both";
+  const fairUseAction = text("fairUseAction") || "throttle";
+  const fairUseThrottleRaw = text("fairUseThrottleKbps");
+  const fairUseThrottleKbps = fairUseThrottleRaw ? Number(fairUseThrottleRaw) : null;
+  if (!["both", "hotspot", "pppoe", "none"].includes(fairUseAccess)) {
+    return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
+  }
+  if (!["throttle", "notify_only"].includes(fairUseAction)) {
+    return json({ error: "Choose a supported fair-use action." }, { status: 400 });
+  }
+  if (fairUseThrottleKbps !== null &&
+      (!Number.isInteger(fairUseThrottleKbps) || fairUseThrottleKbps <= 0)) {
+    return json({ error: "A custom fair-use speed must be a positive whole number of kbps." }, { status: 400 });
+  }
   if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 3650) {
     return json(
       { error: "Hotspot access validity must be a whole number of days from 1 to 3650." },
@@ -129,6 +143,10 @@ export async function POST(
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
+        fairUseEnabled: form.get("fairUseEnabled") === "on",
+        fairUseAccess,
+        fairUseAction,
+        fairUseThrottleKbps,
         validityDays,
         isHotspot: form.get("isHotspot") === "on",
         isActive: form.get("isActive") === "on",
@@ -150,6 +168,10 @@ export async function POST(
         radiusGroup: updated.radiusGroup,
         isHotspot: updated.isHotspot,
         validityDays: updated.validityDays,
+        fairUseEnabled: updated.fairUseEnabled,
+        fairUseAccess: updated.fairUseAccess,
+        fairUseAction: updated.fairUseAction,
+        fairUseThrottleKbps: updated.fairUseThrottleKbps,
         isActive: updated.isActive,
       },
     },

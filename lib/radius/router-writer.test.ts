@@ -33,3 +33,33 @@ test("writing an active account updates its profile and re-enables it", async ()
     "=disabled=no",
   ]);
 });
+
+
+test("creating an account for a suspended subscription writes it disabled", async () => {
+  const commands: string[][] = [];
+  const client = {
+    command: async (words: string[]) => {
+      commands.push(words);
+      if (words[0] === "/ip/hotspot/user/print") return [];
+      return [];
+    },
+  } as unknown as RouterOsClient;
+
+  const result = await writeAccount(client, {
+    username: "suspended-105",
+    password: "secret",
+    kind: "hotspot",
+    profile: "weekly-10m",
+    rateLimit: null,
+    enabled: false,
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(commands[1], [
+    "/ip/hotspot/user/add",
+    "=name=suspended-105",
+    "=password=secret",
+    "=profile=weekly-10m",
+    "=disabled=yes",
+  ]);
+});

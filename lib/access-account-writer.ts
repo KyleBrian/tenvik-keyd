@@ -185,6 +185,7 @@ async function applyToRouters(params: {
   password: string | null;
   mode: "create" | "disable" | "enable" | "remove";
   profile: string;
+  enabled?: boolean;
 }): Promise<string[]> {
   const notes: string[] = [];
 
@@ -226,6 +227,7 @@ async function applyToRouters(params: {
           kind: isHotspot ? "hotspot" : "pppoe",
           profile: params.profile,
           rateLimit: null,
+          enabled: params.enabled,
         });
         notes.push(
           `${resolved.router.name}: ${result.ok ? result.detail : result.reason ?? "the account could not be written"}`,
@@ -404,6 +406,7 @@ export async function createAccessAccount(params: {
     password: params.password,
     mode: "create",
     profile: subject.profile,
+    enabled: subject.status === "active" || subject.status === "grace",
   });
 
   return {
@@ -500,7 +503,7 @@ export async function resetAccessPassword(params: {
     username: subject.username,
     accessType: subject.accessType,
     password,
-    mode: "enable",
+    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
     profile: subject.profile,
   });
 
@@ -589,6 +592,14 @@ export async function enableAccessAccount(params: {
     return { ok: false, detail: "That account is not on your account.", routers: [] };
   }
 
+  if (subject.status !== "active" && subject.status !== "grace") {
+    return {
+      ok: false,
+      detail: "This subscription is not in service. Reinstate it before enabling network access.",
+      routers: [],
+    };
+  }
+
   const provision = await provisionAccessAccount(
     params.tenantId,
     params.subscriptionId,
@@ -647,7 +658,7 @@ export async function reprovisionAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    mode: "enable",
+    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
     profile: subject.profile,
   });
 

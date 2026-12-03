@@ -61,6 +61,10 @@ export interface FupPlan {
   uploadKbps: number;
   /** The NAS dialect, so the throttle attributes match the router. */
   radiusVendor?: RadiusVendor | string | null;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
+  fairUseThrottleKbps?: number | null;
 }
 
 /** A rollup as far as the policy is concerned. */
@@ -75,7 +79,7 @@ export interface FupDecision {
   /** True only when used > cap and the cap is not unlimited. */
   exceeded: boolean;
   /** "none" while the subscriber is within their allowance. */
-  action: "none" | "throttle";
+  action: "none" | "throttle" | "notify_only";
   usedBytes: bigint;
   capBytes: bigint;
   /** How far over the cap the subscriber is. Zero when not exceeded. */
@@ -176,9 +180,13 @@ export function capExceeded(usedBytes: bigint, capBytes: bigint): boolean {
  * speed, with a floor so the connection stays usable.
  */
 export function throttleKbpsFor(
-  plan: { downloadKbps: number },
+  plan: { downloadKbps: number; fairUseThrottleKbps?: number | null },
   overrideKbps?: number | null,
 ): number {
+  const packageRate = plan.fairUseThrottleKbps;
+  if (typeof packageRate === "number" && Number.isFinite(packageRate) && packageRate > 0) {
+    return Math.floor(packageRate);
+  }
   if (typeof overrideKbps === "number" && Number.isFinite(overrideKbps) && overrideKbps > 0) {
     return Math.floor(overrideKbps);
   }
@@ -240,6 +248,10 @@ export function evaluateFup(input: {
   capBytes: bigint;
   throttleKbps: number;
   vendor?: RadiusVendor;
+  accessType?: string;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
 }): FupDecision {
   const { usedBytes, capBytes } = input;
   const vendor = input.vendor ?? "mikrotik";
@@ -275,6 +287,38 @@ export function evaluateFup(input: {
   }
 
   const overBytes = usedBytes - capBytes;
+  const accessPolicy = input.fairUseAccess ?? "both";
+  const accessApplies =
+    accessPolicy === "both" ||
+    (accessPolicy !== "none" && accessPolicy === (input.accessType ?? "pppoe"));
+
+  if (input.fairUseEnabled === false || !accessApplies) {
+    return {
+      exceeded: true,
+      action: "none",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      attributes: [],
+      reason: input.fairUseEnabled === false
+        ? `Over the cap by ${overBytes} bytes — fair-use enforcement is disabled for this package.`
+        : `Over the cap by ${overBytes} bytes — this package does not apply fair use to ${input.accessType ?? "this access type"}.`,
+    };
+  }
+
+  if (input.fairUseAction === "notify_only") {
+    return {
+      exceeded: true,
+      action: "notify_only",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      attributes: [],
+      reason: `Over the cap by ${overBytes} bytes — notification-only policy; service speed is unchanged.`,
+    };
+  }
 
   return {
     exceeded: true,

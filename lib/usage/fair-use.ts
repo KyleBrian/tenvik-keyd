@@ -352,6 +352,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             downloadKbps: true,
             uploadKbps: true,
             radiusVendor: true,
+            fairUseEnabled: true,
+            fairUseAccess: true,
+            fairUseAction: true,
+            fairUseThrottleKbps: true,
           },
         },
         radiusProvision: { select: { attributes: true, appliedAt: true } },
@@ -458,6 +462,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           capBytes,
           throttleKbps,
           vendor,
+          accessType: subscription.accessType,
+          fairUseEnabled: plan.fairUseEnabled,
+          fairUseAccess: plan.fairUseAccess,
+          fairUseAction: plan.fairUseAction,
         });
 
         if (!decision.exceeded) {

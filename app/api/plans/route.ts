@@ -89,6 +89,21 @@ export async function POST(req: Request) {
     );
   }
 
+  const fairUseAccess = text("fairUseAccess") || "both";
+  const fairUseAction = text("fairUseAction") || "throttle";
+  const fairUseThrottleRaw = text("fairUseThrottleKbps");
+  const fairUseThrottleKbps = fairUseThrottleRaw ? Number(fairUseThrottleRaw) : null;
+  if (!["both", "hotspot", "pppoe", "none"].includes(fairUseAccess)) {
+    return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
+  }
+  if (!["throttle", "notify_only"].includes(fairUseAction)) {
+    return json({ error: "Choose a supported fair-use action." }, { status: 400 });
+  }
+  if (fairUseThrottleKbps !== null &&
+      (!Number.isInteger(fairUseThrottleKbps) || fairUseThrottleKbps <= 0)) {
+    return json({ error: "A custom fair-use speed must be a positive whole number of kbps." }, { status: 400 });
+  }
+
   // RouterOS session-timeout / PPP idle-timeout is a separate control.
   // It must not be derived from the package's prepaid access duration.
   const sessionTimeoutSeconds = 3600;
@@ -113,6 +128,10 @@ export async function POST(req: Request) {
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
+        fairUseEnabled: form.get("fairUseEnabled") === "on",
+        fairUseAccess,
+        fairUseAction,
+        fairUseThrottleKbps,
         radiusGroup: group,
         radiusVendor: "mikrotik",
         sessionTimeoutSeconds,
@@ -137,6 +156,10 @@ export async function POST(req: Request) {
         radiusGroup: plan.radiusGroup,
         isHotspot: plan.isHotspot,
         validityDays: plan.validityDays,
+        fairUseEnabled: plan.fairUseEnabled,
+        fairUseAccess: plan.fairUseAccess,
+        fairUseAction: plan.fairUseAction,
+        fairUseThrottleKbps: plan.fairUseThrottleKbps,
       },
     },
   );

@@ -25,6 +25,10 @@ export interface PlanFormValues {
   downloadKbps: number;
   uploadKbps: number;
   dataCapGb: number;
+  fairUseEnabled: boolean;
+  fairUseAccess: string;
+  fairUseAction: string;
+  fairUseThrottleKbps: number | null;
   validityDays: number;
   radiusGroup: string;
   isHotspot: boolean;
@@ -130,6 +134,47 @@ function PlanFields({
         defaultValue={plan?.dataCapGb ?? 0}
         placeholder="Unlimited"
         hint="After this allowance, the fair-use policy reduces speed; leave empty for unlimited."
+      />
+      <label className="flex items-center gap-2 text-[13px] text-zinc-400">
+        <input
+          type="checkbox"
+          name="fairUseEnabled"
+          defaultChecked={plan?.fairUseEnabled ?? true}
+          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
+        />
+        Enable fair-use enforcement for this package
+      </label>
+      <label className="block text-[13px] text-zinc-400">
+        Access types covered
+        <select
+          name="fairUseAccess"
+          defaultValue={plan?.fairUseAccess ?? "both"}
+          className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200"
+        >
+          <option value="both">Hotspot and PPPoE</option>
+          <option value="hotspot">Hotspot only</option>
+          <option value="pppoe">PPPoE only</option>
+          <option value="none">No access type</option>
+        </select>
+      </label>
+      <label className="block text-[13px] text-zinc-400">
+        When allowance is exceeded
+        <select
+          name="fairUseAction"
+          defaultValue={plan?.fairUseAction ?? "throttle"}
+          className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200"
+        >
+          <option value="throttle">Reduce speed</option>
+          <option value="notify_only">Notify only; keep package speed</option>
+        </select>
+      </label>
+      <Input
+        label="Reduced speed (kbps)"
+        name="fairUseThrottleKbps"
+        type="number"
+        defaultValue={plan?.fairUseThrottleKbps ?? ""}
+        placeholder="Automatic (25% of package speed)"
+        hint="Optional package-specific speed. Leave empty to use the proportional default."
       />
       <Input
         label="Hotspot access (days)"

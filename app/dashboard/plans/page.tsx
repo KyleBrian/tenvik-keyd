@@ -99,6 +99,11 @@ export default async function PlansPage() {
                     {p.dataCapBytes
                       ? `${Number(p.dataCapBytes / (1024n * 1024n * 1024n))} GB`
                       : "Unlimited"}
+                    <div className="text-[10px] text-zinc-500">
+                      {p.fairUseEnabled
+                        ? `${p.fairUseAccess} · ${p.fairUseAction === "notify_only" ? "notify only" : "throttle"}`
+                        : "enforcement off"}
+                    </div>
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
                     {p.isHotspot ? `${p.validityDays} days` : "—"}
@@ -140,6 +145,10 @@ export default async function PlansPage() {
                             dataCapGb: Number(
                               p.dataCapBytes / (1024n * 1024n * 1024n),
                             ),
+                            fairUseEnabled: p.fairUseEnabled,
+                            fairUseAccess: p.fairUseAccess,
+                            fairUseAction: p.fairUseAction,
+                            fairUseThrottleKbps: p.fairUseThrottleKbps,
                             validityDays: p.validityDays,
                             radiusGroup: p.radiusGroup,
                             isHotspot: p.isHotspot,
