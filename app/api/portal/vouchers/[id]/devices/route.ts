@@ -25,9 +25,7 @@ async function ownedVoucher(tenantId: string, customerId: string, voucherId: str
         id: voucherId,
         tenantId,
         usedById: customerId,
-        status: "active",
         accessType: "hotspot",
-        expiresAt: { gt: new Date() },
       },
       select: {
         id: true,
@@ -47,6 +45,9 @@ export async function POST(
   if (!session) return json({ error: "Sign in to manage your voucher devices." }, { status: 401 });
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return json({ error: "That voucher ID is invalid." }, { status: 400 });
+  }
   const parsed = AddDevice.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return json({ error: "Enter a valid MAC address and an optional device name." }, { status: 400 });
@@ -134,6 +135,9 @@ export async function DELETE(
   if (!session) return json({ error: "Sign in to manage your voucher devices." }, { status: 401 });
 
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return json({ error: "That voucher ID is invalid." }, { status: 400 });
+  }
   const parsed = RemoveDevice.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return json({ error: "That device selection is invalid." }, { status: 400 });
 
