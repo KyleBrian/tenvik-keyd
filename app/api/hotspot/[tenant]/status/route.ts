@@ -105,7 +105,9 @@ export async function GET(
       message:
         context.status === "failed"
           ? "the payment did not go through"
-          : "waiting for the payment to land",
+          : context.status === "unknown"
+            ? "M-Pesa has not confirmed the request yet. Check your phone and do not start another payment."
+            : "waiting for the payment to land",
     });
   }
 
