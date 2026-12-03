@@ -146,6 +146,10 @@ export default async function HotspotPortalPage({
         uploadKbps: pack.uploadKbps,
         dataCapBytes: pack.dataCapBytes.toString(),
         validityDays: pack.validityDays,
+        sessionTimeoutSeconds: pack.sessionTimeoutSeconds,
+        onlineTimeLimitSeconds: pack.onlineTimeLimitSeconds,
+        maxDevices: pack.maxDevices,
+        hotspotDataLimitBytes: pack.hotspotDataLimitBytes.toString(),
       }))}
       grant={
         details && mine
