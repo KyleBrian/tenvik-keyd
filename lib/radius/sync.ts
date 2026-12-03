@@ -431,16 +431,14 @@ export async function suspendSubscriptionInRadius(
   subscriptionId: string,
   routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId, routerId);
-
-  if (target.kind === "none") {
-    return { ok: false, username: null, reason: target.reason };
-  }
-
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
-      select: { radiusUsername: true, accessType: true },
+      select: {
+        radiusUsername: true,
+        accessType: true,
+        plan: { select: { onlineTimeLimitSeconds: true } },
+      },
     }),
   );
 
@@ -450,6 +448,19 @@ export async function suspendSubscriptionInRadius(
       username: null,
       reason: `Subscription ${subscriptionId} was not found for this operator.`,
     };
+  }
+
+  const preferRouter =
+    subscription.accessType === "hotspot" &&
+    subscription.plan.onlineTimeLimitSeconds > 0;
+  const target = await resolveProvisioningTarget(
+    tenantId,
+    routerId,
+    preferRouter,
+  );
+
+  if (target.kind === "none") {
+    return { ok: false, username: null, reason: target.reason };
   }
 
   if (target.kind === "router") {
