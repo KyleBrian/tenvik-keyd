@@ -126,8 +126,9 @@ export default async function HotspotPortalPage({
     ),
   );
   const linkLogin = urlParams.get("link-login");
+  const requestedRouterId = urlParams.get("routerId");
   const router = linkLogin
-    ? await resolveHotspotRouterByHost(linkLogin, tenant.id)
+    ? await resolveHotspotRouterByHost(linkLogin, tenant.id, requestedRouterId)
     : null;
   const verifiedLoginUrl = router ? routerLoginUrl(urlParams, router) : null;
   const chapId = urlParams.get("chap-id");
