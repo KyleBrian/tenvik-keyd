@@ -433,6 +433,11 @@ jobs:
     if: needs.validate-release.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success'
 
     steps:
+      # This job uses the GitHub CLI to download and republish the versioned
+      # release assets. gh release requires a checked-out Git repository to
+      # resolve the repository context, so checkout is required here too.
+      - uses: actions/checkout@v4
+
       - name: Download the completed versioned desktop release
         env:
           GH_TOKEN: ${{ github.token }}
