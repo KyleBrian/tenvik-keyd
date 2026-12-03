@@ -12,7 +12,12 @@ loadEnv({ root: process.cwd() });
 const prisma = new PrismaClient();
 
 interface TenantRow { id: string }
-interface VoucherRow { id: string; tenant_id: string; code: string }
+interface VoucherRow {
+  id: string;
+  tenant_id: string;
+  code: string;
+  code_encrypted: string | null;
+}
 
 async function main(): Promise<void> {
   let migrated = 0;
@@ -28,16 +33,18 @@ async function main(): Promise<void> {
         tenant.id,
       );
       const rows = await tx.$queryRawUnsafe<VoucherRow[]>(
-        "SELECT id, tenant_id, code FROM vouchers WHERE tenant_id = $1::uuid AND code_encrypted IS NULL ORDER BY id FOR UPDATE",
+        "SELECT id, tenant_id, code, code_encrypted FROM vouchers WHERE tenant_id = $1::uuid ORDER BY id FOR UPDATE",
         tenant.id,
       );
 
       const seenCodes = new Set<string>();
       for (const row of rows) {
-        const lookupHash = hashVoucherCode(row.tenant_id, row.code);
+        const lookupHash = row.code_encrypted
+          ? row.code
+          : hashVoucherCode(row.tenant_id, row.code);
         if (seenCodes.has(lookupHash)) {
           throw new Error(
-            "Duplicate legacy voucher codes exist in tenant " +
+            "Duplicate voucher codes exist in tenant " +
               tenant.id +
               "; resolve duplicates before encryption",
           );
@@ -46,6 +53,7 @@ async function main(): Promise<void> {
       }
 
       for (const row of rows) {
+        if (row.code_encrypted !== null) continue;
         try {
           const context = secretContext(
             row.tenant_id + ":" + row.id,
