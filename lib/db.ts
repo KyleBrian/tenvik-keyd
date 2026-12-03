@@ -7,11 +7,11 @@
  *      every edit, and a new client per reload exhausts the Postgres
  *      connection pool.
  *
- *   2. Business data is only ever read or written inside withTenant(), which
- *      sets the transaction-local `app.tenant_id`. The row-level security
- *      policies bind every tenant-scoped table to that setting, so a query
- *      that forgets its WHERE clause returns nothing rather than another
- *      operator's customers.
+ *   2. Scoped work runs as `app_user` and inside a transaction-local context.
+ *      withTenant() sets `app.tenant_id`; withIdentity(), withToken() and
+ *      withInvite() set their corresponding identity/token contexts. SET LOCAL
+ *      ROLE ensures a privileged deployment connection cannot silently bypass
+ *      the RLS policies that protect tenant and platform data.
  *
  * `set_config(..., true)` is transaction-local on purpose. A session-level
  * setting would survive on a pooled connection and leak one tenant's context
@@ -52,6 +52,7 @@ export async function withTenant<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     // Transaction-local: `true` means the setting is discarded when the
     // transaction ends, so it cannot leak to another tenant on a pooled
     // connection.
@@ -84,11 +85,57 @@ export async function withIdentity<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.identity_id', ${identityId}, true)`;
     return fn(tx);
   });
 }
 
+/**
+ * Run a unit of work as an explicitly allow-listed platform administrator.
+ *
+ * The identity is verified against platform_admins inside the same
+ * transaction using the trusted database connection. Only after that check
+ * does the transaction switch into platform_audit_reader. app_user is not a
+ * member of that role, so forged session settings cannot grant global access.
+ */
+export async function withPlatformAdmin<T>(
+  identityId: string,
+  fn: (tx: TenantClient) => Promise<T>,
+): Promise<T> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    // The allow-list is checked under the trusted runtime principal before
+    // switching to the isolated, read-only platform audit role.
+    const admin = await tx.platformAdmin.findUnique({
+      where: { identityId },
+      select: { identityId: true },
+    });
+    if (!admin) throw new Error("platform_admin_required");
+
+    // This role has SELECT access only to null-tenant audit and login records.
+    // app_user is not a member and cannot SET ROLE into it.
+    await tx.$executeRaw`SET LOCAL ROLE platform_audit_reader`;
+    return fn(tx);
+  });
+}
+
+/**
+ * Run the bounded sign-in telemetry retention function. The database
+ * function owns the narrowly scoped retention role; callers remain app_user.
+ */
+export async function cleanupExpiredLoginAttempts(): Promise<number> {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    const rows = await tx.$queryRaw<Array<{ deleted: number }>>`
+      SELECT cleanup_expired_login_attempts() AS deleted
+    `;
+    return Number(rows[0]?.deleted ?? 0);
+  });
+}
 /**
  * Run a unit of work holding a TOKEN.
  *
@@ -110,6 +157,7 @@ export async function withToken<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.token_hash', ${tokenHash}, true)`;
     return fn(tx);
   });
@@ -134,6 +182,7 @@ export async function withInvite<T>(
   const prisma = getPrisma();
 
   return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$queryRaw`SELECT set_config('app.invite_token', ${tokenHash}, true)`;
     return fn(tx);
   });
@@ -149,6 +198,7 @@ export async function setTenantContext(
   tx: TenantClient,
   tenantId: string,
 ): Promise<void> {
+  await tx.$executeRaw`SET LOCAL ROLE app_user`;
   await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
 }
 

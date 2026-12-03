@@ -56,7 +56,6 @@ export async function DELETE(
     tenantId: membership.tenantId,
     invitationId,
     revokedByIdentityId: session.identityId,
-    revokedByEmail: session.email,
   });
 
   if (!revoked) {

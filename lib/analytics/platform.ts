@@ -196,7 +196,7 @@ function rate(ok: number, total: number): number | null {
 /**
  * Count the platform's own activity.
  */
-export async function platformAnalytics(
+export async function organisationAnalytics(
   tenantId: string,
   windowKey?: string,
 ): Promise<PlatformAnalytics> {
@@ -234,7 +234,7 @@ export async function activitySeries(
   const rows = await withTenant(tenantId, (tx) =>
     tx.auditLog.findMany({
       where: { createdAt: { gte: since } },
-      select: { createdAt: true, actorEmail: true, actorStaffId: true },
+      select: { createdAt: true, actorIdentityId: true, actorStaffId: true, actorRole: true },
     }),
   );
 
@@ -249,7 +249,7 @@ export async function activitySeries(
     const bucket = buckets.get(key);
     if (!bucket) continue;
     bucket.events += 1;
-    if (row.actorEmail || row.actorStaffId) bucket.people += 1;
+    if (row.actorIdentityId || row.actorStaffId || row.actorRole) bucket.people += 1;
   }
 
   return [...buckets.entries()].map(([date, bucket]) => ({
@@ -437,8 +437,9 @@ export async function activityFeed(tenantId: string): Promise<
         id: true,
         action: true,
         entity: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         actorStaffId: true,
+        actorRole: true,
         createdAt: true,
       },
     }),
@@ -448,7 +449,7 @@ export async function activityFeed(tenantId: string): Promise<
     id: row.id,
     action: row.action,
     label: actionLabel(row.action),
-    actor: row.actorEmail ?? (row.actorStaffId ? "A staff member" : "The system"),
+    actor: row.actorIdentity?.fullName ?? (row.action === "account.deleted" ? "Former account" : row.actorStaffId || row.actorRole ? "Former staff member" : "The system"),
     entity: row.entity,
     createdAt: row.createdAt,
   }));

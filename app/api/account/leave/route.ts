@@ -88,7 +88,7 @@ export async function POST(request: Request) {
 
   const { platformAudit } = await import("@/lib/audit");
   await platformAudit(
-    platformContext(session.identityId, session.email, request),
+    platformContext(session.identityId, request),
     "account.left_organisation",
     "tenant_membership",
     parsed.data.tenantId,

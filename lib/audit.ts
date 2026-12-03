@@ -38,10 +38,10 @@
  *
  * THE APPEND-ONLY RULE
  *
- * There is no update and no delete path in this module, and the database
- * policy in migration 0014 forbids both. An audit log that can be edited
- * is not an audit log — it is a log with an edit button, and whoever has
- * the button is the person you most need to catch.
+ * There is no general update or delete path. The database permits one
+ * narrow exception: an identity may clear its own actor identifiers and
+ * request metadata during account deletion. A trigger makes the event,
+ * target, timestamp, role and before/after evidence immutable.
  */
 
 import type { Prisma } from "@prisma/client";
@@ -68,7 +68,6 @@ export interface AuditContext {
   actorIdentityId: string | null;
   actorStaffId: string | null;
   actorRole: string | null;
-  actorEmail: string | null;
   ip: string | null;
   userAgent: string | null;
   requestId: string | null;
@@ -87,7 +86,6 @@ export function auditContext(
     actorIdentityId: session.identityId,
     actorStaffId: session.staffUserId,
     actorRole: session.role,
-    actorEmail: session.email,
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
@@ -105,7 +103,6 @@ export function auditContext(
  */
 export function organisationContext(params: {
   identityId: string;
-  email: string | null;
   role: string | null;
   tenantId: string;
   request?: Request;
@@ -116,7 +113,6 @@ export function organisationContext(params: {
     actorIdentityId: params.identityId,
     actorStaffId: null,
     actorRole: params.role,
-    actorEmail: params.email,
     ip: params.request ? requestIp(params.request) : null,
     userAgent: params.request?.headers.get("user-agent") ?? null,
     requestId: params.requestId ?? null,
@@ -129,13 +125,10 @@ export function organisationContext(params: {
  * Changing your own password, creating an organisation, accepting an
  * invitation — these happen outside any organisation, so there is no
  * tenant to record. The audit row is written with a null tenant, which
- * the audit policies allow explicitly: a row with no tenant is a
- * platform-level event, and it is exactly the kind of thing an audit
- * log is for.
+ * only an allow-listed platform administrator may read.
  */
 export function platformContext(
   identityId: string,
-  email: string | null,
   request?: Request,
   requestId?: string,
 ): AuditContext {
@@ -143,8 +136,7 @@ export function platformContext(
     tenantId: null,
     actorIdentityId: identityId,
     actorStaffId: null,
-    actorRole: null,
-    actorEmail: email,
+    actorRole: "identity_owner",
     ip: request ? requestIp(request) : null,
     userAgent: request?.headers.get("user-agent") ?? null,
     requestId: requestId ?? null,
@@ -168,7 +160,6 @@ export function systemContext(
     actorIdentityId: null,
     actorStaffId: null,
     actorRole: null,
-    actorEmail: null,
     ip: null,
     userAgent: null,
     requestId: requestId ?? null,
@@ -364,13 +355,34 @@ export async function writeAudit(
   entityId?: string | null,
   payload?: AuditPayload,
 ): Promise<void> {
+  // Null-tenant events are platform-level. Insert without RETURNING:
+  // only an allow-listed platform admin may SELECT these records.
+  if (!context.tenantId) {
+    if (!context.actorIdentityId) throw new Error("platform_audit_actor_required");
+    await tx.$executeRaw`SET LOCAL ROLE app_user`;
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${context.actorIdentityId}, true)`;
+    const before = payload?.before === undefined ? null : JSON.stringify(toJson(payload.before)) ?? "null";
+    const after = payload?.after === undefined ? null : JSON.stringify(toJson(payload.after)) ?? "null";
+    await tx.$executeRaw`
+      INSERT INTO audit_logs (
+        tenant_id, actor_staff_id, actor_identity_id, actor_role,
+        action, entity, entity_id, before, after, ip, user_agent, request_id
+      ) VALUES (
+        NULL, ${context.actorStaffId}::uuid, ${context.actorIdentityId}::uuid,
+        ${context.actorRole}, ${action}, ${entity}, ${entityId ?? null},
+        ${before}::jsonb, ${after}::jsonb, ${context.ip},
+        ${context.userAgent}, ${context.requestId}
+      )
+    `;
+    return;
+  }
+
   await tx.auditLog.create({
     data: {
       tenantId: context.tenantId,
       actorIdentityId: context.actorIdentityId,
       actorStaffId: context.actorStaffId,
       actorRole: context.actorRole,
-      actorEmail: context.actorEmail,
       action,
       entity,
       entityId: entityId ?? null,
@@ -382,7 +394,6 @@ export async function writeAudit(
     },
   });
 }
-
 /**
  * Write an audit row in its own transaction.
  *
@@ -398,8 +409,8 @@ export async function audit(
   payload?: AuditPayload,
 ): Promise<void> {
   // A platform-level action has no organisation, so there is no tenant
-  // context to set. The row is written with a null tenant, which the
-  // audit policies allow.
+  // context to set. The row is written with a null tenant, which only an
+  // allow-listed platform administrator may read.
   if (!context.tenantId) {
     await platformAudit(context, action, entity, entityId, payload);
     return;
@@ -530,7 +541,7 @@ export async function trailFor(
   Array<{
     id: string;
     action: string;
-    actorEmail: string | null;
+    actorName: string | null;
     actorRole: string | null;
     before: unknown;
     after: unknown;
@@ -538,23 +549,27 @@ export async function trailFor(
     createdAt: Date;
   }>
 > {
-  return withTenant(tenantId, (tx) =>
-    tx.auditLog.findMany({
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.auditLog.findMany({
       where: { entity, entityId },
       orderBy: { createdAt: "desc" },
       take: Math.min(limit, 200),
       select: {
         id: true,
         action: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         actorRole: true,
         before: true,
         after: true,
         ip: true,
         createdAt: true,
       },
-    }),
-  );
+    });
+    return rows.map(({ actorIdentity, ...row }) => ({
+      ...row,
+      actorName: actorIdentity?.fullName ?? null,
+    }));
+  });
 }
 
 /**
@@ -569,12 +584,12 @@ export async function recentActivity(
     action: string;
     entity: string;
     entityId: string | null;
-    actorEmail: string | null;
+    actorName: string | null;
     createdAt: Date;
   }>
 > {
-  return withTenant(tenantId, (tx) =>
-    tx.auditLog.findMany({
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.auditLog.findMany({
       orderBy: { createdAt: "desc" },
       take: Math.min(limit, 500),
       select: {
@@ -582,13 +597,16 @@ export async function recentActivity(
         action: true,
         entity: true,
         entityId: true,
-        actorEmail: true,
+        actorIdentity: { select: { fullName: true } },
         createdAt: true,
       },
-    }),
-  );
+    });
+    return rows.map(({ actorIdentity, ...row }) => ({
+      ...row,
+      actorName: actorIdentity?.fullName ?? null,
+    }));
+  });
 }
-
 /**
  * Record a sign-in attempt.
  *
@@ -628,16 +646,22 @@ export async function recordLoginAttempt(params: {
       // visible to the returning clause that reads it back.
       await withTenant(params.tenantId, (tx) => tx.loginAttempt.create({ data }));
     } else {
-      // No tenant, no context. The row is written with no tenant, and the
-      // read policy allows a row with no tenant to be read back.
-      await getPrisma().loginAttempt.create({ data });
+      // No tenant, no context. Insert without RETURNING because the read
+      // policy reserves null-tenant attempts for platform administrators.
+      await getPrisma().$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        await tx.$executeRaw`
+          INSERT INTO login_attempts (tenant_id, email, ip, user_agent, ok, reason)
+          VALUES (NULL, ${data.email}, ${data.ip}, ${data.userAgent}, ${data.ok}, ${data.reason})
+        `;
+      });
     }
   } catch {
     // Recording an attempt must never be the reason a sign-in fails.
     // If the insert fails the sign-in still stands, and the failure is
     // visible in the server log.
     console.error(
-      `[audit] could not record a login attempt for ${params.email ?? "(no email)"}`,
+      "[audit] could not record a login attempt",
     );
   }
 }

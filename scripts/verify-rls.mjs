@@ -85,7 +85,7 @@ const EXTRA_POLICY_TABLES = [
   // (app.identity_id).
   "identity_tokens",
   // The person. Platform-level: read before the identity is known, so it
-  // is enabled but not forced — the same exemption as staff_users.
+  // is enabled but not forced.
   "identities",
   // Tenvik-owned catalogue: globally readable active versions, not tenant data.
   "platform_plan_versions",
@@ -98,24 +98,24 @@ const EXTRA_POLICY_TABLES = [
  * so migration 0010 turns on FORCE ROW LEVEL SECURITY to make them apply
  * to the application role as well.
  *
- * These six cannot be forced, because the platform has to read them
- * BEFORE it knows which tenant the caller belongs to, or because a
- * system-level job crosses tenants on purpose:
+ * These tables have narrowly documented reasons not to force RLS:
  *
- *   staff_users           sign-in looks the operator up by email
  *   sessions              looked up by token, before the tenant is known
  *   identities            the person: looked up by email at sign-in,
  *                         before anybody knows who they are
  *   payment_intents       the M-Pesa callback carries a merchant reference
  *   payment_events        the same callback
  *   job_queue             the job runner claims work for every operator
+ *   tenant_memberships    organisation selection happens before tenant context
+ *   site_collectors       looked up by collector token before tenant context
+ *   api_keys              looked up by bearer-token hash before tenant context
+ *   platform_admins       trusted runtime owner checks the allow-list before
+ *                         switching to platform_audit_reader
  *
- * They keep RLS enabled with their policies in place, and the application
- * layer filters them. That residual risk is written down rather than
- * hidden.
+ * These tables keep RLS enabled with their documented policy or privilege
+ * boundary. That residual risk is written down rather than hidden.
  */
 const NOT_FORCED_TABLES = new Set([
-  "staff_users",
   "sessions",
   // The credential lives on the identity, and the sign-in form
   // identifies the person by their address. The row has to be readable
@@ -130,10 +130,9 @@ const NOT_FORCED_TABLES = new Set([
   "payment_intents",
   "payment_events",
   "job_queue",
-  // The memberships are read before the tenant is known, because CHOOSING
-  // the organisation is the act of determining the tenant. The same
-  // information is already readable through staff_users, which is exempt
-  // for the same reason, so this adds no exposure.
+  // Memberships are read before the tenant is known, because CHOOSING
+  // the organisation is the act of determining the tenant. The application
+  // filters by identityId before using these rows.
   "tenant_memberships",
   // A collector presents a token, and the platform has to find out which
   // collector it belongs to before it knows which tenant the request is
@@ -148,6 +147,9 @@ const NOT_FORCED_TABLES = new Set([
   // query. Found the first time a key was actually verified: every valid
   // key was rejected as unrecognised. Same circularity as sessions.
   "api_keys",
+  // The allow-list is read only by the trusted runtime principal before it
+  // switches into platform_audit_reader. app_user has no table privileges.
+  "platform_admins",
 ]);
 
 async function main() {
@@ -239,10 +241,10 @@ async function main() {
     // to a context setting, rather than "USING (true)".
 
     const platformPolicies = await prisma.$queryRaw`
-      SELECT tablename, policyname, cmd, qual, with_check
+      SELECT tablename, policyname, cmd, qual, with_check, roles
         FROM pg_policies
        WHERE schemaname = 'public'
-         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships')
+         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts', 'staff_users', 'sessions')
     `;
 
     const byTable = new Map();
@@ -275,6 +277,206 @@ async function main() {
       }
 
       console.log(`  scoped    ${table} (${setting})`);
+    }
+
+    // Null-tenant records are readable only under the dedicated, non-login
+    // role. app_user policies must remain tenant-only.
+    const platformAuditRole = await prisma.$queryRaw`
+      SELECT
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_audit_reader') AS role_exists,
+        (SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'platform_audit_reader') AS platform_role_hardened,
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'login_attempt_retention') AS retention_role_exists,
+        (SELECT NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'login_attempt_retention') AS retention_role_hardened,
+        pg_has_role(session_user, 'platform_audit_reader', 'MEMBER') AS connection_can_set_role,
+        pg_has_role(session_user, 'app_user', 'MEMBER') AS connection_can_set_app_role,
+        pg_has_role(session_user, 'login_attempt_retention', 'MEMBER') AS connection_can_set_retention_role,
+        pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS app_can_set_platform_role,
+        pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS app_can_set_retention_role,
+        has_table_privilege('login_attempt_retention', 'public.login_attempts', 'DELETE') AS retention_can_delete,
+        has_column_privilege('login_attempt_retention', 'public.login_attempts', 'created_at', 'SELECT') AS retention_can_read_expiry,
+        has_table_privilege('app_user', 'public.platform_admins', 'SELECT') AS app_can_read_allowlist,
+        (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_enabled,
+        (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.platform_admins'::regclass) AS allowlist_rls_forced
+    `;
+    if (!platformAuditRole[0]?.role_exists || !platformAuditRole[0]?.platform_role_hardened || !platformAuditRole[0]?.connection_can_set_role) {
+      problems.push("platform_audit_reader: role is missing or the runtime database login cannot enter it.");
+      console.log("  NO ROLE   platform_audit_reader");
+    } else {
+      console.log("  role      platform_audit_reader (restricted connection membership)");
+    }
+    if (!platformAuditRole[0]?.connection_can_set_app_role) {
+      problems.push("app_user: runtime database login cannot enter the restricted tenant role.");
+      console.log("  NO ROLE   app_user (runtime membership)");
+    }
+    if (platformAuditRole[0]?.app_can_set_platform_role) {
+      problems.push("platform_audit_reader: app_user must not be able to assume the platform reader role.");
+      console.log("  EXPOSED   app_user can SET ROLE platform_audit_reader");
+    }
+    if (
+      !platformAuditRole[0]?.retention_role_exists ||
+      !platformAuditRole[0]?.retention_role_hardened ||
+      !platformAuditRole[0]?.connection_can_set_retention_role ||
+      !platformAuditRole[0]?.retention_can_delete ||
+      !platformAuditRole[0]?.retention_can_read_expiry ||
+      platformAuditRole[0]?.app_can_set_retention_role
+    ) {
+      problems.push("login_attempt_retention: the bounded retention role or its restricted privileges are missing.");
+      console.log("  BAD ROLE  login_attempt_retention");
+    } else {
+      console.log("  role      login_attempt_retention (expired rows only)");
+    }
+    if (!platformAuditRole[0]?.allowlist_rls_enabled || platformAuditRole[0]?.allowlist_rls_forced) {
+      problems.push("platform_admins: allow-list must have RLS enabled but not forced so only its trusted owner can check it.");
+      console.log("  BAD RLS   platform_admins allow-list");
+    }
+    if (platformAuditRole[0]?.app_can_read_allowlist) {
+      problems.push("platform_admins: app_user must not read or enumerate the platform-admin allow-list.");
+      console.log("  EXPOSED   platform_admins (app_user SELECT)");
+    }
+
+    const cleanupPolicies = [
+      { table: "audit_logs", name: "audit_logs_anonymise_self", context: "app.identity_id" },
+      { table: "login_attempts", name: "login_attempts_anonymise_self", context: "app.identity_id" },
+      { table: "invitations", name: "invitations_anonymise_self", context: "app.identity_id" },
+    ];
+    for (const expected of cleanupPolicies) {
+      const present = (byTable.get(expected.table) ?? []).some((policy) =>
+        policy.policyname === expected.name &&
+        String(policy.cmd ?? "").toUpperCase() === "UPDATE" &&
+        String(policy.roles ?? "").includes("app_user") &&
+        String(policy.qual ?? "").includes(expected.context) &&
+        String(policy.with_check ?? "").length > 0,
+      );
+      if (!present) {
+        problems.push(expected.table + ": identity-scoped update-only cleanup policy is missing.");
+        console.log("  NO CLEANUP " + expected.table);
+      }
+    }
+    const removedSelfReadPolicies = [
+      { table: "audit_logs", name: "audit_logs_read_self" },
+      { table: "login_attempts", name: "login_attempts_read_self" },
+      { table: "invitations", name: "invitations_read_self" },
+    ];
+    for (const expected of removedSelfReadPolicies) {
+      const remains = (byTable.get(expected.table) ?? []).some((policy) =>
+        policy.policyname === expected.name &&
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("app_user"),
+      );
+      if (remains) {
+        problems.push(expected.table + ": obsolete identity-GUC self-read policy remains for app_user.");
+        console.log("  EXPOSED   " + expected.name);
+      }
+    }
+
+    const nativeSessionRead = (byTable.get("sessions") ?? []).some((policy) =>
+      policy.policyname === "sessions_read_identity" &&
+      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+      String(policy.roles ?? "").includes("app_user") &&
+      String(policy.qual ?? "").includes("app.identity_id") &&
+      String(policy.qual ?? "").includes("tenant_id IS NULL"),
+    );
+    const nativeSessionInsert = (byTable.get("sessions") ?? []).some((policy) =>
+      policy.policyname === "sessions_insert_identity" &&
+      String(policy.cmd ?? "").toUpperCase() === "INSERT" &&
+      String(policy.roles ?? "").includes("app_user") &&
+      String(policy.with_check ?? "").includes("app.identity_id") &&
+      String(policy.with_check ?? "").includes("app.token_hash") &&
+      String(policy.with_check ?? "").includes("identity_tokens") &&
+      String(policy.with_check ?? "").includes("native_handoff") &&
+      String(policy.with_check ?? "").includes("tenant_id IS NULL"),
+    );
+    if (!nativeSessionRead || !nativeSessionInsert) {
+      problems.push("sessions: identity-scoped tenant-less native session read/insert policies are missing.");
+      console.log("  NO SESSION sessions_read_identity / sessions_insert_identity");
+    }
+
+    const retentionPolicies = byTable.get("login_attempts") ?? [];
+    const retentionRead = retentionPolicies.some((policy) =>
+      String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+      String(policy.roles ?? "").includes("login_attempt_retention") &&
+      String(policy.qual ?? "").includes("90 days"),
+    );
+    const retentionDelete = retentionPolicies.some((policy) =>
+      String(policy.cmd ?? "").toUpperCase() === "DELETE" &&
+      String(policy.roles ?? "").includes("login_attempt_retention") &&
+      String(policy.qual ?? "").includes("90 days"),
+    );
+    if (!retentionRead || !retentionDelete) {
+      problems.push("login_attempts: expired-row retention SELECT and DELETE policies are missing.");
+      console.log("  NO RETENTION login_attempts (restricted retention role)");
+    }
+
+    for (const table of ["audit_logs", "login_attempts"]) {
+      const policies = byTable.get(table) ?? [];
+      const tenantPolicy = policies.some((policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("app_user") &&
+        String(policy.qual ?? "").includes("app.tenant_id") &&
+        !String(policy.qual ?? "").includes("platform_audit_reader"),
+      );
+      const platformPolicy = policies.some((policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "SELECT" &&
+        String(policy.roles ?? "").includes("platform_audit_reader") &&
+        String(policy.qual ?? "").includes("tenant_id IS NULL"),
+      );
+      if (!tenantPolicy || !platformPolicy) {
+        problems.push(table + ": tenant-only app_user policy or dedicated platform-reader policy is missing.");
+        console.log("  UNSCOPED  " + table + " (platform audit boundary)");
+      } else {
+        console.log("  scoped    " + table + " (tenant role vs platform audit role)");
+      }
+    }
+
+    const staffSelfDelete = (byTable.get("staff_users") ?? []).some(
+      (policy) =>
+        String(policy.policyname ?? "") === "staff_users_delete_identity" &&
+        String(policy.cmd ?? "").toUpperCase() === "DELETE" &&
+        String(policy.qual ?? "").includes("app.identity_id"),
+    );
+    if (!staffSelfDelete) {
+      problems.push("staff_users: identity-scoped cleanup policy is missing.");
+      console.log("  NO SELF DELETE staff_users (account deletion)");
+    } else {
+      console.log("  self-delete staff_users (identity-scoped cleanup)");
+    }
+
+    const auditAnonymise = (byTable.get("audit_logs") ?? []).some(
+      (policy) =>
+        String(policy.cmd ?? "").toUpperCase() === "UPDATE" &&
+        String(policy.qual ?? "").includes("app.identity_id") &&
+        String(policy.with_check ?? "").includes("actor_identity_id IS NULL"),
+    );
+    if (!auditAnonymise) {
+      problems.push("audit_logs: no identity-bound actor anonymisation policy exists.");
+      console.log("  NO ANONYMISATION audit_logs (actor metadata)");
+    } else {
+      console.log("  anonymisation audit_logs (identity-bound metadata clearing)");
+    }
+
+    const auditTrigger = await prisma.$queryRaw`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_trigger
+         WHERE tgrelid = 'public.audit_logs'::regclass
+           AND tgname = 'audit_log_anonymisation_only'
+           AND NOT tgisinternal
+      ) AS present
+    `;
+    if (!auditTrigger[0]?.present) {
+      problems.push("audit_logs: immutable-evidence anonymisation trigger is missing.");
+      console.log("  NO TRIGGER audit_logs (immutable evidence)");
+    } else {
+      console.log("  trigger   audit_logs (immutable evidence)");
+    }
+
+    const expiredDelete = (byTable.get("login_attempts") ?? []).some(
+      (policy) => String(policy.cmd ?? "").toUpperCase() === "DELETE" && String(policy.qual ?? "").includes("90 days"),
+    );
+    if (!expiredDelete) {
+      problems.push("login_attempts: no database-enforced 90-day expiry delete policy exists.");
+      console.log("  NO RETENTION login_attempts (90-day expiry)");
+    } else {
+      console.log("  retention login_attempts (90-day expiry)");
     }
 
     // The memberships are app-filtered on purpose: the brief's rule is

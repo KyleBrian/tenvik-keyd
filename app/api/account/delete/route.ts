@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { json } from "@/lib/http";
 import { apiIdentity, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import { getPrisma } from "@/lib/db";
+import { getPrisma, withIdentity, withTenant } from "@/lib/db";
+import { writeAudit } from "@/lib/audit";
 import { normaliseEmail } from "@/lib/identity";
 import { consumeIdentityToken, issueIdentityToken } from "@/lib/auth/tokens";
 import { blockAuth0User, deleteAuth0User, unblockAuth0User } from "@/lib/auth0-management";
@@ -73,10 +74,12 @@ export async function POST(request: Request) {
 
   const prisma = getPrisma();
 
-  const identity = await prisma.identity.findUnique({
-    where: { id: session.identityId },
-    select: { id: true, email: true, auth0UserId: true },
-  });
+  const identity = await withIdentity(session.identityId, (tx) =>
+    tx.identity.findUnique({
+      where: { id: session.identityId },
+      select: { id: true, email: true, auth0UserId: true },
+    }),
+  );
 
   if (!identity) {
     return json({ error: "unauthorised" }, { status: 401 });
@@ -90,17 +93,21 @@ export async function POST(request: Request) {
   }
 
   // The last administrator of any organisation cannot be deleted.
-  const memberships = await prisma.tenantMembership.findMany({
-    where: { identityId: identity.id, status: "active" },
-    select: { tenantId: true, role: true },
-  });
+  const memberships = await withIdentity(identity.id, (tx) =>
+    tx.tenantMembership.findMany({
+      where: { identityId: identity.id },
+      select: { tenantId: true, role: true, status: true },
+    }),
+  );
 
   for (const membership of memberships) {
-    if (membership.role !== "admin") continue;
+    if (membership.status !== "active" || membership.role !== "admin") continue;
 
-    const administrators = await prisma.tenantMembership.count({
-      where: { tenantId: membership.tenantId, role: "admin", status: "active" },
-    });
+    const administrators = await withTenant(membership.tenantId, (tx) =>
+      tx.tenantMembership.count({
+        where: { tenantId: membership.tenantId, role: "admin", status: "active" },
+      }),
+    );
 
     if (administrators <= 1) {
       return json(
@@ -163,29 +170,91 @@ export async function POST(request: Request) {
 
   try {
     await prisma.$transaction(async (tx) => {
-    await tx.session.deleteMany({ where: { identityId: identity.id } });
-    await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
-    await tx.staffUser.deleteMany({ where: { identityId: identity.id } });
-    await tx.tenantMembership.deleteMany({ where: { identityId: identity.id } });
+      await tx.$executeRaw`SET LOCAL ROLE app_user`;
+      await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
+      await tx.session.deleteMany({ where: { identityId: identity.id } });
+      await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
 
-    // The audit row is written FIRST, because the identity it names is
-    // about to be deleted — and a row that names a person who no longer
-    // exists is the only record that they ever did.
-    await tx.auditLog.create({
-      data: {
+      // Staff authorisation and its audit actor references are tenant-scoped.
+      // Clear legacy staff-linked actor metadata before deleting the staff row:
+      // its FK uses SET NULL, which must not bypass the audit immutability rule.
+      for (const tenantId of tenantIds) {
+        await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+        await tx.$executeRaw`
+          UPDATE audit_logs
+             SET actor_staff_id = NULL,
+                 ip = NULL,
+                 user_agent = NULL,
+                 request_id = NULL
+           WHERE tenant_id = ${tenantId}::uuid
+             AND actor_staff_id IN (
+               SELECT s.id
+                 FROM staff_users s
+                WHERE s.tenant_id = ${tenantId}::uuid
+                  AND (
+                    s.identity_id = ${identity.id}::uuid
+                    OR (
+                      s.identity_id IS NULL
+                      AND lower(s.email) = lower(${identity.email})
+                    )
+                  )
+             )
+        `;
+        await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
+      }
+      await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
+
+      // Record deletion without retaining the deleted identity's contact details.
+      // writeAudit uses a non-RETURNING insert for null-tenant events.
+      await writeAudit(tx, {
         tenantId: null,
-        actorIdentityId: null,
+        actorIdentityId: identity.id,
         actorStaffId: null,
-        actorRole: null,
-        actorEmail: identity.email,
-        action: "account.deleted",
-        entity: "identity",
-        entityId: identity.id,
-        after: { email: identity.email, organisations: tenantIds.length },
-      },
-    });
+        actorRole: "identity_owner",
+        ip: null,
+        userAgent: null,
+        requestId: null,
+      }, "account.deleted", "identity", null, {
+        after: { organisations: tenantIds.length },
+      });
 
-    await tx.identity.delete({ where: { id: identity.id } });
+      // Anonymise every prior event performed by this identity. The event,
+      // action, target, role, timestamp and evidence remain immutable.
+      // Clear the identity reference in the same identity-scoped update so
+      // identity deletion does not invoke a separate FK update against the
+      // audit immutability trigger.
+      await tx.$executeRaw`
+        UPDATE audit_logs
+           SET actor_identity_id = NULL,
+               actor_staff_id = NULL,
+               ip = NULL,
+               user_agent = NULL,
+               request_id = NULL
+         WHERE actor_identity_id = ${identity.id}::uuid
+      `;
+
+      // Remove the deleted person's email from retained sign-in telemetry.
+      // The identity context is checked by the login_attempts UPDATE policy;
+      // only attempts carrying this identity's own address can be anonymised.
+      await tx.$queryRaw`SELECT set_config('app.identity_id', ${identity.id}, true)`;
+      await tx.$executeRaw`
+        UPDATE login_attempts
+           SET email = NULL
+         WHERE lower(email) = lower(${identity.email})
+      `;
+
+      // Invitations addressed to this identity are no longer actionable after
+      // deletion. Replace the contact address with a non-routable tombstone;
+      // revoke pending invitations while preserving accepted/revoked history.
+      const deletedEmail = "deleted-account@invalid.invalid";
+      await tx.$executeRaw`
+        UPDATE invitations
+           SET email = ${deletedEmail},
+               status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
+         WHERE lower(email) = lower(${identity.email})
+      `;
+
+      await tx.identity.delete({ where: { id: identity.id } });
     });
   } catch (error) {
     try {

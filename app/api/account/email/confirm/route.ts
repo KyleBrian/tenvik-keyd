@@ -149,11 +149,11 @@ export async function POST(request: Request) {
 
   const { platformAudit } = await import("@/lib/audit");
   await platformAudit(
-    platformContext(proof.identityId, nextEmail, request),
+    platformContext(proof.identityId, request),
     "account.email_changed",
     "identity",
     proof.identityId,
-    { after: { email: nextEmail } },
+    { after: { changed: true } },
   );
 
   return json({ ok: true, email: nextEmail });
