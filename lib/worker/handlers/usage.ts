@@ -882,15 +882,14 @@ async function enforceLocalAuthFairUse(
 
     let appliedToLiveSession = false;
     let writesSucceeded = true;
+    let routersChecked = 0;
     for (const routerId of routersToCheck) {
       const targets = liveByRouter.get(routerId) ?? [];
       const resolved = await resolveRouter(ctx.tenantId, routerId);
       if (!resolved.ok) {
-        if ((exceeded && targets.length > 0) || !exceeded || liveSessions.length === 0) {
-          problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
-          failed++;
-          writesSucceeded = false;
-        }
+        problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
+        failed++;
+        writesSucceeded = false;
         continue;
       }
 
@@ -904,6 +903,7 @@ async function enforceLocalAuthFairUse(
       try {
         await client.login();
         const queues = await client.listSimpleQueues();
+        routersChecked++;
         const managed = queues.filter((queue) =>
           isLocalFupQueueForSubscription(
             queue.comment,
@@ -1017,7 +1017,7 @@ async function enforceLocalAuthFairUse(
         );
         failed++;
       }
-    } else if ((!exceeded || liveSessions.length === 0) && writesSucceeded) {
+    } else if ((!exceeded || liveSessions.length === 0) && writesSucceeded && routersChecked > 0) {
       try {
         const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
         if (recordedAttributes?.some((item) => item.attribute === "Tenvik-Local-Queue")) {
@@ -1050,7 +1050,11 @@ async function enforceLocalAuthFairUse(
   const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
   for (const router of routerIds) {
     const resolved = await resolveRouter(ctx.tenantId, router.id);
-    if (!resolved.ok) continue;
+    if (!resolved.ok) {
+      problems.push(`Router ${router.id}: orphaned fair-use queue cleanup could not resolve the router (${resolved.error})`);
+      failed++;
+      continue;
+    }
     const client = new RouterOsClient({
       host: resolved.router.host,
       username: resolved.router.username,
