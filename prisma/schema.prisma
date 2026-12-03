@@ -815,6 +815,7 @@ model NasDevice {
   site              Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
   routerHealth      RouterHealth[]
   discoveredDevices DiscoveredDevice[]
+  radiusProvisions  RadiusProvision[]
 
   @@unique([tenantId, nasName])
   @@index([siteId])
@@ -1589,7 +1590,10 @@ model RadiusProvision {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
+
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  nasDevice    NasDevice?   @relation(fields: [nasDeviceId], references: [id], onDelete: SetNull)
 
   @@unique([subscriptionId])
   @@map("radius_provisions")
