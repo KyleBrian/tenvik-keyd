@@ -79,6 +79,8 @@ export interface DiscoveryResult {
   hostsChecked: number;
   /** How many addresses had something listening. */
   openHosts: number;
+  /** Every address with at least one scanned TCP port responding. */
+  reachableHosts: string[];
   /** The routers found. */
   routers: DiscoveredRouter[];
   /** How long the sweep took, in milliseconds. */
@@ -478,12 +480,14 @@ export async function scanNetwork(
       range,
       hostsChecked: 0,
       openHosts: 0,
+      reachableHosts: [],
       routers: [],
       durationMs: Date.now() - started,
     };
   }
 
   const found: DiscoveredRouter[] = [];
+  const reachableHosts: string[] = [];
   let openHosts = 0;
 
   await pool(expanded.hosts, concurrency, async (host) => {
@@ -493,6 +497,7 @@ export async function scanNetwork(
     const openPorts = SCANNED_PORTS.filter((_, index) => open[index]);
     if (openPorts.length === 0) return;
     openHosts += 1;
+    reachableHosts.push(host);
 
     // The API first: it is the strongest identification, and it is the port
     // the platform will actually use.
@@ -556,6 +561,7 @@ export async function scanNetwork(
     range: expanded.range,
     hostsChecked: expanded.hosts.length,
     openHosts,
+    reachableHosts: reachableHosts.sort((a, b) => a.localeCompare(b)),
     routers: found,
     durationMs: Date.now() - started,
   };
