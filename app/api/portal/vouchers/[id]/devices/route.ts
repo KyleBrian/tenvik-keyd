@@ -207,6 +207,19 @@ export async function DELETE(
     }),
   );
 
+  // Never release a device slot unless at least one router could be checked.
+  // This also covers an assigned router that has since been deactivated.
+  if (routers.length === 0) {
+    return json(
+      {
+        error: targetRouterId
+          ? "The voucher's assigned router is not active or could not be found; the device was not removed."
+          : "No active MikroTik router is available to verify this device; the device was not removed.",
+      },
+      { status: 503 },
+    );
+  }
+
   for (const router of routers) {
     const resolved = await resolveRouter(session.tenantId, router.id);
     if (!resolved.ok) {
