@@ -45,6 +45,9 @@ export async function GET(
   const url = new URL(req.url);
   const subscriptionId = url.searchParams.get("subscription") ?? "";
   if (subscriptionId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId)) {
+      return json({ error: "that voucher service could not be found" }, { status: 404 });
+    }
     return pollHotspotSubscription(
       tenant.id,
       subscriptionId,
