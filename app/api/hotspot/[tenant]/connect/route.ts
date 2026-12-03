@@ -6,6 +6,7 @@ import {
   resolveHotspotTenant,
 } from "@/lib/hotspot/portal";
 import { looksLikeVoucherCode } from "@/lib/billing/vouchers";
+import { setHotspotGrant } from "@/lib/hotspot/session";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,17 @@ export async function POST(
         { error: result.error, reason: result.reason },
         { status: result.reason === "unknown_code" ? 404 : 409 },
       );
+    }
+
+    const router = result.router as { ok?: boolean } | null;
+    if (router?.ok) {
+      await setHotspotGrant({
+        tenantId: tenant.id,
+        customerId: result.customerId,
+        subscriptionId: result.subscriptionId,
+        username: result.username,
+        expiresAt: result.expiresAt.getTime(),
+      });
     }
 
     return json({
