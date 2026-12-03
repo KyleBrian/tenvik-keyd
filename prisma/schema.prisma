@@ -430,6 +430,7 @@ model Subscription {
   tenantId   String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid
   planId     String @map("plan_id") @db.Uuid
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
 
   // Plan change scheduled for the end of the current period.
   pendingPlanId String? @map("pending_plan_id") @db.Uuid
@@ -488,8 +489,9 @@ model Subscription {
 
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  plan        Plan     @relation(fields: [planId], references: [id])
-  pendingPlan Plan?    @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
+  plan        Plan      @relation(fields: [planId], references: [id])
+  nasDevice   NasDevice? @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Restrict)
+  pendingPlan Plan?     @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
 
   paymentIntents  PaymentIntent[]
   usageRollups    UsageRollup[]
@@ -834,6 +836,7 @@ model NasDevice {
   discoveredDevices DiscoveredDevice[]
   radiusProvisions  RadiusProvision[]
   voucherBatches   VoucherBatch[]
+  subscriptions    Subscription[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, nasName])
