@@ -1035,18 +1035,6 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
     outcome.routerId,
   );
 
-  await withTenant(ctx.tenantId, (tx) =>
-    tx.radiusProvision.updateMany({
-      where: { tenantId: ctx.tenantId, subscriptionId: outcome.subscriptionId! },
-      data: {
-        state: synced.ok ? "applied" : "failed",
-        appliedAt: synced.ok ? new Date() : null,
-        lastError: synced.ok ? null : synced.reason,
-        attempts: { increment: 1 },
-      },
-    }),
-  );
-
   if (!synced.ok) {
     return {
       ok: false,
@@ -1338,25 +1326,15 @@ export async function handleProvisionSubscription(
       attributes,
       group,
       planName: subscription.plan.name,
+      nasDeviceId: subscription.radiusProvision?.nasDeviceId ?? null,
     };
   });
 
   // The projection above is not itself provisioning. Write the subscriber
   // to the configured target: shared FreeRADIUS when available, otherwise
   // the selected RouterOS device (or the first reachable device).
-  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId, routerId);
-
-  await withTenant(ctx.tenantId, (tx) =>
-    tx.radiusProvision.updateMany({
-      where: { tenantId: ctx.tenantId, subscriptionId },
-      data: {
-        state: sync.ok ? "applied" : "failed",
-        appliedAt: sync.ok ? new Date() : null,
-        lastError: sync.ok ? null : sync.reason,
-        attempts: { increment: 1 },
-      },
-    }),
-  );
+  const selectedRouterId = routerId ?? projection.nasDeviceId;
+  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId, selectedRouterId);
 
   if (!sync.ok) {
     return {
