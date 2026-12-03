@@ -52,6 +52,7 @@ import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
 import { hotspotAccessPeriod, prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
+import { matchesHotspotRouterHost, hotspotRouterHost, hotspotDestination, validatedRouterLoginUrl, type HotspotRouterAddress } from "@/lib/hotspot/router-binding";
 
 /** What the portal looks like. Held in the operator's own settings. */
 export interface HotspotBranding {
@@ -561,18 +562,76 @@ export async function resolveHotspotTenant(
  * bare domain is still identified: the platform looks the router up and
  * knows whose network the customer is standing in.
  */
-export async function resolveHotspotTenantByRouterHost(
+export async function resolveHotspotRouterByHost(
   host: string,
-): Promise<{ id: string; name: string; slug: string } | null> {
-  const cleaned = host.trim().toLowerCase();
+  tenantId?: string,
+): Promise<{
+  id: string;
+  tenantId: string;
+  name: string;
+  ipAddress: string | null;
+  nasName: string;
+} | null> {
+  const cleaned = hotspotRouterHost(host.includes("://") ? host : `http://${host}/login`);
   if (!cleaned) return null;
 
   const { getPrisma } = await import("@/lib/db");
-  const device = await getPrisma().nasDevice.findFirst({
-    where: { OR: [{ ipAddress: cleaned }, { nasName: cleaned }] },
-    select: { tenant: { select: { id: true, name: true, slug: true } } },
+  const devices = await getPrisma().nasDevice.findMany({
+    where: { isActive: true, ...(tenantId ? { tenantId } : {}) },
+    select: { id: true, tenantId: true, name: true, ipAddress: true, nasName: true },
   });
-  return device?.tenant ?? null;
+  const matches = devices.filter((device) =>
+    matchesHotspotRouterHost(`http://${cleaned}/login`, device),
+  );
+
+  // A hostname shared by two registered routers is not an identity.
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export async function resolveHotspotTenantByRouterHost(
+  host: string,
+): Promise<{ id: string; name: string; slug: string } | null> {
+  const router = await resolveHotspotRouterByHost(host);
+  if (!router) return null;
+
+  const { getPrisma } = await import("@/lib/db");
+  return getPrisma().tenant.findFirst({
+    where: { id: router.tenantId },
+    select: { id: true, name: true, slug: true },
+  });
+}
+
+/**
+ * Resolve the router a public portal operation may provision against.
+ * A single-router operator can use a manually opened tenant portal; a
+ * multi-router operator must arrive through a redirect identifying one.
+ */
+export async function resolveHotspotRouterSelection(
+  tenantId: string,
+  requestedRouterId?: string | null,
+): Promise<{ routerId: string | null; error?: string }> {
+  const routers = await withTenant(tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: { tenantId, isActive: true },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    }),
+  );
+
+  if (requestedRouterId) {
+    return routers.some((router) => router.id === requestedRouterId)
+      ? { routerId: requestedRouterId }
+      : { routerId: null, error: "The selected access point is not registered or active for this provider." };
+  }
+
+  if (routers.length > 1) {
+    return {
+      routerId: null,
+      error: "This provider has multiple access points. Reconnect to the WiFi network so the correct router can be identified.",
+    };
+  }
+
+  return { routerId: routers[0]?.id ?? null };
 }
 
 /**
@@ -635,25 +694,16 @@ export async function hotspotGrantDetails(grant: {
  * The portal hands the customer back to this address with their credentials
  * filled in, which is how they end up with a real session on the wifi.
  */
-export function routerLoginUrl(params: URLSearchParams): string | null {
-  const raw = params.get("link-login");
-  if (!raw) return null;
-  const trimmed = raw.replace(/\?+$/, "");
-  if (!/^https?:\/\//i.test(trimmed)) return null;
-  return trimmed;
+export function routerLoginUrl(
+  params: URLSearchParams,
+  router: HotspotRouterAddress | null,
+): string | null {
+  return validatedRouterLoginUrl(params.get("link-login"), router);
 }
 
 /** Where the customer was trying to go. */
 export function destination(params: URLSearchParams): string | null {
-  const dst = params.get("dst");
-  if (!dst) return null;
-  try {
-    // MikroTik sends the destination base64 encoded.
-    const decoded = atob(dst);
-    return /^https?:\/\//i.test(decoded) ? decoded : null;
-  } catch {
-    return null;
-  }
+  return hotspotDestination(params.get("dst"));
 }
 
 /**
