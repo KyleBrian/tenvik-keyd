@@ -74,6 +74,56 @@ export async function POST(
   });
   if (limited) return limited;
 
+  // Check every prerequisite before creating a customer, subscription or
+  // payment intent. Missing credentials must not leave a pending service
+  // behind that can never receive an STK prompt.
+  const full = await withTenant(tenant.id, (tx) =>
+    tx.tenant.findUnique({
+      where: { id: tenant.id },
+      select: {
+        mpesaConsumerKey: true,
+        mpesaConsumerSecret: true,
+        mpesaShortCode: true,
+        mpesaPasskey: true,
+        mpesaEnvironment: true,
+      },
+    }),
+  );
+
+  if (
+    !full?.mpesaConsumerKey ||
+    !full.mpesaShortCode ||
+    !full.mpesaConsumerSecret ||
+    !full.mpesaPasskey
+  ) {
+    return json(
+      { error: "M-Pesa credentials are incomplete for this operator" },
+      { status: 503 },
+    );
+  }
+
+  const mpesaEnvironment = full.mpesaEnvironment ?? "sandbox";
+  if (mpesaEnvironment !== "sandbox" && mpesaEnvironment !== "production") {
+    return json(
+      { error: "M-Pesa environment is not configured correctly" },
+      { status: 503 },
+    );
+  }
+
+  const creds: DarajaCredentials = {
+    consumerKey: full.mpesaConsumerKey,
+    consumerSecret: readCredential(
+      tenant.id,
+      "mpesa_consumer_secret",
+      full.mpesaConsumerSecret,
+    )!,
+    shortCode: full.mpesaShortCode,
+    passkey:
+      readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
+    env: mpesaEnvironment,
+  };
+
+  const callbackUrl = appUrlFor("/api/payments/stk/callback");
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
       where: {
@@ -173,38 +223,7 @@ export async function POST(
     subscription: { id: string };
   };
 
-  const full = await withTenant(tenant.id, (tx) =>
-    tx.tenant.findUnique({
-      where: { id: tenant.id },
-      select: {
-        mpesaConsumerKey: true,
-        mpesaConsumerSecret: true,
-        mpesaShortCode: true,
-        mpesaPasskey: true,
-        mpesaEnvironment: true,
-      },
-    }),
-  );
 
-  if (!full?.mpesaConsumerKey || !full.mpesaShortCode) {
-    return json(
-      { error: "M-Pesa is not set up for this operator yet" },
-      { status: 503 },
-    );
-  }
-
-  const creds: DarajaCredentials = {
-    consumerKey: full.mpesaConsumerKey,
-    consumerSecret: readCredential(
-      tenant.id,
-      "mpesa_consumer_secret",
-      full.mpesaConsumerSecret,
-    )!,
-    shortCode: full.mpesaShortCode,
-    passkey:
-      readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
-    env: (full.mpesaEnvironment as "sandbox" | "production") ?? "sandbox",
-  };
 
   try {
     const { checkoutRequestId, merchantRequestId } = await stkPush(creds, {
@@ -212,7 +231,7 @@ export async function POST(
       amountMinor: plan.priceMinor,
       accountReference: `hs${phone.replace(/\D/g, "").slice(-9)}`,
       transactionDesc: plan.name,
-      callbackUrl: appUrlFor("/api/payments/stk/callback"),
+      callbackUrl,
     });
 
     await withTenant(tenant.id, (tx) =>
