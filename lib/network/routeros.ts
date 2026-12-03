@@ -1617,7 +1617,7 @@ export class RouterOsClient {
     if (!directoryExists) {
       await this.command([
         "/file/add",
-        \`=name=\${directory}\`,
+        `=name=${directory}`,
         "=type=directory",
       ]);
       push("portal directory", "created", directory);
@@ -1626,21 +1626,21 @@ export class RouterOsClient {
     }
 
     const loginHtml = buildRouterOsLoginHtml(options.portalUrl, options.routerId);
-    const loginFileName = \`\${directory}/login.html\`;
+    const loginFileName = `${directory}/login.html`;
     const currentFiles = await this.command(["/file/print"]);
     const loginFile = currentFiles.find((row) => row["name"] === loginFileName);
     if (loginFile?.[".id"]) {
       await this.command([
         "/file/set",
-        \`=.id=\${loginFile[".id"]}\`,
-        \`=contents=\${loginHtml}\`,
+        `=.id=${loginFile[".id"]}`,
+        `=contents=${loginHtml}`,
       ]);
       push("portal login page", "updated", loginFileName);
     } else {
       await this.command([
         "/file/add",
-        \`=name=\${loginFileName}\`,
-        \`=contents=\${loginHtml}\`,
+        `=name=${loginFileName}`,
+        `=contents=${loginHtml}`,
       ]);
       push("portal login page", "created", loginFileName);
     }
@@ -1673,7 +1673,7 @@ export class RouterOsClient {
     for (const profileName of profileNames) {
       const profile = profiles.find((row) => row["name"] === profileName);
       if (!profile?.[".id"]) {
-        push("hotspot profile", "failed", \`no hotspot profile named \${profileName}\`);
+        push("hotspot profile", "failed", `no hotspot profile named ${profileName}`);
         continue;
       }
 
@@ -1692,8 +1692,8 @@ export class RouterOsClient {
       const wanted = {
         "login-by": Array.from(loginMethods).join(","),
         "add-mac-cookie": "yes",
-        "mac-cookie-timeout": \`\${macCookieHours}h\`,
-        "http-cookie-lifetime": \`\${cookieHours}h\`,
+        "mac-cookie-timeout": `${macCookieHours}h`,
+        "http-cookie-lifetime": `${cookieHours}h`,
         "html-directory-override": directory,
       };
       const differences = Object.entries(wanted).filter(
@@ -1701,19 +1701,19 @@ export class RouterOsClient {
       );
 
       if (differences.length === 0) {
-        push("hotspot profile", "unchanged", \`\${profileName}: portal and remember-me are configured\`);
+        push("hotspot profile", "unchanged", `${profileName}: portal and remember-me are configured`);
         continue;
       }
 
       await this.command([
         "/ip/hotspot/profile/set",
-        \`=.id=\${profile[".id"]}\`,
-        ...differences.map(([key, value]) => \`=\${key}=\${value}\`),
+        `=.id=${profile[".id"]}`,
+        ...differences.map(([key, value]) => `=${key}=${value}`),
       ]);
       push(
         "hotspot profile",
         "updated",
-        \`\${profileName}: \${differences.map(([key, value]) => \`\${key}=\${value}\`).join(", ")}\`,
+        `${profileName}: ${differences.map(([key, value]) => `${key}=${value}`).join(", ")}`,
       );
     }
 
@@ -1765,7 +1765,7 @@ export class RouterOsClient {
       .map((profile) => profile.htmlDirectoryOverride)
       .filter((value): value is string => Boolean(value));
     const portalLoginPagePresent = portalDirectories.some((directory) =>
-      files.some((file) => file["name"] === \`\${directory}/login.html\`),
+      files.some((file) => file["name"] === `${directory}/login.html`),
     );
 
     return {
