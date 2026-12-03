@@ -89,7 +89,7 @@ export function TicketQueue({
                 <span>·</span>
                 <span>{ticket.customerName || "No linked customer"}</span>
                 <span>·</span>
-                <time dateTime={ticket.createdAt}>{new Date(ticket.createdAt).toLocaleDateString()}</time>
+                <time dateTime={ticket.createdAt}>{ticket.createdAt.slice(0, 10)}</time>
               </div>
               <h3 className="mt-1 font-medium text-zinc-100">{ticket.subject}</h3>
               {ticket.description && (
