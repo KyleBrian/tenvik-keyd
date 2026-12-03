@@ -368,15 +368,9 @@ export function HotspotPortal({
       }
       if (payload.status === "suspended") {
         setError(
-          "Your payment was received, but this service is paused. Please contact your provider.",
+          "Your payment was received, but this service is paused. Do not pay again; please contact your provider.",
         );
-        setPendingIntentId(null);
-        try {
-          window.sessionStorage.removeItem(pendingPaymentStorageKey);
-        } catch {
-          // The service state is already reported by the server.
-        }
-        setStep("buy");
+        setStep("payment_pending");
         return;
       }
       await new Promise((resolve) => {
