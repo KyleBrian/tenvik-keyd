@@ -136,6 +136,8 @@ async function recordProvisioningOutcome(
           downloadKbps: subscription.plan.downloadKbps,
           uploadKbps: subscription.plan.uploadKbps,
           dataCapBytes: subscription.plan.dataCapBytes,
+          hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+          accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
         },
         subscription.plan.radiusVendor === "cisco"
           ? "cisco"
