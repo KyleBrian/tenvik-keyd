@@ -92,6 +92,22 @@ export function HotspotPortal({
   const pollRef = useRef<number | null>(null);
 
   const accent = branding.accent || "#2E9E82";
+  const pendingPaymentStorageKey = `tenvik:hotspot:${tenant}:pending-payment`;
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(pendingPaymentStorageKey);
+      if (saved && /^[0-9a-f-]{36}$/i.test(saved)) {
+        setPendingIntentId(saved);
+        setError(
+          "A previous M-Pesa request is still being checked. Do not start another payment until its status is clear.",
+        );
+        setStep("payment_pending");
+      }
+    } catch {
+      // Storage may be unavailable in a restricted captive-portal browser.
+    }
+  }, [pendingPaymentStorageKey]);
 
   useEffect(() => {
     return () => {
@@ -204,6 +220,13 @@ export function HotspotPortal({
         routerId,
       });
       const intentId = String(payload.intentId ?? "");
+      if (!intentId) throw new Error("the payment request could not be tracked.");
+      setPendingIntentId(intentId);
+      try {
+        window.sessionStorage.setItem(pendingPaymentStorageKey, intentId);
+      } catch {
+        // Keep the in-memory guard even when session storage is unavailable.
+      }
       await poll(intentId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "the payment could not start.");
@@ -295,11 +318,21 @@ export function HotspotPortal({
       if (payload.ok) {
         land(payload);
         setPendingIntentId(null);
+        try {
+          window.sessionStorage.removeItem(pendingPaymentStorageKey);
+        } catch {
+          // The grant is already active; storage cleanup is best-effort.
+        }
         return;
       }
       if (payload.status === "failed") {
         setError("the payment was rejected. You can try again.");
         setPendingIntentId(null);
+        try {
+          window.sessionStorage.removeItem(pendingPaymentStorageKey);
+        } catch {
+          // The definitive failure is already recorded by the server.
+        }
         setStep("buy");
         return;
       }
@@ -308,6 +341,11 @@ export function HotspotPortal({
           "Your payment was received, but this service is paused. Please contact your provider.",
         );
         setPendingIntentId(null);
+        try {
+          window.sessionStorage.removeItem(pendingPaymentStorageKey);
+        } catch {
+          // The service state is already reported by the server.
+        }
         setStep("buy");
         return;
       }
@@ -623,6 +661,12 @@ export function HotspotPortal({
               setStep("connect");
               setInput("");
               setPhone("");
+              setPendingIntentId(null);
+              try {
+                window.sessionStorage.removeItem(pendingPaymentStorageKey);
+              } catch {
+                // The customer explicitly restarted the portal flow.
+              }
             }}
           />
         )}
