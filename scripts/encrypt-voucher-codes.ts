@@ -1,0 +1,75 @@
+/**
+ * Backfill legacy plaintext voucher codes into the protected representation.
+ * Run after migration 0047: pnpm db:encrypt-vouchers
+ * Uses the application encryption key; never put keys in SQL migrations.
+ */
+import { PrismaClient } from "@prisma/client";
+import { decryptSecret, encryptSecret, secretContext } from "../lib/crypto";
+import { hashVoucherCode } from "../lib/billing/vouchers";
+import { loadEnv } from "./load-env.mjs";
+
+loadEnv({ root: process.cwd() });
+const prisma = new PrismaClient();
+
+interface TenantRow { id: string }
+interface VoucherRow { id: string; tenant_id: string; code: string }
+
+async function main(): Promise<void> {
+  let migrated = 0;
+  let failed = 0;
+  const tenants = await prisma.$queryRawUnsafe<TenantRow[]>(
+    "SELECT id FROM tenants ORDER BY id",
+  );
+
+  for (const tenant of tenants) {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        "SELECT set_config('app.tenant_id', $1, true)",
+        tenant.id,
+      );
+      const rows = await tx.$queryRawUnsafe<VoucherRow[]>(
+        "SELECT id, tenant_id, code FROM vouchers WHERE tenant_id = $1::uuid AND code_encrypted IS NULL ORDER BY id FOR UPDATE",
+        tenant.id,
+      );
+
+      for (const row of rows) {
+        try {
+          const context = secretContext(
+            row.tenant_id + ":" + row.id,
+            "voucher_code",
+          );
+          const encrypted = encryptSecret(row.code, { context });
+          if (decryptSecret(encrypted, { context }) !== row.code) {
+            throw new Error("encrypted voucher did not round-trip");
+          }
+          const lookupHash = hashVoucherCode(row.tenant_id, row.code);
+          await tx.$executeRawUnsafe(
+            "UPDATE vouchers SET code = $1, code_encrypted = $2 WHERE id = $3::uuid AND tenant_id = $4::uuid AND code_encrypted IS NULL",
+            lookupHash,
+            encrypted,
+            row.id,
+            row.tenant_id,
+          );
+          migrated += 1;
+        } catch (error) {
+          failed += 1;
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("Voucher " + row.id + " was not migrated: " + message);
+        }
+      }
+    });
+  }
+
+  console.log("Voucher codes encrypted: " + migrated);
+  console.log("Voucher codes left for investigation: " + failed);
+  if (failed > 0) process.exitCode = 1;
+}
+
+main()
+  .catch((error) => {
+    console.error("Voucher code encryption failed:", error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
