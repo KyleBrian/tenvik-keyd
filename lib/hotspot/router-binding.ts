@@ -63,6 +63,9 @@ export function validatedRouterLoginUrl(
 
   try {
     const source = new URL(linkLogin);
+    // Do not let a forged link-login value redirect credentials to an
+    // arbitrary service listening on another port of the registered host.
+    if (source.port) return null;
     if (source.pathname !== "/login" && source.pathname !== "/login/") return null;
     source.pathname = "/login";
     source.search = "";
