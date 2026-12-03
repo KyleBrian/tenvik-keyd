@@ -84,6 +84,7 @@ import {
   SCHEMA_PATH,
   LEDGER_STATEMENTS,
   LEDGER_TABLE,
+  migrationSqlWithLedger,
   MIGRATION_LOCK_KEY,
   migrationFiles,
   hasBaseSchema,
@@ -180,7 +181,7 @@ function resolvePrismaCommand() {
 const prismaCommand = resolvePrismaCommand();
 
 /** Run the Prisma CLI. Returns { ok, output }. */
-function runPrisma(args) {
+function runPrisma(args, input) {
   if (!prismaCommand) {
     return {
       ok: false,
@@ -195,9 +196,10 @@ function runPrisma(args) {
     prismaCommand.command,
     [...prismaCommand.prefix, ...args],
     {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       encoding: "utf8",
       env: process.env,
+      ...(input === undefined ? {} : { input }),
       shell: prismaCommand.shell === true,
     },
   );
@@ -267,6 +269,12 @@ async function main() {
   const prisma = new PrismaClient();
 
   try {
+    // Commit the ledger before the Prisma CLI subprocesses need to update it.
+    // Each migration script includes its ledger write, so both commit together.
+    for (const statement of LEDGER_STATEMENTS) {
+      await prisma.$executeRawUnsafe(statement);
+    }
+
     // The whole run is one transaction, which is what holds the advisory
     // lock. `pg_advisory_xact_lock` is released when the transaction ends —
     // including when it is rolled back — so a crashed run does not leave the
@@ -324,10 +332,8 @@ async function main() {
           }
         }
 
-        // 2. The ledger.
-        for (const statement of LEDGER_STATEMENTS) {
-          await tx.$executeRawUnsafe(statement);
-        }
+        // 2. Read the committed ledger. It was created before this transaction
+        // so the CLI connection can update it in the same script as each migration.
         const applied = await readLedger(tx);
 
         // 3. The migrations.
@@ -376,14 +382,10 @@ async function main() {
 
           process.stdout.write(`  ${file.name} ... `);
 
-          const result = runPrisma([
-            "db",
-            "execute",
-            "--file",
-            file.path,
-            "--schema",
-            SCHEMA_PATH,
-          ]);
+          const result = runPrisma(
+            ["db", "execute", "--stdin", "--schema", SCHEMA_PATH],
+            migrationSqlWithLedger(file),
+          );
 
           if (!result.ok) {
             console.log("FAILED");
@@ -397,13 +399,6 @@ async function main() {
             if (result.output) console.error(result.output.trim());
             throw new Error(`${file.name} did not apply`);
           }
-
-          await tx.$executeRawUnsafe(
-            `INSERT INTO ${LEDGER_TABLE} (filename, checksum) VALUES ($1, $2)
-             ON CONFLICT (filename) DO UPDATE SET checksum = EXCLUDED.checksum, applied_at = now()`,
-            file.name,
-            file.checksum,
-          );
 
           console.log("ok");
         }
