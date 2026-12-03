@@ -28,8 +28,9 @@ function run(command, args, label) {
 
 const typeScriptTests = collectTests("lib", /\.test\.ts$/).sort();
 const desktopTests = collectTests("desktop", /\.test\.cjs$/).sort();
+const scriptTests = collectTests("scripts", /\.test\.mjs$/).sort();
 
-if (typeScriptTests.length === 0 && desktopTests.length === 0) {
+if (typeScriptTests.length === 0 && desktopTests.length === 0 && scriptTests.length === 0) {
   console.error("No test files were discovered.");
   process.exit(1);
 }
@@ -45,4 +46,8 @@ if (typeScriptTests.length > 0) {
 
 if (desktopTests.length > 0) {
   run(process.execPath, ["--test", ...desktopTests], "desktop tests");
+}
+
+if (scriptTests.length > 0) {
+  run(process.execPath, ["--test", ...scriptTests], "script tests");
 }
