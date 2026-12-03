@@ -1149,6 +1149,8 @@ export class RouterOsClient {
     password: string;
     profile?: string;
     server?: string;
+    limitUptimeSeconds?: number;
+    limitBytesTotal?: bigint;
   }): Promise<RouterOsReply> {
     const words = [
       "/ip/hotspot/user/add",
@@ -1157,6 +1159,12 @@ export class RouterOsClient {
     ];
     if (params.profile) words.push("=profile=" + params.profile);
     if (params.server) words.push("=server=" + params.server);
+    if (params.limitUptimeSeconds && params.limitUptimeSeconds > 0) {
+      words.push("=limit-uptime=" + String(Math.floor(params.limitUptimeSeconds)) + "s");
+    }
+    if (params.limitBytesTotal && params.limitBytesTotal > 0n) {
+      words.push("=limit-bytes-total=" + params.limitBytesTotal.toString());
+    }
 
     const res = await this.command(words);
     return this.createdRow(res[0]);
