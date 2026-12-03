@@ -284,6 +284,10 @@ export function HotspotSettings({
                 uploadKbps: plan.uploadKbps,
                 dataCapBytes: plan.dataCapBytes,
                 validityDays: plan.validityDays,
+                sessionTimeoutSeconds: plan.sessionTimeoutSeconds,
+                onlineTimeLimitSeconds: plan.onlineTimeLimitSeconds,
+                maxDevices: plan.maxDevices,
+                hotspotDataLimitBytes: plan.hotspotDataLimitBytes.toString(),
               }))}
           />
         </div>
