@@ -12,17 +12,11 @@ export const dynamic = "force-dynamic";
 /**
  * Point the router's hotspot at the operator's portal.
  *
- * Four things are written:
- *
- *   1. The portal's address, so the customer's phone is sent to the
- *      operator's own login page instead of MikroTik's.
- *   2. The walled garden, so the customer can reach that page — and the
- *      payment provider — before the session exists.
- *   3. The "mac-cookie" login method, so the router remembers the phone
- *      and logs the customer back in by itself. This is the setting that
- *      decides whether a customer who falls off has to find their code
- *      again.
- *   4. The cookie lifetimes, which are how long that memory lasts.
+ * The action installs a router-local login.html redirect page, points each
+ * active hotspot profile at it with html-directory-override, adds the
+ * unauthenticated portal/payment hosts to the walled garden, and enables
+ * HTTP-CHAP plus MAC/browser cookies. It then reads the configuration back;
+ * an API write alone is not treated as proof that the portal is installed.
  *
  * The commands are also returned, because an operator who prefers to run
  * them in the terminal should be able to.
