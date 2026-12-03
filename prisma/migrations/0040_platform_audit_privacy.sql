@@ -257,7 +257,10 @@ CREATE POLICY audit_logs_anonymise_staff_self ON audit_logs
     )
   )
   WITH CHECK (
-    actor_identity_id IS NULL
+    (
+      actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+      OR actor_identity_id IS NULL
+    )
     AND actor_staff_id IS NULL
     AND ip IS NULL
     AND user_agent IS NULL

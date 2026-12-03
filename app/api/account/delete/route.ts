@@ -187,7 +187,6 @@ export async function POST(request: Request) {
                  user_agent = NULL,
                  request_id = NULL
            WHERE tenant_id = ${tenantId}::uuid
-             AND actor_identity_id IS NULL
              AND actor_staff_id IN (
                SELECT s.id
                  FROM staff_users s
