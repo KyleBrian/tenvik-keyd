@@ -928,7 +928,16 @@ async function enforceLocalAuthFairUse(
           }));
           const conflict = planned.find((item) => {
             const existing = queues.find((queue) => queue.name === item.name);
-            return existing && existing.comment !== item.comment;
+            if (existing && existing.comment !== item.comment) return true;
+            const targetOwner = queues.find((queue) =>
+              queue.target === item.target &&
+              !isLocalFupQueueForSubscription(
+                queue.comment,
+                ctx.tenantId,
+                subscription.radiusUsername,
+              ),
+            );
+            return Boolean(targetOwner);
           });
           if (conflict) {
             problems.push(
