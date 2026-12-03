@@ -58,7 +58,7 @@ import {
   type MergedDevice,
 } from "./identity";
 import { expandRange } from "../discover";
-import { staleDiscoveryUpdateWhere } from "./staleness";
+import { reconcileStaleDiscoveryDevices } from "./staleness";
 
 /** What a discovery run is aimed at. */
 export type DiscoveryScopeKind = "seed" | "site" | "subnet";
@@ -723,27 +723,19 @@ export async function runDiscovery(
     // sees one router's neighbourhood, while a subnet sweep only identifies
     // MikroTik management services and cannot declare other device types
     // offline just because they were not recognised.
-    const collectorsComplete =
-      outcomes.length > 0 && outcomes.every((outcome) => outcome.ok);
-    const staleWhere = staleDiscoveryUpdateWhere({
-      scope: request.scope,
-      siteId: inferredSiteId,
-      touchedIds: touched,
-      collectorsComplete,
-    });
-
-    if (staleWhere) {
-      await withTenant(tenantId, (tx) =>
-        tx.discoveredDevice.updateMany({
-          where: { tenantId, ...staleWhere },
-          data: {
-            status: "unreachable",
-            statusReason:
-              "the device was not seen in the latest complete discovery of this site",
-          },
-        }),
-      );
-    }
+    await reconcileStaleDiscoveryDevices(
+      {
+        tenantId,
+        scope: request.scope,
+        siteId: inferredSiteId,
+        touchedIds: touched,
+        outcomes,
+      },
+      (args) =>
+        withTenant(tenantId, (tx) =>
+          tx.discoveredDevice.updateMany(args),
+        ),
+    );
 
     const failedCollectors = outcomes.filter((o) => !o.ok);
     const status: DiscoveryRunResult["status"] =
