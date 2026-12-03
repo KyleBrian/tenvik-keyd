@@ -655,6 +655,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
         hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
         accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
         mikrotikProfile: profileNameFor(subscription.plan.slug),
+        maxDevices: subscription.plan.maxDevices,
       },
       vendorOf(subscription.plan),
     );
@@ -1058,6 +1059,7 @@ async function enforceLocalAuthFairUse(
                 hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
                 accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
                 mikrotikProfile: profileNameFor(subscription.plan.slug),
+                maxDevices: subscription.plan.maxDevices,
               },
               vendorOf(subscription.plan),
             ),
