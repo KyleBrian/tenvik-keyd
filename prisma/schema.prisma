@@ -108,6 +108,7 @@ model Tenant {
   sessions              Session[]
   tickets               Ticket[]
   vouchers              Voucher[]
+  voucherBatches        VoucherBatch[]
   ipPools               IpPool[]
   equipment             Equipment[]
   notifications         Notification[]
@@ -403,6 +404,7 @@ model Plan {
   subscriptions        Subscription[]
   pendingSubscriptions Subscription[]     @relation("PendingPlan")
   vouchers             Voucher[]
+  voucherBatches       VoucherBatch[]
   priceListVersions    PriceListVersion[]
 
   @@unique([tenantId, slug])
@@ -1316,6 +1318,7 @@ model Voucher {
 
   code           String
   planId         String @map("plan_id") @db.Uuid
+  batchId        String? @map("batch_id") @db.Uuid
   // The RADIUS username the voucher provisions.
   radiusUsername String @map("radius_username")
   priceMinor     BigInt @map("price_minor")
@@ -1332,12 +1335,36 @@ model Voucher {
   // are provisioned in different places: a hotspot user on the router, or
   // a PPPoE secret.
   accessType String @default("hotspot") @map("access_type")
-  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan       Plan   @relation(fields: [planId], references: [id])
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan       Plan         @relation(fields: [planId], references: [id])
+  batch      VoucherBatch? @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
+  @@index([tenantId, batchId])
   @@map("vouchers")
+}
+
+model VoucherBatch {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  planId   String @map("plan_id") @db.Uuid
+
+  name              String
+  quantity          Int
+  priceMinor        BigInt   @map("price_minor")
+  currency          String   @default("KES")
+  accessType        String   @default("hotspot") @map("access_type")
+  redeemByExpiresAt DateTime @map("redeem_by_expires_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  vouchers Voucher[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("voucher_batches")
 }
 
 // ---------------------------------------------------------------------------
