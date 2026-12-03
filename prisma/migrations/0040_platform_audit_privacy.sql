@@ -347,6 +347,7 @@ GRANT EXECUTE ON FUNCTION prepare_identity_deletion(uuid) TO app_user;
 DO $retention_owner_cleanup$
 BEGIN
   EXECUTE format('REVOKE identity_retention FROM %I', current_user);
+  EXECUTE 'REVOKE identity_retention FROM app_user';
 END
 $retention_owner_cleanup$;
 

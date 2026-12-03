@@ -356,12 +356,14 @@ async function main() {
   const appRoleMemberships = await prisma.$queryRaw<Array<{
     canReadPlatformAudit: boolean;
     canRunRetention: boolean;
+    canRunIdentityRetention: boolean;
     runtimeCanRunRetention: boolean;
     runtimeCanRunIdentityRetention: boolean;
   }>>`
     SELECT
       pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS "canReadPlatformAudit",
       pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS "canRunRetention",
+      pg_has_role('app_user', 'identity_retention', 'MEMBER') AS "canRunIdentityRetention",
       pg_has_role(current_user, 'login_attempt_retention', 'MEMBER') AS "runtimeCanRunRetention",
       pg_has_role(current_user, 'identity_retention', 'MEMBER') AS "runtimeCanRunIdentityRetention"
   `;
@@ -370,6 +372,7 @@ async function main() {
   }
   if (
     appRoleMemberships[0]?.canRunRetention ||
+    appRoleMemberships[0]?.canRunIdentityRetention ||
     appRoleMemberships[0]?.runtimeCanRunRetention ||
     appRoleMemberships[0]?.runtimeCanRunIdentityRetention
   ) {
@@ -491,7 +494,8 @@ async function main() {
   await withIdentity(PLATFORM_ADMIN, (tx) =>
     tx.$queryRaw`SELECT prepare_identity_deletion(${PLATFORM_ADMIN}::uuid)`,
   );
-  await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
+  // The platform-admin allow-list row is removed by its ON DELETE CASCADE
+  // identity foreign key; app_user deliberately has no direct delete access.
   // The audit actor FK is ON DELETE SET NULL. Deleting the identity after
   // metadata cleanup must therefore succeed without rewriting the evidence.
   await prisma.identity.delete({ where: { id: platformIdentity.id } });
