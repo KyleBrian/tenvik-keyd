@@ -196,7 +196,7 @@ function runPrisma(args, input) {
     prismaCommand.command,
     [...prismaCommand.prefix, ...args],
     {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       encoding: "utf8",
       env: process.env,
       ...(input === undefined ? {} : { input }),
