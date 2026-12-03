@@ -328,6 +328,11 @@ export default async function UsagePage({
                   <span title={row.reason}>
                     <FupStateBadge state={row.state} />
                   </span>
+                  {!row.measurementFresh && (
+                    <div className="mt-0.5 text-[10px] text-amber-500">
+                      Polling stale · enforcement paused
+                    </div>
+                  )}
                   <div className="mt-0.5 text-[11px] text-zinc-500">
                     {decisionDetail(row)}
                   </div>
