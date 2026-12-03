@@ -51,6 +51,8 @@ export interface PortalBranding {
 export interface PortalGrant {
   username: string;
   password: string;
+  /** RouterOS HTTP-CHAP response for the current router challenge. */
+  chapResponse: string | null;
   planName: string;
   expiresAt: string;
   /** The router's own login endpoint, when the customer arrived from one. */
@@ -69,6 +71,8 @@ export function HotspotPortal({
   routerId,
   routerLoginUrl,
   destination,
+  chapId,
+  chapChallenge,
 }: {
   tenant: string;
   branding: PortalBranding;
@@ -77,6 +81,8 @@ export function HotspotPortal({
   routerId: string | null;
   routerLoginUrl: string | null;
   destination: string | null;
+  chapId: string | null;
+  chapChallenge: string | null;
 }) {
   const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
   const [input, setInput] = useState("");
@@ -143,6 +149,8 @@ export function HotspotPortal({
     const next: PortalGrant = {
       username: String(payload.username ?? ""),
       password: String(payload.password ?? ""),
+      chapResponse:
+        typeof payload.chapResponse === "string" ? payload.chapResponse : null,
       planName: String(payload.planName ?? ""),
       expiresAt: String(payload.expiresAt ?? ""),
       routerLoginUrl,
@@ -166,7 +174,13 @@ export function HotspotPortal({
     setNotice(null);
 
     try {
-      const payload = await post("/connect", { input, fullName: name, routerId });
+      const payload = await post("/connect", {
+        input,
+        fullName: name,
+        routerId,
+        chapId,
+        chapChallenge,
+      });
       if (payload.status === "provisioning" && payload.subscriptionId) {
         const subscriptionId = String(payload.subscriptionId);
         setPendingSubscriptionId(subscriptionId);
@@ -278,6 +292,8 @@ export function HotspotPortal({
     while (Date.now() < deadline) {
       const query = new URLSearchParams({ subscription: subscriptionId });
       if (routerId) query.set("routerId", routerId);
+      if (chapId) query.set("chap-id", chapId);
+      if (chapChallenge) query.set("chap-challenge", chapChallenge);
       if (shouldRetry) query.set("retry", "1");
       shouldRetry = false;
       const response = await fetch(
@@ -331,8 +347,11 @@ export function HotspotPortal({
       } & Record<string, unknown>;
 
       try {
+        const query = new URLSearchParams({ intent: intentId });
+        if (chapId) query.set("chap-id", chapId);
+        if (chapChallenge) query.set("chap-challenge", chapChallenge);
         const response = await fetch(
-          `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
+          `/api/hotspot/${tenant}/status?${query.toString()}`,
           { cache: "no-store" },
         );
         payload = (await response.json().catch(() => ({}))) as typeof payload;
@@ -930,7 +949,9 @@ function Connected({
   supportEmail: string | null;
   onRestart: () => void;
 }) {
-  const signIn = access.routerLoginUrl;
+  const signIn = access.routerLoginUrl && access.chapResponse
+    ? access.routerLoginUrl
+    : null;
   const [usage, setUsage] = useState<HotspotUsage | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
   const [usageError, setUsageError] = useState<string | null>(null);
@@ -1064,7 +1085,7 @@ function Connected({
           autoComplete="off"
         >
           <input type="hidden" name="username" value={access.username} />
-          <input type="hidden" name="password" value={access.password} />
+          <input type="hidden" name="password" value={access.chapResponse ?? access.password} />
           {access.destination && (
             <input type="hidden" name="dst" value={access.destination} />
           )}
@@ -1079,7 +1100,9 @@ function Connected({
       ) : (
         <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
           <p className="text-[14px] leading-relaxed text-site-muted">
-            Open the wifi network on your phone and sign in with these:
+            {access.routerLoginUrl
+              ? "The router did not provide a usable CHAP challenge. Open the WiFi login page and enter these credentials there:"
+              : "Open the WiFi network on your phone and sign in with these:"}
           </p>
           <dl className="mt-4 space-y-3">
             <Row label="Username" value={access.username} />
