@@ -278,6 +278,32 @@ async function main() {
         // void and Prisma cannot deserialise a void column.
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${MIGRATION_LOCK_KEY})`;
 
+        // Record the actual database principal and its schema privileges before
+        // running DDL. Supabase pooler URLs can authenticate as a role that is
+        // not the intended migration owner; the generic PostgreSQL error
+        // "permission denied for schema public" otherwise hides that mismatch.
+        const [migrationPrincipal] = await tx.$queryRaw`
+          SELECT
+            current_user AS role,
+            current_database() AS database,
+            pg_get_userbyid(nsp.nspowner) AS public_schema_owner,
+            has_schema_privilege(current_user, 'public', 'USAGE') AS public_usage,
+            has_schema_privilege(current_user, 'public', 'CREATE') AS public_create
+          FROM pg_namespace nsp
+          WHERE nsp.nspname = 'public'
+        `;
+        if (!migrationPrincipal) {
+          throw new Error("could not inspect the public schema migration privileges");
+        }
+        console.log(
+          `Migration connection: role=${migrationPrincipal.role}, database=${migrationPrincipal.database}, public_owner=${migrationPrincipal.public_schema_owner}, public_usage=${migrationPrincipal.public_usage}, public_create=${migrationPrincipal.public_create}`,
+        );
+        if (!migrationPrincipal.public_create) {
+          throw new Error(
+            `database role "${migrationPrincipal.role}" lacks CREATE on schema public. Configure POSTGRES_URL_NON_POOLING with the trusted Supabase migration-owner connection, or grant CREATE on public to this dedicated migration role. Do not grant schema ownership or broad privileges to app_user.`,
+          );
+        }
+
         // 1. The base schema.
         //
         //    Only when the database has no platform tables at all. A database
