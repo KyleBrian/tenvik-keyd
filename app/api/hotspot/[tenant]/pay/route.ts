@@ -238,9 +238,14 @@ export async function POST(
       callbackUrl,
     });
 
+    // The callback can arrive immediately and settle this intent before
+    // the STK response is persisted. Never overwrite that terminal state.
     await withTenant(tenant.id, (tx) =>
-      tx.paymentIntent.update({
-        where: { id: intent.id },
+      tx.paymentIntent.updateMany({
+        where: {
+          id: intent.id,
+          status: { in: ["initiated", "unknown"] },
+        },
         data: { checkoutRequestId, merchantRequestId, status: "pending" },
       }),
     );
