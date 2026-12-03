@@ -34,12 +34,19 @@ const VOUCHER_STATUS: Record<string, string> = {
 export default async function VouchersPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ voucherPage?: string; batchPage?: string }>;
+  searchParams?: Promise<{
+    voucherPage?: string | string[];
+    batchPage?: string | string[];
+  }>;
 }) {
   const session = await requireStaff("/dashboard/vouchers");
   const params = searchParams ? await searchParams : {};
-  const requestedVoucherPage = Number(params.voucherPage ?? 1);
-  const requestedBatchPage = Number(params.batchPage ?? 1);
+  const pageNumber = (value: string | string[] | undefined) => {
+    const parsed = Number(Array.isArray(value) ? value[0] : value ?? 1);
+    return Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1;
+  };
+  const requestedVoucherPage = pageNumber(params.voucherPage);
+  const requestedBatchPage = pageNumber(params.batchPage);
   const [vouchers, batches, plans, devices, sales] = await Promise.all([
     listVouchers(session, requestedVoucherPage),
     listVoucherBatches(session, requestedBatchPage),
