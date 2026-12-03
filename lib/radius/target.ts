@@ -51,7 +51,7 @@ export type ProvisioningTarget =
       /** The RouterOS password, decrypted. */
       password: string;
     }
-  | { kind: "freeradius"; url: string; shared: boolean }
+  | { kind: "freeradius"; url: string; shared: boolean; nasDeviceId: string | null }
   | { kind: "none"; reason: string };
 
 /**
@@ -63,7 +63,26 @@ export async function resolveProvisioningTarget(
 ): Promise<ProvisioningTarget> {
   const radius = await resolveRadiusTarget(tenantId);
   if (radius.url) {
-    return { kind: "freeradius", url: radius.url, shared: radius.shared };
+    if (routerId) {
+      const selected = await withTenant(tenantId, (tx) =>
+        tx.nasDevice.findFirst({
+          where: { id: routerId, tenantId, isActive: true },
+          select: { id: true },
+        }),
+      );
+      if (!selected) {
+        return {
+          kind: "none",
+          reason: "The selected router is not registered as an active device for this operator.",
+        };
+      }
+    }
+    return {
+      kind: "freeradius",
+      url: radius.url,
+      shared: radius.shared,
+      nasDeviceId: routerId ?? null,
+    };
   }
 
   if (routerId) {
