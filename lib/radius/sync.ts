@@ -425,6 +425,15 @@ async function syncSubscriptionToRouter(
         kind === "hotspot" ? subscription.plan.hotspotDataLimitBytes : undefined,
     });
 
+    if (result.ok) {
+      await withTenant(tenantId, (tx) =>
+        tx.subscription.updateMany({
+          where: { id: subscriptionId, tenantId, nasDeviceId: null },
+          data: { nasDeviceId: target.routerId },
+        }),
+      );
+    }
+
     return {
       ok: result.ok,
       username,
@@ -494,15 +503,11 @@ export async function suspendSubscriptionInRadius(
   if (target.kind === "router") {
     const kind =
       subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
-    const routers = routerId
-      ? [{ id: target.routerId, name: target.routerName }]
-      : await withTenant(tenantId, (tx) =>
-          tx.nasDevice.findMany({
-            where: { tenantId, isActive: true },
-            select: { id: true, name: true },
-            orderBy: { name: "asc" },
-          }),
-        );
+    const selectedRouterId =
+      routerId ?? subscription.nasDeviceId ?? target.routerId;
+    const routers = [
+      { id: selectedRouterId, name: target.routerName },
+    ];
     const failures: string[] = [];
 
     for (const row of routers) {
