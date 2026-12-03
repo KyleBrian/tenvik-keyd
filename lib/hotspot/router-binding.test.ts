@@ -34,6 +34,10 @@ test("login action retains the registered router origin and strips untrusted que
     validatedRouterLoginUrl("http://192.168.88.1/status", router),
     null,
   );
+  assert.equal(
+    validatedRouterLoginUrl("http://192.168.88.1:8080/login", router),
+    null,
+  );
 });
 
 test("destination accepts only credential-free HTTP(S) URLs", () => {
