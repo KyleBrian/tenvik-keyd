@@ -31,11 +31,18 @@ const VOUCHER_STATUS: Record<string, string> = {
  * supports reprinting and export; at-rest code protection is tracked in
  * issue #104 and remains a production security requirement.
  */
-export default async function VouchersPage() {
+export default async function VouchersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ voucherPage?: string; batchPage?: string }>;
+}) {
   const session = await requireStaff("/dashboard/vouchers");
+  const params = searchParams ? await searchParams : {};
+  const requestedVoucherPage = Number(params.voucherPage ?? 1);
+  const requestedBatchPage = Number(params.batchPage ?? 1);
   const [vouchers, batches, plans, devices, sales] = await Promise.all([
-    listVouchers(session),
-    listVoucherBatches(session),
+    listVouchers(session, requestedVoucherPage),
+    listVoucherBatches(session, requestedBatchPage),
     listPlans(session),
     listNasDevices(session),
     voucherSales(session.tenantId),
@@ -99,15 +106,15 @@ export default async function VouchersPage() {
       </div>
 
       <Card title="Voucher batches">
-        {batches.length === 0 ? (
+        {batches.items.length === 0 ? (
           <EmptyState message="No persistent voucher batches yet. Newly generated batches will appear here." />
         ) : (
           <>
             <p className="mb-3 text-xs text-zinc-500">
-              The latest 50 named batches. Reprint or export available codes after leaving the generation screen. Older vouchers created before batch history remain in the register below.
+              All named voucher batches, 50 per page. Reprint or export available codes after leaving the generation screen. Older vouchers created before batch history remain in the register below.
             </p>
             <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
-              {batches.map((batch) => (
+              {batches.items.map((batch) => (
                 <tr key={batch.id}>
                   <td className="px-3 py-2 text-zinc-200">
                     <div className="font-medium">{batch.name}</div>
@@ -150,20 +157,41 @@ export default async function VouchersPage() {
                 </tr>
               ))}
             </Table>
+            <div className="mt-3 flex items-center justify-between text-xs text-zinc-500">
+              <span>{batches.total} batches · page {batches.page} of {batches.pageCount}</span>
+              <div className="flex gap-3">
+                {batches.page > 1 && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page - 1}&voucherPage=${vouchers.page}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Previous
+                  </a>
+                )}
+                {batches.page < batches.pageCount && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page + 1}&voucherPage=${vouchers.page}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Next
+                  </a>
+                )}
+              </div>
+            </div>
           </>
         )}
       </Card>
 
       <Card title="Voucher register">
-        {vouchers.length === 0 ? (
+        {vouchers.items.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
           <>
             <p className="mb-3 text-xs text-zinc-500">
-              Showing the 100 most recently created vouchers. The summary figures above include all voucher stock.
+              All voucher records, 100 per page. The summary figures above include all voucher stock.
             </p>
             <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
-            {vouchers.map((v) => (
+            {vouchers.items.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
@@ -189,6 +217,27 @@ export default async function VouchersPage() {
               </tr>
             ))}
             </Table>
+            <div className="mt-3 flex items-center justify-between text-xs text-zinc-500">
+              <span>{vouchers.total} vouchers · page {vouchers.page} of {vouchers.pageCount}</span>
+              <div className="flex gap-3">
+                {vouchers.page > 1 && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page}&voucherPage=${vouchers.page - 1}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Previous
+                  </a>
+                )}
+                {vouchers.page < vouchers.pageCount && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page}&voucherPage=${vouchers.page + 1}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Next
+                  </a>
+                )}
+              </div>
+            </div>
           </>
         )}
       </Card>
