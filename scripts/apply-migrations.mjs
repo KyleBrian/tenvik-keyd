@@ -377,8 +377,13 @@ async function main() {
       }
     }
     if (privilegeFailures.length > 0) {
+      const missingAppRole = !migrationPrincipal.app_user_exists;
       throw new Error(
-        `database role "${migrationPrincipal.role}" is not a valid migration principal; missing: ${privilegeFailures.join('; ')}. Configure POSTGRES_URL_NON_POOLING to use the trusted Supabase migration-owner connection. Do not grant these privileges to app_user or the runtime connection.`,
+        `database role "${migrationPrincipal.role}" is not a valid migration principal; missing: ${privilegeFailures.join('; ')}.` +
+          (missingAppRole
+            ? " Provision the required app_user role in this database before running migrations; this role is a migration prerequisite, not a replacement for the trusted migration connection."
+            : " Configure POSTGRES_URL_NON_POOLING to use the trusted Supabase migration-owner connection.") +
+          " Do not grant elevated migration privileges to app_user or the runtime connection.",
       );
     }
 
