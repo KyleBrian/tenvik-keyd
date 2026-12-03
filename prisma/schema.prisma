@@ -759,7 +759,7 @@ model NasDevice {
   lastSeenAt DateTime? @map("last_seen_at")
 
   // Usage polling health is independent of RouterOS reachability. A router
-  // can answer identity probes while its active-session counters fail.
+  // can answer identity probes while its active-session counter poll fails.
   usagePolledAt DateTime? @map("usage_polled_at")
   usagePollError String?   @map("usage_poll_error")
 
@@ -1012,6 +1012,7 @@ model Identity {
   sessions    Session[]
   tokens      IdentityToken[]
   auditLogs   AuditLog[]
+  platformAdmin PlatformAdmin?
 
   // Invitations this person sent, and invitations this person accepted.
   invitationsSent     Invitation[] @relation("InvitationInviter")
@@ -1021,6 +1022,14 @@ model Identity {
   @@map("identities")
 }
 
+model PlatformAdmin {
+  identityId String   @id @map("identity_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admins")
+}
 // ---------------------------------------------------------------------------
 // Tokens that act on an identity.
 //
@@ -1144,7 +1153,7 @@ model StaffUser {
 
   tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions           Session[]
-  identity           Identity?           @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  identity           Identity?           @relation(fields: [identityId], references: [id], onDelete: Cascade)
   refundsRequested   Refund[]            @relation("RefundRequested")
   refundsApproved    Refund[]            @relation("RefundApproved")
   creditNotesIssued  CreditNote[]
@@ -1788,7 +1797,6 @@ model AuditLog {
   // must not rewrite what the actor was when they did the thing.
   actorRole    String? @map("actor_role")
   // The email of the actor, for the same reason.
-  actorEmail   String? @map("actor_email")
 
   // What was done. A dotted verb phrase: "invoice.voided", "plan.price_changed",
   // "staff.role_changed", "subscription.suspended".
