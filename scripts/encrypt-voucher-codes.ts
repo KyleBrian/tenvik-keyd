@@ -9,7 +9,31 @@ import { hashVoucherCode } from "../lib/billing/vouchers";
 import { loadEnv } from "./load-env.mjs";
 
 loadEnv({ root: process.cwd() });
-const prisma = new PrismaClient();
+
+// This is a one-time data migration, not an application request. Require a
+// direct PostgreSQL connection so row locks and tenant transactions are not
+// routed through a transaction pooler. Never print the URL.
+const directDatabaseUrl =
+  process.env.POSTGRES_URL_NON_POOLING ?? process.env.DIRECT_URL;
+if (!directDatabaseUrl) {
+  throw new Error(
+    "Set POSTGRES_URL_NON_POOLING (or DIRECT_URL) to the direct database connection before running the voucher backfill.",
+  );
+}
+if (!process.env.APP_ENCRYPTION_KEY?.trim()) {
+  throw new Error(
+    "APP_ENCRYPTION_KEY is required and must remain unchanged after this backfill.",
+  );
+}
+const databaseHost = new URL(directDatabaseUrl).hostname;
+if (databaseHost.endsWith(".pooler.supabase.com")) {
+  throw new Error(
+    "The voucher backfill requires the direct Supabase database host, not a pooler endpoint.",
+  );
+}
+const prisma = new PrismaClient({
+  datasources: { db: { url: directDatabaseUrl } },
+});
 
 interface TenantRow { id: string }
 interface VoucherRow {
