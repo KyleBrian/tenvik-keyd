@@ -30,6 +30,7 @@ import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
+import { platformUsernameFor, radiusUsernameFor } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { maxLimitString, queueNameFor } from "@/lib/network/queues";
@@ -42,6 +43,7 @@ import {
   previousUsagePeriod,
   RadiusAccountingSource,
   totalBytes,
+  accountingObservationAt,
   type AccountingRow,
   type SubscriptionWindow,
   type UsagePeriod,
@@ -125,15 +127,16 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  let url: string | null;
+  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
   try {
-    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+    radiusTarget = await resolveRadiusTarget(ctx.tenantId);
   } catch (error) {
     return degrade(
       ctx,
       `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
     );
   }
+  const url = radiusTarget.url;
   const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
 
   const from = windows.reduce(
@@ -147,7 +150,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     if (url) {
       const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
       sourceRowsRead = rows.length;
-      await persistRadiusCounterSamples(ctx.tenantId, rows, now);
+      await persistRadiusCounterSamples(ctx.tenantId, rows, now, radiusTarget.shared);
     }
   } catch (error) {
     return degrade(
@@ -284,9 +287,12 @@ async function persistRadiusCounterSamples(
   tenantId: string,
   rows: readonly AccountingRow[],
   sampledAt: Date,
+  sharedRadius: boolean,
 ): Promise<void> {
   const samples = rows.flatMap((row) => {
     if (!row.username || !row.acctsessionid) return [];
+    const username = platformUsernameFor(tenantId, row.username, sharedRadius);
+    if (!username) return [];
 
     const sourceKey = createHash("sha256")
       .update([
@@ -296,14 +302,12 @@ async function persistRadiusCounterSamples(
         row.starttime.toISOString(),
       ].join("\\0"))
       .digest("hex");
-    const observedAt = row.stoptime ?? sampledAt;
-
-    return [
-      {
+    const observedAt = accountingObservationAt(row, sampledAt);
+    const baseline = {
         tenantId,
         source: "radius",
         sourceKey,
-        username: row.username,
+        username,
         nasAddress: row.nasipaddress,
         sessionKey: row.acctsessionid,
         sessionStartedAt: row.starttime,
@@ -312,12 +316,19 @@ async function persistRadiusCounterSamples(
         outputOctets: 0n,
         sessionSeconds: 0n,
         isBaseline: true,
-      },
+      };
+
+    if (!observedAt || observedAt.getTime() <= row.starttime.getTime()) {
+      return [baseline];
+    }
+
+    return [
+      baseline,
       {
         tenantId,
         source: "radius",
         sourceKey,
-        username: row.username,
+        username,
         nasAddress: row.nasipaddress,
         sessionKey: row.acctsessionid,
         sessionStartedAt: row.starttime,
@@ -339,7 +350,12 @@ async function persistRadiusCounterSamples(
     });
 
     for (const row of rows) {
-      if (!row.stoptime || !row.username || !row.acctsessionid) continue;
+      if (
+        !row.stoptime ||
+        !row.username ||
+        !row.acctsessionid ||
+        !platformUsernameFor(tenantId, row.username, sharedRadius)
+      ) continue;
       const sourceKey = createHash("sha256")
         .update([
           row.nasipaddress ?? "",
@@ -468,22 +484,23 @@ async function enqueueFupEnforcement(
  * throttle; that is reported rather than passed over.
  */
 export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
-  let url: string | null;
+  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
   try {
-    url = (await resolveRadiusTarget(ctx.tenantId)).url;
+    radiusTarget = await resolveRadiusTarget(ctx.tenantId);
   } catch (error) {
     return degrade(
       ctx,
       `fup_enforce: could not resolve the tenant's accounting source: ${message(error)}`,
     );
   }
+  const url = radiusTarget.url;
 
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
 
   let state;
   try {
-    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros");
+    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros", radiusTarget.shared);
   } catch (error) {
     return degrade(
       ctx,
@@ -510,6 +527,12 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const problems: string[] = [];
 
   for (const subscription of state) {
+    const radiusUsername = radiusUsernameFor(
+      ctx.tenantId,
+      subscription.radiusUsername,
+      radiusTarget.shared,
+    );
+
     // Never turn a failed/stale poll into a zero-usage decision. Preserve the
     // last verified network state until a fresh sample can be reconciled.
     if (shouldPauseFairUseEnforcement({
@@ -555,7 +578,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
       let liveRestore;
       try {
-        liveRestore = await source.findLiveSession(subscription.radiusUsername);
+        liveRestore = await source.findLiveSession(radiusUsername);
       } catch (error) {
         problems.push(
           `${subscription.radiusUsername}: the live session could not be read for throttle restoration (${message(error)})`,
@@ -579,7 +602,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       }
 
       const restore: CoaThrottle = {
-        username: subscription.radiusUsername,
+        username: radiusUsername,
         sessionId: liveRestore.sessionId,
         attributes: [
           { attribute: "Acct-Session-Id", value: liveRestore.sessionId },
@@ -623,7 +646,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     }
 
     const throttle = coaThrottleFromDecision({
-      username: subscription.radiusUsername,
+      username: radiusUsername,
       sessionId: live.sessionId,
       decision,
     });
@@ -947,6 +970,7 @@ interface FupSubscription {
 async function loadFupState(
   tenantId: string,
   source: "radius" | "routeros",
+  sharedRadius: boolean,
 ): Promise<FupSubscription[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -978,20 +1002,29 @@ async function loadFupState(
         },
       }),
       tx.usageCounterSample.findMany({
-        where: { tenantId, source, username: { in: usernames } },
+        where: { tenantId, source, username: { in: usernames }, isBaseline: false },
         orderBy: { sampledAt: "desc" },
         take: 20000,
         select: { username: true, sampledAt: true },
       }),
-      tx.networkSessionLog.findMany({
-        where: { tenantId, username: { in: usernames }, endedAt: null },
-        select: { username: true, nasDeviceId: true },
-      }),
+      source === "radius"
+        ? tx.usageCounterSample.findMany({
+            where: { tenantId, source, username: { in: usernames }, sessionEndedAt: null },
+            select: { username: true },
+          })
+        : tx.networkSessionLog.findMany({
+            where: { tenantId, username: { in: usernames }, endedAt: null },
+            select: { username: true, nasDeviceId: true },
+          }),
     ]);
 
-    const liveRouterIds = [...new Set(
-      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
-    )];
+    const liveRouterIds = source === "routeros"
+      ? [...new Set(
+          activeSessions
+            .map((session) => "nasDeviceId" in session ? session.nasDeviceId : null)
+            .filter((id): id is string => Boolean(id)),
+        )]
+      : [];
     const routerPolls = source === "routeros" && liveRouterIds.length > 0
       ? await tx.nasDevice.findMany({
           where: { tenantId, id: { in: liveRouterIds } },
@@ -1048,7 +1081,7 @@ async function loadFupState(
           routerPollsHealthy: source !== "routeros" || activeSessions
             .filter((session) => session.username === username)
             .every((session) => {
-              if (!session.nasDeviceId) return false;
+              if (!("nasDeviceId" in session) || !session.nasDeviceId) return false;
               const poll = routerPollById.get(session.nasDeviceId);
               return Boolean(
                 poll?.usagePolledAt &&
