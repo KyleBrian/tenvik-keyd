@@ -246,6 +246,68 @@ async function main() {
     problems.push("identity-scoped deletion did not remove its legacy orphan staff row");
   }
 
+
+  // A legacy staff actor can have no actor_identity_id on its audit event.
+  // Account deletion must clear the staff FK and request metadata before the
+  // staff row is deleted, while leaving the audit evidence itself intact.
+  const legacyAuditStaff = await withTenant(TENANT_B, (tx) =>
+    tx.staffUser.create({
+      data: {
+        tenantId: TENANT_B,
+        identityId: null,
+        email: "isolation-platform-admin@invalid.test",
+        fullName: "Legacy audit actor",
+        role: "viewer",
+        status: "disabled",
+      },
+      select: { id: true },
+    }),
+  );
+  const legacyAuditAction = "e2e.isolation.legacy_staff_audit";
+  await withTenant(TENANT_B, (tx) =>
+    tx.auditLog.create({
+      data: {
+        tenantId: TENANT_B,
+        actorStaffId: legacyAuditStaff.id,
+        actorRole: "viewer",
+        action: legacyAuditAction,
+        entity: "test",
+        entityId: "legacy-staff",
+        ip: "192.0.2.44",
+        userAgent: "legacy staff test",
+        requestId: "legacy-staff-audit-cleanup",
+      },
+    }),
+  );
+  await withTenant(TENANT_B, async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
+    await tx.$executeRaw`
+      UPDATE audit_logs
+         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
+       WHERE tenant_id = ${TENANT_B}::uuid
+         AND actor_identity_id IS NULL
+         AND actor_staff_id IN (
+           SELECT s.id FROM staff_users s
+            WHERE s.tenant_id = ${TENANT_B}::uuid
+              AND s.identity_id IS NULL
+              AND lower(s.email) = lower('isolation-platform-admin@invalid.test')
+         )
+    `;
+    await tx.staffUser.delete({ where: { id: legacyAuditStaff.id } });
+  });
+  const legacyAuditAfterCleanup = await withTenant(TENANT_B, (tx) =>
+    tx.auditLog.findFirst({ where: { action: legacyAuditAction } }),
+  );
+  if (
+    !legacyAuditAfterCleanup ||
+    legacyAuditAfterCleanup.actorStaffId !== null ||
+    legacyAuditAfterCleanup.ip !== null ||
+    legacyAuditAfterCleanup.userAgent !== null ||
+    legacyAuditAfterCleanup.requestId !== null
+  ) {
+    problems.push("legacy staff audit metadata was not anonymised before staff deletion");
+  }
+
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const tenantBAuditAction = "e2e.isolation.tenant_b_audit";
   const platformAuditAction = "account.deleted";

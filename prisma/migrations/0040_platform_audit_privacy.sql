@@ -230,6 +230,40 @@ CREATE POLICY audit_logs_anonymise_self ON audit_logs
     AND request_id IS NULL
   );
 
+-- Legacy staff rows can predate the Identity backfill. Their audit events
+-- have actor_staff_id but a NULL actor_identity_id, so account deletion must
+-- anonymise those references before deleting the legacy staff row. This
+-- policy is tenant-scoped and can only clear metadata for staff rows belonging
+-- to the identity currently being deleted.
+DROP POLICY IF EXISTS audit_logs_anonymise_staff_self ON audit_logs;
+CREATE POLICY audit_logs_anonymise_staff_self ON audit_logs
+  FOR UPDATE TO app_user
+  USING (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND actor_staff_id IN (
+      SELECT s.id
+        FROM staff_users s
+       WHERE s.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+         AND (
+           s.identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
+           OR (
+             s.identity_id IS NULL
+             AND lower(s.email) = (
+               SELECT lower(i.email) FROM identities i
+                WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
+             )
+           )
+         )
+    )
+  )
+  WITH CHECK (
+    actor_identity_id IS NULL
+    AND actor_staff_id IS NULL
+    AND ip IS NULL
+    AND user_agent IS NULL
+    AND request_id IS NULL
+  );
+
 -- The only permitted audit-log update is anonymising the actor metadata of
 -- the identity performing account deletion. This trigger keeps the event,
 -- target, role, timestamps and before/after evidence immutable.

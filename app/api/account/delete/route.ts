@@ -175,21 +175,41 @@ export async function POST(request: Request) {
       await tx.session.deleteMany({ where: { identityId: identity.id } });
       await tx.identityToken.deleteMany({ where: { identityId: identity.id } });
 
-      // The database permits identity-scoped deletion of this person's own
-      // staff rows across tenants, including legacy rows whose identity_id is null.
-      await tx.staffUser.deleteMany({
-        where: {
-          OR: [
-            { identityId: identity.id },
-            { identityId: null, email: identity.email },
-          ],
-        },
-      });
-
-      // Membership rows are tenant-scoped. Delete them inside each
-      // organisation context rather than relying on an unscoped bulk delete.
+      // Staff authorisation and its audit actor references are tenant-scoped.
+      // Clear legacy staff-linked actor metadata before deleting the staff row:
+      // its FK uses SET NULL, which must not bypass the audit immutability rule.
       for (const tenantId of tenantIds) {
         await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+        await tx.$executeRaw`
+          UPDATE audit_logs
+             SET actor_staff_id = NULL,
+                 ip = NULL,
+                 user_agent = NULL,
+                 request_id = NULL
+           WHERE tenant_id = ${tenantId}::uuid
+             AND actor_identity_id IS NULL
+             AND actor_staff_id IN (
+               SELECT s.id
+                 FROM staff_users s
+                WHERE s.tenant_id = ${tenantId}::uuid
+                  AND (
+                    s.identity_id = ${identity.id}::uuid
+                    OR (
+                      s.identity_id IS NULL
+                      AND lower(s.email) = lower(${identity.email})
+                    )
+                  )
+             )
+        `;
+        await tx.staffUser.deleteMany({
+          where: {
+            tenantId,
+            OR: [
+              { identityId: identity.id },
+              { identityId: null, email: identity.email },
+            ],
+          },
+        });
         await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
       }
       await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;
