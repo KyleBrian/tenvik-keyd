@@ -135,9 +135,8 @@ export function HotspotPortal({
   /**
    * The one button.
    *
-   * A code and a phone number are different things, and the platform
-   * tells them apart. When it says the number has nothing on it, the
-   * shelf opens underneath instead of the page ending there.
+   * A voucher code activates an existing prepaid package. If the customer
+   * has no code, the package shelf is the next step rather than a dead end.
    */
   async function connect() {
     setBusy(true);
@@ -159,7 +158,7 @@ export function HotspotPortal({
         return;
       }
       land(payload);
-      setNotice("You are online.");
+      setNotice("Your package is active. Finish connecting below.");
     } catch (err) {
       const reason =
         err instanceof Error && "reason" in err
@@ -239,7 +238,7 @@ export function HotspotPortal({
 
       if (payload.ok) {
         land(payload);
-        setNotice("Your voucher is active. You are online.");
+        setNotice("Your voucher is active. Finish connecting below.");
         return;
       }
       if (payload.status === "expired" || payload.status === "suspended") {
@@ -465,7 +464,6 @@ export function HotspotPortal({
                       <PortalPackageCardContent
                         pack={pack}
                         selected={chosen?.id === pack.id}
-                        accent={accent}
                       />
                     </button>
                   </li>
@@ -602,9 +600,9 @@ export function HotspotPortal({
 /**
  * The screen after they are in.
  *
- * The hand-back is the important part: the browser is sent to the router's
- * own login with the credentials in it, so the customer gets a session on
- * the access point without typing anything.
+ * The hand-back is the important part: the browser POSTs the credentials to
+ * the registered router's own login endpoint, so the customer gets a
+ * session on the access point without typing anything.
  */
 export function HotspotPortalPreview({
   branding,
@@ -692,7 +690,6 @@ export function HotspotPortalPreview({
                       <PortalPackageCardContent
                         pack={pack}
                         selected={false}
-                        accent={accent}
                       />
                     </li>
                   ))}
@@ -752,11 +749,9 @@ function PortalHeader({
 function PortalPackageCardContent({
   pack,
   selected,
-  accent,
 }: {
   pack: PortalPackage;
   selected: boolean;
-  accent: string;
 }) {
   const detailColor = selected ? "#EAF6F1" : "#7A8391";
   return (
