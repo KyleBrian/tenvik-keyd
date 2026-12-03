@@ -253,7 +253,17 @@ export async function voucherSales(tenantId: string): Promise<VoucherBucket[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.$queryRaw<
       Array<{ bucket: string; item_count: number; amount_minor: bigint }>
-    >`SELECT * FROM fn_voucher_sales(${tenantId}::uuid)`;
+    >`SELECT
+        CASE
+          WHEN v.status = 'unused' AND v.expires_at <= now() THEN 'expired'
+          ELSE v.status::text
+        END AS bucket,
+        count(*)::int AS item_count,
+        coalesce(sum(v.price_minor), 0)::bigint AS amount_minor
+      FROM vouchers v
+      WHERE v.tenant_id = ${tenantId}::uuid
+      GROUP BY 1
+      ORDER BY 1`;
 
     return rows.map((row) => ({
       bucket: row.bucket,
