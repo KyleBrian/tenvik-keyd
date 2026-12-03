@@ -20,6 +20,7 @@ test("shared RADIUS accounting rows from another tenant are rejected", () => {
   const stored = radiusUsernameFor("tenant-alpha", "acct0001", true);
 
   assert.equal(platformUsernameFor("tenant-bravo", stored, true), null);
+  assert.equal(platformUsernameFor("tenant-alpha", "acct0001", true), null);
 });
 
 test("tenant-owned RADIUS databases keep plain usernames", () => {
