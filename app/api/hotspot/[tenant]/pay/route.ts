@@ -187,6 +187,7 @@ export async function POST(
         tenantId: tenant.id,
         customerId: customer.id,
         planId: plan.id,
+        nasDeviceId: routerId,
         status: "pending",
         cycleAnchor: now,
         currentPeriodStart: now,
