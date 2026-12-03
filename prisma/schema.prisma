@@ -1797,9 +1797,6 @@ model AuditLog {
   // The actor's role at the time. Denormalised deliberately: a role change
   // must not rewrite what the actor was when they did the thing.
   actorRole    String? @map("actor_role")
-  // The email of the actor, for the same reason.
-  actorEmail   String? @map("actor_email")
-
   // What was done. A dotted verb phrase: "invoice.voided", "plan.price_changed",
   // "staff.role_changed", "subscription.suspended".
   action   String
