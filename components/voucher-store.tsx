@@ -58,6 +58,7 @@ export function VoucherStore({
   const [accessType, setAccessType] = useState("hotspot");
 
   const [codes, setCodes] = useState<string[]>([]);
+  const [voucherIds, setVoucherIds] = useState<string[]>([]);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,6 +77,7 @@ export function VoucherStore({
     setBusy(true);
     setBatchError(null);
     setCodes([]);
+    setVoucherIds([]);
     try {
       const response = await fetch("/api/vouchers", {
         method: "POST",
@@ -94,6 +96,7 @@ export function VoucherStore({
         return;
       }
       setCodes(payload.codes ?? []);
+      setVoucherIds(payload.voucherIds ?? []);
     } catch {
       setBatchError("the batch could not be made");
     } finally {
@@ -228,6 +231,26 @@ export function VoucherStore({
                   <span key={c}>{c}</span>
                 ))}
               </div>
+              {voucherIds.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-emerald-900/40 pt-3">
+                  <a
+                    href={`/api/vouchers/print?format=sheet&ids=${encodeURIComponent(voucherIds.join(","))}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center rounded-panel border border-emerald-700/50 bg-emerald-900/30 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50"
+                  >
+                    Print voucher sheet
+                  </a>
+                  <a
+                    href={`/api/vouchers/print?format=csv&ids=${encodeURIComponent(voucherIds.join(","))}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center rounded-panel border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    Export CSV
+                  </a>
+                </div>
+              )}
             </div>
           )}
         </div>
