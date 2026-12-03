@@ -146,11 +146,17 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   );
 
   let sourceRowsRead = 0;
+  let radiusRowsWithoutInterim = 0;
   try {
     if (url) {
       const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
       sourceRowsRead = rows.length;
-      await persistRadiusCounterSamples(ctx.tenantId, rows, now, radiusTarget.shared);
+      radiusRowsWithoutInterim = await persistRadiusCounterSamples(
+        ctx.tenantId,
+        rows,
+        now,
+        radiusTarget.shared,
+      );
     }
   } catch (error) {
     return degrade(
@@ -203,7 +209,8 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     detail:
       `ingest_usage: ${sourceRowsRead} ${sourceName} rows sampled, ${samples.length} counter observations read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
-      `${plan.zeroUsageRows} rows ignored (no usage).`,
+      `${plan.zeroUsageRows} rows ignored (no usage), ` +
+      `${radiusRowsWithoutInterim} active RADIUS rows without a reliable interim timestamp.`,
   };
 }
 
@@ -292,7 +299,7 @@ async function persistRadiusCounterSamples(
   rows: readonly AccountingRow[],
   sampledAt: Date,
   sharedRadius: boolean,
-): Promise<void> {
+): Promise<number> {
   const prepared = rows.flatMap((row) => {
     if (!row.username || !row.acctsessionid) return [];
     const username = platformUsernameFor(tenantId, row.username, sharedRadius);
@@ -342,10 +349,16 @@ async function persistRadiusCounterSamples(
           }
         : null;
 
-    return [{ row, sourceKey, username, samples: observation ? [baseline, observation] : [baseline] }];
+    return [{
+      row,
+      sourceKey,
+      username,
+      hasReliableObservation: observation !== null,
+      samples: observation ? [baseline, observation] : [baseline],
+    }];
   });
 
-  if (prepared.length === 0) return;
+  if (prepared.length === 0) return 0;
   await withTenant(tenantId, async (tx) => {
     // Older shared-RADIUS samples were stored with the namespaced database
     // username. Normalize those rows in place before the new samples are
@@ -381,6 +394,8 @@ async function persistRadiusCounterSamples(
       });
     }
   });
+
+  return prepared.filter((item) => !item.row.stoptime && !item.hasReliableObservation).length;
 }
 
 /**
