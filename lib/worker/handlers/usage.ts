@@ -24,7 +24,6 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
-import { isIP } from "node:net";
 
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
@@ -33,7 +32,15 @@ import { resolveRadiusTarget } from "@/lib/radius/database";
 import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { maxLimitString, queueNameFor } from "@/lib/network/queues";
+import { maxLimitString } from "@/lib/network/queues";
+import {
+  collectLocalFupTargets,
+  isLocalFupQueueForSubscription,
+  legacyLocalFupQueueName,
+  localFupQueueComment,
+  localFupQueueName,
+  localFupQueueOwner,
+} from "@/lib/usage/local-fup";
 import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import type { CounterSample } from "@/lib/usage/counter-samples";
@@ -845,9 +852,6 @@ async function enforceLocalAuthFairUse(
       fairUseAction: subscription.plan.fairUseAction,
     });
     const exceeded = decision.action === "throttle";
-    const queueName = queueNameFor(`fup-${subscription.radiusUsername}`, ctx.tenantId);
-    const queueComment = `tenvik:fup:${ctx.tenantId}:${subscription.radiusUsername}`;
-
     const liveSessions = exceeded
       ? await withTenant(ctx.tenantId, (tx) =>
           tx.networkSessionLog.findMany({
@@ -864,25 +868,29 @@ async function enforceLocalAuthFairUse(
 
     if (exceeded && liveSessions.length === 0) noLiveSession++;
 
-    const liveByRouter = new Map<string, string>();
-    for (const session of liveSessions) {
-      if (!session.nasDeviceId || !session.ipAddress) continue;
-      const address = session.ipAddress.trim().split("/")[0]!;
-      const version = isIP(address);
-      if (version === 0) continue;
-      liveByRouter.set(session.nasDeviceId, `${address}/${version === 4 ? 32 : 128}`);
+    const { byRouter: liveByRouter, invalidCount } =
+      collectLocalFupTargets(liveSessions);
+    if (exceeded && invalidCount > 0) {
+      problems.push(
+        `${subscription.radiusUsername}: ${invalidCount} live session(s) have no valid router/IP identity; existing Tenvik queues were left untouched`,
+      );
+      failed++;
+      continue;
     }
 
     const routersToCheck = new Set(routerIds.map((router) => router.id));
     for (const id of liveByRouter.keys()) routersToCheck.add(id);
 
     let appliedToLiveSession = false;
+    let writesSucceeded = true;
     for (const routerId of routersToCheck) {
+      const targets = liveByRouter.get(routerId) ?? [];
       const resolved = await resolveRouter(ctx.tenantId, routerId);
       if (!resolved.ok) {
-        if (liveByRouter.has(routerId)) {
+        if (exceeded && targets.length > 0 || !exceeded || liveSessions.length === 0) {
           problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
           failed++;
+          writesSucceeded = false;
         }
         continue;
       }
@@ -897,56 +905,123 @@ async function enforceLocalAuthFairUse(
       try {
         await client.login();
         const queues = await client.listSimpleQueues();
-        const existing = queues.find((queue) => queue.name === queueName);
-        const isManaged = existing?.comment === queueComment;
-        const target = liveByRouter.get(routerId);
+        const managed = queues.filter((queue) =>
+          isLocalFupQueueForSubscription(
+            queue.comment,
+            ctx.tenantId,
+            subscription.radiusUsername,
+          ),
+        );
 
-        if (exceeded && target) {
-          if (existing && !isManaged) {
+        if (exceeded && targets.length > 0) {
+          const planned = targets.map((target) => ({
+            target,
+            name: localFupQueueName(
+              subscription.radiusUsername,
+              target,
+              ctx.tenantId,
+            ),
+            comment: localFupQueueComment(
+              ctx.tenantId,
+              subscription.radiusUsername,
+              target,
+            ),
+          }));
+          const conflict = planned.find((item) => {
+            const existing = queues.find((queue) => queue.name === item.name);
+            return existing && existing.comment !== item.comment;
+          });
+          if (conflict) {
             problems.push(
-              `${subscription.radiusUsername}: a queue named ${queueName} exists but is not Tenvik-managed; it was left untouched`,
+              `${subscription.radiusUsername}: queue ${conflict.name} exists but is not Tenvik-managed; it was left untouched`,
             );
             failed++;
+            writesSucceeded = false;
             continue;
           }
 
-          const localThrottleKbps = decision.throttleKbps;
           const maxLimit = maxLimitString(
-            localThrottleKbps,
-            localThrottleKbps,
+            decision.throttleKbps,
+            decision.throttleKbps,
           );
-          if (isManaged) {
-            if (existing?.target === target && existing?.["max-limit"] === maxLimit) {
-              alreadyThrottled++;
+          for (const item of planned) {
+            const existing = queues.find((queue) => queue.name === item.name);
+            if (existing?.comment === item.comment) {
+              if (existing.target === item.target && existing["max-limit"] === maxLimit) {
+                alreadyThrottled++;
+              } else {
+                await client.setSimpleQueue({
+                  name: item.name,
+                  target: item.target,
+                  maxLimit,
+                });
+                throttled++;
+              }
             } else {
-              await client.setSimpleQueue({ name: queueName, target, maxLimit });
+              await client.addSimpleQueue({
+                name: item.name,
+                target: item.target,
+                maxLimit,
+                comment: item.comment,
+                placeBefore: "0",
+              });
               throttled++;
             }
-          } else {
-            await client.addSimpleQueue({
-              name: queueName,
-              target,
-              maxLimit,
-              comment: queueComment,
-              placeBefore: "0",
-            });
-            throttled++;
           }
-          const localAttributes = [
-            { attribute: "Tenvik-Local-Queue", value: String(localThrottleKbps) },
-          ];
-          const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
-          if (!recordedAttributes || !sameAttributes(recordedAttributes, localAttributes)) {
-            await recordThrottle(
-              ctx.tenantId,
-              subscription.id,
-              localAttributes,
-              new Date(),
-            );
+
+          // Do not remove old or stale queues until every current IP target
+          // on this router has been successfully written.
+          const expectedComments = new Set(planned.map((item) => item.comment));
+          for (const queue of managed) {
+            if (expectedComments.has(queue.comment ?? "") || !queue.name) continue;
+            await client.removeSimpleQueue(queue.name);
+            restored++;
           }
           appliedToLiveSession = true;
-        } else if (isManaged) {
-          await client.removeSimpleQueue(queueName);
+        } else {
+          // The subscriber is under cap or has no live session on this
+          // router. Remove only queues with this tenant/subscriber marker.
+          for (const queue of managed) {
+            if (!queue.name) continue;
+            await client.removeSimpleQueue(queue.name);
+            restored++;
+          }
+        }
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername} on ${resolved.router.name}: ${message(error)}`,
+        );
+        failed++;
+        writesSucceeded = false;
+      } finally {
+        client.close();
+      }
+    }
+
+    if (exceeded && liveSessions.length > 0 && appliedToLiveSession && writesSucceeded) {
+      try {
+        const localAttributes = [
+          { attribute: "Tenvik-Local-Queue", value: String(decision.throttleKbps) },
+        ];
+        const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
+        if (!recordedAttributes || !sameAttributes(recordedAttributes, localAttributes)) {
+          await recordThrottle(
+            ctx.tenantId,
+            subscription.id,
+            localAttributes,
+            new Date(),
+          );
+        }
+      } catch (error) {
+        problems.push(
+          `${subscription.radiusUsername}: could not record the applied local throttle (${message(error)})`,
+        );
+        failed++;
+      }
+    } else if ((!exceeded || liveSessions.length === 0) && writesSucceeded) {
+      try {
+        const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
+        if (recordedAttributes?.some((item) => item.attribute === "Tenvik-Local-Queue")) {
           await recordThrottle(
             ctx.tenantId,
             subscription.id,
@@ -959,21 +1034,13 @@ async function enforceLocalAuthFairUse(
             ),
             new Date(),
           );
-          restored++;
         }
       } catch (error) {
         problems.push(
-          `${subscription.radiusUsername} on ${resolved.router.name}: ${message(error)}`,
+          `${subscription.radiusUsername}: could not record the restored plan speed (${message(error)})`,
         );
         failed++;
-      } finally {
-        client.close();
       }
-    }
-
-    if (exceeded && liveSessions.length > 0 && !appliedToLiveSession && liveByRouter.size === 0) {
-      problems.push(`${subscription.radiusUsername}: live session has no valid IP/router identity; no throttle was applied`);
-      failed++;
     }
   }
 
@@ -997,8 +1064,8 @@ async function enforceLocalAuthFairUse(
       for (const queue of queues) {
         const comment = queue.comment ?? "";
         if (!comment.startsWith(orphanPrefix)) continue;
-        const owner = comment.slice(orphanPrefix.length);
-        if (activeUsernames.has(owner) || !queue.name) continue;
+        const owner = localFupQueueOwner(comment, ctx.tenantId);
+        if (!owner || activeUsernames.has(owner) || !queue.name) continue;
         await client.removeSimpleQueue(queue.name);
         restored++;
       }
