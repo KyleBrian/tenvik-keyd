@@ -5,8 +5,11 @@ import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
+import { encryptSecret, secretContext } from "@/lib/crypto";
 import {
   makeUniqueCodes,
+  hashVoucherCode,
+  voucherRadiusUsername,
   resolveVoucherPlan,
   voucherExpiry,
   MAX_VOUCHER_BATCH,
@@ -81,12 +84,22 @@ export async function POST(req: Request) {
   const existing = await withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
       where: { tenantId },
-      select: { code: true },
+      select: { id: true, code: true, codeEncrypted: true },
     }),
   );
-  const taken = new Set(existing.map((v) => v.code.replace(/[^A-Z0-9]/gi, "").toUpperCase()));
+  const taken = new Set(
+    existing.map((voucher) =>
+      voucher.codeEncrypted
+        ? voucher.code
+        : hashVoucherCode(tenantId, voucher.code),
+    ),
+  );
 
-  const codes = await makeUniqueCodes(taken, input.quantity);
+  const codes = await makeUniqueCodes(
+    taken,
+    input.quantity,
+    (code) => hashVoucherCode(tenantId, code),
+  );
   if (codes.length < input.quantity) {
     return json(
       { error: "could not make that many unique codes" },
@@ -95,19 +108,25 @@ export async function POST(req: Request) {
   }
 
   // Allocate stable IDs before createMany so print/export can target this batch.
-  const vouchers = codes.map((code) => ({
-    id: randomUUID(),
+  const vouchers = codes.map((plainCode) => {
+    const id = randomUUID();
+    return {
+    id,
     tenantId,
     batchId,
-    code,
+    code: hashVoucherCode(tenantId, plainCode),
+    codeEncrypted: encryptSecret(plainCode, {
+      context: secretContext(`${tenantId}:${id}`, "voucher_code"),
+    }),
     planId: plan.id,
-    radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
+    radiusUsername: voucherRadiusUsername(plainCode),
     priceMinor,
     currency: "KES",
     status: "unused",
     expiresAt,
     accessType: input.accessType,
-  }));
+  };
+  });
 
   await withTenant(tenantId, async (tx) => {
     await tx.voucherBatch.create({
