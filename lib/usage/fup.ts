@@ -79,7 +79,7 @@ export interface FupDecision {
   /** True only when used > cap and the cap is not unlimited. */
   exceeded: boolean;
   /** "none" while the subscriber is within their allowance. */
-  action: "none" | "throttle" | "notify_only";
+  action: "none" | "throttle" | "monitor_only";
   usedBytes: bigint;
   capBytes: bigint;
   /** How far over the cap the subscriber is. Zero when not exceeded. */
@@ -307,16 +307,16 @@ export function evaluateFup(input: {
     };
   }
 
-  if (input.fairUseAction === "notify_only") {
+  if (input.fairUseAction === "monitor_only") {
     return {
       exceeded: true,
-      action: "notify_only",
+      action: "monitor_only",
       usedBytes,
       capBytes,
       overBytes,
       throttleKbps,
       attributes: [],
-      reason: `Over the cap by ${overBytes} bytes — notification-only policy; service speed is unchanged.`,
+      reason: `Over the cap by ${overBytes} bytes — monitor-only policy; service speed is unchanged.`,
     };
   }
 

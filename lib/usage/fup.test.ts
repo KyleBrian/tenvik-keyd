@@ -40,15 +40,15 @@ test("package access scope excludes the other access type", () => {
   assert.match(decision.reason, /does not apply fair use/);
 });
 
-test("notification-only policy does not generate enforcement attributes", () => {
+test("monitor-only policy does not generate enforcement attributes", () => {
   const decision = evaluateFup({
     ...base,
     fairUseEnabled: true,
     fairUseAccess: "both",
-    fairUseAction: "notify_only",
+    fairUseAction: "monitor_only",
   });
   assert.equal(decision.exceeded, true);
-  assert.equal(decision.action, "notify_only");
+  assert.equal(decision.action, "monitor_only");
   assert.deepEqual(decision.attributes, []);
 });
 

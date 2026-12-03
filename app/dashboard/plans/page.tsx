@@ -101,7 +101,7 @@ export default async function PlansPage() {
                       : "Unlimited"}
                     <div className="text-[10px] text-zinc-500">
                       {p.fairUseEnabled
-                        ? `${p.fairUseAccess} · ${p.fairUseAction === "notify_only" ? "notify only" : "throttle"}`
+                        ? `${p.fairUseAccess} · ${p.fairUseAction === "monitor_only" ? "monitor only" : "throttle"}`
                         : "enforcement off"}
                     </div>
                   </td>

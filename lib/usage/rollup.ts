@@ -35,6 +35,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import { advancePeriod } from "@/lib/billing/proration";
 import {
   allocateCounterHistory,
   type CounterSample,
@@ -94,6 +95,33 @@ export interface SubscriptionWindow {
   subscriptionId: string;
   username: string;
   periods: UsagePeriod[];
+}
+
+/**
+ * Resolve the preceding usage window from the subscription's real billing
+ * anchor. Month lengths vary, so subtracting the current period's millisecond
+ * span is wrong for cycles anchored on the 29th, 30th or 31st.
+ */
+export function previousUsagePeriod(input: {
+  cycleAnchor: Date;
+  currentPeriodStart: Date;
+  accessType: string;
+  validityDays: number;
+}): UsagePeriod {
+  if (input.accessType === "hotspot") {
+    const days = Math.max(1, input.validityDays);
+    return {
+      periodStart: new Date(input.currentPeriodStart.getTime() - days * 24 * 60 * 60 * 1000),
+      periodEnd: input.currentPeriodStart,
+    };
+  }
+
+  const previous = advancePeriod(
+    input.cycleAnchor,
+    "month",
+    new Date(input.currentPeriodStart.getTime() - 1),
+  );
+  return { periodStart: previous.start, periodEnd: previous.end };
 }
 
 /** What an ingest decided to write. */

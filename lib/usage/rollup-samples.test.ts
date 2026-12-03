@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { normaliseAccountingRow, planCounterSampleRollups } from "./rollup";
+import { normaliseAccountingRow, planCounterSampleRollups, previousUsagePeriod } from "./rollup";
 import type { CounterSample } from "./counter-samples";
 
 const periodStart = new Date("2026-01-01T00:00:00Z");

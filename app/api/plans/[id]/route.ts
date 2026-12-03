@@ -116,7 +116,7 @@ export async function POST(
   if (!["both", "hotspot", "pppoe", "none"].includes(fairUseAccess)) {
     return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
   }
-  if (!["throttle", "notify_only"].includes(fairUseAction)) {
+  if (!["throttle", "monitor_only"].includes(fairUseAction)) {
     return json({ error: "Choose a supported fair-use action." }, { status: 400 });
   }
   if (fairUseThrottleKbps !== null &&

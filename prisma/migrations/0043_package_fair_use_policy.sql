@@ -14,7 +14,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plans_fair_use_action_check') THEN
     ALTER TABLE plans ADD CONSTRAINT plans_fair_use_action_check
-      CHECK (fair_use_action IN ('throttle', 'notify_only'));
+      CHECK (fair_use_action IN ('throttle', 'monitor_only'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plans_fair_use_throttle_positive_check') THEN
     ALTER TABLE plans ADD CONSTRAINT plans_fair_use_throttle_positive_check
