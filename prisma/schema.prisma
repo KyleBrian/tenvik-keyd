@@ -384,7 +384,13 @@ model Plan {
   fairUseThrottleKbps   Int?    @map("fair_use_throttle_kbps")
   radiusGroup           String  @map("radius_group")
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
-  sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
+  sessionTimeoutSeconds Int @default(3600) @map("session_timeout_seconds")
+  // Cumulative connected time across sessions; zero means unlimited.
+  onlineTimeLimitSeconds Int @default(0) @map("online_time_limit_seconds")
+  // Simultaneous HotSpot logins using the same voucher/account.
+  maxDevices Int @default(1) @map("max_devices")
+  // Hard HotSpot traffic quota; separate from the fair-use throttle allowance.
+  hotspotDataLimitBytes BigInt @default(0) @map("hotspot_data_limit_bytes")
   // How long a prepaid hotspot package lasts after activation.
   validityDays Int @default(1) @map("validity_days")
 
