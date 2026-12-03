@@ -108,7 +108,7 @@ export default async function HotspotPortalPage() {
             Phone-only account recovery is not enabled yet. Ownership must be
             verified before an existing service can be restored by phone
             number; customers can use a voucher, buy a new package, or contact
-            the provider's support team.
+            the provider&apos;s support team.
           </p>
           <p className="mt-3 text-xs text-zinc-500">
             On a router with mac-cookie switched on, a customer who comes back
