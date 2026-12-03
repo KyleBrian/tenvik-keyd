@@ -121,7 +121,7 @@ export default async function PlansPage() {
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
                     {p.isHotspot && p.hotspotDataLimitBytes > 0n
-                      ? `${Number(p.hotspotDataLimitBytes / (1024n * 1024n * 1024n))} GB`
+                      ? `${(Number(p.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB`
                       : "—"}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
