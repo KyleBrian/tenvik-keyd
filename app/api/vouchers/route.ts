@@ -29,6 +29,7 @@ import {
 
 const Body = z.object({
   planId: z.string().uuid(),
+  batchName: z.string().trim().min(1).max(80).optional(),
   quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
   priceMinor: z.string().optional(),
   validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]), // code expiry, not service duration
@@ -70,7 +71,12 @@ export async function POST(req: Request) {
     priceMinor = parsedPrice;
   }
 
-  const expiresAt = voucherExpiry(new Date(), input.validityDays as VoucherValidityDays);
+  const now = new Date();
+  const expiresAt = voucherExpiry(now, input.validityDays as VoucherValidityDays);
+  const batchId = randomUUID();
+  const batchName =
+    input.batchName ||
+    `${plan.name} · ${now.toISOString().slice(0, 16).replace("T", " ")}`;
 
   const existing = await withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
@@ -92,6 +98,7 @@ export async function POST(req: Request) {
   const vouchers = codes.map((code) => ({
     id: randomUUID(),
     tenantId,
+    batchId,
     code,
     planId: plan.id,
     radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
@@ -102,9 +109,22 @@ export async function POST(req: Request) {
     accessType: input.accessType,
   }));
 
-  await withTenant(tenantId, (tx) =>
-    tx.voucher.createMany({ data: vouchers }),
-  );
+  await withTenant(tenantId, async (tx) => {
+    await tx.voucherBatch.create({
+      data: {
+        id: batchId,
+        tenantId,
+        planId: plan.id,
+        name: batchName,
+        quantity: input.quantity,
+        priceMinor,
+        currency: "KES",
+        accessType: input.accessType,
+        redeemByExpiresAt: expiresAt,
+      },
+    });
+    await tx.voucher.createMany({ data: vouchers });
+  });
 
   // A batch of codes is money on a shelf. The log says how much was made,
   // for what plan, at what price — so the counter can be reconciled with
@@ -116,6 +136,8 @@ export async function POST(req: Request) {
     plan.id,
     {
       after: {
+        batchId,
+        batchName,
         quantity: input.quantity,
         planId: plan.id,
         planName: plan.name,
@@ -129,6 +151,8 @@ export async function POST(req: Request) {
 
   return json({
     ok: true,
+    batchId,
+    batchName,
     plan: { id: plan.id, name: plan.name },
     priceMinor: priceMinor.toString(),
     expiresAt: expiresAt.toISOString(),
