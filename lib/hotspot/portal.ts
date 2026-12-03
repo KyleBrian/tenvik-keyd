@@ -94,6 +94,10 @@ export interface HotspotPackage {
   uploadKbps: number;
   dataCapBytes: bigint;
   validityDays: number;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: bigint;
 }
 
 /**
