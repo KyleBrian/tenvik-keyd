@@ -58,6 +58,7 @@ import {
   type MergedDevice,
 } from "./identity";
 import { expandRange } from "../discover";
+import { reconcileStaleDiscoveryDevices } from "./staleness";
 
 /** What a discovery run is aimed at. */
 export type DiscoveryScopeKind = "seed" | "site" | "subnet";
@@ -718,25 +719,23 @@ export async function runDiscovery(
       );
     }
 
-    // A device that was found before and was not found now is not gone —
-    // it is just not answering. It is marked, not deleted, because
-    // deleting it would throw away the record of what was there.
-    if (touched.length > 0) {
-      await withTenant(tenantId, (tx) =>
-        tx.discoveredDevice.updateMany({
-          where: {
-            tenantId,
-            id: { notIn: touched },
-            status: { in: ["discovered", "unsupported"] },
-          },
-          data: {
-            status: "unreachable",
-            statusReason:
-              "the device was not seen in the latest discovery — it may be off, or it may be on a network this run did not reach",
-          },
-        }),
-      );
-    }
+    // Only a complete site run can reconcile site reachability. A seed
+    // sees one router's neighbourhood, while a subnet sweep only identifies
+    // MikroTik management services and cannot declare other device types
+    // offline just because they were not recognised.
+    await reconcileStaleDiscoveryDevices(
+      {
+        tenantId,
+        scope: request.scope,
+        siteId: inferredSiteId,
+        touchedIds: touched,
+        outcomes,
+      },
+      (args) =>
+        withTenant(tenantId, (tx) =>
+          tx.discoveredDevice.updateMany(args),
+        ),
+    );
 
     const failedCollectors = outcomes.filter((o) => !o.ok);
     const status: DiscoveryRunResult["status"] =

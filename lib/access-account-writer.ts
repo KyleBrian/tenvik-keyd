@@ -26,9 +26,10 @@
 import { withTenant } from "@/lib/db";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
-import { limitForPlan } from "@/lib/network/accounts";
 import { resolveRouter } from "@/lib/network/router-target";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { writeAccount } from "@/lib/radius/router-writer";
 import { suspendSubscriptionInRadius } from "@/lib/radius/sync";
 import { resolveProvisioningTarget } from "@/lib/radius/target";
 import { audit, type AuditContext } from "@/lib/audit";
@@ -75,13 +76,22 @@ async function loadSubject(
   customerName: string;
   accountNumber: string;
   status: string;
+  profile: string;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
       include: {
         customer: { select: { fullName: true, accountNumber: true } },
-        plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
+        plan: {
+          select: {
+            name: true,
+            downloadKbps: true,
+            uploadKbps: true,
+            radiusGroup: true,
+            slug: true,
+          },
+        },
       },
     });
 
@@ -98,6 +108,7 @@ async function loadSubject(
       customerName: subscription.customer?.fullName ?? "Unassigned",
       accountNumber: subscription.customer?.accountNumber ?? "—",
       status: subscription.status,
+      profile: profileNameFor(subscription.plan),
     };
   });
 }
@@ -114,6 +125,7 @@ async function loadSubject(
 export async function provisionAccessAccount(
   tenantId: string,
   subscriptionId: string,
+  routerId?: string | null,
 ): Promise<{ ok: boolean; detail: string }> {
   const handler = getJobHandler("provision_subscription");
 
@@ -128,7 +140,7 @@ export async function provisionAccessAccount(
     jobId: `inline:${subscriptionId}`,
     kind: "provision_subscription",
     tenantId,
-    payload: { subscriptionId },
+    payload: { subscriptionId, ...(routerId ? { routerId } : {}) },
     attempts: 1,
   });
 
@@ -171,8 +183,9 @@ async function applyToRouters(params: {
   accessType: string;
   /** The password, when there is one to write. */
   password: string | null;
-  limits: { limitUp: string; limitDown: string };
   mode: "create" | "disable" | "enable" | "remove";
+  profile: string;
+  enabled?: boolean;
 }): Promise<string[]> {
   const notes: string[] = [];
 
@@ -208,22 +221,17 @@ async function applyToRouters(params: {
       const path = isHotspot ? "/ip/hotspot/user" : "/ppp/secret";
 
       if (params.mode === "create") {
-        const existing = await client.command([`${path}/print`]);
-        if (existing.some((row) => row["name"] === params.username)) {
-          notes.push(`${resolved.router.name}: the account was already on it`);
-          continue;
-        }
-        if (isHotspot) {
-          await client.addHotspotUser({
-            name: params.username,
-            password: params.password ?? "",
-            limitUp: params.limits.limitUp,
-            limitDown: params.limits.limitDown,
-          });
-        } else {
-          await client.addPppSecret({ name: params.username, password: params.password ?? "" });
-        }
-        notes.push(`${resolved.router.name}: the account was written to it`);
+        const result = await writeAccount(client, {
+          username: params.username,
+          password: params.password,
+          kind: isHotspot ? "hotspot" : "pppoe",
+          profile: params.profile,
+          rateLimit: null,
+          enabled: params.enabled,
+        });
+        notes.push(
+          `${resolved.router.name}: ${result.ok ? result.detail : result.reason ?? "the account could not be written"}`,
+        );
         continue;
       }
 
@@ -350,11 +358,18 @@ export async function createAccessAccount(params: {
       create: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: params.subscriptionId },
+        payload: {
+          subscriptionId: params.subscriptionId,
+          ...(params.routerId ? { routerId: params.routerId } : {}),
+        },
         idempotencyKey: `provision:${params.subscriptionId}`,
         tenantId: params.tenantId,
       },
       update: {
+        payload: {
+          subscriptionId: params.subscriptionId,
+          ...(params.routerId ? { routerId: params.routerId } : {}),
+        },
         status: "pending",
         runAt: new Date(),
         attempts: 0,
@@ -380,6 +395,7 @@ export async function createAccessAccount(params: {
   const provision = await provisionAccessAccount(
     params.tenantId,
     params.subscriptionId,
+    params.routerId,
   );
 
   const routers = await applyToRouters({
@@ -388,11 +404,9 @@ export async function createAccessAccount(params: {
     username,
     accessType: params.accessType,
     password: params.password,
-    limits: limitForPlan(
-      subject.downloadKbps,
-      subject.uploadKbps,
-    ),
     mode: "create",
+    profile: subject.profile,
+    enabled: subject.status === "active" || subject.status === "grace",
   });
 
   return {
@@ -449,11 +463,18 @@ export async function resetAccessPassword(params: {
       create: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: params.subscriptionId },
+        payload: {
+          subscriptionId: params.subscriptionId,
+          ...(params.routerId ? { routerId: params.routerId } : {}),
+        },
         idempotencyKey: `provision:${params.subscriptionId}`,
         tenantId: params.tenantId,
       },
       update: {
+        payload: {
+          subscriptionId: params.subscriptionId,
+          ...(params.routerId ? { routerId: params.routerId } : {}),
+        },
         status: "pending",
         runAt: new Date(),
         attempts: 0,
@@ -473,6 +494,7 @@ export async function resetAccessPassword(params: {
   const provision = await provisionAccessAccount(
     params.tenantId,
     params.subscriptionId,
+    params.routerId,
   );
 
   const routers = await applyToRouters({
@@ -481,8 +503,8 @@ export async function resetAccessPassword(params: {
     username: subject.username,
     accessType: subject.accessType,
     password,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
-    mode: "enable",
+    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
+    profile: subject.profile,
   });
 
   return {
@@ -531,8 +553,8 @@ export async function disableAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "disable",
+    profile: subject.profile,
   });
 
   await audit(
@@ -570,6 +592,14 @@ export async function enableAccessAccount(params: {
     return { ok: false, detail: "That account is not on your account.", routers: [] };
   }
 
+  if (subject.status !== "active" && subject.status !== "grace") {
+    return {
+      ok: false,
+      detail: "This subscription is not in service. Reinstate it before enabling network access.",
+      routers: [],
+    };
+  }
+
   const provision = await provisionAccessAccount(
     params.tenantId,
     params.subscriptionId,
@@ -581,8 +611,8 @@ export async function enableAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "enable",
+    profile: subject.profile,
   });
 
   await audit(
@@ -628,8 +658,8 @@ export async function reprovisionAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
-    mode: "enable",
+    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
+    profile: subject.profile,
   });
 
   await audit(
@@ -681,8 +711,8 @@ export async function deleteAccessAccount(params: {
     username: subject.username,
     accessType: subject.accessType,
     password: null,
-    limits: limitForPlan(subject.downloadKbps, subject.uploadKbps),
     mode: "remove",
+    profile: subject.profile,
   });
 
   /**

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { advancePeriod } from "@/lib/billing/proration";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import {
@@ -13,7 +15,6 @@ import {
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { limitForPlan } from "@/lib/network/accounts";
 
 /**
  * Redeem a voucher.
@@ -112,7 +113,9 @@ export async function POST(req: Request) {
       },
     });
 
-    const { start, end } = advancePeriod(now, "month");
+    const { start, end } = found.accessType === "hotspot"
+      ? hotspotAccessPeriod(now, found.plan.validityDays)
+      : advancePeriod(now, "month");
 
     const subscription = await tx.subscription.create({
       data: {
@@ -184,11 +187,6 @@ export async function POST(req: Request) {
       try {
         await client.login();
 
-        const limits = limitForPlan(
-          found.plan.downloadKbps,
-          found.plan.uploadKbps,
-        );
-
         const existing = await client.command([
           found.accessType === "hotspot"
             ? "/ip/hotspot/user/print"
@@ -201,11 +199,14 @@ export async function POST(req: Request) {
             await client.addHotspotUser({
               name: radiusUsername,
               password,
-              limitUp: limits.limitUp,
-              limitDown: limits.limitDown,
+              profile: profileNameFor(found.plan),
             });
           } else {
-            await client.addPppSecret({ name: radiusUsername, password });
+            await client.addPppSecret({
+              name: radiusUsername,
+              password,
+              profile: profileNameFor(found.plan),
+            });
           }
         }
 

@@ -7,7 +7,6 @@ on:
         description: "Android version (for example, 1.0.0)"
         required: true
         type: string
-        default: "1.0.3"
 
   pull_request:
     branches: [main]
@@ -168,6 +167,7 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -196,6 +196,21 @@ jobs:
               RELEASE_TAG="$GITHUB_REF_NAME"
             else
               echo "Release tag must follow android-vMAJOR.MINOR.PATCH." >&2
+              exit 1
+            fi
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG_STATUS="$(curl -sS -o /dev/null -w "%{http_code}" \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+            if [ "$TAG_STATUS" = "200" ]; then
+              echo "Android release tag $RELEASE_TAG already exists; refusing to overwrite an existing release." >&2
+              exit 1
+            fi
+            if [ "$TAG_STATUS" != "404" ]; then
+              echo "Unable to verify whether Android release tag $RELEASE_TAG already exists (HTTP $TAG_STATUS)." >&2
               exit 1
             fi
           fi

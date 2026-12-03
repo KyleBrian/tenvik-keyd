@@ -193,7 +193,7 @@ const STEPS = [
   {
     n: "1",
     title: "Create the account",
-    body: "Your organisation, your administrator, your chart of accounts and five starter packages are created in one go. You land on the network page, because without a router there is nothing else to do.",
+    body: "Your organisation, administrator and chart of accounts are created. Your service catalogue starts empty so you can add the packages and prices you actually sell. You land on the network page, because without a router there is nothing else to do.",
     check: "You are signed in, and the console opens on MikroTik and RADIUS.",
   },
   {

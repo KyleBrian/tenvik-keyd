@@ -67,6 +67,8 @@ export interface CollectorOutcome {
   source: DiscoverySource;
   ok: boolean;
   observations: DeviceObservation[];
+  /** Hosts with at least one scanned TCP port responding during a subnet sweep. */
+  reachableHosts?: string[];
   /** A sentence about what happened. Shown to the operator. */
   detail: string;
   error: string | null;
@@ -685,6 +687,7 @@ export async function collectSubnetSweep(options: {
       source: "scan",
       ok: true,
       observations,
+      reachableHosts: result.reachableHosts,
       detail:
         result.routers.length === 0
           ? `nothing on ${result.range} answered as a MikroTik (${result.hostsChecked} addresses checked)`

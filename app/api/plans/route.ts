@@ -4,6 +4,7 @@ import { apiPermission, apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { audit, auditContext } from "@/lib/audit";
 import { groupNameFor, uniqueSlug } from "@/lib/plans/naming";
+import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
 
 export async function GET() {
   const session = await apiStaff();
@@ -77,11 +78,35 @@ export async function POST(req: Request) {
       ? BigInt(Math.round(dataCapGb)) * 1024n * 1024n * 1024n
       : 0n;
 
-  const validityDays = Number(text("validityDays"));
-  const sessionTimeoutSeconds =
-    Number.isFinite(validityDays) && validityDays > 0
-      ? Math.round(validityDays) * 86_400
-      : 3600;
+  const rawValidityDays = text("validityDays");
+  const validityDays = rawValidityDays
+    ? Number(rawValidityDays)
+    : DEFAULT_PLAN_DEFAULTS.defaultValidityDays;
+  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 3650) {
+    return json(
+      { error: "Hotspot access validity must be a whole number of days from 1 to 3650." },
+      { status: 400 },
+    );
+  }
+
+  const fairUseAccess = text("fairUseAccess") || "both";
+  const fairUseAction = text("fairUseAction") || "throttle";
+  const fairUseThrottleRaw = text("fairUseThrottleKbps");
+  const fairUseThrottleKbps = fairUseThrottleRaw ? Number(fairUseThrottleRaw) : null;
+  if (!["both", "hotspot", "pppoe", "none"].includes(fairUseAccess)) {
+    return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
+  }
+  if (!["throttle", "monitor_only"].includes(fairUseAction)) {
+    return json({ error: "Choose a supported fair-use action." }, { status: 400 });
+  }
+  if (fairUseThrottleKbps !== null &&
+      (!Number.isInteger(fairUseThrottleKbps) || fairUseThrottleKbps <= 0)) {
+    return json({ error: "A custom fair-use speed must be a positive whole number of kbps." }, { status: 400 });
+  }
+
+  // RouterOS session-timeout / PPP idle-timeout is a separate control.
+  // It must not be derived from the package's prepaid access duration.
+  const sessionTimeoutSeconds = 3600;
 
   const requestedGroup = text("radiusGroup");
   const group =
@@ -103,9 +128,14 @@ export async function POST(req: Request) {
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
+        fairUseEnabled: form.get("fairUseEnabled") === "on",
+        fairUseAccess,
+        fairUseAction,
+        fairUseThrottleKbps,
         radiusGroup: group,
         radiusVendor: "mikrotik",
         sessionTimeoutSeconds,
+        validityDays,
         isHotspot: form.get("isHotspot") === "on",
       },
     }),
@@ -125,6 +155,11 @@ export async function POST(req: Request) {
         uploadKbps: plan.uploadKbps,
         radiusGroup: plan.radiusGroup,
         isHotspot: plan.isHotspot,
+        validityDays: plan.validityDays,
+        fairUseEnabled: plan.fairUseEnabled,
+        fairUseAccess: plan.fairUseAccess,
+        fairUseAction: plan.fairUseAction,
+        fairUseThrottleKbps: plan.fairUseThrottleKbps,
       },
     },
   );

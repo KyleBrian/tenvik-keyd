@@ -48,15 +48,10 @@ import {
   normaliseVoucherCode,
   voucherAccountName,
 } from "@/lib/billing/vouchers";
-import { resolveRouter } from "@/lib/network/router-target";
-import { RouterOsClient } from "@/lib/network/routeros";
-import { limitForPlan } from "@/lib/network/accounts";
+import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
-import { advancePeriod } from "@/lib/billing/proration";
+import { hotspotAccessPeriod, prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
-
-/** How long a hotspot packet lasts, in hours. */
-export const HOTSPOT_PACKET_HOURS = 24;
 
 /** What the portal looks like. Held in the operator's own settings. */
 export interface HotspotBranding {
@@ -96,6 +91,7 @@ export interface HotspotPackage {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes: bigint;
+  validityDays: number;
 }
 
 /**
@@ -147,6 +143,7 @@ export async function hotspotPackages(
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
+        validityDays: true,
       },
       orderBy: { priceMinor: "asc" },
     }),
@@ -258,102 +255,6 @@ export interface HotspotAccess {
  * not fatal: the sale has already been made, and the platform's records are
  * right whether or not the router answered.
  */
-export async function writeHotspotAccount(
-  tenantId: string,
-  accessType: "hotspot" | "pppoe",
-  username: string,
-  password: string,
-  limits: { limitUp: string; limitDown: string },
-  routerId?: string | null,
-): Promise<{ ok: boolean; error?: string }> {
-  const routers = routerId
-    ? await resolveRouter(tenantId, routerId).then((r) =>
-        r.ok
-          ? [
-              {
-                id: r.router.id,
-                host: r.router.host,
-                username: r.router.username,
-                password: r.router.password,
-              },
-            ]
-          : [],
-      )
-    : await withTenant(tenantId, (tx) =>
-        tx.nasDevice.findMany({
-          where: { tenantId, isActive: true },
-          select: {
-            id: true,
-            nasName: true,
-            ipAddress: true,
-            routerUsername: true,
-            routerPassword: true,
-          },
-        }),
-      ).then((rows) =>
-        rows.map((row) => ({
-          id: row.id,
-          host: row.ipAddress ?? row.nasName,
-          username: row.routerUsername ?? process.env.ROUTEROS_USER ?? "admin",
-          password: row.routerPassword
-            ? readCredential(tenantId, "router_password", row.routerPassword)
-            : (process.env.ROUTEROS_PASSWORD ?? ""),
-        })),
-      );
-
-  if (routers.length === 0) {
-    return { ok: false, error: "no router is registered for this operator" };
-  }
-
-  let lastError: string | null = null;
-
-  for (const router of routers) {
-    const usernameForRouter = router.username;
-    const passwordForRouter = router.password;
-    if (!passwordForRouter) {
-      lastError = "the RouterOS password for this router is not set";
-      continue;
-    }
-
-    const client = new RouterOsClient({
-      host: router.host,
-      username: usernameForRouter,
-      password: passwordForRouter,
-      timeoutMs: 8000,
-    });
-
-    try {
-      await client.login();
-      const existing = await client.command(
-        accessType === "hotspot"
-          ? ["/ip/hotspot/user/print"]
-          : ["/ppp/secret/print"],
-      );
-      const already = existing.some((r) => r["name"] === username);
-
-      if (!already) {
-        if (accessType === "hotspot") {
-          await client.addHotspotUser({
-            name: username,
-            password,
-            limitUp: limits.limitUp,
-            limitDown: limits.limitDown,
-          });
-        } else {
-          await client.addPppSecret({ name: username, password });
-        }
-      }
-      return { ok: true };
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    } finally {
-      client.close();
-    }
-  }
-
-  return { ok: false, error: lastError ?? "the router refused the account" };
-}
-
 /**
  * Give a customer access, from a package they paid for.
  *
@@ -388,7 +289,6 @@ export async function grantHotspotAccess(options: {
   routerId?: string | null;
   /** The account name, for a voucher. Derived from the code when absent. */
   username?: string;
-  validityHours?: number;
 }): Promise<GrantOutcome | HotspotAccess> {
   const { tenantId, phone, planId } = options;
   const digits = normalisePhone(phone).replace(/\D/g, "");
@@ -404,7 +304,7 @@ export async function grantHotspotAccess(options: {
     tenantId,
     async (tx): Promise<GrantOutcome> => {
     const plan = await tx.plan.findFirst({
-      where: { id: planId, tenantId, isActive: true },
+      where: { id: planId, tenantId, isActive: true, isHotspot: true },
       select: {
         id: true,
         name: true,
@@ -412,6 +312,7 @@ export async function grantHotspotAccess(options: {
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
+        validityDays: true,
       },
     });
     if (!plan) return { ok: false, error: "that package is not available" };
@@ -436,7 +337,7 @@ export async function grantHotspotAccess(options: {
 
     // A hotspot packet is a day, not a month. The period is anchored on the
     // purchase so the expiry is exactly what was sold.
-    const expiry = new Date(now.getTime() + (options.validityHours ?? HOTSPOT_PACKET_HOURS) * 60 * 60 * 1000);
+    const expiry = hotspotAccessPeriod(now, plan.validityDays).end;
 
     const subscription = await tx.subscription.create({
       data: {
@@ -463,7 +364,7 @@ export async function grantHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: subscription.id },
+        payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
         idempotencyKey: `provision:${subscription.id}`,
         tenantId,
       },
@@ -475,18 +376,11 @@ export async function grantHotspotAccess(options: {
 
   if (!result.ok) return result;
 
-  const limits = limitForPlan(result.plan.downloadKbps, result.plan.uploadKbps);
-  const router = await writeHotspotAccount(
-    tenantId,
-    "hotspot",
-    username,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
-    username,
+    username: synced.username ?? username,
     password,
     planName: result.plan.name,
     expiresAt: result.expiry,
@@ -530,7 +424,12 @@ export async function restoreHotspotAccess(options: {
   const context = await withTenant(tenantId, async (tx) => {
     // The payment. A settled payment, for this customer, most recent first.
     const payment = await tx.paymentIntent.findFirst({
-      where: { tenantId, customerId: customer.id, status: "success" },
+      where: {
+        tenantId,
+        customerId: customer.id,
+        status: "success",
+        subscription: { is: { accessType: "hotspot" } },
+      },
       orderBy: { settledAt: "desc" },
       select: {
         id: true,
@@ -541,18 +440,24 @@ export async function restoreHotspotAccess(options: {
       },
     });
 
-    const subscription = await tx.subscription.findFirst({
-      where: { tenantId, customerId: customer.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        status: true,
-        radiusUsername: true,
-        radiusPassword: true,
-        currentPeriodEnd: true,
-        plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
-      },
-    });
+    const subscription = payment?.subscriptionId
+      ? await tx.subscription.findFirst({
+          where: {
+            id: payment.subscriptionId,
+            tenantId,
+            customerId: customer.id,
+            accessType: "hotspot",
+          },
+          select: {
+            id: true,
+            status: true,
+            radiusUsername: true,
+            radiusPassword: true,
+            currentPeriodEnd: true,
+            plan: { select: { name: true, downloadKbps: true, uploadKbps: true } },
+          },
+        })
+      : null;
 
     return { payment, subscription };
   });
@@ -563,12 +468,8 @@ export async function restoreHotspotAccess(options: {
   if (!context.payment) {
     return { error: "no payment has been received for that number yet" };
   }
-  if (
-    context.payment.settledAt &&
-    context.payment.settledAt.getTime() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000 <
-      Date.now()
-  ) {
-    return { error: "that payment has expired — buy a new packet to connect" };
+  if (context.subscription.currentPeriodEnd.getTime() <= Date.now()) {
+    return { error: "that package has expired — buy a new packet to connect" };
   }
 
   // The service is turned back on, and a fresh password is issued, because
@@ -582,9 +483,6 @@ export async function restoreHotspotAccess(options: {
         status: "active",
         endedAt: null,
         radiusPassword: encryptCredential(tenantId, "radius_password", password),
-        currentPeriodEnd: new Date(
-          Date.now() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000,
-        ),
       },
     });
 
@@ -592,32 +490,22 @@ export async function restoreHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: context.subscription!.id },
+        payload: { subscriptionId: context.subscription!.id, routerId: options.routerId ?? null },
         idempotencyKey: `provision:${context.subscription!.id}:restore:${Date.now()}`,
         tenantId,
       },
     });
   });
 
-  const limits = limitForPlan(
-    context.subscription.plan.downloadKbps,
-    context.subscription.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenantId,
-    "hotspot",
-    context.subscription.radiusUsername,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, context.subscription.id, options.routerId);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     restored: true,
-    username: context.subscription.radiusUsername,
+    username: synced.username ?? context.subscription.radiusUsername,
     password,
     planName: context.subscription.plan.name,
-    expiresAt: new Date(Date.now() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000),
+    expiresAt: context.subscription.currentPeriodEnd,
     subscriptionId: context.subscription.id,
     customerId: customer.id,
     router,
@@ -847,7 +735,7 @@ export async function redeemVoucherAccess(options: {
   const username = voucherAccountName(found.code);
   const password = generateRadiusPassword();
   const now = new Date();
-  const { start, end } = advancePeriod(now, "month");
+  const { start, end } = prepaidAccessPeriod(now, found.plan.validityDays);
 
   const result = await withTenant(
     tenantId,
@@ -864,6 +752,7 @@ export async function redeemVoucherAccess(options: {
             downloadKbps: number;
             uploadKbps: number;
             dataCapBytes: bigint;
+            validityDays: number;
           };
         }
     > => {
@@ -927,7 +816,7 @@ export async function redeemVoucherAccess(options: {
         data: {
           id: crypto.randomUUID(),
           kind: "provision_subscription",
-          payload: { subscriptionId: subscription.id },
+          payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
           idempotencyKey: `provision:${subscription.id}`,
           tenantId,
         },
@@ -967,22 +856,12 @@ export async function redeemVoucherAccess(options: {
 
   // The router account, outside the transaction on purpose: a router that
   // cannot be reached must not roll back a sale that has already been made.
-  const limits = limitForPlan(
-    result.plan.downloadKbps,
-    result.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenantId,
-    found.accessType as "hotspot" | "pppoe",
-    username,
-    password,
-    limits,
-    options.routerId ?? null,
-  );
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
     ok: true,
-    username,
+    username: synced.username ?? username,
     password,
     planName: result.plan.name,
     expiresAt: result.subscription.currentPeriodEnd,

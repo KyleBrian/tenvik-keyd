@@ -3,7 +3,8 @@ import { json } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { withTenant } from "@/lib/db";
 import { normalisePhone } from "@/lib/phone";
-import { resolveHotspotTenant, HOTSPOT_PACKET_HOURS } from "@/lib/hotspot/portal";
+import { resolveHotspotTenant } from "@/lib/hotspot/portal";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
@@ -75,7 +76,7 @@ export async function POST(
         isActive: true,
         isHotspot: true,
       },
-      select: { id: true, name: true, priceMinor: true },
+      select: { id: true, name: true, priceMinor: true, validityDays: true },
     });
     if (!plan) return { error: "that package is not available" };
     if (plan.priceMinor <= 0n) {
@@ -104,9 +105,7 @@ export async function POST(
     }
 
     const now = new Date();
-    const expiry = new Date(
-      now.getTime() + HOTSPOT_PACKET_HOURS * 60 * 60 * 1000,
-    );
+    const expiry = hotspotAccessPeriod(now, plan.validityDays).end;
     const username = `hs${phone.replace(/\D/g, "").slice(-9)}`;
     const password = generateRadiusPassword();
 
@@ -149,6 +148,7 @@ export async function POST(
           planId: plan.id,
           planName: plan.name,
           accountNumber: customer.accountNumber,
+          routerId: input.routerId ?? null,
         },
       },
       select: { id: true },
@@ -162,7 +162,7 @@ export async function POST(
   }
 
   const { plan, intent, subscription } = context as {
-    plan: { id: string; name: string; priceMinor: bigint };
+    plan: { id: string; name: string; priceMinor: bigint; validityDays: number };
     intent: { id: string };
     subscription: { id: string };
   };

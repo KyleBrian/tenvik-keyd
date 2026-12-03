@@ -98,7 +98,7 @@ export async function DELETE(request: Request) {
       data: { revokedAt: new Date() },
     });
 
-    await auditRevocation(session.identityId, session.email, request, result.count);
+    await auditRevocation(session.identityId, request, result.count);
 
     return json({ ok: true, revoked: result.count });
   }
@@ -121,14 +121,13 @@ export async function DELETE(request: Request) {
     data: { revokedAt: new Date() },
   });
 
-  await auditRevocation(session.identityId, session.email, request, result.count);
+  await auditRevocation(session.identityId, request, result.count);
 
   return json({ ok: true, revoked: result.count });
 }
 
 async function auditRevocation(
   identityId: string,
-  email: string,
   request: Request,
   count: number,
 ) {
@@ -136,7 +135,7 @@ async function auditRevocation(
 
   const { platformAudit } = await import("@/lib/audit");
   await platformAudit(
-    platformContext(identityId, email, request),
+    platformContext(identityId, request),
     "account.session_revoked",
     "session",
     null,

@@ -13,6 +13,7 @@ const updateFeedbackTestPath = join("desktop", "update-feedback.test.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
 const desktopReleaseWorkflow = readFileSync(join(".github", "workflows", "desktop-release.yml"), "utf8");
+const desktopUpdateGuide = readFileSync(join("desktop", "UPDATES.md"), "utf8");
 const ciWorkflow = readFileSync(join(".github", "workflows", "ci.yml"), "utf8");
 const offline = readFileSync(offlinePath, "utf8");
 const preload = readFileSync(preloadPath, "utf8");
@@ -49,11 +50,22 @@ assert.ok(
   windowsIconDimensions.width >= 256 && windowsIconDimensions.height >= 256,
   `Windows PNG icon must be at least 256x256; received ${windowsIconDimensions.width}x${windowsIconDimensions.height}.`,
 );
-assert.equal(desktopPackage.build.publish[0]?.provider, "github", "Desktop updater must use GitHub Releases.");
-assert.equal(desktopPackage.build.publish[0]?.tagNamePrefix, "v", "Desktop updater must only use v-prefixed desktop tags.");
+assert.equal(desktopPackage.build.publish[0]?.provider, "generic", "Desktop updater must use its dedicated generic feed.");
+assert.equal(
+  desktopPackage.build.publish[0]?.url,
+  "https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/",
+  "Desktop updater must not read the repository's mixed Android/desktop latest-release feed.",
+);
 assert.equal(desktopPackage.build.publish[0]?.channel, "latest", "Desktop updater must use the stable release channel.");
-assert.equal(desktopPackage.build.publish[0]?.releaseType, "release", "Desktop releases must be published, not left as drafts.");
-assert.equal(desktopPackage.build.publish[0]?.publishAutoUpdate, true, "Desktop packages must include auto-update configuration.");
+assert.match(desktopUpdateGuide, /Android releases.*cannot be mistaken for desktop releases/i, "Desktop update documentation must explain the cross-package feed isolation.");
+assert.match(desktopReleaseWorkflow, /desktop-latest/, "Desktop release workflow must publish the dedicated updater feed.");
+assert.match(desktopReleaseWorkflow, /gh release download/, "The updater feed must copy assets from the completed versioned release.");
+assert.match(desktopReleaseWorkflow, /gh release upload desktop-latest .*--clobber/, "The updater feed must replace its assets atomically for each desktop version.");
+assert.match(desktopReleaseWorkflow, /latest-linux\.yml/, "The dedicated feed must include Linux updater metadata.");
+assert.match(desktopReleaseWorkflow, /latest-mac\.yml/, "The dedicated feed must include macOS updater metadata.");
+const desktopDispatchInput = desktopReleaseWorkflow.match(/workflow_dispatch:[\s\S]*?inputs:[\s\S]*?version:[\s\S]*?(?=\n  push:)/)?.[0] ?? "";
+assert.match(desktopDispatchInput, /required:\s*true/, "Manual desktop releases must require an explicit version.");
+assert.doesNotMatch(desktopDispatchInput, /default:/, "Manual desktop releases must not default to a stale version.");
 assert.equal(desktopRelease.version, desktopPackage.version, "The reviewed desktop release manifest must match the desktop package version.");
 assert.equal(desktopRelease.releaseChannel, "latest", "The desktop release manifest must target the stable channel.");
 assert.equal(desktopPackage.build.win.artifactName, "Tenvik-Windows-x64-v${version}.${ext}", "Windows installer must have a platform/version-specific name.");

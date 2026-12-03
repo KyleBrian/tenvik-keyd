@@ -14,7 +14,7 @@ import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { emitEventInTx } from "@/lib/webhooks";
-import { limitForPlan } from "@/lib/network/accounts";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
 
 const Body = z.object({
@@ -338,10 +338,6 @@ export async function POST(req: Request) {
       });
       try {
         await client.login();
-        const limits = limitForPlan(
-          result.plan!.downloadKbps,
-          result.plan!.uploadKbps,
-        );
         const kind = input.accessType === "hotspot" ? "hotspot" : "pppoe";
         const existing = await client.command(
           kind === "hotspot"
@@ -353,13 +349,13 @@ export async function POST(req: Request) {
             await client.addHotspotUser({
               name: result.subscription!.radiusUsername,
               password,
-              limitUp: limits.limitUp,
-              limitDown: limits.limitDown,
+              profile: profileNameFor(result.plan!),
             });
           } else {
             await client.addPppSecret({
               name: result.subscription!.radiusUsername,
               password,
+              profile: profileNameFor(result.plan!),
             });
           }
         }

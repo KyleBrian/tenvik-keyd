@@ -1,11 +1,9 @@
 import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
-import {
-  resolveHotspotTenant,
-  writeHotspotAccount,
-} from "@/lib/hotspot/portal";
+import { resolveHotspotTenant } from "@/lib/hotspot/portal";
+import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
-import { limitForPlan } from "@/lib/network/accounts";
+import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +64,7 @@ export async function GET(
                 name: true,
                 downloadKbps: true,
                 uploadKbps: true,
+                validityDays: true,
               },
             },
           },
@@ -108,37 +107,77 @@ export async function GET(
 
   // The switch-on. The service was created as "pending" and becomes
   // "active" the moment the money is seen.
-  await withTenant(tenant.id, (tx) =>
-    tx.subscription.update({
-      where: { id: subscription.id },
-      data: { status: "active" },
-    }),
+  const activationPeriod = hotspotAccessPeriod(
+    new Date(),
+    subscription.plan.validityDays,
   );
+  const current = await withTenant(tenant.id, async (tx) => {
+    // The callback worker and this polling request can arrive together.
+    // Only the first transition from pending starts the paid access window.
+    await tx.subscription.updateMany({
+      where: {
+        id: subscription.id,
+        tenantId: tenant.id,
+        status: "pending",
+      },
+      data: {
+        status: "active",
+        currentPeriodStart: activationPeriod.start,
+        currentPeriodEnd: activationPeriod.end,
+      },
+    });
 
-  const limits = limitForPlan(
-    subscription.plan.downloadKbps,
-    subscription.plan.uploadKbps,
-  );
-  const router = await writeHotspotAccount(
-    tenant.id,
-    "hotspot",
-    subscription.radiusUsername,
-    password,
-    limits,
-  );
+    return tx.subscription.findFirst({
+      where: { id: subscription.id, tenantId: tenant.id },
+      select: {
+        status: true,
+        suspendReason: true,
+        currentPeriodEnd: true,
+      },
+    });
+  });
+
+  if (
+    !current ||
+    !canDeliverHotspotAccess(current.status, current.suspendReason)
+  ) {
+    // A successful payment does not override an operator pause or a
+    // suspension that the billing worker has not yet safely released.
+    const paused = Boolean(current?.suspendReason) || current?.status === "suspended";
+    return json({
+      ok: false,
+      status: paused ? "suspended" : "provisioning",
+      message: paused
+        ? "Payment received, but this service is paused. Please contact your provider."
+        : "Payment received. Your service is being checked before access is restored.",
+    }, { status: 202 });
+  }
+
+  const metadata = context.metadata && typeof context.metadata === "object"
+    ? (context.metadata as Record<string, unknown>)
+    : {};
+  const routerId = typeof metadata.routerId === "string" ? metadata.routerId : undefined;
+  const synced = await syncSubscriptionToRadius(tenant.id, subscription.id, routerId);
+  if (!synced.ok) {
+    return json({
+      ok: false,
+      status: "provisioning",
+      message: "Payment received. Network access is still being provisioned.",
+    }, { status: 202 });
+  }
 
   return json({
     ok: true,
     status: "success",
-    username: subscription.radiusUsername,
+    username: synced.username ?? subscription.radiusUsername,
     password,
     planName: subscription.plan.name,
-    expiresAt: subscription.currentPeriodEnd.toISOString(),
+    expiresAt: current.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
     customerId: context.metadata && typeof context.metadata === "object"
       ? ((context.metadata as Record<string, unknown>).customerId as string) ?? ""
       : "",
     receipt: context.mpesaReceiptNumber,
-    router,
+    router: { ok: true },
   });
 }

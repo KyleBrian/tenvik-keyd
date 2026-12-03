@@ -43,6 +43,7 @@
 import { withTenant } from "../db";
 import { applyPlanChange, advancePeriod } from "./proration";
 import { defaultVatRate, generateInvoices } from "./invoicing";
+import { hotspotAccessPeriod } from "../hotspot/validity";
 
 // ---------------------------------------------------------------------------
 // The shape
@@ -72,12 +73,53 @@ export interface RenewalResult {
     | "already-current"
     | "trial"
     | "suspended"
-    | "invoicing-failed";
+    | "invoicing-failed"
+    | "pending-plan-not-found";
 }
 
 // ---------------------------------------------------------------------------
 // The renewal
 // ---------------------------------------------------------------------------
+
+/** The plan terms that govern the period and price being renewed. */
+export interface RenewalPlanTerms {
+  id: string;
+  priceMinor: bigint;
+  validityDays: number;
+}
+
+/** A scheduled plan takes effect on renewal, so its terms win together. */
+export function renewalPlanTerms(
+  currentPlan: RenewalPlanTerms,
+  pendingPlan: RenewalPlanTerms | null,
+): RenewalPlanTerms {
+  return pendingPlan ?? currentPlan;
+}
+
+/** Resolve the next period from the immutable cycle anchor or prepaid duration. */
+export function nextRenewalPeriod(input: {
+  accessType: string;
+  cycleAnchor: Date;
+  now: Date;
+  validityDays: number;
+}): { start: Date; end: Date } {
+  return input.accessType === "hotspot"
+    ? hotspotAccessPeriod(input.now, input.validityDays)
+    : advancePeriod(input.cycleAnchor, "month", input.now);
+}
+
+/** An expiry job is current only for the exact expired period it observed. */
+export function isExpiryJobCurrent(
+  subscription: { status: string; currentPeriodEnd: Date },
+  expectedPeriodEnd: string,
+): boolean {
+  const expected = new Date(expectedPeriodEnd);
+  return (
+    Number.isFinite(expected.getTime()) &&
+    subscription.status === "expired" &&
+    subscription.currentPeriodEnd.getTime() === expected.getTime()
+  );
+}
 
 /**
  * Renew a subscription now.
@@ -133,16 +175,29 @@ export async function renewSubscription(
     }
 
     const now = new Date();
+    const pendingPlan = subscription.pendingPlanId
+      ? await tx.plan.findFirst({
+          where: { id: subscription.pendingPlanId, tenantId },
+          select: { id: true, priceMinor: true, validityDays: true },
+        })
+      : null;
+
+    if (subscription.pendingPlanId && !pendingPlan) {
+      return { error: "pending-plan-not-found" as const };
+    }
+
+    const renewalPlan = renewalPlanTerms(subscription.plan, pendingPlan);
 
     // The next period, on the subscription's own anchor. The anchor is
     // the day it started, so the periods keep lining up with the
     // calendar rather than drifting by a day each time somebody renews
     // early.
-    const next = advancePeriod(
-      subscription.currentPeriodStart,
-      "month",
+    const next = nextRenewalPeriod({
+      accessType: subscription.accessType,
+      cycleAnchor: subscription.cycleAnchor,
       now,
-    );
+      validityDays: renewalPlan.validityDays,
+    });
 
     // A subscription whose period has not ended yet is already current.
     // Renewing it now would be billing twice for the same period.
@@ -153,7 +208,7 @@ export async function renewSubscription(
     // The credit for the days the customer did not use.
     const change = applyPlanChange({
       currentPriceMinor: subscription.plan.priceMinor,
-      newPriceMinor: subscription.plan.priceMinor,
+      newPriceMinor: renewalPlan.priceMinor,
       periodStart: subscription.currentPeriodStart,
       periodEnd: subscription.currentPeriodEnd,
       changeDate: now,
@@ -168,14 +223,27 @@ export async function renewSubscription(
         currentPeriodStart: next.start,
         currentPeriodEnd: next.end,
         status: "active",
+        endedAt: null,
         // A renewal is a payment, so the plan that was scheduled to
         // start at the period end starts now.
         ...(subscription.pendingPlanId
           ? {
-              planId: subscription.pendingPlanId,
+              planId: renewalPlan.id,
               pendingPlanId: null,
             }
           : {}),
+      },
+    });
+
+    // Reapply the package profile. This also restores access after a
+    // prepaid expiry job has already removed the old RADIUS/RouterOS account.
+    await tx.jobQueue.create({
+      data: {
+        id: crypto.randomUUID(),
+        tenantId,
+        kind: "provision_subscription",
+        payload: { subscriptionId: subscription.id },
+        idempotencyKey: `provision:${subscription.id}:renew:${next.end.getTime()}`,
       },
     });
 
@@ -184,7 +252,7 @@ export async function renewSubscription(
       periodStart: next.start,
       periodEnd: next.end,
       creditMinor,
-      grossMinor: subscription.plan.priceMinor,
+      grossMinor: renewalPlan.priceMinor,
       customerId: subscription.customerId,
     };
   });
@@ -199,7 +267,9 @@ export async function renewSubscription(
             ? "A trial subscription is converted, not renewed."
             : prepared.error === "suspended"
               ? "That subscription is suspended. Reinstate it before renewing."
-              : "That subscription has already been renewed for this period.",
+              : prepared.error === "pending-plan-not-found"
+                ? "The scheduled package no longer exists. Review the package change before renewing."
+                : "That subscription has already been renewed for this period.",
       error: prepared.error,
     };
   }
@@ -287,6 +357,85 @@ export async function renewSubscription(
  * run that stops at the first error leaves every subscription after it
  * unbilled, and the operator only finds out when a customer complains.
  */
+/**
+ * Exact selection for automatically renewed subscriptions.
+ *
+ * Prepaid hotspot packets and any other subscription with auto-renew turned
+ * off must never be invoiced again by the recurring renewal worker.
+ */
+export function dueRenewalWhere(tenantId: string, now: Date) {
+  return {
+    tenantId,
+    autoRenew: true,
+    isTrial: false,
+    status: { in: ["active", "grace", "pending"] },
+    currentPeriodEnd: { lte: now },
+  };
+}
+
+/** All non-renewing paid entitlements whose purchased period has ended. */
+export function dueNonRenewingExpiryWhere(tenantId: string, now: Date) {
+  return {
+    tenantId,
+    autoRenew: false,
+    status: { in: ["active", "grace"] },
+    currentPeriodEnd: { lte: now },
+  };
+}
+
+/**
+ * Expire prepaid hotspot and PPPoE voucher access without creating another
+ * invoice. The expected period end travels with the disconnect job so a
+ * renewal that wins the race makes the old job harmless.
+ */
+export async function expireDueNonRenewingSubscriptions(
+  tenantId: string,
+  now = new Date(),
+  limit = 500,
+): Promise<{ scanned: number; expired: number }> {
+  const due = await withTenant(tenantId, (tx) =>
+    tx.subscription.findMany({
+      where: dueNonRenewingExpiryWhere(tenantId, now),
+      orderBy: { currentPeriodEnd: "asc" },
+      take: limit,
+      select: { id: true, currentPeriodEnd: true },
+    }),
+  );
+
+  let expired = 0;
+  for (const subscription of due) {
+    const changed = await withTenant(tenantId, async (tx) => {
+      const transition = await tx.subscription.updateMany({
+        where: {
+          id: subscription.id,
+          ...dueNonRenewingExpiryWhere(tenantId, now),
+        },
+        data: { status: "expired", endedAt: now },
+      });
+      if (transition.count === 0) return false;
+
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          tenantId,
+          kind: "suspend_subscription",
+          payload: {
+            subscriptionId: subscription.id,
+            reason: "prepaid_period_expired",
+            expectedPeriodEnd: subscription.currentPeriodEnd.toISOString(),
+          },
+          idempotencyKey:
+            `prepaid-expiry:${subscription.id}:${subscription.currentPeriodEnd.getTime()}`,
+        },
+      });
+      return true;
+    });
+    if (changed) expired += 1;
+  }
+
+  return { scanned: due.length, expired };
+}
+
 export async function renewDueSubscriptions(
   tenantId: string,
   options: {
@@ -308,12 +457,7 @@ export async function renewDueSubscriptions(
 
   const due = await withTenant(tenantId, (tx) =>
     tx.subscription.findMany({
-      where: {
-        tenantId,
-        isTrial: false,
-        status: { in: ["active", "grace", "pending"] },
-        currentPeriodEnd: { lte: new Date() },
-      },
+      where: dueRenewalWhere(tenantId, new Date()),
       orderBy: { currentPeriodEnd: "asc" },
       take: limit,
       select: { id: true, plan: { select: { priceMinor: true } } },

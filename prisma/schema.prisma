@@ -376,10 +376,16 @@ model Plan {
   // Service parameters, projected into RADIUS reply attributes.
   downloadKbps          Int    @map("download_kbps")
   uploadKbps            Int    @map("upload_kbps")
-  dataCapBytes          BigInt @map("data_cap_bytes")
-  radiusGroup           String @map("radius_group")
+  dataCapBytes          BigInt  @map("data_cap_bytes")
+  fairUseEnabled        Boolean @default(true) @map("fair_use_enabled")
+  fairUseAccess         String  @default("both") @map("fair_use_access")
+  fairUseAction         String  @default("throttle") @map("fair_use_action")
+  fairUseThrottleKbps   Int?    @map("fair_use_throttle_kbps")
+  radiusGroup           String  @map("radius_group")
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
   sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
+  // How long a prepaid hotspot package lasts after activation.
+  validityDays Int @default(1) @map("validity_days")
 
   isActive Boolean @default(true) @map("is_active")
 
@@ -752,6 +758,11 @@ model NasDevice {
   isActive   Boolean   @default(true) @map("is_active")
   lastSeenAt DateTime? @map("last_seen_at")
 
+  // Usage polling health is independent of RouterOS reachability. A router
+  // can answer identity probes while its active-session counters fail.
+  usagePolledAt DateTime? @map("usage_polled_at")
+  usagePollError String?   @map("usage_poll_error")
+
   // The MAC address of the router's own interface.
   //
   // This is the one identifier of a router that does not change when it is
@@ -813,6 +824,7 @@ model NasDevice {
   site              Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
   routerHealth      RouterHealth[]
   discoveredDevices DiscoveredDevice[]
+  radiusProvisions  RadiusProvision[]
 
   @@unique([tenantId, nasName])
   @@index([siteId])
@@ -1000,6 +1012,7 @@ model Identity {
   sessions    Session[]
   tokens      IdentityToken[]
   auditLogs   AuditLog[]
+  platformAdmin PlatformAdmin?
 
   // Invitations this person sent, and invitations this person accepted.
   invitationsSent     Invitation[] @relation("InvitationInviter")
@@ -1007,6 +1020,15 @@ model Identity {
 
   @@index([clerkUserId])
   @@map("identities")
+}
+
+model PlatformAdmin {
+  identityId String   @id @map("identity_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admins")
 }
 
 // ---------------------------------------------------------------------------
@@ -1587,7 +1609,10 @@ model RadiusProvision {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
+
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  nasDevice    NasDevice?   @relation(fields: [nasDeviceId], references: [id], onDelete: SetNull)
 
   @@unique([subscriptionId])
   @@map("radius_provisions")
@@ -1772,9 +1797,6 @@ model AuditLog {
   // The actor's role at the time. Denormalised deliberately: a role change
   // must not rewrite what the actor was when they did the thing.
   actorRole    String? @map("actor_role")
-  // The email of the actor, for the same reason.
-  actorEmail   String? @map("actor_email")
-
   // What was done. A dotted verb phrase: "invoice.voided", "plan.price_changed",
   // "staff.role_changed", "subscription.suspended".
   action   String

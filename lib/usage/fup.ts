@@ -61,6 +61,10 @@ export interface FupPlan {
   uploadKbps: number;
   /** The NAS dialect, so the throttle attributes match the router. */
   radiusVendor?: RadiusVendor | string | null;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
+  fairUseThrottleKbps?: number | null;
 }
 
 /** A rollup as far as the policy is concerned. */
@@ -75,7 +79,7 @@ export interface FupDecision {
   /** True only when used > cap and the cap is not unlimited. */
   exceeded: boolean;
   /** "none" while the subscriber is within their allowance. */
-  action: "none" | "throttle";
+  action: "none" | "throttle" | "monitor_only";
   usedBytes: bigint;
   capBytes: bigint;
   /** How far over the cap the subscriber is. Zero when not exceeded. */
@@ -120,6 +124,41 @@ export const DEFAULT_FUP_THROTTLE_RATIO = 0.25;
  * "the internet is broken" rather than "you have used your allowance".
  */
 export const MIN_FUP_THROTTLE_KBPS = 64;
+
+/**
+ * Whether the most recent accounting observation and its source poll are
+ * trustworthy enough for a new live-session enforcement decision.
+ */
+export function isUsageMeasurementFresh(input: {
+  hasLiveSession: boolean;
+  latestSampleAt: Date | null;
+  now: Date;
+  maxAgeMs: number;
+  routerPollsHealthy?: boolean;
+}): boolean {
+  if (!input.hasLiveSession) return true;
+  if (!input.latestSampleAt) return false;
+  if (input.now.getTime() - input.latestSampleAt.getTime() > input.maxAgeMs) {
+    return false;
+  }
+  return input.routerPollsHealthy !== false;
+}
+
+/**
+ * Whether a live subscriber can safely receive a new usage-based decision.
+ *
+ * A failed or stale poll is not evidence of zero usage. Keep the last
+ * verified network state for live sessions until a fresh counter sample is
+ * reconciled. With no live session, the worker may still clean up an orphaned
+ * Tenvik-managed queue, but it cannot throttle a disconnected subscriber.
+ */
+export function shouldPauseFairUseEnforcement(input: {
+  hasLiveSession: boolean;
+  measured: boolean;
+  measurementFresh: boolean;
+}): boolean {
+  return input.hasLiveSession && (!input.measurementFresh || !input.measured);
+}
 
 /**
  * The cap of a plan, normalised.
@@ -176,9 +215,13 @@ export function capExceeded(usedBytes: bigint, capBytes: bigint): boolean {
  * speed, with a floor so the connection stays usable.
  */
 export function throttleKbpsFor(
-  plan: { downloadKbps: number },
+  plan: { downloadKbps: number; fairUseThrottleKbps?: number | null },
   overrideKbps?: number | null,
 ): number {
+  const packageRate = plan.fairUseThrottleKbps;
+  if (typeof packageRate === "number" && Number.isFinite(packageRate) && packageRate > 0) {
+    return Math.floor(packageRate);
+  }
   if (typeof overrideKbps === "number" && Number.isFinite(overrideKbps) && overrideKbps > 0) {
     return Math.floor(overrideKbps);
   }
@@ -240,6 +283,10 @@ export function evaluateFup(input: {
   capBytes: bigint;
   throttleKbps: number;
   vendor?: RadiusVendor;
+  accessType?: string;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
 }): FupDecision {
   const { usedBytes, capBytes } = input;
   const vendor = input.vendor ?? "mikrotik";
@@ -275,6 +322,38 @@ export function evaluateFup(input: {
   }
 
   const overBytes = usedBytes - capBytes;
+  const accessPolicy = input.fairUseAccess ?? "both";
+  const accessApplies =
+    accessPolicy === "both" ||
+    (accessPolicy !== "none" && accessPolicy === (input.accessType ?? "pppoe"));
+
+  if (input.fairUseEnabled === false || !accessApplies) {
+    return {
+      exceeded: true,
+      action: "none",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      attributes: [],
+      reason: input.fairUseEnabled === false
+        ? `Over the cap by ${overBytes} bytes — fair-use enforcement is disabled for this package.`
+        : `Over the cap by ${overBytes} bytes — this package does not apply fair use to ${input.accessType ?? "this access type"}.`,
+    };
+  }
+
+  if (input.fairUseAction === "monitor_only") {
+    return {
+      exceeded: true,
+      action: "monitor_only",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      attributes: [],
+      reason: `Over the cap by ${overBytes} bytes — monitor-only policy; service speed is unchanged.`,
+    };
+  }
 
   return {
     exceeded: true,
@@ -317,15 +396,23 @@ export function buildCoaThrottle(params: {
   capBytes: bigint;
   throttleKbps: number;
   vendor?: RadiusVendor;
+  accessType?: string;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
 }): CoaThrottle | null {
   const decision = evaluateFup({
     usedBytes: params.usedBytes,
     capBytes: params.capBytes,
     throttleKbps: params.throttleKbps,
     vendor: params.vendor,
+    accessType: params.accessType,
+    fairUseEnabled: params.fairUseEnabled,
+    fairUseAccess: params.fairUseAccess,
+    fairUseAction: params.fairUseAction,
   });
 
-  if (!decision.exceeded) return null;
+  if (decision.action !== "throttle") return null;
 
   const sessionId = coaSessionId(params.sessionId);
   if (!sessionId) return null;
@@ -353,7 +440,7 @@ export function coaThrottleFromDecision(params: {
   sessionId: string;
   decision: FupDecision;
 }): CoaThrottle | null {
-  if (!params.decision.exceeded) return null;
+  if (params.decision.action !== "throttle") return null;
 
   const sessionId = coaSessionId(params.sessionId);
   if (!sessionId) return null;

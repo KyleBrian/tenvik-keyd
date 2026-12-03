@@ -166,7 +166,11 @@ async function expireTrialsOnce(
         data: {
           id: crypto.randomUUID(),
           kind: "suspend_subscription",
-          payload: { subscriptionId: sub.id, reason: outcome.reason },
+          payload: {
+            subscriptionId: sub.id,
+            reason: outcome.reason,
+            expectedPeriodEnd: sub.currentPeriodEnd.toISOString(),
+          },
           idempotencyKey: `trial-suspend:${sub.id}`,
           tenantId,
         },

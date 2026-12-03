@@ -119,7 +119,7 @@ export async function POST(request: Request) {
 
   const { audit } = await import("@/lib/audit");
   await audit(
-    platformContext(identity.id, identity.email, request),
+    platformContext(identity.id, request),
     "account.email_change_requested",
     "identity",
     identity.id,

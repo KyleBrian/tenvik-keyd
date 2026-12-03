@@ -35,6 +35,8 @@ export interface PortalPackage {
   priceMinor: string;
   downloadKbps: number;
   uploadKbps: number;
+  dataCapBytes: string;
+  validityDays: number;
 }
 
 export interface PortalBranding {
@@ -161,6 +163,14 @@ export function HotspotPortal({
         setStep("buy");
         return;
       }
+      if (reason === "verification_required") {
+        setError(
+          "We cannot restore an existing account from a phone number alone. Contact your provider to verify ownership, or choose a new package below.",
+        );
+        setPhone(input);
+        setStep("buy");
+        return;
+      }
 
       setError(err instanceof Error ? err.message : "that did not work.");
     } finally {
@@ -216,6 +226,13 @@ export function HotspotPortal({
       }
       if (payload.status === "failed") {
         setError("the payment did not go through. try again.");
+        setStep("buy");
+        return;
+      }
+      if (payload.status === "suspended") {
+        setError(
+          "Your payment was received, but this service is paused. Please contact your provider.",
+        );
         setStep("buy");
         return;
       }
@@ -418,15 +435,29 @@ export function HotspotPortal({
                           {money(pack.priceMinor)}
                         </span>
                       </div>
-                      <div
-                        className="mt-1 text-[13px]"
+                      {pack.description && (
+                        <p
+                          className="mt-1 text-[13px]"
+                          style={{
+                            color: chosen?.id === pack.id ? "#EAF6F1" : "#7A8391",
+                          }}
+                        >
+                          {pack.description}
+                        </p>
+                      )}
+                      <p
+                        className="mt-2 text-[12px]"
                         style={{
                           color: chosen?.id === pack.id ? "#EAF6F1" : "#7A8391",
                         }}
                       >
-                        {pack.description ??
-                          `${Math.round(pack.downloadKbps / 1000)} Mbps · 24 hours`}
-                      </div>
+                        {Math.round(pack.downloadKbps / 1000)} Mbps down ·{" "}
+                        {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
+                        {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
+                        {Number(pack.dataCapBytes) > 0
+                          ? (Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use allowance"
+                          : "unlimited data"}
+                      </p>
                     </button>
                   </li>
                 ))}

@@ -39,6 +39,7 @@ import type { CounterSample } from "@/lib/usage/counter-samples";
 import {
   persistRollups,
   planCounterSampleRollups,
+  previousUsagePeriod,
   RadiusAccountingSource,
   totalBytes,
   type AccountingRow,
@@ -49,6 +50,8 @@ import {
   capBytesForPlan,
   coaThrottleFromDecision,
   evaluateFup,
+  isUsageMeasurementFresh,
+  shouldPauseFairUseEnforcement,
   throttleKbpsFor,
   usedBytesForPeriod,
   vendorOf,
@@ -377,6 +380,9 @@ async function loadSubscriptionWindows(
         radiusUsername: true,
         currentPeriodStart: true,
         currentPeriodEnd: true,
+        cycleAnchor: true,
+        accessType: true,
+        plan: { select: { validityDays: true } },
       },
     });
 
@@ -394,15 +400,21 @@ async function loadSubscriptionWindows(
         { periodStart: currentStart, periodEnd: currentEnd },
       ];
 
-      const span = currentEnd.getTime() - currentStart.getTime();
-      if (span > 0) {
-        const previous: UsagePeriod = {
-          periodStart: new Date(currentStart.getTime() - span),
-          periodEnd: currentStart,
-        };
-        if (previous.periodEnd > windowFrom && previous.periodStart < now) {
-          periods.unshift(previous);
-        }
+      const previous = previousUsagePeriod({
+        cycleAnchor: subscription.cycleAnchor,
+        currentPeriodStart: currentStart,
+        accessType: subscription.accessType,
+        validityDays: subscription.plan.validityDays,
+      });
+      // On the first monthly billing period, advancePeriod(anchor, now - 1ms)
+      // can resolve to the current period itself. Do not add the same window
+      // twice or the fair-use counter will be doubled for new subscribers.
+      if (
+        previous &&
+        previous.periodEnd > windowFrom &&
+        previous.periodStart < now
+      ) {
+        periods.unshift(previous);
       }
 
       windows.push({
@@ -471,7 +483,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
   let state;
   try {
-    state = await loadFupState(ctx.tenantId);
+    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros");
   } catch (error) {
     return degrade(
       ctx,
@@ -498,9 +510,17 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const problems: string[] = [];
 
   for (const subscription of state) {
-    const cap = capBytesForPlan(subscription.plan);
-    if (cap <= 0n) continue; // Unlimited.
+    // Never turn a failed/stale poll into a zero-usage decision. Preserve the
+    // last verified network state until a fresh sample can be reconciled.
+    if (shouldPauseFairUseEnforcement({
+      hasLiveSession: subscription.hasLiveSession,
+      measured: subscription.measured,
+      measurementFresh: subscription.measurementFresh,
+    })) {
+      continue;
+    }
 
+    const cap = capBytesForPlan(subscription.plan);
     const used = usedBytesForPeriod(
       subscription.rollups,
       subscription.currentPeriodStart,
@@ -512,6 +532,10 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       capBytes: cap,
       throttleKbps: throttleKbpsFor(subscription.plan, throttleOverride),
       vendor: vendorOf(subscription.plan),
+      accessType: subscription.accessType,
+      fairUseEnabled: subscription.plan.fairUseEnabled,
+      fairUseAccess: subscription.plan.fairUseAccess,
+      fairUseAction: subscription.plan.fairUseAction,
     });
 
     const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
@@ -523,7 +547,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       vendorOf(subscription.plan),
     );
 
-    if (!decision.exceeded) {
+    if (decision.action !== "throttle") {
       // A prior fair-use CoA must be actively reversed when the allowance
       // resets or the plan changes. Otherwise the NAS keeps the reduced rate
       // until the subscriber happens to reconnect.
@@ -691,13 +715,34 @@ async function enforceLocalAuthFairUse(
   const problems: string[] = [];
 
   for (const subscription of state) {
+    if (shouldPauseFairUseEnforcement({
+      hasLiveSession: subscription.hasLiveSession,
+      measured: subscription.measured,
+      measurementFresh: subscription.measurementFresh,
+    })) {
+      continue;
+    }
+
     const cap = capBytesForPlan(subscription.plan);
     const used = usedBytesForPeriod(
       subscription.rollups,
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
     );
-    const exceeded = cap > 0n && used > cap;
+    const decision = evaluateFup({
+      usedBytes: used,
+      capBytes: cap,
+      throttleKbps: throttleKbpsFor(
+        subscription.plan,
+        envInt("FUP_THROTTLE_KBPS", 0) || null,
+      ),
+      vendor: vendorOf(subscription.plan),
+      accessType: subscription.accessType,
+      fairUseEnabled: subscription.plan.fairUseEnabled,
+      fairUseAccess: subscription.plan.fairUseAccess,
+      fairUseAction: subscription.plan.fairUseAction,
+    });
+    const exceeded = decision.action === "throttle";
     const queueName = queueNameFor(`fup-${subscription.radiusUsername}`, ctx.tenantId);
     const queueComment = `tenvik:fup:${ctx.tenantId}:${subscription.radiusUsername}`;
 
@@ -763,7 +808,7 @@ async function enforceLocalAuthFairUse(
             continue;
           }
 
-          const localThrottleKbps = throttleKbpsFor(subscription.plan);
+          const localThrottleKbps = decision.throttleKbps;
           const maxLimit = maxLimitString(
             localThrottleKbps,
             localThrottleKbps,
@@ -880,18 +925,29 @@ async function enforceLocalAuthFairUse(
 interface FupSubscription {
   id: string;
   radiusUsername: string;
+  accessType: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  hasLiveSession: boolean;
+  measured: boolean;
+  measurementFresh: boolean;
   plan: {
     dataCapBytes: bigint;
     downloadKbps: number;
     uploadKbps: number;
     radiusVendor: string;
+    fairUseEnabled: boolean;
+    fairUseAccess: string;
+    fairUseAction: string;
+    fairUseThrottleKbps: number | null;
   };
   rollups: Array<{ inputOctets: bigint; outputOctets: bigint; periodStart: Date }>;
 }
 
-async function loadFupState(tenantId: string): Promise<FupSubscription[]> {
+async function loadFupState(
+  tenantId: string,
+  source: "radius" | "routeros",
+): Promise<FupSubscription[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
       where: { status: { in: ["active", "grace"] } },
@@ -910,17 +966,48 @@ async function loadFupState(tenantId: string): Promise<FupSubscription[]> {
       subscriptions[0]!.currentPeriodEnd,
     );
 
-    const rollups = await tx.usageRollup.findMany({
-      where: {
-        periodStart: { gte: earliest, lt: latest },
-      },
-      select: {
-        subscriptionId: true,
-        inputOctets: true,
-        outputOctets: true,
-        periodStart: true,
-      },
-    });
+    const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
+    const [rollups, latestSamples, activeSessions] = await Promise.all([
+      tx.usageRollup.findMany({
+        where: { periodStart: { gte: earliest, lt: latest } },
+        select: {
+          subscriptionId: true,
+          inputOctets: true,
+          outputOctets: true,
+          periodStart: true,
+        },
+      }),
+      tx.usageCounterSample.findMany({
+        where: { tenantId, source, username: { in: usernames } },
+        orderBy: { sampledAt: "desc" },
+        take: 20000,
+        select: { username: true, sampledAt: true },
+      }),
+      tx.networkSessionLog.findMany({
+        where: { tenantId, username: { in: usernames }, endedAt: null },
+        select: { username: true, nasDeviceId: true },
+      }),
+    ]);
+
+    const liveRouterIds = [...new Set(
+      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
+    )];
+    const routerPolls = source === "routeros" && liveRouterIds.length > 0
+      ? await tx.nasDevice.findMany({
+          where: { tenantId, id: { in: liveRouterIds } },
+          select: { id: true, usagePolledAt: true, usagePollError: true },
+        })
+      : [];
+    const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
+
+    const latestSampleByUsername = new Map<string, Date>();
+    for (const sample of latestSamples) {
+      if (!latestSampleByUsername.has(sample.username)) {
+        latestSampleByUsername.set(sample.username, sample.sampledAt);
+      }
+    }
+    const liveUsernames = new Set(activeSessions.map((session) => session.username));
+    const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, FupSubscription["rollups"]>();
     for (const rollup of rollups) {
@@ -933,19 +1020,56 @@ async function loadFupState(tenantId: string): Promise<FupSubscription[]> {
       bySubscription.set(rollup.subscriptionId, bucket);
     }
 
-    return subscriptions.map((subscription) => ({
-      id: subscription.id,
-      radiusUsername: subscription.radiusUsername,
-      currentPeriodStart: subscription.currentPeriodStart,
-      currentPeriodEnd: subscription.currentPeriodEnd,
-      plan: {
-        dataCapBytes: subscription.plan.dataCapBytes,
-        downloadKbps: subscription.plan.downloadKbps,
-        uploadKbps: subscription.plan.uploadKbps,
-        radiusVendor: subscription.plan.radiusVendor,
-      },
-      rollups: bySubscription.get(subscription.id) ?? [],
-    }));
+    return subscriptions.map((subscription) => {
+      const username = subscription.radiusUsername;
+      const userRollups = bySubscription.get(subscription.id) ?? [];
+      const latestSampleAt = latestSampleByUsername.get(username) ?? null;
+      const hasLiveSession = liveUsernames.has(username);
+      const measured =
+        userRollups.some((rollup) =>
+          rollup.periodStart >= subscription.currentPeriodStart &&
+          rollup.periodStart < subscription.currentPeriodEnd
+        ) ||
+        Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+
+      return {
+        id: subscription.id,
+        radiusUsername: username,
+        accessType: subscription.accessType,
+        currentPeriodStart: subscription.currentPeriodStart,
+        currentPeriodEnd: subscription.currentPeriodEnd,
+        hasLiveSession,
+        measured,
+        measurementFresh: isUsageMeasurementFresh({
+          hasLiveSession,
+          latestSampleAt,
+          now: new Date(),
+          maxAgeMs: 45 * 60 * 1000,
+          routerPollsHealthy: source !== "routeros" || activeSessions
+            .filter((session) => session.username === username)
+            .every((session) => {
+              if (!session.nasDeviceId) return false;
+              const poll = routerPollById.get(session.nasDeviceId);
+              return Boolean(
+                poll?.usagePolledAt &&
+                poll.usagePolledAt.getTime() >= staleBefore &&
+                !poll.usagePollError
+              );
+            }),
+        }),
+        plan: {
+          dataCapBytes: subscription.plan.dataCapBytes,
+          downloadKbps: subscription.plan.downloadKbps,
+          uploadKbps: subscription.plan.uploadKbps,
+          radiusVendor: subscription.plan.radiusVendor,
+          fairUseEnabled: subscription.plan.fairUseEnabled,
+          fairUseAccess: subscription.plan.fairUseAccess,
+          fairUseAction: subscription.plan.fairUseAction,
+          fairUseThrottleKbps: subscription.plan.fairUseThrottleKbps,
+        },
+        rollups: userRollups,
+      };
+    });
   });
 }
 

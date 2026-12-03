@@ -60,6 +60,8 @@ export interface ExpectedAccount {
   subscriptionId: string;
   customerName: string;
   planName: string;
+  /** The RouterOS profile that carries the plan's speed policy. */
+  profile: string;
   /** The plan's limits, in kilobits per second. */
   downloadKbps: number;
   uploadKbps: number;
@@ -232,21 +234,7 @@ export function reconcileAccounts(
 }
 
 /**
- * The RouterOS profile name for a plan's speed limits.
- *
- * The platform does not create router profiles on the operator's behalf:
- * a profile is a piece of the router's own configuration, and creating one
- * behind an operator's back is exactly the sort of write the scan was
- * built to avoid. Instead the plan's limits are pushed onto the account
- * itself, which RouterOS supports and which survives a profile being
- * renamed.
+ * RouterOS applies subscriber speed through the assigned PPP or hotspot
+ * profile. Per-user limit-up/limit-down fields are not valid hotspot-user
+ * properties, so the platform never fabricates those writes.
  */
-export function limitForPlan(downloadKbps: number, uploadKbps: number): {
-  limitUp: string;
-  limitDown: string;
-} {
-  return {
-    limitUp: String(Math.max(0, uploadKbps) * 1000),
-    limitDown: String(Math.max(0, downloadKbps) * 1000),
-  };
-}

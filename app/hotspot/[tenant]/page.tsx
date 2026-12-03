@@ -135,6 +135,8 @@ export default async function HotspotPortalPage({
         priceMinor: pack.priceMinor.toString(),
         downloadKbps: pack.downloadKbps,
         uploadKbps: pack.uploadKbps,
+        dataCapBytes: pack.dataCapBytes.toString(),
+        validityDays: pack.validityDays,
       }))}
       grant={
         details && mine
