@@ -1,10 +1,15 @@
 import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
-import { resolveHotspotTenant } from "@/lib/hotspot/portal";
+import {
+  resolveHotspotTenant,
+  resolveHotspotRouterSelection,
+} from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
+import { resolveRadiusTarget } from "@/lib/radius/database";
+import { radiusUsernameFor } from "@/lib/radius/username";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +43,19 @@ export async function GET(
   }
 
   const url = new URL(req.url);
+  const subscriptionId = url.searchParams.get("subscription") ?? "";
+  if (subscriptionId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId)) {
+      return json({ error: "that voucher service could not be found" }, { status: 404 });
+    }
+    return pollHotspotSubscription(
+      tenant.id,
+      subscriptionId,
+      url.searchParams.get("routerId"),
+      url.searchParams.get("retry") === "1",
+    );
+  }
+
   const intentId = url.searchParams.get("intent") ?? "";
   if (!intentId) {
     return json({ error: "which payment?" }, { status: 400 });
@@ -187,6 +205,152 @@ export async function GET(
     subscriptionId: subscription.id,
     customerId: subscription.customerId,
     receipt: context.mpesaReceiptNumber,
+    router: { ok: true },
+  });
+}
+
+
+/**
+ * Retry a voucher's network provisioning without redeeming the voucher again.
+ * The voucher sale and subscription already exist; this only confirms that
+ * the active subscription has reached the selected router or RADIUS target.
+ */
+async function pollHotspotSubscription(
+  tenantId: string,
+  subscriptionId: string,
+  requestedRouterId: string | null,
+  retry: boolean,
+) {
+  const routerSelection = await resolveHotspotRouterSelection(
+    tenantId,
+    requestedRouterId,
+  );
+  if (routerSelection.error) {
+    return json(
+      {
+        ok: false,
+        status: "provisioning",
+        message: "Your voucher is saved. Your provider needs to check the access point before it can connect.",
+      },
+      { status: 202 },
+    );
+  }
+
+  const subscription = await withTenant(tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: { id: subscriptionId, tenantId, accessType: "hotspot" },
+      select: {
+        id: true,
+        customerId: true,
+        status: true,
+        suspendReason: true,
+        radiusUsername: true,
+        radiusPassword: true,
+        currentPeriodEnd: true,
+        plan: { select: { name: true } },
+      },
+    }),
+  );
+
+  if (!subscription) {
+    return json({ error: "that voucher service could not be found" }, { status: 404 });
+  }
+
+  if (subscription.currentPeriodEnd.getTime() <= Date.now()) {
+    return json({
+      ok: false,
+      status: "expired",
+      message: "That voucher's access period has expired.",
+    }, { status: 410 });
+  }
+
+  if (!canDeliverHotspotAccess(subscription.status, subscription.suspendReason)) {
+    return json({
+      ok: false,
+      status: "suspended",
+      message: "Your voucher is saved, but this service is paused. Please contact your provider.",
+    }, { status: 202 });
+  }
+
+  const password = readCredential(
+    tenantId,
+    "radius_password",
+    subscription.radiusPassword,
+  );
+  if (!password) {
+    return json({ error: "the account could not be read back" }, { status: 500 });
+  }
+
+  let provisioning = await withTenant(tenantId, (tx) =>
+    tx.radiusProvision.findUnique({
+      where: { subscriptionId: subscription.id },
+      select: { state: true, nasDeviceId: true },
+    }),
+  );
+
+  const targetMatches =
+    provisioning?.nasDeviceId === routerSelection.routerId;
+  if (provisioning?.state !== "applied" || !targetMatches) {
+    if (!retry) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "Your voucher is saved. We are waiting for the network to confirm access.",
+      }, { status: 202 });
+    }
+
+    const synced = await syncSubscriptionToRadius(
+      tenantId,
+      subscription.id,
+      routerSelection.routerId,
+    );
+    if (!synced.ok) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "Your voucher is accepted. The router is still applying access.",
+      }, { status: 202 });
+    }
+
+    provisioning = await withTenant(tenantId, (tx) =>
+      tx.radiusProvision.findUnique({
+        where: { subscriptionId: subscription.id },
+        select: { state: true, nasDeviceId: true },
+      }),
+    );
+    if (
+      provisioning?.state !== "applied" ||
+      provisioning.nasDeviceId !== routerSelection.routerId
+    ) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "The network has not confirmed this access yet.",
+      }, { status: 202 });
+    }
+  }
+
+  const radiusTarget = await resolveRadiusTarget(tenantId);
+  const username = radiusTarget.url
+    ? radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared)
+    : subscription.radiusUsername;
+  await setHotspotGrant({
+    tenantId,
+    customerId: subscription.customerId,
+    subscriptionId: subscription.id,
+    username,
+    expiresAt: subscription.currentPeriodEnd.getTime(),
+  });
+
+  return json({
+    ok: true,
+    status: "success",
+    username,
+    password,
+    planName: subscription.plan.name,
+    expiresAt: subscription.currentPeriodEnd.toISOString(),
+    subscriptionId: subscription.id,
+    customerId: subscription.customerId,
     router: { ok: true },
   });
 }

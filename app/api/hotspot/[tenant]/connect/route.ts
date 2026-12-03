@@ -66,16 +66,28 @@ export async function POST(
       );
     }
 
-    const router = result.router as { ok?: boolean } | null;
-    if (router?.ok) {
-      await setHotspotGrant({
-        tenantId: tenant.id,
-        customerId: result.customerId,
-        subscriptionId: result.subscriptionId,
-        username: result.username,
-        expiresAt: result.expiresAt.getTime(),
-      });
+    const router = result.router as { ok?: boolean; error?: string } | null;
+    if (!router?.ok) {
+      return json(
+        {
+          ok: false,
+          status: "provisioning",
+          subscriptionId: result.subscriptionId,
+          routerId: result.routerId,
+          message:
+            "Your voucher was accepted. The network is still applying your access; keep this page open while we retry.",
+        },
+        { status: 202 },
+      );
     }
+
+    await setHotspotGrant({
+      tenantId: tenant.id,
+      customerId: result.customerId,
+      subscriptionId: result.subscriptionId,
+      username: result.username,
+      expiresAt: result.expiresAt.getTime(),
+    });
 
     return json({
       ok: true,

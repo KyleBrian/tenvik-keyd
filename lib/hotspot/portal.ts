@@ -755,6 +755,7 @@ export async function redeemVoucherAccess(options: {
       expiresAt: Date;
       customerId: string;
       subscriptionId: string;
+      routerId: string | null;
       router: unknown;
     }
   | { ok: false; error: string; reason: string }
@@ -790,6 +791,13 @@ export async function redeemVoucherAccess(options: {
       ok: false,
       error: `that voucher has already been ${found.status}`,
       reason: "used_code",
+    };
+  }
+  if (found.accessType !== "hotspot") {
+    return {
+      ok: false,
+      error: "that voucher is for a different connection type",
+      reason: "wrong_access_type",
     };
   }
   if (found.expiresAt.getTime() < Date.now()) {
@@ -935,6 +943,7 @@ export async function redeemVoucherAccess(options: {
     expiresAt: result.subscription.currentPeriodEnd,
     customerId: result.customer.id,
     subscriptionId: result.subscription.id,
+    routerId,
     router,
   };
 }
