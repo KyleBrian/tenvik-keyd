@@ -241,8 +241,8 @@ export function VoucherStore({
           {codes.length > 0 && (
             <div className="rounded-panel border border-emerald-900/40 bg-emerald-950/20 p-3">
               <p className="mb-2 text-xs text-emerald-400">
-                {codes.length} code{codes.length === 1 ? "" : "s"}. They are not
-                shown again.
+                {codes.length} code{codes.length === 1 ? "" : "s"} generated.
+                Print or export this series now, or retrieve it from batch history.
                 {generatedBatchName ? ` · ${generatedBatchName}` : ""}
               </p>
               <div className="grid grid-cols-2 gap-1 font-mono text-xs text-zinc-200 sm:grid-cols-3">
