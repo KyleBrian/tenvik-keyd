@@ -231,12 +231,14 @@ async function loadCounterSamples(
         session_seconds: bigint;
         is_baseline: boolean;
         is_incomplete: boolean;
+        is_freshness_sample: boolean;
       }>
     >`
       WITH prior AS (
         SELECT DISTINCT ON (source, source_key)
           source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds, is_baseline, is_incomplete
+          input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
+          is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
           AND source = ${source}
@@ -272,6 +274,7 @@ async function loadCounterSamples(
       sessionSeconds: row.session_seconds,
       isBaseline: row.is_baseline,
       isIncomplete: row.is_incomplete,
+      isFreshnessSample: row.is_freshness_sample,
     }));
   });
 }
