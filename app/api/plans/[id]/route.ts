@@ -177,7 +177,7 @@ export async function POST(
         maxDevices,
         hotspotDataLimitBytes:
           hotspotDataLimitGb > 0
-            ? BigInt(Math.round(hotspotDataLimitGb)) * 1024n * 1024n * 1024n
+            ? (BigInt(Math.round(hotspotDataLimitGb * 100)) * 1024n * 1024n * 1024n) / 100n
             : 0n,
         isHotspot: form.get("isHotspot") === "on",
         isActive: form.get("isActive") === "on",
