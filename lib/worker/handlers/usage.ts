@@ -300,19 +300,29 @@ async function persistRadiusCounterSamples(
   sampledAt: Date,
   sharedRadius: boolean,
 ): Promise<number> {
+  const sourceKeyFor = (row: AccountingRow) =>
+    createHash("sha256")
+      .update([
+        row.nasipaddress ?? "",
+        row.acctsessionid ?? "",
+        row.username ?? "",
+        row.starttime.toISOString(),
+      ].join("\\0"))
+      .digest("hex");
+  const foreignSourceKeys = sharedRadius
+    ? rows.flatMap((row) =>
+        row.username && row.acctsessionid &&
+        !platformUsernameFor(tenantId, row.username, true)
+          ? [sourceKeyFor(row)]
+          : [],
+      )
+    : [];
   const prepared = rows.flatMap((row) => {
     if (!row.username || !row.acctsessionid) return [];
     const username = platformUsernameFor(tenantId, row.username, sharedRadius);
     if (!username) return [];
 
-    const sourceKey = createHash("sha256")
-      .update([
-        row.nasipaddress ?? "",
-        row.acctsessionid,
-        row.username,
-        row.starttime.toISOString(),
-      ].join("\\0"))
-      .digest("hex");
+    const sourceKey = sourceKeyFor(row);
     const observedAt = accountingObservationAt(row, sampledAt);
     const baseline = {
       tenantId,
@@ -359,8 +369,17 @@ async function persistRadiusCounterSamples(
     }];
   });
 
-  if (prepared.length === 0) return 0;
+  if (prepared.length === 0 && foreignSourceKeys.length === 0) return 0;
   await withTenant(tenantId, async (tx) => {
+    if (foreignSourceKeys.length > 0) {
+      await tx.usageCounterSample.deleteMany({
+        where: {
+          tenantId,
+          source: "radius",
+          sourceKey: { in: foreignSourceKeys },
+        },
+      });
+    }
     // Older shared-RADIUS samples were stored with the namespaced database
     // username. Normalize those rows in place before the new samples are
     // read against platform subscription usernames.
@@ -378,10 +397,12 @@ async function persistRadiusCounterSamples(
       }
     }
 
-    await tx.usageCounterSample.createMany({
-      data: prepared.flatMap((item) => item.samples),
-      skipDuplicates: true,
-    });
+    if (prepared.length > 0) {
+      await tx.usageCounterSample.createMany({
+        data: prepared.flatMap((item) => item.samples),
+        skipDuplicates: true,
+      });
+    }
 
     for (const item of prepared) {
       if (!item.row.stoptime) continue;
