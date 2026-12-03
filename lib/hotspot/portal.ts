@@ -47,6 +47,7 @@ import { generateRadiusPassword } from "@/lib/radius/password";
 import {
   hashVoucherCode,
   normaliseVoucherCode,
+  voucherAccountName,
 } from "@/lib/billing/vouchers";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
