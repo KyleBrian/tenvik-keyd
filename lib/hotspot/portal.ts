@@ -45,8 +45,8 @@ import { normalisePhone, samePhone } from "@/lib/phone";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import {
+  hashVoucherCode,
   normaliseVoucherCode,
-  voucherAccountName,
 } from "@/lib/billing/vouchers";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
@@ -770,13 +770,18 @@ export async function redeemVoucherAccess(options: {
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
 
+  const codeHash = hashVoucherCode(tenantId, normalised);
   const found = await withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
       where: { tenantId },
       include: { plan: true },
     }),
   ).then((rows) =>
-    rows.find((v) => normaliseVoucherCode(v.code) === normalised) ?? null,
+    rows.find((voucher) =>
+      voucher.codeEncrypted
+        ? voucher.code === codeHash
+        : normaliseVoucherCode(voucher.code) === normalised,
+    ) ?? null,
   );
 
   if (!found) {
@@ -808,7 +813,7 @@ export async function redeemVoucherAccess(options: {
     };
   }
 
-  const username = voucherAccountName(found.code);
+  const username = found.radiusUsername;
   const password = generateRadiusPassword();
   const now = new Date();
   const { start, end } = prepaidAccessPeriod(now, found.plan.validityDays);
@@ -833,7 +838,7 @@ export async function redeemVoucherAccess(options: {
         }
     > => {
       const existing = await tx.customer.findFirst({
-        where: { tenantId, accountNumber: `voucher-${normalised}` },
+        where: { tenantId, accountNumber: `voucher-${found.id}` },
         select: { id: true },
       });
       if (existing) {
@@ -847,7 +852,7 @@ export async function redeemVoucherAccess(options: {
       const customer = await tx.customer.create({
         data: {
           tenantId,
-          accountNumber: `voucher-${normalised}`,
+          accountNumber: `voucher-${found.id}`,
           fullName:
             options.fullName?.trim() || `Voucher ${normalised.slice(-4)}`,
           phone: phone.length >= 9 ? `254${phone.slice(-9)}` : null,
