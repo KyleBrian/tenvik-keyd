@@ -10,6 +10,7 @@ import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import {
   looksLikeVoucherCode,
+  hashVoucherCode,
   normaliseVoucherCode,
   voucherRadiusUsername,
 } from "@/lib/billing/vouchers";
@@ -64,18 +65,21 @@ export async function POST(req: Request) {
     );
   }
   const normalised = normaliseVoucherCode(input.code);
+  const codeHash = hashVoucherCode(tenantId, normalised);
 
-  // The code is stored with its dashes, and an operator typing at a
-  // counter will lose them. So the tenant's vouchers are read and matched
-  // on the normalised form rather than on the exact string.
+  // New vouchers are located by a tenant-bound HMAC. Legacy vouchers remain
+  // redeemable during the migration window while their plaintext code is
+  // converted to the same HMAC representation.
   const candidates = await withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
       where: { tenantId },
       include: { plan: true },
     }),
   );
-  const found = candidates.find(
-    (v) => normaliseVoucherCode(v.code) === normalised,
+  const found = candidates.find((voucher) =>
+    voucher.codeEncrypted
+      ? voucher.code === codeHash
+      : normaliseVoucherCode(voucher.code) === normalised,
   );
 
   if (!found) {
@@ -92,12 +96,18 @@ export async function POST(req: Request) {
   }
 
   const password = input.radiusPassword || generateRadiusPassword();
-  const radiusUsername = voucherRadiusUsername(found.code);
+  const radiusUsername = found.radiusUsername;
   const now = new Date();
 
   const result = await withTenant(tenantId, async (tx) => {
     const existing = await tx.customer.findFirst({
-      where: { tenantId, accountNumber: `voucher-${normalised}` },
+      where: {
+        tenantId,
+        OR: [
+          { accountNumber: `voucher-${found.id}` },
+          { accountNumber: `voucher-${normalised}` },
+        ],
+      },
     });
     if (existing) {
       return { error: "that voucher has already been redeemed" };
@@ -106,7 +116,7 @@ export async function POST(req: Request) {
     const customer = await tx.customer.create({
       data: {
         tenantId,
-        accountNumber: `voucher-${normalised}`,
+        accountNumber: `voucher-${found.id}`,
         fullName: input.fullName,
         phone: input.phone,
         status: "active",
