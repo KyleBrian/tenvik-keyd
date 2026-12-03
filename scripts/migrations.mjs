@@ -114,7 +114,7 @@ export function migrationSqlWithLedger(file) {
   const migration = readFileSync(file.path, "utf8").trimEnd();
   const ledger = `INSERT INTO ${LEDGER_TABLE} (filename, checksum) VALUES (${sqlLiteral(file.name)}, ${sqlLiteral(file.checksum)})\n` +
     `ON CONFLICT (filename) DO UPDATE SET checksum = EXCLUDED.checksum, applied_at = now();`;
-  return `${migration}\n\n${ledger}\n`;
+  return `BEGIN;\n${migration}\n\n${ledger}\nCOMMIT;\n`;
 }
 
 /** A short, stable checksum of a file's contents. */
