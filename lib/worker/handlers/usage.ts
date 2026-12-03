@@ -353,6 +353,7 @@ async function persistRadiusCounterSamples(
       row,
       sourceKey,
       username,
+      radiusUsername: row.username,
       hasReliableObservation: observation !== null,
       samples: observation ? [baseline, observation] : [baseline],
     }];
@@ -370,6 +371,7 @@ async function persistRadiusCounterSamples(
             tenantId,
             source: "radius",
             sourceKey: item.sourceKey,
+            username: item.radiusUsername,
           },
           data: { username: item.username },
         });
