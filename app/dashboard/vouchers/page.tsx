@@ -47,9 +47,13 @@ export default async function VouchersPage() {
     .filter((bucket) => bucket.bucket === "unused")
     .reduce((sum, bucket) => sum + bucket.amountMinor, 0n);
 
-  const unused = vouchers.filter((v) => v.status === "unused").length;
-  const used = vouchers.filter((v) => v.status === "active").length;
-  const expired = vouchers.filter((v) => v.status === "expired").length;
+  // Summary cards use the full SQL aggregation, not the latest 100 rows
+  // displayed in the register below.
+  const count = (bucket: string) =>
+    sales.find((row) => row.bucket === bucket)?.itemCount ?? 0;
+  const unused = count("unused");
+  const used = count("active");
+  const expired = count("expired");
 
   return (
     <>
@@ -89,11 +93,15 @@ export default async function VouchersPage() {
         />
       </div>
 
-      <Card title="What has been sold">
+      <Card title="Voucher register">
         {vouchers.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
-          <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
+          <>
+            <p className="mb-3 text-xs text-zinc-500">
+              Showing the 100 most recently created vouchers. The summary figures above include all voucher stock.
+            </p>
+            <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
             {vouchers.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
@@ -119,7 +127,8 @@ export default async function VouchersPage() {
                 </td>
               </tr>
             ))}
-          </Table>
+            </Table>
+          </>
         )}
       </Card>
     </>
