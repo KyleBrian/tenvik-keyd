@@ -138,7 +138,7 @@ async function recordProvisioningOutcome(
           dataCapBytes: subscription.plan.dataCapBytes,
           hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
           accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
-          mikrotikProfile: profileNameFor(subscription.plan.slug),
+          mikrotikProfile: profileNameFor(subscription.plan),
           maxDevices: subscription.plan.maxDevices,
         },
         subscription.plan.radiusVendor === "cisco"
@@ -388,7 +388,7 @@ async function syncSubscriptionToRouter(
     );
 
     const profileResult = await writeProfile(client, {
-      name: profileNameFor(subscription.plan.slug),
+      name: profileNameFor(subscription.plan),
       downloadKbps: subscription.plan.downloadKbps,
       uploadKbps: subscription.plan.uploadKbps,
       sessionTimeoutMinutes: Math.round(
@@ -410,7 +410,7 @@ async function syncSubscriptionToRouter(
       username,
       password,
       kind,
-      profile: profileNameFor(subscription.plan.slug),
+      profile: profileNameFor(subscription.plan),
       rateLimit: `${rateLimit}`,
       enabled: true,
       limitUptimeSeconds:
