@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   dueNonRenewingExpiryWhere,
   dueRenewalWhere,
+  renewalPlanTerms,
 } from "./renewal";
 
 test("automatic renewal excludes prepaid subscriptions", () => {
@@ -27,4 +28,16 @@ test("prepaid expiry selects every ended non-renewing subscription", () => {
     status: { in: ["active", "grace"] },
     currentPeriodEnd: { lte: now },
   });
+});
+
+
+test("scheduled package terms govern the renewed period and price", () => {
+  const current = { id: "plan-daily", priceMinor: 500n, validityDays: 1 };
+  const pending = { id: "plan-weekly", priceMinor: 2500n, validityDays: 7 };
+  assert.deepEqual(renewalPlanTerms(current, pending), pending);
+});
+
+test("renewal keeps current package terms when no package change is scheduled", () => {
+  const current = { id: "plan-daily", priceMinor: 500n, validityDays: 1 };
+  assert.deepEqual(renewalPlanTerms(current, null), current);
 });

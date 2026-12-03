@@ -107,6 +107,8 @@ export async function writeAccount(
     if (account.password) words.push(`=password=${account.password}`);
     if (account.profile) words.push(`=profile=${account.profile}`);
     if (account.secret) words.push(`=secret=${account.secret}`);
+    // Active provisioning must also restore accounts disabled by expiry.
+    words.push("=disabled=no");
     await client.command(words);
 
     return { ok: true, detail: "the account was updated", reason: null };

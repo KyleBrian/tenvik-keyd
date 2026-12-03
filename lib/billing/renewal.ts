@@ -73,12 +73,28 @@ export interface RenewalResult {
     | "already-current"
     | "trial"
     | "suspended"
-    | "invoicing-failed";
+    | "invoicing-failed"
+    | "pending-plan-not-found";
 }
 
 // ---------------------------------------------------------------------------
 // The renewal
 // ---------------------------------------------------------------------------
+
+/** The plan terms that govern the period and price being renewed. */
+export interface RenewalPlanTerms {
+  id: string;
+  priceMinor: bigint;
+  validityDays: number;
+}
+
+/** A scheduled plan takes effect on renewal, so its terms win together. */
+export function renewalPlanTerms(
+  currentPlan: RenewalPlanTerms,
+  pendingPlan: RenewalPlanTerms | null,
+): RenewalPlanTerms {
+  return pendingPlan ?? currentPlan;
+}
 
 /**
  * Renew a subscription now.
@@ -134,13 +150,25 @@ export async function renewSubscription(
     }
 
     const now = new Date();
+    const pendingPlan = subscription.pendingPlanId
+      ? await tx.plan.findFirst({
+          where: { id: subscription.pendingPlanId, tenantId },
+          select: { id: true, priceMinor: true, validityDays: true },
+        })
+      : null;
+
+    if (subscription.pendingPlanId && !pendingPlan) {
+      return { error: "pending-plan-not-found" as const };
+    }
+
+    const renewalPlan = renewalPlanTerms(subscription.plan, pendingPlan);
 
     // The next period, on the subscription's own anchor. The anchor is
     // the day it started, so the periods keep lining up with the
     // calendar rather than drifting by a day each time somebody renews
     // early.
     const next = subscription.accessType === "hotspot"
-      ? hotspotAccessPeriod(now, subscription.plan.validityDays)
+      ? hotspotAccessPeriod(now, renewalPlan.validityDays)
       : advancePeriod(subscription.currentPeriodStart, "month", now);
 
     // A subscription whose period has not ended yet is already current.
@@ -152,7 +180,7 @@ export async function renewSubscription(
     // The credit for the days the customer did not use.
     const change = applyPlanChange({
       currentPriceMinor: subscription.plan.priceMinor,
-      newPriceMinor: subscription.plan.priceMinor,
+      newPriceMinor: renewalPlan.priceMinor,
       periodStart: subscription.currentPeriodStart,
       periodEnd: subscription.currentPeriodEnd,
       changeDate: now,
@@ -172,7 +200,7 @@ export async function renewSubscription(
         // start at the period end starts now.
         ...(subscription.pendingPlanId
           ? {
-              planId: subscription.pendingPlanId,
+              planId: renewalPlan.id,
               pendingPlanId: null,
             }
           : {}),
@@ -196,7 +224,7 @@ export async function renewSubscription(
       periodStart: next.start,
       periodEnd: next.end,
       creditMinor,
-      grossMinor: subscription.plan.priceMinor,
+      grossMinor: renewalPlan.priceMinor,
       customerId: subscription.customerId,
     };
   });
@@ -211,7 +239,9 @@ export async function renewSubscription(
             ? "A trial subscription is converted, not renewed."
             : prepared.error === "suspended"
               ? "That subscription is suspended. Reinstate it before renewing."
-              : "That subscription has already been renewed for this period.",
+              : prepared.error === "pending-plan-not-found"
+                ? "The scheduled package no longer exists. Review the package change before renewing."
+                : "That subscription has already been renewed for this period.",
       error: prepared.error,
     };
   }

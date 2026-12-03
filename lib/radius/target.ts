@@ -66,14 +66,17 @@ export async function resolveProvisioningTarget(
     if (routerId) {
       const selected = await withTenant(tenantId, (tx) =>
         tx.nasDevice.findFirst({
-          where: { id: routerId, tenantId, isActive: true },
+          // Credential withdrawal from FreeRADIUS must still work when the
+          // remembered NAS has been deactivated. Tenant ownership is the
+          // security boundary here; active status governs direct RouterOS.
+          where: { id: routerId, tenantId },
           select: { id: true },
         }),
       );
       if (!selected) {
         return {
           kind: "none",
-          reason: "The selected router is not registered as an active device for this operator.",
+          reason: "The selected router is not registered for this operator.",
         };
       }
     }
