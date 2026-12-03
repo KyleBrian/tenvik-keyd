@@ -131,3 +131,19 @@ export function hotspotCookieOptions(expiresAt: Date) {
     expires: expiresAt,
   };
 }
+
+
+/** Persist a verified hotspot grant for this browser until the package expires. */
+export async function setHotspotGrant(grant: HotspotGrant): Promise<void> {
+  const expiresAt = new Date(grant.expiresAt);
+  if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
+    throw new Error("A hotspot session cannot be issued for expired access.");
+  }
+
+  const jar = await cookies();
+  jar.set(
+    HOTSPOT_COOKIE,
+    encodeHotspotGrant(grant),
+    hotspotCookieOptions(expiresAt),
+  );
+}
