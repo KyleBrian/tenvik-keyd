@@ -32,6 +32,19 @@ async function main(): Promise<void> {
         tenant.id,
       );
 
+      const seenCodes = new Set<string>();
+      for (const row of rows) {
+        const lookupHash = hashVoucherCode(row.tenant_id, row.code);
+        if (seenCodes.has(lookupHash)) {
+          throw new Error(
+            "Duplicate legacy voucher codes exist in tenant " +
+              tenant.id +
+              "; resolve duplicates before encryption",
+          );
+        }
+        seenCodes.add(lookupHash);
+      }
+
       for (const row of rows) {
         try {
           const context = secretContext(
