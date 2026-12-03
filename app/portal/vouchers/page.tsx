@@ -2,6 +2,7 @@ import { Badge, Card, PageHeader, Table } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
+import { PortalVoucherDevices } from "@/components/portal-voucher-devices";
 
 /**
  * Redeemed voucher history for the signed-in customer.
@@ -52,6 +53,22 @@ export default async function PortalVouchersPage() {
           ))}
         </Table>
       </Card>
+
+      {vouchers.filter((voucher) => voucher.status === "active").length > 0 ? (
+        <div className="mt-4 space-y-3">
+          {vouchers
+            .filter((voucher) => voucher.status === "active")
+            .map((voucher) => (
+              <Card key={voucher.id} title={`${voucher.plan.name} · Devices`}>
+                <PortalVoucherDevices
+                  voucherId={voucher.id}
+                  maxDevices={voucher.plan.maxDevices}
+                  devices={voucher.devices}
+                />
+              </Card>
+            ))}
+        </div>
+      ) : null}
     </>
   );
 }
