@@ -29,6 +29,10 @@ export interface VoucherPlan {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes: string;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: string;
 }
 
 export interface VoucherRouter {
