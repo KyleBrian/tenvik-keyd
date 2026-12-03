@@ -8,6 +8,7 @@
 
 import { getPrisma, withTenant } from "./db";
 import { buildOverview, toSubscriptionSnapshot } from "./analytics";
+import { effectiveVoucherStatus } from "./billing/vouchers";
 import type { StaffSession } from "./auth";
 
 export async function getOverview(session: StaffSession) {
@@ -359,13 +360,18 @@ export async function listTickets(session: StaffSession) {
 }
 
 export async function listVouchers(session: StaffSession) {
-  return withTenant(session.tenantId, (tx) =>
+  const vouchers = await withTenant(session.tenantId, (tx) =>
     tx.voucher.findMany({
       orderBy: { createdAt: "desc" },
       include: { plan: true },
       take: 100,
     }),
   );
+  const now = new Date();
+  return vouchers.map((voucher) => ({
+    ...voucher,
+    status: effectiveVoucherStatus(voucher.status, voucher.expiresAt, now),
+  }));
 }
 
 /**
