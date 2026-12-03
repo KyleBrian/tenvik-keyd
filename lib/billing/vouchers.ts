@@ -125,6 +125,23 @@ export function voucherExpiry(
   return expiry;
 }
 
+/**
+ * The status an operator should see for a voucher.
+ *
+ * An unused code stops being stock at its redeem-by deadline even if no
+ * worker has touched the row. Redeemed and manually disabled vouchers keep
+ * their lifecycle status; this only derives expiry for unused codes.
+ */
+export function effectiveVoucherStatus(
+  status: string,
+  expiresAt: Date,
+  now: Date = new Date(),
+): string {
+  return status === "unused" && expiresAt.getTime() <= now.getTime()
+    ? "expired"
+    : status;
+}
+
 /** The maximum number of codes one batch may contain. */
 export const MAX_VOUCHER_BATCH = 200;
 
