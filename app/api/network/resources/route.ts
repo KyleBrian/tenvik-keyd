@@ -497,47 +497,51 @@ export async function POST(request: Request) {
   // ---------------------------------------------------------------------------
   if (resource === "tickets") {
     const permitted = await apiPermission("manageTickets");
-    if (!permitted.ok) {
-      return json({ error: permitted.error }, { status: permitted.status });
-    }
+    if (!permitted.ok) return json({ error: permitted.error }, { status: permitted.status });
 
     const action = String(body.action ?? "create");
+    if (action !== "create" && action !== "update") {
+      return json({ error: "invalid_action", message: "Use create or update." }, { status: 400 });
+    }
 
     if (action === "create") {
-      const subject = String(body.subject ?? "").trim();
+      const subject = typeof body.subject === "string" ? body.subject.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      const category = typeof body.category === "string" ? body.category.trim() : "general";
+      const priority = body.priority === undefined ? "normal" : String(body.priority);
+      const customerId = body.customerId ? String(body.customerId) : null;
 
-      if (subject.length < 3) {
-        return json(
-          {
-            error: "invalid_request",
-            message: "A ticket needs a subject of at least three characters",
-          },
-          { status: 400 },
-        );
+      if (subject.length < 3 || subject.length > 160) {
+        return json({ error: "invalid_request", message: "A ticket subject must be 3–160 characters." }, { status: 400 });
+      }
+      if (description.length > 4000 || category.length > 40) {
+        return json({ error: "invalid_request", message: "Description or category is too long." }, { status: 400 });
+      }
+      if (!isTicketPriority(priority)) {
+        return json({ error: "invalid_priority", message: "Choose a valid ticket priority." }, { status: 400 });
       }
 
       const ticket = await withTenant(session.tenantId, async (tx) => {
-        // The reference is sequential per tenant and checked for a
-        // collision, so two tickets raised at the same moment do not get
-        // the same number.
+        if (customerId) {
+          const customer = await tx.customer.findFirst({
+            where: { id: customerId, tenantId: session.tenantId },
+            select: { id: true },
+          });
+          if (!customer) return { error: "That customer does not belong to this organisation." } as const;
+        }
+
         const latest = await tx.ticket.findFirst({
           where: { tenantId: session.tenantId },
           orderBy: { reference: "desc" },
           select: { reference: true },
         });
-
-        const current = latest
-          ? Number(latest.reference.replace(/^ACC-/, ""))
-          : 0;
+        const current = latest ? Number(latest.reference.replace(/^ACC-/, "")) : 0;
         let next = Number.isFinite(current) ? current + 1 : 1;
-
         let reference = `ACC-${String(next).padStart(4, "0")}`;
-        while (
-          await tx.ticket.findFirst({
-            where: { tenantId: session.tenantId, reference },
-            select: { id: true },
-          })
-        ) {
+        while (await tx.ticket.findFirst({
+          where: { tenantId: session.tenantId, reference },
+          select: { id: true },
+        })) {
           next += 1;
           reference = `ACC-${String(next).padStart(4, "0")}`;
         }
@@ -547,34 +551,38 @@ export async function POST(request: Request) {
             tenantId: session.tenantId,
             reference,
             subject,
-            description: body.description ? String(body.description) : null,
-            customerId: body.customerId ? String(body.customerId) : null,
-            priority: body.priority ? String(body.priority) : "normal",
-            category: body.category ? String(body.category) : "general",
+            description: description || null,
+            customerId,
+            priority,
+            category: category || "general",
             status: "open",
           },
-          select: { id: true, reference: true, subject: true, status: true },
+          select: { id: true, reference: true, subject: true, status: true, priority: true },
         });
       });
 
-      await audit(
-        auditContext(session, request),
-        "ticket.created",
-        "ticket",
-        ticket.id,
-        { after: { reference: ticket.reference } },
-      );
-
+      if ("error" in ticket) {
+        return json({ error: "invalid_customer", message: ticket.error }, { status: 400 });
+      }
+      await audit(auditContext(session, request), "ticket.created", "ticket", ticket.id, {
+        after: { reference: ticket.reference, priority: ticket.priority },
+      });
       return json({ ticket });
     }
 
-    // Changing a ticket: its status, priority or assignment.
     const ticketId = String(body.ticketId ?? "");
-    if (!ticketId) {
-      return json(
-        { error: "invalid_request", message: "A ticketId is required" },
-        { status: 400 },
-      );
+    if (!ticketId) return json({ error: "invalid_request", message: "A ticketId is required." }, { status: 400 });
+
+    const status = body.status === undefined ? undefined : String(body.status);
+    const priority = body.priority === undefined ? undefined : String(body.priority);
+    const assignedToId =
+      body.assignedToId === undefined ? undefined : body.assignedToId ? String(body.assignedToId) : null;
+
+    if (status !== undefined && !isTicketStatus(status)) {
+      return json({ error: "invalid_status", message: "Choose a valid ticket status." }, { status: 400 });
+    }
+    if (priority !== undefined && !isTicketPriority(priority)) {
+      return json({ error: "invalid_priority", message: "Choose a valid ticket priority." }, { status: 400 });
     }
 
     const updated = await withTenant(session.tenantId, async (tx) => {
@@ -582,44 +590,49 @@ export async function POST(request: Request) {
         where: { id: ticketId, tenantId: session.tenantId },
         select: { id: true, status: true, priority: true, assignedToId: true },
       });
+      if (!before) return { error: "That ticket does not exist." } as const;
 
-      if (!before) return { error: "That ticket does not exist" };
+      if (assignedToId) {
+        const assignee = await tx.staffUser.findFirst({
+          where: { id: assignedToId, tenantId: session.tenantId, status: "active" },
+          select: { id: true },
+        });
+        if (!assignee) return { error: "The assignee is not an active member of this organisation." } as const;
+      }
 
       const data: Record<string, unknown> = {};
-
-      if (body.status) data.status = String(body.status);
-      if (body.priority) data.priority = String(body.priority);
-      if (body.assignedToId !== undefined) {
-        data.assignedToId = body.assignedToId ? String(body.assignedToId) : null;
+      if (status !== undefined) {
+        data.status = status;
+        data.resolvedAt = ticketResolutionTimestamp(status, new Date());
       }
-      if (body.status === "resolved" || body.status === "closed") {
-        data.resolvedAt = new Date();
-      }
+      if (priority !== undefined) data.priority = priority;
+      if (assignedToId !== undefined) data.assignedToId = assignedToId;
 
       const ticket = await tx.ticket.update({
         where: { id: ticketId },
         data: data as never,
-        select: { id: true, reference: true, status: true, priority: true },
+        select: { id: true, reference: true, status: true, priority: true, assignedToId: true },
       });
-
-      return { ticket, before };
+      return { ticket, before } as const;
     });
 
-    if ("error" in updated) {
-      return json(
-        { error: "update_failed", message: updated.error },
-        { status: 409 },
-      );
+    if ("error" in updated) return json({ error: "update_failed", message: updated.error }, { status: 409 });
+
+    if (updated.before.status !== updated.ticket.status) {
+      await audit(auditContext(session, request), "ticket.status_changed", "ticket", ticketId, {
+        before: { status: updated.before.status }, after: { status: updated.ticket.status },
+      });
     }
-
-    await audit(
-      auditContext(session, request),
-      "ticket.status_changed",
-      "ticket",
-      ticketId,
-      { before: updated.before, after: updated.ticket },
-    );
-
+    if (updated.before.priority !== updated.ticket.priority) {
+      await audit(auditContext(session, request), "ticket.priority_changed", "ticket", ticketId, {
+        before: { priority: updated.before.priority }, after: { priority: updated.ticket.priority },
+      });
+    }
+    if (updated.before.assignedToId !== updated.ticket.assignedToId) {
+      await audit(auditContext(session, request), "ticket.assigned", "ticket", ticketId, {
+        before: { assignedToId: updated.before.assignedToId }, after: { assignedToId: updated.ticket.assignedToId },
+      });
+    }
     return json({ ticket: updated.ticket });
   }
 
