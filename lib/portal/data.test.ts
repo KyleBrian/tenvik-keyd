@@ -36,6 +36,10 @@ const store: PortalStore = {
     calls.push(`payments:${tenantId}:${customerId}`);
     return [];
   },
+  async listVouchers(tenantId, customerId) {
+    calls.push(`vouchers:${tenantId}:${customerId}`);
+    return [];
+  },
   async findByAccountNumber() {
     return [];
   },
@@ -50,7 +54,7 @@ test("portal overview reads each resource only for the session tenant and custom
   });
 
   assert.equal(overview?.customer.id, "customer-a");
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.ok(calls.every((call) => call.endsWith(":tenant-a:customer-a")));
 });
 
