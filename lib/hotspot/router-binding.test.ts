@@ -50,15 +50,15 @@ test("destination accepts only credential-free HTTP(S) URLs", () => {
 
 
 test("builds RouterOS HTTP-CHAP response from octal-escaped challenge bytes", () => {
-  const challenge = "\000\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017";
+  const challenge = "\\000\\001\\002\\003\\004\\005\\006\\007\\010\\011\\012\\013\\014\\015\\016\\017";
   assert.equal(
-    routerOsChapResponse("\001", "boston", challenge),
+    routerOsChapResponse("\\001", "boston", challenge),
     "44e455dbada6320a04cce5aa4a8bcf55",
   );
 });
 
 test("refuses malformed or incomplete CHAP challenges instead of sending plaintext", () => {
-  assert.equal(routerOsChapResponse(null, "secret", "\000"), null);
-  assert.equal(routerOsChapResponse("\001", "secret", "\000\\bad"), null);
-  assert.equal(routerOsChapResponse("\001", "secret", "\000"), null);
+  assert.equal(routerOsChapResponse(null, "secret", "\\000"), null);
+  assert.equal(routerOsChapResponse("\\001", "secret", "\\000\\\\bad"), null);
+  assert.equal(routerOsChapResponse("\\001", "secret", "\\000"), null);
 });
