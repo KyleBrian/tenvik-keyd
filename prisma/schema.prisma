@@ -1745,6 +1745,7 @@ model UsageCounterSample {
   sessionEndedAt   DateTime? @map("session_ended_at")
   isBaseline       Boolean  @default(false) @map("is_baseline")
   isIncomplete     Boolean  @default(false) @map("is_incomplete")
+  isFreshnessSample Boolean @default(false) @map("is_freshness_sample")
   createdAt        DateTime @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
