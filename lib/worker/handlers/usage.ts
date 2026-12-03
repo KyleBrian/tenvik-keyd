@@ -1350,6 +1350,14 @@ async function recordThrottle(
   appliedAt: Date,
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
+    const existing = await tx.radiusProvision.findUnique({
+      where: { subscriptionId },
+      select: { state: true, lastError: true },
+    });
+    const recoveredFastTrack =
+      existing?.state === "degraded" &&
+      existing.lastError?.startsWith("Fair-use degraded: FastTrack") === true;
+
     await tx.radiusProvision.upsert({
       where: { subscriptionId },
       create: {
@@ -1358,17 +1366,16 @@ async function recordThrottle(
         attributes,
         state: "applied",
         appliedAt,
-        lastError: null,
       },
       update: {
         attributes,
-        state: "applied",
         appliedAt,
-        lastError: null,
+        ...(recoveredFastTrack
+          ? { state: "applied", lastError: null }
+          : {}),
       },
     });
   });
-
 }
 
 /** Mark a local fair-use throttle as degraded when RouterOS bypasses queues. */
@@ -1378,22 +1385,31 @@ async function recordThrottleFailure(
   reason: string,
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
+    const existing = await tx.radiusProvision.findUnique({
+      where: { subscriptionId },
+      select: { state: true, lastError: true },
+    });
+    const state = existing?.state === "failed" ? "failed" : "degraded";
+    const detail = "Fair-use degraded: FastTrack is enabled. " + reason;
+
     await tx.radiusProvision.upsert({
       where: { subscriptionId },
       create: {
         tenantId,
         subscriptionId,
         attributes: [],
-        state: "failed",
+        state: "degraded",
         appliedAt: null,
-        lastError: reason,
+        lastError: detail,
         attempts: 1,
       },
       update: {
         attributes: [],
-        state: "failed",
+        state,
         appliedAt: null,
-        lastError: reason,
+        lastError: existing?.lastError
+          ? existing.lastError + "\n" + detail
+          : detail,
         attempts: { increment: 1 },
       },
     });
