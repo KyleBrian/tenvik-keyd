@@ -102,7 +102,12 @@ export async function vouchersForBatchId(
 ): Promise<PrintableVoucher[]> {
   return withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
-      where: { tenantId, batchId },
+      where: {
+        tenantId,
+        batchId,
+        status: "unused",
+        expiresAt: { gt: new Date() },
+      },
       orderBy: { createdAt: "asc" },
       select: {
         code: true,
