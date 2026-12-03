@@ -608,7 +608,7 @@ export const ROUTES: RouteDef[] = [
     label: "Tickets",
     group: "Support",
     access: "authenticated",
-    roles: ["admin", "manager", "technician"],
+    roles: ["admin", "manager", "technician", "accountant"],
   },
   {
     path: "/dashboard/vouchers",
