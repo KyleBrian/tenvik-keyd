@@ -249,7 +249,8 @@ async function loadCounterSamples(
       current_window AS (
         SELECT
           source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds, is_baseline, is_incomplete
+          input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
+          is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
           AND source = ${source}
