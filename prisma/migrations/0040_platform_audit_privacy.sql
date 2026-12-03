@@ -284,7 +284,6 @@ BEGIN
 END
 $retention_owner$;
 
-GRANT USAGE ON SCHEMA public TO identity_retention;
 GRANT SELECT ON public.identities TO identity_retention;
 GRANT SELECT, UPDATE ON public.audit_logs TO identity_retention;
 GRANT SELECT, DELETE ON public.staff_users TO identity_retention;
