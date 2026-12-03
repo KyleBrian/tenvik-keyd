@@ -63,8 +63,8 @@ export function validatedRouterLoginUrl(
 
   try {
     const source = new URL(linkLogin);
-    source.pathname = source.pathname.replace(/\/+$/, "") || "/login";
-    if (!source.pathname.endsWith("/login")) return null;
+    if (source.pathname !== "/login" && source.pathname !== "/login/") return null;
+    source.pathname = "/login";
     source.search = "";
     source.hash = "";
     return source.toString();
