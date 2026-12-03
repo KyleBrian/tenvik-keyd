@@ -292,7 +292,7 @@ async function persistRadiusCounterSamples(
   sampledAt: Date,
   sharedRadius: boolean,
 ): Promise<void> {
-  const samples = rows.flatMap((row) => {
+  const prepared = rows.flatMap((row) => {
     if (!row.username || !row.acctsessionid) return [];
     const username = platformUsernameFor(tenantId, row.username, sharedRadius);
     if (!username) return [];
@@ -307,74 +307,76 @@ async function persistRadiusCounterSamples(
       .digest("hex");
     const observedAt = accountingObservationAt(row, sampledAt);
     const baseline = {
-        tenantId,
-        source: "radius",
-        sourceKey,
-        username,
-        nasAddress: row.nasipaddress,
-        sessionKey: row.acctsessionid,
-        sessionStartedAt: row.starttime,
-        sampledAt: row.starttime,
-        inputOctets: 0n,
-        outputOctets: 0n,
-        sessionSeconds: 0n,
-        isBaseline: true,
-      };
+      tenantId,
+      source: "radius",
+      sourceKey,
+      username,
+      nasAddress: row.nasipaddress,
+      sessionKey: row.acctsessionid,
+      sessionStartedAt: row.starttime,
+      sampledAt: row.starttime,
+      inputOctets: 0n,
+      outputOctets: 0n,
+      sessionSeconds: 0n,
+      isBaseline: true,
+      isFreshnessSample: false,
+    };
+    const observation =
+      observedAt && observedAt.getTime() > row.starttime.getTime()
+        ? {
+            tenantId,
+            source: "radius",
+            sourceKey,
+            username,
+            nasAddress: row.nasipaddress,
+            sessionKey: row.acctsessionid,
+            sessionStartedAt: row.starttime,
+            sampledAt: observedAt,
+            inputOctets: row.acctinputoctets,
+            outputOctets: row.acctoutputoctets,
+            sessionSeconds: BigInt(Math.max(0, Math.floor(row.acctsessiontime))),
+            sessionEndedAt: row.stoptime,
+            isBaseline: false,
+            isFreshnessSample: true,
+          }
+        : null;
 
-    if (!observedAt || observedAt.getTime() <= row.starttime.getTime()) {
-      return [baseline];
-    }
-
-    return [
-      baseline,
-      {
-        tenantId,
-        source: "radius",
-        sourceKey,
-        username,
-        nasAddress: row.nasipaddress,
-        sessionKey: row.acctsessionid,
-        sessionStartedAt: row.starttime,
-        sampledAt: observedAt,
-        inputOctets: row.acctinputoctets,
-        outputOctets: row.acctoutputoctets,
-        sessionSeconds: BigInt(Math.max(0, Math.floor(row.acctsessiontime))),
-        sessionEndedAt: row.stoptime,
-        isBaseline: false,
-      },
-    ];
+    return [{ row, sourceKey, username, samples: observation ? [baseline, observation] : [baseline] }];
   });
 
-  if (samples.length === 0) return;
+  if (prepared.length === 0) return;
   await withTenant(tenantId, async (tx) => {
+    // Older shared-RADIUS samples were stored with the namespaced database
+    // username. Normalize those rows in place before the new samples are
+    // read against platform subscription usernames.
+    if (sharedRadius) {
+      for (const item of prepared) {
+        await tx.usageCounterSample.updateMany({
+          where: {
+            tenantId,
+            source: "radius",
+            sourceKey: item.sourceKey,
+          },
+          data: { username: item.username },
+        });
+      }
+    }
+
     await tx.usageCounterSample.createMany({
-      data: samples,
+      data: prepared.flatMap((item) => item.samples),
       skipDuplicates: true,
     });
 
-    for (const row of rows) {
-      if (
-        !row.stoptime ||
-        !row.username ||
-        !row.acctsessionid ||
-        !platformUsernameFor(tenantId, row.username, sharedRadius)
-      ) continue;
-      const sourceKey = createHash("sha256")
-        .update([
-          row.nasipaddress ?? "",
-          row.acctsessionid,
-          row.username,
-          row.starttime.toISOString(),
-        ].join("\\0"))
-        .digest("hex");
+    for (const item of prepared) {
+      if (!item.row.stoptime) continue;
       await tx.usageCounterSample.updateMany({
         where: {
           tenantId,
           source: "radius",
-          sourceKey,
+          sourceKey: item.sourceKey,
           sessionEndedAt: null,
         },
-        data: { sessionEndedAt: row.stoptime },
+        data: { sessionEndedAt: item.row.stoptime },
       });
     }
   });
@@ -503,7 +505,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
   let state;
   try {
-    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros", radiusTarget.shared);
+    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros");
   } catch (error) {
     return degrade(
       ctx,
@@ -632,7 +634,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
     let live;
     try {
-      live = await source.findLiveSession(subscription.radiusUsername);
+      live = await source.findLiveSession(radiusUsername);
     } catch (error) {
       problems.push(
         `${subscription.radiusUsername}: the live session could not be read (${message(error)})`,
@@ -973,7 +975,6 @@ interface FupSubscription {
 async function loadFupState(
   tenantId: string,
   source: "radius" | "routeros",
-  sharedRadius: boolean,
 ): Promise<FupSubscription[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -1005,7 +1006,13 @@ async function loadFupState(
         },
       }),
       tx.usageCounterSample.findMany({
-        where: { tenantId, source, username: { in: usernames }, isBaseline: false },
+        where: {
+          tenantId,
+          source,
+          username: { in: usernames },
+          isBaseline: false,
+          isFreshnessSample: true,
+        },
         orderBy: { sampledAt: "desc" },
         take: 20000,
         select: { username: true, sampledAt: true },
