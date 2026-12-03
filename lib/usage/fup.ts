@@ -126,6 +126,25 @@ export const DEFAULT_FUP_THROTTLE_RATIO = 0.25;
 export const MIN_FUP_THROTTLE_KBPS = 64;
 
 /**
+ * Whether the most recent accounting observation and its source poll are
+ * trustworthy enough for a new live-session enforcement decision.
+ */
+export function isUsageMeasurementFresh(input: {
+  hasLiveSession: boolean;
+  latestSampleAt: Date | null;
+  now: Date;
+  maxAgeMs: number;
+  routerPollsHealthy?: boolean;
+}): boolean {
+  if (!input.hasLiveSession) return true;
+  if (!input.latestSampleAt) return false;
+  if (input.now.getTime() - input.latestSampleAt.getTime() > input.maxAgeMs) {
+    return false;
+  }
+  return input.routerPollsHealthy !== false;
+}
+
+/**
  * Whether a live subscriber can safely receive a new usage-based decision.
  *
  * A failed or stale poll is not evidence of zero usage. Keep the last

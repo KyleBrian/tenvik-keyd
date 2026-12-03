@@ -68,6 +68,19 @@ export interface SyncReport {
   details: string[];
 }
 
+async function recordUsagePollFailure(
+  tenantId: string,
+  deviceId: string,
+  error: string,
+): Promise<void> {
+  await withTenant(tenantId, (tx) =>
+    tx.nasDevice.update({
+      where: { id: deviceId },
+      data: { usagePollError: error },
+    }),
+  );
+}
+
 /**
  * Refresh the platform's record of one router.
  *
@@ -103,6 +116,9 @@ async function syncRouter(
     (device.routerUsername ? null : (process.env.ROUTEROS_PASSWORD ?? null));
 
   if (!username || !storedPassword) {
+    await recordUsagePollFailure(
+      tenantId, device.id, "No RouterOS credentials are configured.",
+    );
     return {
       outcome: "unknown",
       error: "no RouterOS credentials are configured for this router",
@@ -114,16 +130,17 @@ async function syncRouter(
   try {
     password = readCredential(tenantId, "router_password", storedPassword);
   } catch (err) {
-    return {
-      outcome: "unknown",
-      error: `the stored RouterOS password could not be decrypted: ${
+    const error = `the stored RouterOS password could not be decrypted: ${
         err instanceof Error ? err.message : String(err)
-      }`,
-      facts: null,
-    };
+      }`;
+    await recordUsagePollFailure(tenantId, device.id, error);
+    return { outcome: "unknown", error, facts: null };
   }
 
   if (!password) {
+    await recordUsagePollFailure(
+      tenantId, device.id, "No RouterOS credentials are configured.",
+    );
     return {
       outcome: "unknown",
       error: "no RouterOS credentials are configured for this router",
@@ -146,6 +163,7 @@ async function syncRouter(
     // to read the active-session menus must not mark a reachable router
     // offline, but a successful poll records per-subscriber counters for
     // usage reporting when this operator does not use FreeRADIUS.
+    let usagePollError: string | null = null;
     try {
       await collectRouterSessions({
         tenantId,
@@ -153,8 +171,11 @@ async function syncRouter(
         nasDeviceId: device.id,
       });
     } catch (sessionError) {
+      usagePollError = sessionError instanceof Error
+        ? sessionError.message
+        : String(sessionError);
       console.warn(
-        `[network-sync] could not collect sessions from ${device.name}: ${sessionError instanceof Error ? sessionError.message : String(sessionError)}`,
+        `[network-sync] could not collect sessions from ${device.name}: ${usagePollError}`,
       );
     }
 
@@ -174,6 +195,9 @@ async function syncRouter(
           healthCheckedAt: new Date(),
           healthError: null,
           lastSeenAt: new Date(),
+          ...(usagePollError
+            ? { usagePollError }
+            : { usagePolledAt: new Date(), usagePollError: null }),
         },
       }),
     );
@@ -196,6 +220,7 @@ async function syncRouter(
     // to be told that, because "the router is down" would send them to
     // the wrong place entirely.
     const authFailed = /invalid credentials|not logged in/i.test(message);
+    await recordUsagePollFailure(tenantId, device.id, message);
 
     await withTenant(tenantId, (tx) =>
       tx.nasDevice.update({

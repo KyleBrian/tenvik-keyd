@@ -50,6 +50,7 @@ import {
   capBytesForPlan,
   coaThrottleFromDecision,
   evaluateFup,
+  isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   throttleKbpsFor,
   usedBytesForPeriod,
@@ -984,9 +985,20 @@ async function loadFupState(
       }),
       tx.networkSessionLog.findMany({
         where: { tenantId, username: { in: usernames }, endedAt: null },
-        select: { username: true },
+        select: { username: true, nasDeviceId: true },
       }),
     ]);
+
+    const liveRouterIds = [...new Set(
+      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
+    )];
+    const routerPolls = source === "routeros" && liveRouterIds.length > 0
+      ? await tx.nasDevice.findMany({
+          where: { tenantId, id: { in: liveRouterIds } },
+          select: { id: true, usagePolledAt: true, usagePollError: true },
+        })
+      : [];
+    const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
 
     const latestSampleByUsername = new Map<string, Date>();
     for (const sample of latestSamples) {
@@ -1028,9 +1040,23 @@ async function loadFupState(
         currentPeriodEnd: subscription.currentPeriodEnd,
         hasLiveSession,
         measured,
-        measurementFresh:
-          !hasLiveSession ||
-          Boolean(latestSampleAt && latestSampleAt.getTime() >= staleBefore),
+        measurementFresh: isUsageMeasurementFresh({
+          hasLiveSession,
+          latestSampleAt,
+          now: new Date(),
+          maxAgeMs: 45 * 60 * 1000,
+          routerPollsHealthy: source !== "routeros" || activeSessions
+            .filter((session) => session.username === username)
+            .every((session) => {
+              if (!session.nasDeviceId) return false;
+              const poll = routerPollById.get(session.nasDeviceId);
+              return Boolean(
+                poll?.usagePolledAt &&
+                poll.usagePolledAt.getTime() >= staleBefore &&
+                !poll.usagePollError
+              );
+            }),
+        }),
         plan: {
           dataCapBytes: subscription.plan.dataCapBytes,
           downloadKbps: subscription.plan.downloadKbps,

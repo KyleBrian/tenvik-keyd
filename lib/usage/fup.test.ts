@@ -5,6 +5,7 @@ import {
   buildCoaThrottle,
   coaThrottleFromDecision,
   evaluateFup,
+  isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   throttleKbpsFor,
 } from "./fup";
@@ -115,4 +116,32 @@ test("a disconnected subscriber is not held by stale-session enforcement", () =>
     measured: false,
     measurementFresh: false,
   }), false);
+});
+
+
+test("live usage measurement requires a recent sample and healthy router polling", () => {
+  const now = new Date("2026-12-03T10:00:00.000Z");
+  const recent = new Date("2026-12-03T09:50:00.000Z");
+  const stale = new Date("2026-12-03T09:00:00.000Z");
+
+  assert.equal(isUsageMeasurementFresh({
+    hasLiveSession: true, latestSampleAt: recent, now, maxAgeMs: 45 * 60_000,
+    routerPollsHealthy: true,
+  }), true);
+  assert.equal(isUsageMeasurementFresh({
+    hasLiveSession: true, latestSampleAt: recent, now, maxAgeMs: 45 * 60_000,
+    routerPollsHealthy: false,
+  }), false);
+  assert.equal(isUsageMeasurementFresh({
+    hasLiveSession: true, latestSampleAt: stale, now, maxAgeMs: 45 * 60_000,
+    routerPollsHealthy: true,
+  }), false);
+  assert.equal(isUsageMeasurementFresh({
+    hasLiveSession: true, latestSampleAt: null, now, maxAgeMs: 45 * 60_000,
+    routerPollsHealthy: true,
+  }), false);
+  assert.equal(isUsageMeasurementFresh({
+    hasLiveSession: false, latestSampleAt: null, now, maxAgeMs: 45 * 60_000,
+    routerPollsHealthy: false,
+  }), true);
 });
