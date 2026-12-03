@@ -156,7 +156,8 @@ export async function POST(req: Request) {
     plan: { id: plan.id, name: plan.name },
     priceMinor: priceMinor.toString(),
     expiresAt: expiresAt.toISOString(),
-    // The codes are the product. They are handed back once, here.
+    // Return codes to the authorized operator; the tenant-scoped batch
+    // record also makes later print/export possible.
     codes,
     voucherIds: vouchers.map((voucher) => voucher.id),
   });
