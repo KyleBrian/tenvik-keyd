@@ -16,7 +16,8 @@ test("migration and ledger update are included in the same SQL script", () => {
       name: "0042_operator's_table.sql",
       checksum: "abc123",
     });
-    assert.ok(sql.startsWith(migration));
+    assert.ok(sql.startsWith(`BEGIN;\n${migration}`));
+    assert.ok(sql.endsWith("\nCOMMIT;\n"));
     assert.match(sql, /INSERT INTO tenvik_migrations\.applied_migrations/);
     assert.match(sql, /VALUES \('0042_operator''s_table\.sql', 'abc123'\)/);
     assert.match(sql, /ON CONFLICT \(filename\) DO UPDATE/);
