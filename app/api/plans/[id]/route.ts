@@ -109,6 +109,18 @@ export async function POST(
   const description = text("description");
   const radiusGroup = text("radiusGroup");
   const validityDays = Number(text("validityDays"));
+  const sessionTimeoutMinutes = form.has("sessionTimeoutMinutes")
+    ? Number(text("sessionTimeoutMinutes"))
+    : Math.round(plan.sessionTimeoutSeconds / 60);
+  const onlineTimeLimitHours = form.has("onlineTimeLimitHours")
+    ? Number(text("onlineTimeLimitHours"))
+    : Math.round(plan.onlineTimeLimitSeconds / 3600);
+  const maxDevices = form.has("maxDevices")
+    ? Number(text("maxDevices"))
+    : plan.maxDevices;
+  const hotspotDataLimitGb = form.has("hotspotDataLimitGb")
+    ? Number(text("hotspotDataLimitGb"))
+    : Number(plan.hotspotDataLimitBytes / (1024n * 1024n * 1024n));
   const fairUseAccess = text("fairUseAccess") || "both";
   const fairUseAction = text("fairUseAction") || "throttle";
   const fairUseThrottleRaw = text("fairUseThrottleKbps");
@@ -129,6 +141,18 @@ export async function POST(
       { status: 400 },
     );
   }
+  if (!Number.isInteger(sessionTimeoutMinutes) || sessionTimeoutMinutes < 0 || sessionTimeoutMinutes > 1440) {
+    return json({ error: "Session timeout must be 0 (unlimited) or a whole number of minutes up to 1440." }, { status: 400 });
+  }
+  if (!Number.isInteger(onlineTimeLimitHours) || onlineTimeLimitHours < 0 || onlineTimeLimitHours > 720) {
+    return json({ error: "Total online time must be 0 (unlimited) or a whole number of hours up to 720." }, { status: 400 });
+  }
+  if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 100) {
+    return json({ error: "Maximum simultaneous devices must be a whole number from 1 to 100." }, { status: 400 });
+  }
+  if (!Number.isFinite(hotspotDataLimitGb) || hotspotDataLimitGb < 0 || hotspotDataLimitGb > 100000) {
+    return json({ error: "HotSpot data limit must be 0 (unlimited) or a valid number of GB." }, { status: 400 });
+  }
 
   const updated = await withTenant(session.tenantId, (tx) =>
     tx.plan.update({
@@ -148,6 +172,13 @@ export async function POST(
         fairUseAction,
         fairUseThrottleKbps,
         validityDays,
+        sessionTimeoutSeconds: sessionTimeoutMinutes * 60,
+        onlineTimeLimitSeconds: onlineTimeLimitHours * 3600,
+        maxDevices,
+        hotspotDataLimitBytes:
+          hotspotDataLimitGb > 0
+            ? BigInt(Math.round(hotspotDataLimitGb)) * 1024n * 1024n * 1024n
+            : 0n,
         isHotspot: form.get("isHotspot") === "on",
         isActive: form.get("isActive") === "on",
       },
@@ -168,6 +199,10 @@ export async function POST(
         radiusGroup: updated.radiusGroup,
         isHotspot: updated.isHotspot,
         validityDays: updated.validityDays,
+        sessionTimeoutSeconds: updated.sessionTimeoutSeconds,
+        onlineTimeLimitSeconds: updated.onlineTimeLimitSeconds,
+        maxDevices: updated.maxDevices,
+        hotspotDataLimitBytes: updated.hotspotDataLimitBytes.toString(),
         fairUseEnabled: updated.fairUseEnabled,
         fairUseAccess: updated.fairUseAccess,
         fairUseAction: updated.fairUseAction,
@@ -197,6 +232,7 @@ async function pushToRouters(
     downloadKbps: number;
     uploadKbps: number;
     sessionTimeoutSeconds: number;
+    maxDevices: number;
   },
 ): Promise<{ notes: string[]; failures: string[] }> {
   const routers = await withTenant(tenantId, (tx) =>
@@ -236,9 +272,10 @@ async function pushToRouters(
         downloadKbps: plan.downloadKbps,
         uploadKbps: plan.uploadKbps,
         sessionTimeoutMinutes: Math.max(
-          1,
+          0,
           Math.round(plan.sessionTimeoutSeconds / 60),
         ),
+        sharedUsers: plan.maxDevices,
       });
 
       if (result.ok) {
