@@ -10,6 +10,7 @@ import {
   destination,
 } from "@/lib/hotspot/portal";
 import { getHotspotGrant } from "@/lib/hotspot/session";
+import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
 import { HotspotPortal } from "@/components/hotspot-portal";
 
 export const dynamic = "force-dynamic";
@@ -129,12 +130,19 @@ export default async function HotspotPortalPage({
     ? await resolveHotspotRouterByHost(linkLogin, tenant.id)
     : null;
   const verifiedLoginUrl = router ? routerLoginUrl(urlParams, router) : null;
+  const chapId = urlParams.get("chap-id");
+  const chapChallenge = urlParams.get("chap-challenge");
+  const chapResponse = details
+    ? routerOsChapResponse(chapId, details.password, chapChallenge)
+    : null;
 
   return (
     <HotspotPortal
       tenant={tenant.slug}
       routerId={router?.id ?? null}
       routerLoginUrl={verifiedLoginUrl}
+      chapId={chapId}
+      chapChallenge={chapChallenge}
       destination={destination(urlParams)}
       branding={{ ...branding, portalTitle }}
       packages={packages.map((pack) => ({
@@ -152,6 +160,7 @@ export default async function HotspotPortalPage({
           ? {
               username: details.username,
               password: details.password,
+              chapResponse,
               planName: details.planName,
               expiresAt: details.expiresAt.toISOString(),
               routerLoginUrl: verifiedLoginUrl,
