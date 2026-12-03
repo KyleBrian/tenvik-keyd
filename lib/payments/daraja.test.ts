@@ -126,7 +126,7 @@ test("a valid STK response returns both provider identifiers", async () => {
     return calls === 1
       ? response({ access_token: "token" })
       : response({
-          ResponseCode: 0,
+          ResponseCode: "0",
           CheckoutRequestID: "ws_CO_123",
           MerchantRequestID: "merchant_123",
         });
