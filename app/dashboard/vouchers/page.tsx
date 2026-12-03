@@ -100,7 +100,7 @@ export default async function VouchersPage() {
         ) : (
           <>
             <p className="mb-3 text-xs text-zinc-500">
-              The latest 50 named batches. Reprint or export any batch after leaving the generation screen.
+              The latest 50 named batches. Reprint or export available codes after leaving the generation screen. Older vouchers created before batch history remain in the register below.
             </p>
             <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
               {batches.map((batch) => (
