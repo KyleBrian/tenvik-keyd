@@ -1141,7 +1141,9 @@ async function loadFupState(
     }
     const liveUsernames = new Set(
       activeSessions
-        .map((session) => platformUsername(session.username))
+        .map((session) => session.username
+          ? platformUsername(session.username)
+          : null)
         .filter((username): username is string => Boolean(username)),
     );
     const staleBefore = Date.now() - 45 * 60 * 1000;
