@@ -270,6 +270,25 @@ CREATE TRIGGER audit_log_anonymisation_only
   FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_rewrite();
 
 
+-- A dedicated NOLOGIN role owns the narrow retention function. It is the
+-- only principal allowed to bypass RLS for identity deletion cleanup.
+DO $retention_owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_retention') THEN
+    EXECUTE 'CREATE ROLE identity_retention NOLOGIN BYPASSRLS';
+  END IF;
+  EXECUTE 'ALTER ROLE identity_retention NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT BYPASSRLS';
+  EXECUTE format('GRANT identity_retention TO %I', current_user);
+END
+$retention_owner$;
+
+GRANT USAGE ON SCHEMA public TO identity_retention;
+GRANT SELECT ON public.identities TO identity_retention;
+GRANT SELECT, UPDATE ON public.audit_logs TO identity_retention;
+GRANT SELECT, DELETE ON public.staff_users TO identity_retention;
+GRANT SELECT, UPDATE ON public.login_attempts TO identity_retention;
+GRANT SELECT, UPDATE ON public.invitations TO identity_retention;
+
 CREATE OR REPLACE FUNCTION prepare_identity_deletion(p_identity_id uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -320,9 +339,14 @@ BEGIN
 END;
 $retention$;
 
-ALTER FUNCTION prepare_identity_deletion(uuid) OWNER TO postgres;
+ALTER FUNCTION prepare_identity_deletion(uuid) OWNER TO identity_retention;
 REVOKE ALL ON FUNCTION prepare_identity_deletion(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION prepare_identity_deletion(uuid) TO app_user;
+DO $retention_owner_cleanup$
+BEGIN
+  EXECUTE format('REVOKE identity_retention FROM %I', current_user);
+END
+$retention_owner_cleanup$;
 
 DROP POLICY IF EXISTS audit_logs_tenant_insert ON audit_logs;
 CREATE POLICY audit_logs_tenant_insert ON audit_logs
