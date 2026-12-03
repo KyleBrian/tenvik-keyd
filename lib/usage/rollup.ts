@@ -54,6 +54,8 @@ export interface AccountingRow {
   nasipaddress: string | null;
   starttime: Date;
   stoptime: Date | null;
+  /** Last real interim accounting update; null when the NAS has not sent one. */
+  acctupdatetime?: Date | null;
   acctinputoctets: bigint;
   acctoutputoctets: bigint;
   acctsessiontime: number;
@@ -531,6 +533,7 @@ export interface RawAccountingRow {
   nasipaddress: string | null;
   starttime: Date | string | null;
   stoptime: Date | string | null;
+  acctupdatetime?: Date | string | null;
   acctinputoctets: bigint | number | string | null;
   acctoutputoctets: bigint | number | string | null;
   acctinputgigawords?: bigint | number | string | null;
@@ -581,6 +584,7 @@ export function normaliseAccountingRow(
     nasipaddress: raw.nasipaddress ?? null,
     starttime,
     stoptime: toDate(raw.stoptime),
+    acctupdatetime: toDate(raw.acctupdatetime),
     // FreeRADIUS stores 32-bit octet wrap counts separately. Reconstruct
     // the full 64-bit counters before taking deltas.
     acctinputoctets:
@@ -590,6 +594,26 @@ export function normaliseAccountingRow(
     acctsessiontime: toSeconds(raw.acctsessiontime),
     acctterminatecause: raw.acctterminatecause ?? null,
   };
+}
+
+/**
+ * The timestamp at which an accounting row's counters were actually observed.
+ *
+ * Poll time is deliberately not a fallback: polling an unchanged radacct row
+ * does not make its counters newer. A stopped session has a final stop
+ * timestamp; an active session needs a real interim-update timestamp.
+ */
+export function accountingObservationAt(
+  row: Pick<AccountingRow, "starttime" | "stoptime" | "acctupdatetime">,
+  sampledAt: Date,
+): Date | null {
+  const observedAt = row.stoptime ?? row.acctupdatetime ?? null;
+  if (!observedAt) return null;
+  if (
+    observedAt.getTime() < row.starttime.getTime() ||
+    observedAt.getTime() > sampledAt.getTime()
+  ) return null;
+  return observedAt;
 }
 
 /** True when the error is Postgres complaining about a missing column. */
@@ -686,6 +710,26 @@ export class RadiusAccountingSource implements AccountingSource {
     from: Date,
     to: Date,
   ): Promise<RawAccountingRow[]> {
+    const currentWithInterim = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctupdatetime, acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyWithInterim = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
+             acctupdatetime, acctinputoctets, acctoutputoctets, acctinputgigawords,
+             acctoutputgigawords, acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
+
     const currentColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
       SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
              acctinputoctets, acctoutputoctets, acctinputgigawords,
@@ -723,6 +767,16 @@ export class RadiusAccountingSource implements AccountingSource {
        ORDER BY acctstarttime
     `;
 
+    try {
+      return await currentWithInterim();
+    } catch (currentInterimError) {
+      if (!isMissingColumnError(currentInterimError)) throw currentInterimError;
+    }
+    try {
+      return await legacyWithInterim();
+    } catch (legacyInterimError) {
+      if (!isMissingColumnError(legacyInterimError)) throw legacyInterimError;
+    }
     try {
       return await currentColumns();
     } catch (currentError) {
