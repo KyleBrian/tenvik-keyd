@@ -102,6 +102,7 @@ model Tenant {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   customers             Customer[]
+  customerDevices       CustomerDevice[]
   plans                 Plan[]
   subscriptions         Subscription[]
   staffUsers            StaffUser[]
@@ -352,6 +353,7 @@ model Customer {
   equipmentMovementsFrom EquipmentMovement[] @relation("EquipmentFrom")
   equipmentMovementsTo   EquipmentMovement[] @relation("EquipmentTo")
   technicianJobs         TechnicianJob[]
+  devices                 CustomerDevice[]
 
   @@unique([tenantId, accountNumber])
   // Referenced as a compound key by Invoice, so an invoice can never point
@@ -1350,11 +1352,42 @@ model Voucher {
   tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   plan       Plan         @relation(fields: [planId], references: [id])
   batch      VoucherBatch? @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  devices    CustomerDevice[]
 
   @@unique([tenantId, code])
+  @@unique([tenantId, id])
   @@index([tenantId, status])
   @@index([tenantId, batchId])
   @@map("vouchers")
+}
+
+// A customer's known device, optionally assigned to one active voucher.
+// The MAC is unique within an operator so one customer's device cannot be
+// silently claimed by another customer in the same network.
+model CustomerDevice {
+  id         String @id @default(uuid()) @db.Uuid
+  tenantId   String @map("tenant_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  voucherId  String? @map("voucher_id") @db.Uuid
+
+  macAddress String @map("mac_address")
+  name       String?
+  deviceType String? @map("device_type")
+
+  firstSeenAt DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime? @map("last_seen_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  voucher  Voucher? @relation(fields: [tenantId, voucherId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, macAddress])
+  @@index([tenantId, customerId])
+  @@index([tenantId, voucherId])
+  @@map("customer_devices")
 }
 
 model VoucherBatch {
