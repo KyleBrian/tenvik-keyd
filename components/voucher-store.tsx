@@ -180,7 +180,14 @@ export function VoucherStore({
                   ? (Number(p.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use"
                   : "unlimited data") +
                 (accessType === "hotspot"
-                  ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access")
+                  ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access") +
+                    " · " + (p.onlineTimeLimitSeconds > 0
+                      ? (p.onlineTimeLimitSeconds / 3600) + "h total online"
+                      : "unlimited online time") +
+                    " · " + p.maxDevices + (p.maxDevices === 1 ? " device" : " devices") +
+                    (Number(p.hotspotDataLimitBytes) > 0
+                      ? " · " + (Number(p.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1) + " GB hard cap"
+                      : "")
                   : " · monthly access"),
             }))}
             value={planId}
