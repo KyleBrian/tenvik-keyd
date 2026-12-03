@@ -8,6 +8,8 @@ import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
+import { resolveRadiusTarget } from "@/lib/radius/database";
+import { radiusUsernameFor } from "@/lib/radius/username";
 
 export const dynamic = "force-dynamic";
 
@@ -325,7 +327,10 @@ async function pollHotspotSubscription(
     }
   }
 
-  const username = subscription.radiusUsername;
+  const radiusTarget = await resolveRadiusTarget(tenantId);
+  const username = radiusTarget.url
+    ? radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared)
+    : subscription.radiusUsername;
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
