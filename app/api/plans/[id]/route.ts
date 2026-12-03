@@ -10,6 +10,7 @@ import {
   writeProfile,
 } from "@/lib/network/mikrotik-profiles";
 import { groupNameFor } from "@/lib/plans/naming";
+import { hotspotDataLimitGigabytes } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +121,7 @@ export async function POST(
     : plan.maxDevices;
   const hotspotDataLimitGb = form.has("hotspotDataLimitGb")
     ? Number(text("hotspotDataLimitGb"))
-    : Number(plan.hotspotDataLimitBytes / (1024n * 1024n * 1024n));
+    : hotspotDataLimitGigabytes(plan.hotspotDataLimitBytes);
   const fairUseAccess = text("fairUseAccess") || "both";
   const fairUseAction = text("fairUseAction") || "throttle";
   const fairUseThrottleRaw = text("fairUseThrottleKbps");
