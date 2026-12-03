@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { z } from "zod";
@@ -87,20 +88,22 @@ export async function POST(req: Request) {
     );
   }
 
+  // Allocate stable IDs before createMany so print/export can target this batch.
+  const vouchers = codes.map((code) => ({
+    id: randomUUID(),
+    tenantId,
+    code,
+    planId: plan.id,
+    radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
+    priceMinor,
+    currency: "KES",
+    status: "unused",
+    expiresAt,
+    accessType: input.accessType,
+  }));
+
   await withTenant(tenantId, (tx) =>
-    tx.voucher.createMany({
-      data: codes.map((code) => ({
-        tenantId,
-        code,
-        planId: plan.id,
-        radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
-        priceMinor,
-        currency: "KES",
-        status: "unused",
-        expiresAt,
-        accessType: input.accessType,
-      })),
-    }),
+    tx.voucher.createMany({ data: vouchers }),
   );
 
   // A batch of codes is money on a shelf. The log says how much was made,
@@ -131,5 +134,6 @@ export async function POST(req: Request) {
     expiresAt: expiresAt.toISOString(),
     // The codes are the product. They are handed back once, here.
     codes,
+    voucherIds: vouchers.map((voucher) => voucher.id),
   });
 }
