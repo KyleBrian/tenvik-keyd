@@ -290,6 +290,42 @@ GRANT SELECT, DELETE ON public.staff_users TO identity_retention;
 GRANT SELECT, UPDATE ON public.login_attempts TO identity_retention;
 GRANT SELECT, UPDATE ON public.invitations TO identity_retention;
 
+-- prepare_identity_deletion runs with row_security = off. A table with RLS on
+-- and no policy for the executing role raises 42501 instead of filtering, so
+-- the retention role needs explicit policies. It is NOLOGIN and reachable only
+-- through the scope-checked SECURITY DEFINER function.
+DROP POLICY IF EXISTS identity_retention_identities_read ON public.identities;
+CREATE POLICY identity_retention_identities_read ON public.identities
+  FOR SELECT TO identity_retention USING (true);
+
+DROP POLICY IF EXISTS identity_retention_audit_logs_read ON public.audit_logs;
+CREATE POLICY identity_retention_audit_logs_read ON public.audit_logs
+  FOR SELECT TO identity_retention USING (true);
+DROP POLICY IF EXISTS identity_retention_audit_logs_update ON public.audit_logs;
+CREATE POLICY identity_retention_audit_logs_update ON public.audit_logs
+  FOR UPDATE TO identity_retention USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS identity_retention_staff_users_read ON public.staff_users;
+CREATE POLICY identity_retention_staff_users_read ON public.staff_users
+  FOR SELECT TO identity_retention USING (true);
+DROP POLICY IF EXISTS identity_retention_staff_users_delete ON public.staff_users;
+CREATE POLICY identity_retention_staff_users_delete ON public.staff_users
+  FOR DELETE TO identity_retention USING (true);
+
+DROP POLICY IF EXISTS identity_retention_login_attempts_read ON public.login_attempts;
+CREATE POLICY identity_retention_login_attempts_read ON public.login_attempts
+  FOR SELECT TO identity_retention USING (true);
+DROP POLICY IF EXISTS identity_retention_login_attempts_update ON public.login_attempts;
+CREATE POLICY identity_retention_login_attempts_update ON public.login_attempts
+  FOR UPDATE TO identity_retention USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS identity_retention_invitations_read ON public.invitations;
+CREATE POLICY identity_retention_invitations_read ON public.invitations
+  FOR SELECT TO identity_retention USING (true);
+DROP POLICY IF EXISTS identity_retention_invitations_update ON public.invitations;
+CREATE POLICY identity_retention_invitations_update ON public.invitations
+  FOR UPDATE TO identity_retention USING (true) WITH CHECK (true);
+
 CREATE OR REPLACE FUNCTION prepare_identity_deletion(p_identity_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
