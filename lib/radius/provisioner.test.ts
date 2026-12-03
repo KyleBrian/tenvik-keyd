@@ -72,3 +72,21 @@ test("MikroTik HotSpot traffic limits above 4 GiB use the gigawords attribute", 
     ],
   );
 });
+
+
+test("MikroTik reply selects the RouterOS profile that carries shared device policy", () => {
+  const attributes = projectPlanToAttributes(
+    {
+      downloadKbps: 10_000,
+      uploadKbps: 2_000,
+      accessType: "hotspot",
+      mikrotikProfile: "family-10m",
+    },
+    "mikrotik",
+  );
+
+  assert.equal(
+    attributes.find((item) => item.attribute === "Mikrotik-Group")?.value,
+    "family-10m",
+  );
+});
