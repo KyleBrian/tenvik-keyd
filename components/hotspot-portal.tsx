@@ -59,7 +59,7 @@ export interface PortalGrant {
   destination: string | null;
 }
 
-type Step = "connect" | "buy" | "paying" | "provisioning" | "connected";
+type Step = "connect" | "buy" | "paying" | "payment_pending" | "provisioning" | "connected";
 
 export function HotspotPortal({
   tenant,
@@ -88,6 +88,7 @@ export function HotspotPortal({
   const [notice, setNotice] = useState<string | null>(null);
   const [access, setAccess] = useState<PortalGrant | null>(grant);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
+  const [pendingIntentId, setPendingIntentId] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
   const accent = branding.accent || "#2E9E82";
@@ -270,22 +271,35 @@ export function HotspotPortal({
   async function poll(intentId: string) {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
-      const response = await fetch(
-        `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
-        { cache: "no-store" },
-      );
-      const payload = (await response.json().catch(() => ({}))) as {
+      let payload: {
         ok?: boolean;
         status?: string;
         error?: string;
       } & Record<string, unknown>;
 
+      try {
+        const response = await fetch(
+          `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
+          { cache: "no-store" },
+        );
+        payload = (await response.json().catch(() => ({}))) as typeof payload;
+      } catch {
+        // A temporary connection failure must not send the customer back to
+        // the purchase form while an STK request may still be active.
+        await new Promise((resolve) => {
+          pollRef.current = window.setTimeout(resolve, 2000);
+        });
+        continue;
+      }
+
       if (payload.ok) {
         land(payload);
+        setPendingIntentId(null);
         return;
       }
       if (payload.status === "failed") {
-        setError("the payment did not go through. try again.");
+        setError("the payment was rejected. You can try again.");
+        setPendingIntentId(null);
         setStep("buy");
         return;
       }
@@ -293,6 +307,7 @@ export function HotspotPortal({
         setError(
           "Your payment was received, but this service is paused. Please contact your provider.",
         );
+        setPendingIntentId(null);
         setStep("buy");
         return;
       }
@@ -300,8 +315,12 @@ export function HotspotPortal({
         pollRef.current = window.setTimeout(resolve, 2000);
       });
     }
-    setError("the payment is taking longer than usual. check your phone.");
-    setStep("buy");
+
+    setPendingIntentId(intentId);
+    setError(
+      "We still cannot confirm this payment. Check your M-Pesa messages and do not start another payment until the status is clear.",
+    );
+    setStep("payment_pending");
   }
 
   const expiry = useMemo(() => {
@@ -560,6 +579,34 @@ export function HotspotPortal({
               Approve the M-Pesa prompt. You will be connected the moment the
               payment lands.
             </p>
+          </div>
+        )}
+
+        {step === "payment_pending" && pendingIntentId && (
+          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+            <p className="display text-[22px]">Payment status pending</p>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+              Do not pay again yet. Check your M-Pesa messages, then ask us to
+              check the same payment request again.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                setStep("paying");
+                try {
+                  await poll(pendingIntentId);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="mt-6 w-full rounded-xl px-5 py-3 text-[14px] font-semibold text-white disabled:opacity-40"
+              style={{ background: accent }}
+            >
+              {busy ? "Checking…" : "Check payment status"}
+            </button>
           </div>
         )}
 
