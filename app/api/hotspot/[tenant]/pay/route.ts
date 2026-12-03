@@ -101,7 +101,7 @@ export async function POST(
     !full.mpesaPasskey
   ) {
     return json(
-      { error: "M-Pesa credentials are incomplete for this operator" },
+      { error: "M-Pesa credentials are incomplete for this operator", reason: "payment_configuration" },
       { status: 503 },
     );
   }
@@ -109,7 +109,7 @@ export async function POST(
   const mpesaEnvironment = full.mpesaEnvironment ?? "sandbox";
   if (mpesaEnvironment !== "sandbox" && mpesaEnvironment !== "production") {
     return json(
-      { error: "M-Pesa environment is not configured correctly" },
+      { error: "M-Pesa environment is not configured correctly", reason: "payment_configuration" },
       { status: 503 },
     );
   }
@@ -323,7 +323,7 @@ export async function POST(
             ? err.message
             : "the payment prompt was rejected",
       },
-      { status: 502 },
+      { status: 409 },
     );
   }
 }
