@@ -165,9 +165,6 @@ jobs:
         run: pnpm db:verify
 
       - name: Prove tenant and platform audit isolation
-        # Temporarily non-blocking: the platform retention path still fails this
-        # check on main. Remove continue-on-error once the check passes again.
-        continue-on-error: true
         run: pnpm test:e2e-isolation
 
       - name: Check the schema
