@@ -1012,6 +1012,12 @@ async function loadFupState(
     );
 
     const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
+    const usernameSet = new Set(usernames);
+    const platformUsername = (username: string) => {
+      if (source !== "radius" || !sharedRadius) return username;
+      return platformUsernameFor(tenantId, username, true) ??
+        (usernameSet.has(username) ? username : null);
+    };
     const queryUsernames = source === "radius" && sharedRadius
       ? [...new Set([
           ...usernames,
@@ -1068,18 +1074,14 @@ async function loadFupState(
 
     const latestSampleByUsername = new Map<string, Date>();
     for (const sample of latestSamples) {
-      const username = source === "radius"
-        ? platformUsernameFor(tenantId, sample.username, sharedRadius)
-        : sample.username;
+      const username = platformUsername(sample.username);
       if (username && !latestSampleByUsername.has(username)) {
         latestSampleByUsername.set(username, sample.sampledAt);
       }
     }
     const liveUsernames = new Set(
       activeSessions
-        .map((session) => source === "radius"
-          ? platformUsernameFor(tenantId, session.username, sharedRadius)
-          : session.username)
+        .map((session) => platformUsername(session.username))
         .filter((username): username is string => Boolean(username)),
     );
     const staleBefore = Date.now() - 45 * 60 * 1000;
