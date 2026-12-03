@@ -95,7 +95,7 @@ export function localFupQueueCommentPrefix(
   tenantId: string,
   username: string,
 ): string {
-  return `tenvik:fup:${tenantId}:${encodeURIComponent(username)}:`;
+  return `tenvik:fup:${tenantId}:v2:${encodeURIComponent(username)}:`;
 }
 
 /** The legacy comment used by the previous single-queue implementation. */
@@ -127,12 +127,22 @@ export function localFupQueueOwner(
   const prefix = `tenvik:fup:${tenantId}:`;
   if (!comment.startsWith(prefix)) return null;
 
-  const encodedOwner = comment.slice(prefix.length).split(":")[0];
-  if (!encodedOwner) return null;
+  const remainder = comment.slice(prefix.length);
+  if (!remainder) return null;
 
-  try {
-    return decodeURIComponent(encodedOwner);
-  } catch {
-    return null;
+  // New comments carry an explicit version marker and encode the owner, so
+  // IPv6 targets and usernames containing delimiters cannot be confused.
+  if (remainder.startsWith("v2:")) {
+    const encodedOwner = remainder.slice(3).split(":")[0];
+    if (!encodedOwner) return null;
+    try {
+      return decodeURIComponent(encodedOwner);
+    } catch {
+      return null;
+    }
   }
+
+  // Legacy comments had no target suffix. Keep the complete remainder so
+  // older usernames containing a colon are not truncated during cleanup.
+  return remainder;
 }
