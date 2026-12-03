@@ -1108,6 +1108,17 @@ function Connected({
             <Row label="Username" value={access.username} />
             <Row label="Password" value={access.password} />
           </dl>
+          {access.routerLoginUrl && (
+            <a
+              href={access.routerLoginUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex text-[13px] underline underline-offset-4"
+              style={{ color: accent }}
+            >
+              Open router login page
+            </a>
+          )}
           <p className="mt-4 text-[13px] text-site-faint">
             Keep this page open until the phone says it is connected.
           </p>
