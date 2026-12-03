@@ -367,6 +367,10 @@ async function syncSubscriptionToRouter(
       profile: profileNameFor(subscription.plan),
       rateLimit: `${rateLimit}`,
       enabled: true,
+      limitUptimeSeconds:
+        kind === "hotspot" ? subscription.plan.onlineTimeLimitSeconds : undefined,
+      limitBytesTotal:
+        kind === "hotspot" ? subscription.plan.hotspotDataLimitBytes : undefined,
     });
 
     return {
