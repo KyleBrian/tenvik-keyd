@@ -14,6 +14,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { effectiveVoucherStatus } from "@/lib/billing/vouchers";
 import { samePhone } from "./otp";
 
 export interface PortalCustomer {
@@ -89,6 +90,17 @@ export interface PortalPayment {
   mpesaReceiptNumber: string | null;
 }
 
+export interface PortalVoucher {
+  id: string;
+  status: string;
+  priceMinor: bigint;
+  currency: string;
+  usedAt: Date | null;
+  expiresAt: Date;
+  createdAt: Date;
+  plan: { name: string; validityDays: number };
+}
+
 /**
  * Where the portal's data comes from.
  *
@@ -103,6 +115,7 @@ export interface PortalStore {
   ): Promise<PortalSubscription[]>;
   listUsage(tenantId: string, customerId: string): Promise<PortalUsage[]>;
   listPayments(tenantId: string, customerId: string): Promise<PortalPayment[]>;
+  listVouchers(tenantId: string, customerId: string): Promise<PortalVoucher[]>;
   /** Customers on this tenant with this account number. */
   findByAccountNumber(
     tenantId: string,
@@ -229,6 +242,30 @@ export const prismaPortalStore: PortalStore = {
     );
   },
 
+  async listVouchers(tenantId, customerId) {
+    const rows = await withTenant(tenantId, (tx) =>
+      tx.voucher.findMany({
+        where: { tenantId, usedById: customerId },
+        orderBy: [{ usedAt: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          status: true,
+          priceMinor: true,
+          currency: true,
+          usedAt: true,
+          expiresAt: true,
+          createdAt: true,
+          plan: { select: { name: true, validityDays: true } },
+        },
+      }),
+    );
+    const now = new Date();
+    return rows.map((voucher) => ({
+      ...voucher,
+      status: effectiveVoucherStatus(voucher.status, voucher.expiresAt, now),
+    }));
+  },
+
   async findByAccountNumber(tenantId, accountNumber) {
     return withTenant(tenantId, async (tx) =>
       tx.customer.findMany({
@@ -335,6 +372,7 @@ export interface PortalOverview {
   subscriptions: PortalSubscription[];
   usage: PortalUsage[];
   payments: PortalPayment[];
+  vouchers: PortalVoucher[];
 }
 
 /**
@@ -351,11 +389,12 @@ export async function loadPortalOverview(params: {
   const customer = await store.getCustomer(tenantId, customerId);
   if (!customer) return null;
 
-  const [invoices, subscriptions, usage, payments] = await Promise.all([
+  const [invoices, subscriptions, usage, payments, vouchers] = await Promise.all([
     store.listInvoices(tenantId, customerId),
     store.listSubscriptions(tenantId, customerId),
     store.listUsage(tenantId, customerId),
     store.listPayments(tenantId, customerId),
+    store.listVouchers(tenantId, customerId),
   ]);
 
   return {
@@ -365,6 +404,7 @@ export async function loadPortalOverview(params: {
     subscriptions,
     usage,
     payments,
+    vouchers,
   };
 }
 
