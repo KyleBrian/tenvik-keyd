@@ -71,7 +71,13 @@ export default async function HotspotPortalPage() {
         plans={plans.map((plan) => ({
           id: plan.id,
           name: plan.name,
+          description: plan.description,
           priceMinor: plan.priceMinor.toString(),
+          downloadKbps: plan.downloadKbps,
+          uploadKbps: plan.uploadKbps,
+          dataCapBytes: plan.dataCapBytes.toString(),
+          validityDays: plan.validityDays,
+          isActive: plan.isActive,
           isHotspot: plan.isHotspot,
         }))}
         routers={devices.map((device) => ({
@@ -86,20 +92,24 @@ export default async function HotspotPortalPage() {
         <Card title="What the customer sees">
           <ul className="space-y-2 text-sm text-zinc-400">
             <li>
-              <span className="text-zinc-200">Enter a code.</span> They bought a
-              voucher at the counter, they type it in, they are online.
+              <span className="text-zinc-200">Use a voucher.</span> The
+              customer enters the code from the counter. The portal confirms
+              that the router has applied access before it says the customer
+              is ready to connect.
             </li>
             <li>
-              <span className="text-zinc-200">Buy a packet.</span> They pick a
-              package, pay with M-Pesa, and the portal puts them online the
-              moment the payment lands — no code to collect.
-            </li>
-            <li>
-              <span className="text-zinc-200">Get back on.</span> Their session
-              dropped and all they have is the phone number they paid with.
-              They type it in and the platform finds the payment.
+              <span className="text-zinc-200">Buy a package.</span> The
+              customer selects an active hotspot package and approves the
+              M-Pesa prompt. Access is shown only after settlement and network
+              provisioning are confirmed.
             </li>
           </ul>
+          <p className="mt-3 text-xs text-zinc-500">
+            Phone-only account recovery is not enabled yet. Ownership must be
+            verified before an existing service can be restored by phone
+            number; customers can use a voucher, buy a new package, or contact
+            the provider's support team.
+          </p>
           <p className="mt-3 text-xs text-zinc-500">
             On a router with mac-cookie switched on, a customer who comes back
             to the wifi is logged in without being asked for anything at all.
