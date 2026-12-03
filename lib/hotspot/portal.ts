@@ -181,12 +181,11 @@ export function portalUrlOrNull(tenantSlug: string): string | null {
 }
 
 /**
- * The value the operator puts on the router.
+ * The HTTPS URL embedded in the router-local login.html redirect page.
  *
- * MikroKit redirects the customer's browser to `http-server` and appends
- * "/login" to it, so the platform's own login route has to sit at that
- * path. The value is therefore the portal URL, and the router turns it into
- * `<portal url>/login?dst=...`.
+ * RouterOS serves that local file through html-directory-override; it does
+ * not receive an external portal URL through an /ip/hotspot http-server
+ * property. The legacy function name is retained for existing call sites.
  */
 export function portalHttpServer(tenantSlug: string): string {
   return portalUrl(tenantSlug);
