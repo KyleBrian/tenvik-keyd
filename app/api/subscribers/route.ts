@@ -350,6 +350,8 @@ export async function POST(req: Request) {
               name: result.subscription!.radiusUsername,
               password,
               profile: profileNameFor(result.plan!),
+              limitUptimeSeconds: result.plan!.onlineTimeLimitSeconds,
+              limitBytesTotal: result.plan!.hotspotDataLimitBytes,
             });
           } else {
             await client.addPppSecret({
