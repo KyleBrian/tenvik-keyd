@@ -1,6 +1,7 @@
 /**
  * Backfill legacy plaintext voucher codes into the protected representation.
- * Run after migration 0047: pnpm db:encrypt-vouchers
+ * Dry run: pnpm db:encrypt-vouchers
+ * Apply:    pnpm db:encrypt-vouchers -- --apply
  * Uses the application encryption key; never put keys in SQL migrations.
  */
 import { PrismaClient } from "@prisma/client";
@@ -34,6 +35,7 @@ if (databaseHost.endsWith(".pooler.supabase.com")) {
 const prisma = new PrismaClient({
   datasources: { db: { url: directDatabaseUrl } },
 });
+const apply = process.argv.includes("--apply");
 
 interface TenantRow { id: string }
 interface VoucherRow {
@@ -88,13 +90,18 @@ async function main(): Promise<void> {
             throw new Error("encrypted voucher did not round-trip");
           }
           const lookupHash = hashVoucherCode(row.tenant_id, row.code);
-          await tx.$executeRawUnsafe(
-            "UPDATE vouchers SET code = $1, code_encrypted = $2 WHERE id = $3::uuid AND tenant_id = $4::uuid AND code_encrypted IS NULL",
-            lookupHash,
-            encrypted,
-            row.id,
-            row.tenant_id,
-          );
+          if (apply) {
+            const updated = await tx.$executeRawUnsafe(
+              "UPDATE vouchers SET code = $1, code_encrypted = $2 WHERE id = $3::uuid AND tenant_id = $4::uuid AND code_encrypted IS NULL",
+              lookupHash,
+              encrypted,
+              row.id,
+              row.tenant_id,
+            );
+            if (updated !== 1) {
+              throw new Error("voucher row changed before its protected code was saved");
+            }
+          }
           migrated += 1;
         } catch (error) {
           failed += 1;
@@ -105,7 +112,11 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log("Voucher codes encrypted: " + migrated);
+  console.log("Mode: " + (apply ? "APPLY" : "DRY RUN"));
+  console.log(
+    (apply ? "Voucher codes encrypted: " : "Voucher codes ready to encrypt: ") +
+      migrated,
+  );
   console.log("Voucher codes left for investigation: " + failed);
   if (failed > 0) process.exitCode = 1;
 }
