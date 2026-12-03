@@ -220,16 +220,10 @@ export function HotspotPortal({
   }
 
   /**
-   * Wait for the money.
-   *
-   * The customer is looking at their phone, approving a prompt. The portal
-   * asks the platform every couple of seconds whether the payment landed,
-   * and gives up after a minute and a half — long enough for a queue at
-   * the counter, short enough that the page does not spin forever.
-   */
-  /**
    * A voucher is already redeemed at this point. Retry only the network
    * write; never ask the customer to redeem the same code a second time.
+   * The background provisioner gets time to apply the access; this endpoint
+   * checks its recorded result and only retries on an explicit customer action.
    */
   async function pollSubscription(subscriptionId: string, retry = false) {
     const deadline = Date.now() + 90_000;
@@ -272,6 +266,14 @@ export function HotspotPortal({
     );
   }
 
+  /**
+   * Wait for the money.
+   *
+   * The customer is looking at their phone, approving a prompt. The portal
+   * asks the platform every couple of seconds whether the payment landed,
+   * and gives up after a minute and a half — long enough for a queue at
+   * the counter, short enough that the page does not spin forever.
+   */
   async function poll(intentId: string) {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
