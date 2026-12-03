@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * Validate the browser hand-off from a MikroTik hotspot against a router
  * already registered to the tenant. The query string is customer-controlled;
@@ -74,6 +76,45 @@ export function validatedRouterLoginUrl(
   } catch {
     return null;
   }
+}
+
+/**
+ * Decode RouterOS CHAP variables.
+ *
+ * RouterOS renders binary CHAP values as concatenated three-digit octal
+ * escapes (for example, \371). Some integrations may pass the raw byte
+ * string instead, so accept either representation.
+ */
+function routerOsChapBytes(value: string): Buffer | null {
+  if (value.includes("\\")) {
+    const octets = value.match(/\\[0-7]{3}/g);
+    if (!octets || octets.join("") !== value) return null;
+    return Buffer.from(octets.map((octet) => parseInt(octet.slice(1), 8)));
+  }
+  return Buffer.from(value, "latin1");
+}
+
+/**
+ * Build the password field required by RouterOS HTTP-CHAP:
+ * MD5(chap-id || password || chap-challenge).
+ *
+ * Never fall back to sending the plain password when the challenge is
+ * missing or malformed. The caller must show the manual login fallback.
+ */
+export function routerOsChapResponse(
+  chapId: string | null | undefined,
+  password: string,
+  chapChallenge: string | null | undefined,
+): string | null {
+  if (!chapId || !password || !chapChallenge) return null;
+  const identifier = routerOsChapBytes(chapId);
+  const challenge = routerOsChapBytes(chapChallenge);
+  if (!identifier || identifier.length !== 1 || !challenge || challenge.length !== 16) {
+    return null;
+  }
+  return createHash("md5")
+    .update(Buffer.concat([identifier, Buffer.from(password, "utf8"), challenge]))
+    .digest("hex");
 }
 
 /** MikroTik encodes the intended post-login destination as base64. */
