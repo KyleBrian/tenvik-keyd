@@ -51,6 +51,7 @@ import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
   capBytesForPlan,
   evaluateFup,
+  isUsageMeasurementFresh,
   throttleKbpsFor,
   usedBytesForPeriod,
   vendorOf,
@@ -412,10 +413,20 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
               username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
               endedAt: null,
             },
-            select: { username: true },
+            select: { username: true, nasDeviceId: true },
           })
         : Promise.resolve([]),
     ]);
+    const liveRouterIds = [...new Set(
+      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
+    )];
+    const routerPolls = accountingSource === "routeros" && liveRouterIds.length > 0
+      ? await tx.nasDevice.findMany({
+          where: { tenantId, id: { in: liveRouterIds } },
+          select: { id: true, usagePolledAt: true, usagePollError: true },
+        })
+      : [];
+    const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
     const latestSampleByUsername = new Map<string, Date>();
     for (const sample of latestSamples) {
       if (!latestSampleByUsername.has(sample.username)) {
@@ -465,9 +476,24 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const measured =
         periodRollups.length > 0 ||
         Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
-      const measurementFresh =
-        !liveUsernames.has(subscription.radiusUsername) ||
-        Boolean(latestSampleAt && latestSampleAt.getTime() >= staleBefore);
+      const liveSessionsForUser = activeSessions.filter(
+        (session) => session.username === subscription.radiusUsername,
+      );
+      const measurementFresh = isUsageMeasurementFresh({
+        hasLiveSession: liveUsernames.has(subscription.radiusUsername),
+        latestSampleAt,
+        now: new Date(),
+        maxAgeMs: 45 * 60 * 1000,
+        routerPollsHealthy: accountingSource !== "routeros" || liveSessionsForUser.every((session) => {
+          if (!session.nasDeviceId) return false;
+          const poll = routerPollById.get(session.nasDeviceId);
+          return Boolean(
+            poll?.usagePolledAt &&
+            poll.usagePolledAt.getTime() >= staleBefore &&
+            !poll.usagePollError
+          );
+        }),
+      });
       const usedBytes = measured
         ? usedBytesForPeriod(
             periodRollups,

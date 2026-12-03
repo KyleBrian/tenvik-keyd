@@ -758,6 +758,11 @@ model NasDevice {
   isActive   Boolean   @default(true) @map("is_active")
   lastSeenAt DateTime? @map("last_seen_at")
 
+  // Usage polling health is independent of RouterOS reachability. A router
+  // can answer identity probes while its active-session counters fail.
+  usagePolledAt DateTime? @map("usage_polled_at")
+  usagePollError String?   @map("usage_poll_error")
+
   // The MAC address of the router's own interface.
   //
   // This is the one identifier of a router that does not change when it is
