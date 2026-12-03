@@ -200,7 +200,7 @@ export async function POST(req: Request) {
       try {
         await client.login();
         const profileResult = await writeProfile(client, {
-          name: profileNameFor(found.plan),
+          name: profileNameFor(found.plan.slug),
           downloadKbps: found.plan.downloadKbps,
           uploadKbps: found.plan.uploadKbps,
           sessionTimeoutMinutes: Math.round(found.plan.sessionTimeoutSeconds / 60),
@@ -224,7 +224,7 @@ export async function POST(req: Request) {
             await client.addHotspotUser({
               name: radiusUsername,
               password,
-              profile: profileNameFor(found.plan),
+              profile: profileNameFor(found.plan.slug),
               limitUptimeSeconds: found.plan.onlineTimeLimitSeconds,
               limitBytesTotal: found.plan.hotspotDataLimitBytes,
             });
@@ -232,7 +232,7 @@ export async function POST(req: Request) {
             await client.addPppSecret({
               name: radiusUsername,
               password,
-              profile: profileNameFor(found.plan),
+              profile: profileNameFor(found.plan.slug),
             });
           }
         }
