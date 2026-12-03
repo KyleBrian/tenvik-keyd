@@ -130,9 +130,15 @@ jobs:
       # which provisions app_user for local development.
       - name: Provision the application database role
         run: |
-          printf '%s\\n' "DO \\$role\\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF; END \\$role\\$;" |
-            pnpm prisma db execute --stdin --schema prisma/schema.prisma
-
+          pnpm prisma db execute --stdin --schema prisma/schema.prisma <<'SQL'
+          DO $role$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
+              CREATE ROLE app_user NOLOGIN;
+            END IF;
+          END
+          $role$;
+          SQL
       # The migrations are applied before the isolation and schema checks,
       # because those checks run against the real schema — including the
       # row-level security policies, which is the point of using a real
