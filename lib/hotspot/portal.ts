@@ -793,6 +793,13 @@ export async function redeemVoucherAccess(options: {
       reason: "used_code",
     };
   }
+  if (found.accessType !== "hotspot") {
+    return {
+      ok: false,
+      error: "that voucher is for a different connection type",
+      reason: "wrong_access_type",
+    };
+  }
   if (found.expiresAt.getTime() < Date.now()) {
     return {
       ok: false,
