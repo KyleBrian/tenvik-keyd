@@ -126,7 +126,7 @@ export default async function VouchersPage() {
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-2">
                       <a
-                        href={\`/api/vouchers/print?format=sheet&batchId=\${encodeURIComponent(batch.id)}\`}
+                        href={`/api/vouchers/print?format=sheet&batchId=${encodeURIComponent(batch.id)}`}
                         target="_blank"
                         rel="noreferrer"
                         className="text-xs text-emerald-300 underline underline-offset-4"
@@ -134,7 +134,7 @@ export default async function VouchersPage() {
                         Print
                       </a>
                       <a
-                        href={\`/api/vouchers/print?format=csv&batchId=\${encodeURIComponent(batch.id)}\`}
+                        href={`/api/vouchers/print?format=csv&batchId=${encodeURIComponent(batch.id)}`}
                         target="_blank"
                         rel="noreferrer"
                         className="text-xs text-zinc-300 underline underline-offset-4"
