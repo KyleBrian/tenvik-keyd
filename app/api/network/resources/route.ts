@@ -1,3 +1,8 @@
+import {
+  isTicketPriority,
+  isTicketStatus,
+  ticketResolutionTimestamp,
+} from "@/lib/support/ticket-validation";
 /**
  * IP pools, equipment and tickets.
  *
