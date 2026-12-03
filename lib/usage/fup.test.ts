@@ -73,6 +73,9 @@ test("monitor-only decisions never produce a CoA packet", () => {
     usedBytes: 11n,
     capBytes: 10n,
     throttleKbps: 256,
+    fairUseEnabled: true,
+    fairUseAccess: "both",
+    fairUseAction: "monitor_only",
   }), null);
   assert.equal(coaThrottleFromDecision({
     username: "subscriber-1",

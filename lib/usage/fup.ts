@@ -361,12 +361,20 @@ export function buildCoaThrottle(params: {
   capBytes: bigint;
   throttleKbps: number;
   vendor?: RadiusVendor;
+  accessType?: string;
+  fairUseEnabled?: boolean;
+  fairUseAccess?: string;
+  fairUseAction?: string;
 }): CoaThrottle | null {
   const decision = evaluateFup({
     usedBytes: params.usedBytes,
     capBytes: params.capBytes,
     throttleKbps: params.throttleKbps,
     vendor: params.vendor,
+    accessType: params.accessType,
+    fairUseEnabled: params.fairUseEnabled,
+    fairUseAccess: params.fairUseAccess,
+    fairUseAction: params.fairUseAction,
   });
 
   if (decision.action !== "throttle") return null;
