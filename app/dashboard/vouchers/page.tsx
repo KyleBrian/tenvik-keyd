@@ -1,5 +1,5 @@
 import { requireStaff } from "@/lib/auth";
-import { listVouchers, listPlans, listNasDevices } from "@/lib/data";
+import { listVouchers, listVoucherBatches, listPlans, listNasDevices } from "@/lib/data";
 import { voucherSales } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
@@ -33,8 +33,9 @@ const VOUCHER_STATUS: Record<string, string> = {
  */
 export default async function VouchersPage() {
   const session = await requireStaff("/dashboard/vouchers");
-  const [vouchers, plans, devices, sales] = await Promise.all([
+  const [vouchers, batches, plans, devices, sales] = await Promise.all([
     listVouchers(session),
+    listVoucherBatches(session),
     listPlans(session),
     listNasDevices(session),
     voucherSales(session.tenantId),
@@ -92,6 +93,61 @@ export default async function VouchersPage() {
           routers={devices.map((d) => ({ id: d.id, name: d.name }))}
         />
       </div>
+
+      <Card title="Voucher batches">
+        {batches.length === 0 ? (
+          <EmptyState message="No persistent voucher batches yet. Newly generated batches will appear here." />
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-zinc-500">
+              The latest 50 named batches. Reprint or export any batch after leaving the generation screen.
+            </p>
+            <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Redeem by", "Value", "Actions"]}>
+              {batches.map((batch) => (
+                <tr key={batch.id}>
+                  <td className="px-3 py-2 text-zinc-200">
+                    <div className="font-medium">{batch.name}</div>
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      {batch.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-zinc-400">{batch.plan.name}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-300">{batch._count.vouchers}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.availableCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.redeemedCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.expiredCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-500">
+                    {batch.redeemByExpiresAt.toISOString().slice(0, 10)}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
+                    {formatMoney(batch.priceMinor, batch.currency)}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={\`/api/vouchers/print?format=sheet&batchId=\${encodeURIComponent(batch.id)}\`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-emerald-300 underline underline-offset-4"
+                      >
+                        Print
+                      </a>
+                      <a
+                        href={\`/api/vouchers/print?format=csv&batchId=\${encodeURIComponent(batch.id)}\`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-zinc-300 underline underline-offset-4"
+                      >
+                        CSV
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          </>
+        )}
+      </Card>
 
       <Card title="Voucher register">
         {vouchers.length === 0 ? (
