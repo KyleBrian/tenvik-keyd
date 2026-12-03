@@ -209,6 +209,7 @@ export async function recordSessions(
       outputOctets: bigint;
       sessionSeconds: bigint;
       isBaseline: boolean;
+      isFreshnessSample: boolean;
     }> = [];
     const seenSessionKeys = new Set(
       sessions
@@ -278,6 +279,7 @@ export async function recordSessions(
               outputOctets: 0n,
               sessionSeconds: 0n,
               isBaseline: true,
+              isFreshnessSample: false,
             },
             {
               tenantId,
@@ -292,6 +294,7 @@ export async function recordSessions(
               outputOctets: session.bytesOut,
               sessionSeconds: session.seconds,
               isBaseline: false,
+              isFreshnessSample: true,
             },
           );
         }
@@ -369,6 +372,7 @@ export async function recordSessions(
             outputOctets: 0n,
             sessionSeconds: 0n,
             isBaseline: true,
+            isFreshnessSample: false,
           },
           {
             tenantId,
@@ -383,6 +387,7 @@ export async function recordSessions(
             outputOctets: session.bytesOut,
             sessionSeconds: session.seconds,
             isBaseline: false,
+            isFreshnessSample: true,
           },
         );
       }
