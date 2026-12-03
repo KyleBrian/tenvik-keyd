@@ -4,6 +4,7 @@ import { voucherSales } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
 import { VoucherStore } from "@/components/voucher-store";
+import { DisableVoucherBatch } from "@/components/disable-voucher-batch";
 
 export const dynamic = "force-dynamic";
 
@@ -164,6 +165,11 @@ export default async function VouchersPage({
                       >
                         CSV
                       </a>
+                      <DisableVoucherBatch
+                        batchId={batch.id}
+                        batchName={batch.name}
+                        availableCount={batch.availableCount}
+                      />
                     </div>
                   </td>
                 </tr>
