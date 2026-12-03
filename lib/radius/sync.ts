@@ -178,7 +178,30 @@ export async function syncSubscriptionToRadius(
   subscriptionId: string,
   routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId, routerId);
+  const policy = await withTenant(tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: { id: subscriptionId, tenantId },
+      select: {
+        accessType: true,
+        plan: { select: { onlineTimeLimitSeconds: true } },
+      },
+    }),
+  );
+  if (!policy) {
+    return {
+      ok: false,
+      username: null,
+      reason: `Subscription ${subscriptionId} was not found for this operator.`,
+    };
+  }
+
+  // RouterOS local HotSpot users maintain cumulative limit-uptime counters
+  // across sessions. Prefer the router for this policy even if a shared
+  // FreeRADIUS database is configured; local HotSpot users take precedence
+  // over RADIUS on RouterOS. Other plans retain the configured target order.
+  const preferRouter =
+    policy.accessType === "hotspot" && policy.plan.onlineTimeLimitSeconds > 0;
+  const target = await resolveProvisioningTarget(tenantId, routerId, preferRouter);
 
   if (target.kind === "none") {
     return { ok: false, username: null, reason: target.reason };
