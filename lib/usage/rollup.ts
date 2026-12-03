@@ -730,6 +730,26 @@ export class RadiusAccountingSource implements AccountingSource {
        ORDER BY acctstarttime
     `;
 
+    const currentInterimWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
+             acctupdatetime, acctinputoctets, acctoutputoctets,
+             acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE starttime < ${to}
+         AND (stoptime IS NULL OR stoptime >= ${from})
+       ORDER BY starttime
+    `;
+    const legacyInterimWithoutGigawords = () => this.client.$queryRaw<RawAccountingRow[]>`
+      SELECT acctsessionid, username, nasipaddress,
+             acctstarttime AS starttime, acctstoptime AS stoptime,
+             acctupdatetime, acctinputoctets, acctoutputoctets,
+             acctsessiontime, acctterminatecause
+        FROM radacct
+       WHERE acctstarttime < ${to}
+         AND (acctstoptime IS NULL OR acctstoptime >= ${from})
+       ORDER BY acctstarttime
+    `;
+
     const currentColumns = () => this.client.$queryRaw<RawAccountingRow[]>`
       SELECT acctsessionid, username, nasipaddress, starttime, stoptime,
              acctinputoctets, acctoutputoctets, acctinputgigawords,
@@ -776,6 +796,16 @@ export class RadiusAccountingSource implements AccountingSource {
       return await legacyWithInterim();
     } catch (legacyInterimError) {
       if (!isMissingColumnError(legacyInterimError)) throw legacyInterimError;
+    }
+    try {
+      return await currentInterimWithoutGigawords();
+    } catch (currentInterimFallbackError) {
+      if (!isMissingColumnError(currentInterimFallbackError)) throw currentInterimFallbackError;
+    }
+    try {
+      return await legacyInterimWithoutGigawords();
+    } catch (legacyInterimFallbackError) {
+      if (!isMissingColumnError(legacyInterimFallbackError)) throw legacyInterimFallbackError;
     }
     try {
       return await currentColumns();
