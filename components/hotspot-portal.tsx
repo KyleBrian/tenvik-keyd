@@ -36,6 +36,10 @@ export interface PortalPackage {
   uploadKbps: number;
   dataCapBytes: string;
   validityDays: number;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: string;
 }
 
 export interface PortalBranding {
@@ -889,8 +893,18 @@ function PortalPackageCardContent({
         {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
         {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
         {Number(pack.dataCapBytes) > 0
-          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use allowance`
-          : "unlimited data"}
+          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use`
+          : "no fair-use cap"} ·{" "}
+        {pack.sessionTimeoutSeconds > 0
+          ? `${Math.round(pack.sessionTimeoutSeconds / 60)}m session`
+          : "no session timeout"} ·{" "}
+        {pack.onlineTimeLimitSeconds > 0
+          ? `${(pack.onlineTimeLimitSeconds / 3600).toFixed(1)}h total online`
+          : "unlimited online time"} ·{" "}
+        {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
+        {Number(pack.hotspotDataLimitBytes) > 0
+          ? ` · ${(Number(pack.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB hard cap`
+          : ""}
       </p>
     </>
   );
