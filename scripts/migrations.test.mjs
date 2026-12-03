@@ -52,7 +52,7 @@ test("failed migration rolls back its schema changes and ledger row together", {
 
     writeFileSync(
       path,
-      `CREATE TABLE public."${tableName}" (id integer);\\nSELECT 1 / 0;`,
+      `CREATE TABLE public."${tableName}" (id integer);\nSELECT 1 / 0;`,
     );
     const sql = migrationSqlWithLedger({
       path,
