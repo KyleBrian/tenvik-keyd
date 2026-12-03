@@ -1103,7 +1103,8 @@ async function loadFupState(
     const latestSampleByUsername = new Map<string, Date>();
     for (const sample of latestSamples) {
       const username = platformUsername(sample.username);
-      if (username && !latestSampleByUsername.has(username)) {
+      if (username === null) continue;
+      if (!latestSampleByUsername.has(username)) {
         latestSampleByUsername.set(username, sample.sampledAt);
       }
     }
