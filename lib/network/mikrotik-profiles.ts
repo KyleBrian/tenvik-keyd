@@ -46,6 +46,8 @@ export interface AccessProfile {
   downloadKbps: number;
   uploadKbps: number;
   sessionTimeoutMinutes: number;
+  /** Maximum simultaneous HotSpot logins for this shared profile. */
+  sharedUsers?: number;
   /** Write the hotspot user profile as well as the PPP profile. */
   hotspot?: boolean;
   /** Write the PPP profile as well as the hotspot user profile. */
@@ -118,7 +120,7 @@ export async function writeProfile(
           `=.id=${row[".id"]}`,
           `=rate-limit=${rate}`,
           `=session-timeout=${timeout}`,
-          `=shared-users=1`,
+          `=shared-users=${Math.max(1, Math.floor(profile.sharedUsers ?? 1))}`,
         ]);
         notes.push("hotspot profile updated");
       } else {
@@ -126,7 +128,7 @@ export async function writeProfile(
           name: profile.name,
           rateLimit: rate,
           sessionTimeout: timeout,
-          sharedUsers: 1,
+          sharedUsers: Math.max(1, Math.floor(profile.sharedUsers ?? 1)),
           comment: "Tenvik plan profile",
         });
         notes.push("hotspot profile created");
