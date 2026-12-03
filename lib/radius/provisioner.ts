@@ -29,6 +29,7 @@ export interface PlanAttributes {
   accessType?: "hotspot" | "pppoe";
   /** RouterOS HotSpot/PPP profile name to apply through Mikrotik-Group. */
   mikrotikProfile?: string | null;
+  maxDevices?: number;
 }
 
 export interface RadiusAttribute {
@@ -76,6 +77,9 @@ export function projectPlanToAttributes(
           attribute: "Mikrotik-Rate-Limit",
           value: toMikrotikRateLimit(down, up),
         },
+        ...(plan.accessType === "hotspot" && (plan.maxDevices ?? 0) > 0
+          ? [{ attribute: "Port-Limit", value: String(Math.floor(plan.maxDevices!)) }]
+          : []),
         ...(plan.accessType === "hotspot" &&
         (plan.hotspotDataLimitBytes ?? 0n) > 0n
           ? [
