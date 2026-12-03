@@ -19,7 +19,7 @@ BEGIN
   END IF;
 END
 $role$;
-ALTER ROLE platform_audit_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+ALTER ROLE platform_audit_reader NOLOGIN NOCREATEDB NOCREATEROLE NOINHERIT;
 DO $privileged_roles$
 BEGIN
   IF current_user = 'app_user' THEN
@@ -270,14 +270,16 @@ CREATE TRIGGER audit_log_anonymisation_only
   FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_rewrite();
 
 
--- A dedicated NOLOGIN role owns the narrow retention function. It is the
--- only principal allowed to bypass RLS for identity deletion cleanup.
+-- A dedicated NOLOGIN role owns the narrow retention function. Granting
+-- BYPASSRLS requires a superuser, so the migration cannot set it when run by
+-- the database owner. It must be granted out-of-band by a superuser before
+-- identity deletion cleanup can bypass RLS.
 DO $retention_owner$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_retention') THEN
-    EXECUTE 'CREATE ROLE identity_retention NOLOGIN BYPASSRLS';
+    EXECUTE 'CREATE ROLE identity_retention NOLOGIN';
   END IF;
-  EXECUTE 'ALTER ROLE identity_retention NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT BYPASSRLS';
+  EXECUTE 'ALTER ROLE identity_retention NOLOGIN NOCREATEDB NOCREATEROLE INHERIT';
   EXECUTE format('GRANT identity_retention TO %I', current_user);
 END
 $retention_owner$;
@@ -428,7 +430,7 @@ BEGIN
   END IF;
 END
 $retention_role$;
-ALTER ROLE login_attempt_retention NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+ALTER ROLE login_attempt_retention NOLOGIN NOCREATEDB NOCREATEROLE NOINHERIT;
 -- Remove any historical membership from the connection principal. The
 -- cleanup function below is the only supported entry point.
 DO $retention_revoke$
