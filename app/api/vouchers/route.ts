@@ -33,6 +33,7 @@ import {
 const Body = z.object({
   planId: z.string().uuid(),
   batchName: z.string().trim().min(1).max(80).optional(),
+  nasDeviceId: z.string().uuid().optional(),
   quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
   priceMinor: z.string().optional(),
   validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]), // code expiry, not service duration
@@ -53,6 +54,25 @@ export async function POST(req: Request) {
     return json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
   }
   const input = parsed.data;
+
+  if (input.nasDeviceId) {
+    const router = await withTenant(tenantId, (tx) =>
+      tx.nasDevice.findFirst({
+        where: {
+          id: input.nasDeviceId,
+          tenantId,
+          isActive: true,
+        },
+        select: { id: true },
+      }),
+    );
+    if (!router) {
+      return json(
+        { error: "the selected router is not active for this operator" },
+        { status: 404 },
+      );
+    }
+  }
 
   const plan = await resolveVoucherPlan(tenantId, input.planId);
   if (!plan) {
@@ -134,6 +154,7 @@ export async function POST(req: Request) {
         id: batchId,
         tenantId,
         planId: plan.id,
+        nasDeviceId: input.nasDeviceId ?? null,
         name: batchName,
         quantity: input.quantity,
         priceMinor,
@@ -157,6 +178,7 @@ export async function POST(req: Request) {
       after: {
         batchId,
         batchName,
+        nasDeviceId: input.nasDeviceId ?? null,
         quantity: input.quantity,
         planId: plan.id,
         planName: plan.name,
@@ -172,6 +194,7 @@ export async function POST(req: Request) {
     ok: true,
     batchId,
     batchName,
+    nasDeviceId: input.nasDeviceId ?? null,
     plan: { id: plan.id, name: plan.name },
     priceMinor: priceMinor.toString(),
     expiresAt: expiresAt.toISOString(),
