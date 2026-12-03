@@ -200,15 +200,6 @@ export async function POST(request: Request) {
                   )
              )
         `;
-        await tx.staffUser.deleteMany({
-          where: {
-            tenantId,
-            OR: [
-              { identityId: identity.id },
-              { identityId: null, email: identity.email },
-            ],
-          },
-        });
         await tx.tenantMembership.deleteMany({ where: { identityId: identity.id, tenantId } });
       }
       await tx.$queryRaw`SELECT set_config('app.tenant_id', '', true)`;

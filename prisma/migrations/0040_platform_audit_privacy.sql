@@ -230,43 +230,6 @@ CREATE POLICY audit_logs_anonymise_self ON audit_logs
     AND request_id IS NULL
   );
 
--- Legacy staff rows can predate the Identity backfill. Their audit events
--- have actor_staff_id but a NULL actor_identity_id, so account deletion must
--- anonymise those references before deleting the legacy staff row. This
--- policy is tenant-scoped and can only clear metadata for staff rows belonging
--- to the identity currently being deleted.
-DROP POLICY IF EXISTS audit_logs_anonymise_staff_self ON audit_logs;
-CREATE POLICY audit_logs_anonymise_staff_self ON audit_logs
-  FOR UPDATE TO app_user
-  USING (
-    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    AND actor_staff_id IN (
-      SELECT s.id
-        FROM staff_users s
-       WHERE s.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-         AND (
-           s.identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
-           OR (
-             s.identity_id IS NULL
-             AND lower(s.email) = (
-               SELECT lower(i.email) FROM identities i
-                WHERE i.id = nullif(current_setting('app.identity_id', true), '')::uuid
-             )
-           )
-         )
-    )
-  )
-  WITH CHECK (
-    (
-      actor_identity_id = nullif(current_setting('app.identity_id', true), '')::uuid
-      OR actor_identity_id IS NULL
-    )
-    AND actor_staff_id IS NULL
-    AND ip IS NULL
-    AND user_agent IS NULL
-    AND request_id IS NULL
-  );
-
 -- The only permitted audit-log update is anonymising the actor metadata of
 -- the identity performing account deletion. This trigger keeps the event,
 -- target, role, timestamps and before/after evidence immutable.
@@ -305,6 +268,61 @@ DROP TRIGGER IF EXISTS audit_log_anonymisation_only ON audit_logs;
 CREATE TRIGGER audit_log_anonymisation_only
   BEFORE UPDATE ON audit_logs
   FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_rewrite();
+
+
+CREATE OR REPLACE FUNCTION prepare_identity_deletion(p_identity_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+SET row_security = off
+AS $retention$
+DECLARE
+  v_email text;
+BEGIN
+  IF p_identity_id IS NULL
+     OR p_identity_id IS DISTINCT FROM nullif(current_setting('app.identity_id', true), '')::uuid THEN
+    RAISE EXCEPTION 'identity deletion scope mismatch';
+  END IF;
+
+  SELECT i.email INTO v_email
+    FROM public.identities i
+   WHERE i.id = p_identity_id;
+  IF v_email IS NULL THEN
+    RAISE EXCEPTION 'identity not found for deletion';
+  END IF;
+
+  UPDATE public.audit_logs a
+     SET actor_identity_id = NULL,
+         actor_staff_id = NULL,
+         ip = NULL,
+         user_agent = NULL,
+         request_id = NULL
+   WHERE a.actor_identity_id = p_identity_id
+      OR a.actor_staff_id IN (
+        SELECT s.id FROM public.staff_users s
+         WHERE s.identity_id = p_identity_id
+            OR (s.identity_id IS NULL AND lower(s.email) = lower(v_email))
+      );
+
+  DELETE FROM public.staff_users s
+   WHERE s.identity_id = p_identity_id
+      OR (s.identity_id IS NULL AND lower(s.email) = lower(v_email));
+
+  UPDATE public.login_attempts
+     SET email = NULL
+   WHERE lower(email) = lower(v_email);
+
+  UPDATE public.invitations
+     SET email = 'deleted-account@invalid.invalid',
+         status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
+   WHERE lower(email) = lower(v_email);
+END;
+$retention$;
+
+ALTER FUNCTION prepare_identity_deletion(uuid) OWNER TO postgres;
+REVOKE ALL ON FUNCTION prepare_identity_deletion(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION prepare_identity_deletion(uuid) TO app_user;
 
 DROP POLICY IF EXISTS audit_logs_tenant_insert ON audit_logs;
 CREATE POLICY audit_logs_tenant_insert ON audit_logs

@@ -256,40 +256,6 @@ async function main() {
       },
     }),
   );
-  await withTenant(TENANT_B, async (tx) => {
-    await tx.$queryRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
-    await tx.$executeRaw`
-      UPDATE audit_logs
-         SET actor_staff_id = NULL, ip = NULL, user_agent = NULL, request_id = NULL
-       WHERE tenant_id = ${TENANT_B}::uuid
-         AND actor_identity_id IS NULL
-         AND actor_staff_id IN (
-           SELECT s.id FROM staff_users s
-            WHERE s.tenant_id = ${TENANT_B}::uuid
-              AND s.identity_id IS NULL
-              AND lower(s.email) = lower('isolation-platform-admin@invalid.test')
-         )
-    `;
-    await tx.staffUser.delete({ where: { id: legacyAuditStaff.id } });
-  });
-  const legacyAuditAfterCleanup = await withTenant(TENANT_B, async (tx) => {
-    const auditRow = await tx.auditLog.findFirst({ where: { action: legacyAuditAction } });
-    const staffDeleted = await tx.staffUser.deleteMany({
-      where: { id: legacyAuditStaff.id, tenantId: TENANT_B },
-    });
-    return { auditRow, staffDeleted: staffDeleted.count };
-  });
-  if (
-    !legacyAuditAfterCleanup.auditRow ||
-    legacyAuditAfterCleanup.auditRow.actorStaffId !== null ||
-    legacyAuditAfterCleanup.auditRow.ip !== null ||
-    legacyAuditAfterCleanup.auditRow.userAgent !== null ||
-    legacyAuditAfterCleanup.auditRow.requestId !== null ||
-    legacyAuditAfterCleanup.staffDeleted !== 1
-  ) {
-    problems.push("legacy staff audit metadata was not anonymised before staff deletion");
-  }
-
   const tenantAuditAction = "e2e.isolation.tenant_audit";
   const tenantBAuditAction = "e2e.isolation.tenant_b_audit";
   const platformAuditAction = "account.deleted";
@@ -317,24 +283,6 @@ async function main() {
       entityId: "tenant-b",
     },
   }));
-  const anonymisedActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
-    tx.$executeRaw`
-      UPDATE audit_logs
-         SET actor_identity_id = NULL, actor_staff_id = NULL,
-             ip = NULL, user_agent = NULL, request_id = NULL
-       WHERE tenant_id = ${TENANT_A}::uuid
-         AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
-    `,
-  );
-  const anonymisedRows = await withTenant(TENANT_A, (tx) =>
-    tx.auditLog.findMany({ where: { action: tenantAuditAction } }),
-  );
-  if (
-    anonymisedActor < 1 ||
-    anonymisedRows.some((row) => row.actorIdentityId !== null || row.actorStaffId !== null || row.ip !== null || row.userAgent !== null || row.requestId !== null)
-  ) {
-    problems.push("an identity could not safely anonymise its own audit actor metadata");
-  }
   const anonymisedDeletionEvent = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
     await tx.$executeRaw`SELECT set_config('app.identity_id', ${PLATFORM_ADMIN}, true)`;
@@ -346,16 +294,27 @@ async function main() {
          '192.0.2.31', 'isolation test', 'platform-audit-cleanup', '{"organisations":1}'::jsonb)
     `;
   });
-  const anonymisedPlatformActor = await withIdentity(PLATFORM_ADMIN, (tx) =>
-    tx.$executeRaw`
-      UPDATE audit_logs
-         SET actor_identity_id = NULL, actor_staff_id = NULL,
-             ip = NULL, user_agent = NULL, request_id = NULL
-       WHERE tenant_id IS NULL
-         AND actor_identity_id = ${PLATFORM_ADMIN}::uuid
-         AND action = ${platformAuditAction}
-    `,
+  await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.$queryRaw`SELECT prepare_identity_deletion(${PLATFORM_ADMIN}::uuid)`,
   );
+
+  const legacyAuditAfterCleanup = await withTenant(TENANT_B, async (tx) => {
+    const auditRow = await tx.auditLog.findFirst({ where: { action: legacyAuditAction } });
+    const remainingStaff = await tx.staffUser.findMany({
+      where: { id: legacyAuditStaff.id, tenantId: TENANT_B },
+    });
+    return { auditRow, remainingStaff: remainingStaff.length };
+  });
+  if (
+    !legacyAuditAfterCleanup.auditRow ||
+    legacyAuditAfterCleanup.auditRow.actorStaffId !== null ||
+    legacyAuditAfterCleanup.auditRow.ip !== null ||
+    legacyAuditAfterCleanup.auditRow.userAgent !== null ||
+    legacyAuditAfterCleanup.auditRow.requestId !== null ||
+    legacyAuditAfterCleanup.remainingStaff !== 0
+  ) {
+    problems.push("legacy staff audit metadata was not anonymised before staff deletion");
+  }
   const tenantAuditRows = await withTenant(TENANT_A, (tx) =>
     tx.auditLog.findMany({ where: { action: { in: [tenantAuditAction, tenantBAuditAction, platformAuditAction] } } }),
   );
@@ -418,7 +377,7 @@ async function main() {
   if (
     platformAdminEvents.length !== 1 ||
     platformAdminEvents[0]?.tenantId !== null ||
-    anonymisedDeletionEvent !== 1 || anonymisedPlatformActor !== 1
+    anonymisedDeletionEvent !== 1
   ) {
     problems.push("platform admin could not read the anonymised account-deletion event");
   }
@@ -525,6 +484,9 @@ async function main() {
     problems.push("the retention role did not remove expired global attempts while preserving recent telemetry");
   }
 
+  await withIdentity(PLATFORM_ADMIN, (tx) =>
+    tx.$queryRaw`SELECT prepare_identity_deletion(${PLATFORM_ADMIN}::uuid)`,
+  );
   await prisma.platformAdmin.deleteMany({ where: { identityId: PLATFORM_ADMIN } });
   // The audit actor FK is ON DELETE SET NULL. Deleting the identity after
   // metadata cleanup must therefore succeed without rewriting the evidence.
