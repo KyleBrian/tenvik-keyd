@@ -340,7 +340,7 @@ export async function POST(req: Request) {
         await client.login();
         const kind = input.accessType === "hotspot" ? "hotspot" : "pppoe";
         const profileResult = await writeProfile(client, {
-          name: profileNameFor(result.plan!),
+          name: profileNameFor(result.plan!.slug),
           downloadKbps: result.plan!.downloadKbps,
           uploadKbps: result.plan!.uploadKbps,
           sessionTimeoutMinutes: Math.round(result.plan!.sessionTimeoutSeconds / 60),
@@ -361,7 +361,7 @@ export async function POST(req: Request) {
             await client.addHotspotUser({
               name: result.subscription!.radiusUsername,
               password,
-              profile: profileNameFor(result.plan!),
+              profile: profileNameFor(result.plan!.slug),
               limitUptimeSeconds: result.plan!.onlineTimeLimitSeconds,
               limitBytesTotal: result.plan!.hotspotDataLimitBytes,
             });
@@ -369,7 +369,7 @@ export async function POST(req: Request) {
             await client.addPppSecret({
               name: result.subscription!.radiusUsername,
               password,
-              profile: profileNameFor(result.plan!),
+              profile: profileNameFor(result.plan!.slug),
             });
           }
         }
