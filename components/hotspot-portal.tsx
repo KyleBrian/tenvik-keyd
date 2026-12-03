@@ -1101,8 +1101,8 @@ function Connected({
         <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
           <p className="text-[14px] leading-relaxed text-site-muted">
             {access.routerLoginUrl
-              ? "The router did not provide a usable CHAP challenge. Open the WiFi login page and enter these credentials there:"
-              : "Open the WiFi network on your phone and sign in with these:"}
+              ? "The router did not provide a usable CHAP challenge. Open the router login page again to request a fresh challenge, then return here:"
+              : "Use these credentials on the router login page if your phone does not connect automatically:"}
           </p>
           <dl className="mt-4 space-y-3">
             <Row label="Username" value={access.username} />
@@ -1116,7 +1116,7 @@ function Connected({
               className="mt-4 inline-flex text-[13px] underline underline-offset-4"
               style={{ color: accent }}
             >
-              Open router login page
+              Refresh router login challenge
             </a>
           )}
           <p className="mt-4 text-[13px] text-site-faint">
