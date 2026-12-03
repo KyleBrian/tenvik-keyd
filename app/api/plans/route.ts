@@ -134,6 +134,12 @@ export async function POST(req: Request) {
   const sessionTimeoutSeconds = sessionTimeoutMinutes * 60;
   const onlineTimeLimitSeconds = onlineTimeLimitHours * 3600;
   const isHotspot = form.get("isHotspot") === "on";
+  if (!isHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
+    return json(
+      { error: "Cumulative online-time and hard data quotas are HotSpot-only policies. Mark this package as a HotSpot package or remove those limits." },
+      { status: 400 },
+    );
+  }
   if (isHotspot && onlineTimeLimitSeconds > 0) {
     const radius = await resolveRadiusTarget(session.tenantId);
     if (radius.url) {
