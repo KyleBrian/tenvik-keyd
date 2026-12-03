@@ -66,4 +66,7 @@ test("legacy single-queue comments remain recognizable for safe cleanup", () => 
 
   assert.equal(localFupQueueOwner(comment, "tenant-a"), "acct-001");
   assert.equal(isLocalFupQueueForSubscription(comment, "tenant-a", "acct-001"), true);
+
+  const delimited = legacyLocalFupQueueComment("tenant-a", "customer:branch");
+  assert.equal(localFupQueueOwner(delimited, "tenant-a"), "customer:branch");
 });
