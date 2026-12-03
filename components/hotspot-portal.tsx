@@ -231,11 +231,14 @@ export function HotspotPortal({
    * A voucher is already redeemed at this point. Retry only the network
    * write; never ask the customer to redeem the same code a second time.
    */
-  async function pollSubscription(subscriptionId: string) {
+  async function pollSubscription(subscriptionId: string, retry = false) {
     const deadline = Date.now() + 90_000;
+    let shouldRetry = retry;
     while (Date.now() < deadline) {
       const query = new URLSearchParams({ subscription: subscriptionId });
       if (routerId) query.set("routerId", routerId);
+      if (shouldRetry) query.set("retry", "1");
+      shouldRetry = false;
       const response = await fetch(
         `/api/hotspot/${tenant}/status?${query.toString()}`,
         { cache: "no-store" },
@@ -586,7 +589,7 @@ export function HotspotPortal({
                   setBusy(true);
                   setError(null);
                   try {
-                    await pollSubscription(pendingSubscriptionId);
+                    await pollSubscription(pendingSubscriptionId, true);
                   } catch {
                     setError("The network could not be checked. Try again when the connection is available.");
                   } finally {
