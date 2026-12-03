@@ -47,6 +47,7 @@ export async function GET(
       tenant.id,
       subscriptionId,
       url.searchParams.get("routerId"),
+      url.searchParams.get("retry") === "1",
     );
   }
 
@@ -213,6 +214,7 @@ async function pollHotspotSubscription(
   tenantId: string,
   subscriptionId: string,
   requestedRouterId: string | null,
+  retry: boolean,
 ) {
   const routerSelection = await resolveHotspotRouterSelection(
     tenantId,
@@ -274,20 +276,56 @@ async function pollHotspotSubscription(
     return json({ error: "the account could not be read back" }, { status: 500 });
   }
 
-  const synced = await syncSubscriptionToRadius(
-    tenantId,
-    subscription.id,
-    routerSelection.routerId,
+  let provisioning = await withTenant(tenantId, (tx) =>
+    tx.radiusProvision.findUnique({
+      where: { subscriptionId: subscription.id },
+      select: { state: true, nasDeviceId: true },
+    }),
   );
-  if (!synced.ok) {
-    return json({
-      ok: false,
-      status: "provisioning",
-      message: "Your voucher is accepted. The router is still applying access.",
-    }, { status: 202 });
+
+  const targetMatches =
+    provisioning?.nasDeviceId === routerSelection.routerId;
+  if (provisioning?.state !== "applied" || !targetMatches) {
+    if (!retry) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "Your voucher is saved. We are waiting for the network to confirm access.",
+      }, { status: 202 });
+    }
+
+    const synced = await syncSubscriptionToRadius(
+      tenantId,
+      subscription.id,
+      routerSelection.routerId,
+    );
+    if (!synced.ok) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "Your voucher is accepted. The router is still applying access.",
+      }, { status: 202 });
+    }
+
+    provisioning = await withTenant(tenantId, (tx) =>
+      tx.radiusProvision.findUnique({
+        where: { subscriptionId: subscription.id },
+        select: { state: true, nasDeviceId: true },
+      }),
+    );
+    if (
+      provisioning?.state !== "applied" ||
+      provisioning.nasDeviceId !== routerSelection.routerId
+    ) {
+      return json({
+        ok: false,
+        status: "provisioning",
+        message: "The network has not confirmed this access yet.",
+      }, { status: 202 });
+    }
   }
 
-  const username = synced.username ?? subscription.radiusUsername;
+  const username = subscription.radiusUsername;
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
