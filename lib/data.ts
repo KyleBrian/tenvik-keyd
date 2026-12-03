@@ -359,38 +359,65 @@ export async function listTickets(session: StaffSession) {
   );
 }
 
-export async function listVouchers(session: StaffSession) {
-  const vouchers = await withTenant(session.tenantId, (tx) =>
-    tx.voucher.findMany({
+export async function listVouchers(
+  session: StaffSession,
+  requestedPage = 1,
+  pageSize = 100,
+) {
+  return withTenant(session.tenantId, async (tx) => {
+    const where = { tenantId: session.tenantId };
+    const total = await tx.voucher.count({ where });
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
+    const vouchers = await tx.voucher.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       include: { plan: true },
-      take: 100,
-    }),
-  );
-  const now = new Date();
-  return vouchers.map((voucher) => ({
-    ...voucher,
-    status: effectiveVoucherStatus(voucher.status, voucher.expiresAt, now),
-  }));
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    });
+    const now = new Date();
+    return {
+      items: vouchers.map((voucher) => ({
+        ...voucher,
+        status: effectiveVoucherStatus(voucher.status, voucher.expiresAt, now),
+      })),
+      total,
+      page,
+      pageSize,
+      pageCount,
+    };
+  });
 }
 
 /**
  * Recent voucher series, with lifecycle counts calculated over every code
  * in each batch rather than only the visible voucher register page.
  */
-export async function listVoucherBatches(session: StaffSession) {
+export async function listVoucherBatches(
+  session: StaffSession,
+  requestedPage = 1,
+  pageSize = 50,
+) {
   return withTenant(session.tenantId, async (tx) => {
+    const where = { tenantId: session.tenantId };
+    const total = await tx.voucherBatch.count({ where });
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, Math.floor(requestedPage)), pageCount);
     const batches = await tx.voucherBatch.findMany({
-      where: { tenantId: session.tenantId },
+      where,
       orderBy: { createdAt: "desc" },
-      take: 50,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
       include: {
         plan: { select: { name: true } },
         _count: { select: { vouchers: true } },
       },
     });
     const batchIds = batches.map((batch) => batch.id);
-    if (batchIds.length === 0) return [];
+    if (batchIds.length === 0) {
+      return { items: [], total, page, pageSize, pageCount };
+    }
 
     const now = new Date();
     const baseWhere = {
@@ -434,13 +461,19 @@ export async function listVoucherBatches(session: StaffSession) {
     const expiredByBatch = counts(expired);
     const disabledByBatch = counts(disabled);
 
-    return batches.map((batch) => ({
-      ...batch,
-      availableCount: availableByBatch.get(batch.id) ?? 0,
-      redeemedCount: redeemedByBatch.get(batch.id) ?? 0,
-      expiredCount: expiredByBatch.get(batch.id) ?? 0,
-      disabledCount: disabledByBatch.get(batch.id) ?? 0,
-    }));
+    return {
+      items: batches.map((batch) => ({
+        ...batch,
+        availableCount: availableByBatch.get(batch.id) ?? 0,
+        redeemedCount: redeemedByBatch.get(batch.id) ?? 0,
+        expiredCount: expiredByBatch.get(batch.id) ?? 0,
+        disabledCount: disabledByBatch.get(batch.id) ?? 0,
+      })),
+      total,
+      page,
+      pageSize,
+      pageCount,
+    };
   });
 }
 
