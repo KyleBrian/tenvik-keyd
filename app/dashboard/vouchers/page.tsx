@@ -120,7 +120,7 @@ export default async function VouchersPage({
             <p className="mb-3 text-xs text-zinc-500">
               All named voucher batches, 50 per page. Reprint or export available codes after leaving the generation screen. Older vouchers created before batch history remain in the register below.
             </p>
-            <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
+            <Table headers={["Batch", "Plan", "Router / site", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
               {batches.items.map((batch) => (
                 <tr key={batch.id}>
                   <td className="px-3 py-2 text-zinc-200">
@@ -130,6 +130,11 @@ export default async function VouchersPage({
                     </div>
                   </td>
                   <td className="px-3 py-2 text-zinc-400">{batch.plan.name}</td>
+                  <td className="px-3 py-2 text-zinc-400">
+                    {batch.nasDevice
+                      ? `${batch.nasDevice.name}${batch.nasDevice.site?.name ? ` · ${batch.nasDevice.site.name}` : ""}`
+                      : "Any router"}
+                  </td>
                   <td className="px-3 py-2 font-mono text-zinc-300">{batch._count.vouchers}</td>
                   <td className="px-3 py-2 font-mono text-zinc-400">{batch.availableCount}</td>
                   <td className="px-3 py-2 font-mono text-zinc-400">{batch.redeemedCount}</td>
