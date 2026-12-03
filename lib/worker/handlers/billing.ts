@@ -1093,7 +1093,7 @@ export async function handleSuspendSubscription(
         subscription.status !== "expired" ||
         subscription.currentPeriodEnd.getTime() !== expected.getTime()
       ) {
-        return { stale: true, id: subscription.id };
+        return { stale: true as const, id: subscription.id };
       }
     }
 
@@ -1146,7 +1146,7 @@ export async function handleSuspendSubscription(
     });
 
     return {
-      stale: false,
+      stale: false as const,
       id: subscription.id,
       routerId: subscription.radiusProvision?.nasDeviceId ?? null,
       radiusUsername: subscription.radiusUsername,
