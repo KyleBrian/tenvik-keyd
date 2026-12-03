@@ -98,7 +98,8 @@ export interface PortalVoucher {
   usedAt: Date | null;
   expiresAt: Date;
   createdAt: Date;
-  plan: { name: string; validityDays: number };
+  plan: { name: string; validityDays: number; maxDevices: number };
+  devices: Array<{ id: string; macAddress: string; name: string | null }>;
 }
 
 /**
@@ -255,7 +256,11 @@ export const prismaPortalStore: PortalStore = {
           usedAt: true,
           expiresAt: true,
           createdAt: true,
-          plan: { select: { name: true, validityDays: true } },
+          plan: { select: { name: true, validityDays: true, maxDevices: true } },
+          devices: {
+            orderBy: { createdAt: "asc" },
+            select: { id: true, macAddress: true, name: true },
+          },
         },
       }),
     );
