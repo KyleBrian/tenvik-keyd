@@ -60,7 +60,7 @@ export interface PortalGrant {
   destination: string | null;
 }
 
-type Step = "connect" | "buy" | "paying" | "connected";
+type Step = "connect" | "buy" | "paying" | "provisioning" | "connected";
 
 export function HotspotPortal({
   tenant,
@@ -88,6 +88,7 @@ export function HotspotPortal({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [access, setAccess] = useState<PortalGrant | null>(grant);
+  const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
   const accent = branding.accent || "#2E9E82";
@@ -151,6 +152,18 @@ export function HotspotPortal({
 
     try {
       const payload = await post("/connect", { input, fullName: name, routerId });
+      if (payload.status === "provisioning" && payload.subscriptionId) {
+        const subscriptionId = String(payload.subscriptionId);
+        setPendingSubscriptionId(subscriptionId);
+        setStep("provisioning");
+        setNotice(
+          typeof payload.message === "string"
+            ? payload.message
+            : "Your voucher was accepted. We are finishing the network setup.",
+        );
+        await pollSubscription(subscriptionId);
+        return;
+      }
       land(payload);
       setNotice("You are online.");
     } catch (err) {
@@ -214,6 +227,48 @@ export function HotspotPortal({
    * and gives up after a minute and a half — long enough for a queue at
    * the counter, short enough that the page does not spin forever.
    */
+  /**
+   * A voucher is already redeemed at this point. Retry only the network
+   * write; never ask the customer to redeem the same code a second time.
+   */
+  async function pollSubscription(subscriptionId: string) {
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      const query = new URLSearchParams({ subscription: subscriptionId });
+      if (routerId) query.set("routerId", routerId);
+      const response = await fetch(
+        `/api/hotspot/${tenant}/status?${query.toString()}`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        status?: string;
+        message?: string;
+      } & Record<string, unknown>;
+
+      if (payload.ok) {
+        land(payload);
+        setNotice("Your voucher is active. You are online.");
+        return;
+      }
+      if (payload.status === "expired" || payload.status === "suspended") {
+        setError(
+          typeof payload.message === "string"
+            ? payload.message
+            : "Your voucher is saved, but the service needs attention.",
+        );
+        return;
+      }
+      await new Promise((resolve) => {
+        pollRef.current = window.setTimeout(resolve, 2000);
+      });
+    }
+
+    setError(
+      "Your voucher was accepted, but the router has not confirmed access yet. Check again in a moment.",
+    );
+  }
+
   async function poll(intentId: string) {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
@@ -508,6 +563,38 @@ export function HotspotPortal({
             >
               ← I have a code
             </button>
+          </div>
+        )}
+
+        {/* ---- Voucher accepted; waiting for the router ---- */}
+        {step === "provisioning" && (
+          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+            {busy && (
+              <span
+                className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-site-rule"
+                style={{ borderTopColor: accent }}
+              />
+            )}
+            <p className="display text-[22px]">Finishing your connection</p>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+              Your voucher is safely recorded. We are checking that the router has applied your access.
+            </p>
+            {pendingSubscriptionId && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  await pollSubscription(pendingSubscriptionId);
+                  setBusy(false);
+                }}
+                disabled={busy}
+                className="mt-6 w-full rounded-xl px-5 py-4 text-[15px] font-semibold text-white disabled:opacity-40"
+                style={{ background: accent }}
+              >
+                {busy ? "Checking…" : "Check connection again"}
+              </button>
+            )}
           </div>
         )}
 
