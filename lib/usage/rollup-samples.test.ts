@@ -119,6 +119,25 @@ test("poll-time RADIUS observations without a reliable update timestamp stay est
   assert.equal(plan.writes[0]!.estimated, true);
 });
 
+test("an authoritative interim observation remains eligible for accurate rollup", () => {
+  const plan = planCounterSampleRollups(
+    [
+      {
+        ...sample("radius:session-fresh", "2026-01-02T00:00:00Z", 0n, 0n, true),
+        isFreshnessSample: false,
+      },
+      {
+        ...sample("radius:session-fresh", "2026-01-03T00:00:00Z", 500n, 900n),
+        isFreshnessSample: true,
+      },
+    ],
+    windows,
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.estimated, false);
+});
+
 test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () => {
   const row = normaliseAccountingRow({
     acctsessionid: "session-64",
