@@ -73,10 +73,22 @@ export function projectPlanToAttributes(
         },
         ...(plan.accessType === "hotspot" &&
         (plan.hotspotDataLimitBytes ?? 0n) > 0n
-          ? [{
-              attribute: "Mikrotik-Total-Limit",
-              value: (plan.hotspotDataLimitBytes ?? 0n).toString(),
-            }]
+          ? [
+              {
+                attribute: "Mikrotik-Total-Limit",
+                value: (
+                  (plan.hotspotDataLimitBytes ?? 0n) % 4_294_967_296n
+                ).toString(),
+              },
+              ...((plan.hotspotDataLimitBytes ?? 0n) >= 4_294_967_296n
+                ? [{
+                    attribute: "Mikrotik-Total-Limit-Gigawords",
+                    value: (
+                      (plan.hotspotDataLimitBytes ?? 0n) / 4_294_967_296n
+                    ).toString(),
+                  }]
+                : []),
+            ]
           : []),
       ];
   }
