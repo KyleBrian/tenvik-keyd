@@ -31,6 +31,7 @@
  * by making the platform authoritative and the projection rebuildable.
  */
 
+import type { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
 import { projectPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/radius/target";
 import { setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { resolveRouter } from "@/lib/network/router-target";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
 
