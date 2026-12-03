@@ -1,6 +1,6 @@
 {
   "name": "tenvik-desktop",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "productName": "Tenvik",
   "description": "Tenvik desktop client",
   "author": "Tenvik",
@@ -67,13 +67,9 @@
     },
     "publish": [
       {
-        "provider": "github",
-        "owner": "KyleBrian",
-        "repo": "tenvik-keyd",
-        "tagNamePrefix": "v",
-        "channel": "latest",
-        "releaseType": "release",
-        "publishAutoUpdate": true
+        "provider": "generic",
+        "url": "https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/",
+        "channel": "latest"
       }
     ]
   }
