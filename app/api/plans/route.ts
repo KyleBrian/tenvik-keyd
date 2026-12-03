@@ -134,7 +134,7 @@ export async function POST(req: Request) {
   const onlineTimeLimitSeconds = onlineTimeLimitHours * 3600;
   const hotspotDataLimitBytes =
     hotspotDataLimitGb > 0
-      ? BigInt(Math.round(hotspotDataLimitGb * 1000)) * 1_000_000n
+      ? (BigInt(Math.round(hotspotDataLimitGb * 100)) * 1024n * 1024n * 1024n) / 100n
       : 0n;
 
   const requestedGroup = text("radiusGroup");
