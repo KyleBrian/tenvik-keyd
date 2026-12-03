@@ -209,3 +209,24 @@ export function queueComment(
 ): string {
   return `tenvik:${subscriberLabel}:${planName}`;
 }
+
+
+/**
+ * Simple queues do not shape FastTracked connections. If an enabled
+ * fasttrack-connection filter rule exists, callers must report the
+ * enforcement as degraded instead of claiming that a fair-use throttle
+ * was applied to all subscriber traffic.
+ */
+export function hasActiveFastTrackRule(
+  rules: Array<Record<string, unknown>>,
+): boolean {
+  return rules.some((rule) => {
+    const action = String(rule.action ?? "").toLowerCase();
+    const disabled = String(rule.disabled ?? "false").toLowerCase();
+    return (
+      action === "fasttrack-connection" &&
+      disabled !== "true" &&
+      disabled !== "yes"
+    );
+  });
+}
