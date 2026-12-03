@@ -69,7 +69,12 @@ export async function vouchersForBatch(
 
   return withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
-      where: { tenantId, id: { in: ids } },
+      where: {
+        tenantId,
+        id: { in: ids },
+        status: "unused",
+        expiresAt: { gt: new Date() },
+      },
       select: {
         id: true,
         code: true,
