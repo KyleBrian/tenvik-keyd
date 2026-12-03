@@ -3,6 +3,8 @@ import type { StkCallbackBody } from "@/lib/payments/daraja";
 import { handleStkCallback } from "@/lib/payments/settle";
 import { getPrisma } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
+import { normalisePhone } from "@/lib/phone";
+import { selectUniqueStkIntentCandidate } from "@/lib/payments/stk-callback";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +33,72 @@ export async function POST(req: Request) {
   return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
 }
 
+/**
+ * Resolve a callback that arrived before the STK response's checkout id was
+ * persisted. The fallback is deliberately strict: callback phone and amount
+ * must identify exactly one recent, still-open intent. Phone alone is never
+ * enough, and ambiguous candidates are left for reconciliation.
+ */
+async function findIntentForCallback(
+  prisma: ReturnType<typeof getPrisma>,
+  body: StkCallbackBody,
+) {
+  const checkoutRequestId = body.stkCallback.CheckoutRequestID;
+  const exact = await prisma.paymentIntent.findUnique({
+    where: { checkoutRequestId },
+  });
+  if (exact) return exact;
+
+  const items = body.stkCallback.CallbackMetadata?.Item ?? [];
+  const phoneValue = items.find((item) => item.Name === "PhoneNumber")?.Value;
+  const amountValue = items.find((item) => item.Name === "Amount")?.Value;
+  if (phoneValue === undefined || amountValue === undefined) return null;
+
+  const phone = normalisePhone(String(phoneValue));
+  const amount = Number(amountValue);
+  if (!phone || !Number.isSafeInteger(amount) || amount <= 0) return null;
+
+  const candidates = await prisma.paymentIntent.findMany({
+    where: {
+      phone,
+      status: { in: ["initiated", "pending", "unknown"] },
+      checkoutRequestId: null,
+      metadata: { path: ["source"], equals: "hotspot_portal" },
+      createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
+    },
+    select: {
+      id: true,
+      amountMinor: true,
+    },
+  });
+
+  const candidate = selectUniqueStkIntentCandidate(candidates, amount);
+  if (!candidate) return null;
+  try {
+    await prisma.paymentIntent.updateMany({
+      where: {
+        id: candidate.id,
+        checkoutRequestId: null,
+        status: { in: ["initiated", "pending", "unknown"] },
+      },
+      data: { checkoutRequestId },
+    });
+  } catch (error) {
+    // A competing callback or the original request may have linked this id.
+    // The exact lookup below decides whether it now belongs to this intent.
+    if ((error as { code?: string }).code !== "P2002") throw error;
+  }
+
+  return prisma.paymentIntent.findUnique({
+    where: { checkoutRequestId },
+  });
+}
+
 async function processCallback(body: StkCallbackBody) {
   const prisma = getPrisma();
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
 
-  const intent = await prisma.paymentIntent.findUnique({
-    where: { checkoutRequestId },
-  });
+  const intent = await findIntentForCallback(prisma, body);
 
   if (!intent) {
     console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);

@@ -7,7 +7,11 @@ import { resolveHotspotTenant, resolveHotspotRouterSelection } from "@/lib/hotsp
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
-import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
+import {
+  DarajaStkPushError,
+  stkPush,
+  type DarajaCredentials,
+} from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { appUrlFor } from "@/lib/app-url";
 
@@ -97,7 +101,7 @@ export async function POST(
     !full.mpesaPasskey
   ) {
     return json(
-      { error: "M-Pesa credentials are incomplete for this operator" },
+      { error: "M-Pesa credentials are incomplete for this operator", reason: "payment_configuration" },
       { status: 503 },
     );
   }
@@ -105,25 +109,36 @@ export async function POST(
   const mpesaEnvironment = full.mpesaEnvironment ?? "sandbox";
   if (mpesaEnvironment !== "sandbox" && mpesaEnvironment !== "production") {
     return json(
-      { error: "M-Pesa environment is not configured correctly" },
+      { error: "M-Pesa environment is not configured correctly", reason: "payment_configuration" },
       { status: 503 },
     );
   }
 
-  const creds: DarajaCredentials = {
-    consumerKey: full.mpesaConsumerKey,
-    consumerSecret: readCredential(
-      tenant.id,
-      "mpesa_consumer_secret",
-      full.mpesaConsumerSecret,
-    )!,
-    shortCode: full.mpesaShortCode,
-    passkey:
-      readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
-    env: mpesaEnvironment,
-  };
-
-  const callbackUrl = appUrlFor("/api/payments/stk/callback");
+  let creds: DarajaCredentials;
+  let callbackUrl: string;
+  try {
+    creds = {
+      consumerKey: full.mpesaConsumerKey,
+      consumerSecret: readCredential(
+        tenant.id,
+        "mpesa_consumer_secret",
+        full.mpesaConsumerSecret,
+      )!,
+      shortCode: full.mpesaShortCode,
+      passkey:
+        readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
+      env: mpesaEnvironment,
+    };
+    callbackUrl = appUrlFor("/api/payments/stk/callback");
+  } catch {
+    return json(
+      {
+        error: "M-Pesa credentials or callback URL need attention",
+        reason: "payment_configuration",
+      },
+      { status: 503 },
+    );
+  }
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
       where: {
@@ -234,9 +249,14 @@ export async function POST(
       callbackUrl,
     });
 
+    // The callback can arrive immediately and settle this intent before
+    // the STK response is persisted. Never overwrite that terminal state.
     await withTenant(tenant.id, (tx) =>
-      tx.paymentIntent.update({
-        where: { id: intent.id },
+      tx.paymentIntent.updateMany({
+        where: {
+          id: intent.id,
+          status: { in: ["initiated", "unknown"] },
+        },
         data: { checkoutRequestId, merchantRequestId, status: "pending" },
       }),
     );
@@ -249,20 +269,72 @@ export async function POST(
       planName: plan.name,
     });
   } catch (err) {
-    await withTenant(tenant.id, (tx) =>
-      tx.paymentIntent.update({
-        where: { id: intent.id },
+    const outcome =
+      err instanceof DarajaStkPushError ? err.outcome : "unknown";
+
+    if (outcome === "unknown") {
+      // A timeout or server error can happen after Daraja accepted the
+      // request. Keep the intent open for a late callback and do not invite
+      // the customer to send a second payment.
+      await withTenant(tenant.id, (tx) =>
+        tx.paymentIntent.updateMany({
+          where: {
+            id: intent.id,
+            status: { in: ["initiated", "pending"] },
+          },
+          data: { status: "unknown" },
+        }),
+      );
+
+      return json(
+        {
+          ok: true,
+          status: "unknown",
+          intentId: intent.id,
+          subscriptionId: subscription.id,
+          message:
+            "We could not confirm whether M-Pesa accepted the request. Check your phone and do not start another payment yet.",
+        },
+        { status: 202 },
+      );
+    }
+
+    // Only a definitive rejection may close the pending service. The
+    // conditional intent transition prevents a late successful callback
+    // from being overwritten if it already won the race.
+    await withTenant(tenant.id, async (tx) => {
+      const failed = await tx.paymentIntent.updateMany({
+        where: {
+          id: intent.id,
+          status: { in: ["initiated", "pending"] },
+        },
         data: { status: "failed" },
-      }),
-    );
+      });
+
+      if (failed.count === 1) {
+        await tx.subscription.updateMany({
+          where: {
+            id: subscription.id,
+            tenantId: tenant.id,
+            status: "pending",
+          },
+          data: {
+            status: "cancelled",
+            endedAt: new Date(),
+            autoRenew: false,
+          },
+        });
+      }
+    });
+
     return json(
       {
         error:
           err instanceof Error
             ? err.message
-            : "the payment prompt could not be sent",
+            : "the payment prompt was rejected",
       },
-      { status: 502 },
+      { status: 409 },
     );
   }
 }

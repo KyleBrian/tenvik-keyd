@@ -59,7 +59,7 @@ export interface PortalGrant {
   destination: string | null;
 }
 
-type Step = "connect" | "buy" | "paying" | "provisioning" | "connected";
+type Step = "connect" | "buy" | "paying" | "payment_pending" | "provisioning" | "connected";
 
 export function HotspotPortal({
   tenant,
@@ -88,9 +88,31 @@ export function HotspotPortal({
   const [notice, setNotice] = useState<string | null>(null);
   const [access, setAccess] = useState<PortalGrant | null>(grant);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
+  const [pendingIntentId, setPendingIntentId] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
   const accent = branding.accent || "#2E9E82";
+  const pendingPaymentStorageKey = `tenvik:hotspot:${tenant}:pending-payment`;
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(pendingPaymentStorageKey);
+      if (saved === "unknown") {
+        setError(
+          "A previous payment request could not be confirmed. Check your M-Pesa messages or contact your provider before trying again.",
+        );
+        setStep("payment_pending");
+      } else if (saved && /^[0-9a-f-]{36}$/i.test(saved)) {
+        setPendingIntentId(saved);
+        setError(
+          "A previous M-Pesa request is still being checked. Do not start another payment until its status is clear.",
+        );
+        setStep("payment_pending");
+      }
+    } catch {
+      // Storage may be unavailable in a restricted captive-portal browser.
+    }
+  }, [pendingPaymentStorageKey]);
 
   useEffect(() => {
     return () => {
@@ -111,7 +133,7 @@ export function HotspotPortal({
     if (!response.ok) {
       throw Object.assign(
         new Error(payload.error ?? "that did not work. try again."),
-        { reason: payload.reason },
+        { reason: payload.reason, status: response.status },
       );
     }
     return payload;
@@ -203,10 +225,42 @@ export function HotspotPortal({
         routerId,
       });
       const intentId = String(payload.intentId ?? "");
+      if (!intentId) throw new Error("the payment request could not be tracked.");
+      setPendingIntentId(intentId);
+      try {
+        window.sessionStorage.setItem(pendingPaymentStorageKey, intentId);
+      } catch {
+        // Keep the in-memory guard even when session storage is unavailable.
+      }
       await poll(intentId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "the payment could not start.");
-      setStep("buy");
+      const details =
+        typeof err === "object" && err !== null
+          ? (err as { status?: unknown; reason?: unknown })
+          : {};
+      const status = typeof details.status === "number" ? details.status : null;
+      const ambiguous =
+        status === null ||
+        (status >= 500 && details.reason !== "payment_configuration");
+
+      if (ambiguous) {
+        // The browser may have lost the response after the server sent the
+        // STK request. Without an intent id, block another attempt in this
+        // tab rather than risk charging the customer twice.
+        setPendingIntentId(null);
+        try {
+          window.sessionStorage.setItem(pendingPaymentStorageKey, "unknown");
+        } catch {
+          // The warning remains visible for this page session.
+        }
+        setError(
+          "We could not confirm whether the payment request reached M-Pesa. Check your messages and contact your provider before trying again.",
+        );
+        setStep("payment_pending");
+      } else {
+        setError(err instanceof Error ? err.message : "the payment could not start.");
+        setStep("buy");
+      }
     } finally {
       setBusy(false);
     }
@@ -270,38 +324,65 @@ export function HotspotPortal({
   async function poll(intentId: string) {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
-      const response = await fetch(
-        `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
-        { cache: "no-store" },
-      );
-      const payload = (await response.json().catch(() => ({}))) as {
+      let payload: {
         ok?: boolean;
         status?: string;
         error?: string;
       } & Record<string, unknown>;
 
+      try {
+        const response = await fetch(
+          `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
+          { cache: "no-store" },
+        );
+        payload = (await response.json().catch(() => ({}))) as typeof payload;
+      } catch {
+        // A temporary connection failure must not send the customer back to
+        // the purchase form while an STK request may still be active.
+        await new Promise((resolve) => {
+          pollRef.current = window.setTimeout(resolve, 2000);
+        });
+        continue;
+      }
+
       if (payload.ok) {
         land(payload);
+        setPendingIntentId(null);
+        try {
+          window.sessionStorage.removeItem(pendingPaymentStorageKey);
+        } catch {
+          // The grant is already active; storage cleanup is best-effort.
+        }
         return;
       }
       if (payload.status === "failed") {
-        setError("the payment did not go through. try again.");
+        setError("the payment was rejected. You can try again.");
+        setPendingIntentId(null);
+        try {
+          window.sessionStorage.removeItem(pendingPaymentStorageKey);
+        } catch {
+          // The definitive failure is already recorded by the server.
+        }
         setStep("buy");
         return;
       }
       if (payload.status === "suspended") {
         setError(
-          "Your payment was received, but this service is paused. Please contact your provider.",
+          "Your payment was received, but this service is paused. Do not pay again; please contact your provider.",
         );
-        setStep("buy");
+        setStep("payment_pending");
         return;
       }
       await new Promise((resolve) => {
         pollRef.current = window.setTimeout(resolve, 2000);
       });
     }
-    setError("the payment is taking longer than usual. check your phone.");
-    setStep("buy");
+
+    setPendingIntentId(intentId);
+    setError(
+      "We still cannot confirm this payment. Check your M-Pesa messages and do not start another payment until the status is clear.",
+    );
+    setStep("payment_pending");
   }
 
   const expiry = useMemo(() => {
@@ -563,6 +644,36 @@ export function HotspotPortal({
           </div>
         )}
 
+        {step === "payment_pending" && (
+          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+            <p className="display text-[22px]">Payment status pending</p>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+              Do not pay again yet. Check your M-Pesa messages or contact your
+              provider so the same request can be reconciled.
+            </p>
+            {pendingIntentId && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  setStep("paying");
+                  try {
+                    await poll(pendingIntentId);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="mt-6 w-full rounded-xl px-5 py-3 text-[14px] font-semibold text-white disabled:opacity-40"
+                style={{ background: accent }}
+              >
+                {busy ? "Checking…" : "Check payment status"}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* ---- Online ---- */}
         {step === "connected" && access && (
           <Connected
@@ -576,6 +687,12 @@ export function HotspotPortal({
               setStep("connect");
               setInput("");
               setPhone("");
+              setPendingIntentId(null);
+              try {
+                window.sessionStorage.removeItem(pendingPaymentStorageKey);
+              } catch {
+                // The customer explicitly restarted the portal flow.
+              }
             }}
           />
         )}
