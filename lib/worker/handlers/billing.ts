@@ -890,7 +890,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const subscriptionId =
       intent.subscriptionId ?? metadataString(intent.metadata, "subscriptionId");
-    const routerId = metadataString(intent.metadata, "routerId");
+    const metadataRouterId = metadataString(intent.metadata, "routerId");
 
     if (!subscriptionId) {
       return {
@@ -909,7 +909,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { plan: true },
+      include: { plan: true, radiusProvision: { select: { nasDeviceId: true } } },
     });
 
     if (!subscription) {
@@ -1020,7 +1020,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       released: true,
       subscriptionId: subscription.id,
       attributes: attributes.length,
-      routerId,
+      routerId: metadataRouterId ?? subscription.radiusProvision?.nasDeviceId ?? null,
       detail: "",
     };
   });
@@ -1083,7 +1083,10 @@ export async function handleSuspendSubscription(
   const subject = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { customer: true },
+      include: {
+        customer: true,
+        radiusProvision: { select: { nasDeviceId: true } },
+      },
     });
 
     if (!subscription) {
@@ -1157,6 +1160,7 @@ export async function handleSuspendSubscription(
     return {
       stale: false,
       id: subscription.id,
+      routerId: subscription.radiusProvision?.nasDeviceId ?? null,
       radiusUsername: subscription.radiusUsername,
       phone: subscription.customer.phone,
       devices: nasTargetsFrom(devices, ctx.tenantId),
@@ -1187,6 +1191,7 @@ export async function handleSuspendSubscription(
   const radiusSuspend = await suspendSubscriptionInRadius(
     ctx.tenantId,
     subject.id,
+    subject.routerId,
   );
 
   const outcome = await withdrawAccess({
@@ -1194,6 +1199,44 @@ export async function handleSuspendSubscription(
     radiusUsername: subject.radiusUsername,
     routerOs: routerOsCredentials(),
   });
+
+  // Renewal can commit while the router disconnect is in flight. Re-read
+  // the entitlement after the network action; if a newer period won, apply
+  // that current state again so this old expiry cannot leave it disabled.
+  if (expectedPeriodEnd) {
+    const current = await withTenant(ctx.tenantId, (tx) =>
+      tx.subscription.findFirst({
+        where: { id: subject.id, tenantId: ctx.tenantId },
+        select: { status: true, currentPeriodEnd: true },
+      }),
+    );
+    const expected = new Date(expectedPeriodEnd);
+    if (
+      current &&
+      (current.status !== "expired" ||
+        current.currentPeriodEnd.getTime() !== expected.getTime())
+    ) {
+      const reapplied = await syncSubscriptionToRadius(
+        ctx.tenantId,
+        subject.id,
+        subject.routerId,
+      );
+      if (!reapplied.ok) {
+        return {
+          ok: false,
+          detail:
+            "The subscription changed during expiry, but its current access could not be re-applied: " +
+            reapplied.reason,
+        };
+      }
+      return {
+        ok: true,
+        detail:
+          "The expiry job was superseded by a newer subscription state; access was re-applied for login " +
+          reapplied.username,
+      };
+    }
+  }
 
   if (outcome.failures.length > 0) {
     await recordDisconnectFailure({
@@ -1252,7 +1295,7 @@ export async function handleProvisionSubscription(
   const projection = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { plan: true },
+      include: { plan: true, radiusProvision: { select: { nasDeviceId: true } } },
     });
 
     if (!subscription) {
