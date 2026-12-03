@@ -32,6 +32,7 @@ import { resolveRadiusTarget } from "@/lib/radius/database";
 import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { hasActiveFastTrackRule, maxLimitString } from "@/lib/network/queues";
 import {
   collectLocalFupTargets,
@@ -651,6 +652,9 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       {
         downloadKbps: subscription.plan.downloadKbps,
         uploadKbps: subscription.plan.uploadKbps,
+        hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+        accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+        mikrotikProfile: profileNameFor(subscription.plan),
       },
       vendorOf(subscription.plan),
     );
@@ -1051,6 +1055,9 @@ async function enforceLocalAuthFairUse(
               {
                 downloadKbps: subscription.plan.downloadKbps,
                 uploadKbps: subscription.plan.uploadKbps,
+                hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+                accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+                mikrotikProfile: profileNameFor(subscription.plan),
               },
               vendorOf(subscription.plan),
             ),
