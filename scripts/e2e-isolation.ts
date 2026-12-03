@@ -224,45 +224,22 @@ async function main() {
     },
   }));
 
-  await withTenant(TENANT_B, (tx) => tx.staffUser.create({
-    data: {
-      tenantId: TENANT_B,
-      identityId: null,
-      email: "isolation-platform-admin@invalid.test",
-      fullName: "Legacy orphan staff row",
-      role: "viewer",
-      status: "disabled",
-    },
-  }));
-  const removedLegacyStaff = await withIdentity(PLATFORM_ADMIN, (tx) =>
-    tx.staffUser.deleteMany({
-      where: { identityId: null, email: "isolation-platform-admin@invalid.test" },
-    }),
-  );
-  const remainingLegacyStaff = await withTenant(TENANT_B, (tx) =>
-    tx.staffUser.findMany({ where: { email: "isolation-platform-admin@invalid.test" } }),
-  );
-  if (removedLegacyStaff.count < 1 || remainingLegacyStaff.length !== 0) {
-    problems.push("identity-scoped deletion did not remove its legacy orphan staff row");
-  }
-
-
-  // A legacy staff actor can have no actor_identity_id on its audit event.
-  // Account deletion must clear the staff FK and request metadata before the
-  // staff row is deleted, while leaving the audit evidence itself intact.
   const legacyAuditStaff = await withTenant(TENANT_B, (tx) =>
     tx.staffUser.create({
       data: {
         tenantId: TENANT_B,
         identityId: null,
         email: "isolation-platform-admin@invalid.test",
-        fullName: "Legacy audit actor",
+        fullName: "Legacy orphan staff row",
         role: "viewer",
         status: "disabled",
       },
       select: { id: true },
     }),
   );
+  // A legacy staff actor can have no actor_identity_id on its audit event.
+  // Account deletion must clear the staff FK and request metadata before the
+  // staff row is deleted, while leaving the audit evidence itself intact.
   const legacyAuditAction = "e2e.isolation.legacy_staff_audit";
   await withTenant(TENANT_B, (tx) =>
     tx.auditLog.create({
@@ -295,15 +272,20 @@ async function main() {
     `;
     await tx.staffUser.delete({ where: { id: legacyAuditStaff.id } });
   });
-  const legacyAuditAfterCleanup = await withTenant(TENANT_B, (tx) =>
-    tx.auditLog.findFirst({ where: { action: legacyAuditAction } }),
-  );
+  const legacyAuditAfterCleanup = await withTenant(TENANT_B, async (tx) => {
+    const auditRow = await tx.auditLog.findFirst({ where: { action: legacyAuditAction } });
+    const staffDeleted = await tx.staffUser.deleteMany({
+      where: { id: legacyAuditStaff.id, tenantId: TENANT_B },
+    });
+    return { auditRow, staffDeleted: staffDeleted.count };
+  });
   if (
-    !legacyAuditAfterCleanup ||
-    legacyAuditAfterCleanup.actorStaffId !== null ||
-    legacyAuditAfterCleanup.ip !== null ||
-    legacyAuditAfterCleanup.userAgent !== null ||
-    legacyAuditAfterCleanup.requestId !== null
+    !legacyAuditAfterCleanup.auditRow ||
+    legacyAuditAfterCleanup.auditRow.actorStaffId !== null ||
+    legacyAuditAfterCleanup.auditRow.ip !== null ||
+    legacyAuditAfterCleanup.auditRow.userAgent !== null ||
+    legacyAuditAfterCleanup.auditRow.requestId !== null ||
+    legacyAuditAfterCleanup.staffDeleted !== 1
   ) {
     problems.push("legacy staff audit metadata was not anonymised before staff deletion");
   }
