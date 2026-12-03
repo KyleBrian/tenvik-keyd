@@ -699,7 +699,12 @@ export default async function UsagePage({
  */
 function decisionDetail(row: FairUseRow): string {
   if (row.state === "over") {
-    return `Over by ${formatBytes(row.overBytes ?? 0n)} · the policy throttles to ${row.throttleKbps} kbps`;
+    const action = row.policyAction === "throttle"
+      ? `the policy throttles to ${row.throttleKbps} kbps`
+      : row.policyAction === "monitor_only"
+        ? "monitor-only policy · speed unchanged"
+        : "no enforcement configured for this package/access type";
+    return `Over by ${formatBytes(row.overBytes ?? 0n)} · ${action}`;
   }
   if (row.state === "throttled") {
     const kbps = row.throttle?.kbps ?? row.throttleKbps;

@@ -404,7 +404,14 @@ async function loadSubscriptionWindows(
         accessType: subscription.accessType,
         validityDays: subscription.plan.validityDays,
       });
-      if (previous.periodEnd > windowFrom && previous.periodStart < now) {
+      // On the first monthly billing period, advancePeriod(anchor, now - 1ms)
+      // can resolve to the current period itself. Do not add the same window
+      // twice or the fair-use counter will be doubled for new subscribers.
+      if (
+        previous.periodEnd <= currentStart &&
+        previous.periodEnd > windowFrom &&
+        previous.periodStart < now
+      ) {
         periods.unshift(previous);
       }
 

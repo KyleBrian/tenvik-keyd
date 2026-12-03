@@ -129,6 +129,8 @@ export interface FairUseRow {
   percent: number | null;
   /** The speed the policy throttles to. */
   throttleKbps: number;
+  /** The effective action after package and access-type policy are applied. */
+  policyAction: "none" | "throttle" | "monitor_only";
   state: FupState;
   /** The policy's own words, for the row. */
   reason: string;
@@ -497,6 +499,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
 
       let state: FupState;
       let reason: string;
+      let policyAction: FairUseRow["policyAction"] = "none";
       let overBytes: bigint | null = null;
 
       if (capBytes <= 0n) {
@@ -516,6 +519,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           fairUseAccess: plan.fairUseAccess,
           fairUseAction: plan.fairUseAction,
         });
+
+        policyAction = decision.action;
 
         if (!decision.exceeded) {
           state = "within";
@@ -560,6 +565,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         overBytes,
         percent,
         throttleKbps,
+        policyAction,
         state,
         reason,
         measurementFresh,
