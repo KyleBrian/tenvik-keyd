@@ -78,6 +78,54 @@ export function validatedRouterLoginUrl(
   }
 }
 
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * RouterOS serves this local page before the customer reaches Tenvik. It
+ * forwards the router login URL, original destination, CHAP bytes and the
+ * registered router identity to the tenant's branded portal.
+ */
+export function buildRouterOsLoginHtml(
+  portalUrl: string,
+  routerId: string,
+): string {
+  const target = new URL(portalUrl);
+  if (target.protocol !== "https:" || target.username || target.password) {
+    throw new Error("The hotspot portal must use a credential-free HTTPS URL.");
+  }
+  const action = escapeHtmlAttribute(target.toString());
+  const safeRouterId = escapeHtmlAttribute(routerId);
+  return \`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting to WiFi</title>
+</head>
+<body>
+  <p>Connecting to your WiFi provider…</p>
+  <form name="redirect" action="\${action}" method="get">
+    <input type="hidden" name="routerId" value="\${safeRouterId}">
+    <input type="hidden" name="link-login" value="$(link-login-only)">
+    <input type="hidden" name="link-orig" value="$(link-orig)">
+    <input type="hidden" name="chap-id" value="$(chap-id)">
+    <input type="hidden" name="chap-challenge" value="$(chap-challenge)">
+    <input type="hidden" name="mac" value="$(mac)">
+    <input type="hidden" name="ip" value="$(ip)">
+    <input type="hidden" name="username" value="$(username)">
+  </form>
+  <noscript><p>Enable JavaScript and reload to continue.</p></noscript>
+  <script>document.forms.redirect.submit();</script>
+</body>
+</html>\`;
+}
+
 /**
  * Decode RouterOS CHAP variables.
  *
@@ -92,6 +140,32 @@ function routerOsChapBytes(value: string): Buffer | null {
     return Buffer.from(octets.map((octet) => parseInt(octet.slice(1), 8)));
   }
   return Buffer.from(value, "latin1");
+}
+
+/**
+ * Accept RouterOS's link-orig URL directly. Older Tenvik portal links used
+ * a base64 value, so retain that form as a compatibility fallback.
+ */
+export function hotspotDestination(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const candidates = [value];
+  try {
+    const decoded = atob(value);
+    if (decoded !== value) candidates.push(decoded);
+  } catch {
+    // The normal RouterOS link-orig value is a URL, not base64.
+  }
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+      if (url.username || url.password) continue;
+      return url.toString();
+    } catch {
+      // Try the legacy representation, then reject.
+    }
+  }
+  return null;
 }
 
 /**
@@ -117,16 +191,54 @@ export function routerOsChapResponse(
     .digest("hex");
 }
 
-/** MikroTik encodes the intended post-login destination as base64. */
-export function hotspotDestination(encoded: string | null | undefined): string | null {
-  if (!encoded) return null;
-  try {
-    const decoded = atob(encoded);
-    const url = new URL(decoded);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    if (url.username || url.password) return null;
-    return url.toString();
-  } catch {
-    return null;
+/**
+ * Accept RouterOS's link-orig URL directly. Older Tenvik portal links used
+ * a base64 value, so retain that form as a compatibility fallback.
+ */
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * RouterOS serves this small local page before the customer reaches Tenvik.
+ * It forwards the router's own login URL, original destination, CHAP bytes,
+ * and the registered router identity to the tenant's branded portal.
+ */
+export function buildRouterOsLoginHtml(
+  portalUrl: string,
+  routerId: string,
+): string {
+  const target = new URL(portalUrl);
+  if (target.protocol !== "https:" || target.username || target.password) {
+    throw new Error("The hotspot portal must use a credential-free HTTPS URL.");
   }
+  const action = escapeHtmlAttribute(target.toString());
+  const safeRouterId = escapeHtmlAttribute(routerId);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting to WiFi</title>
+</head>
+<body>
+  <p>Connecting to your WiFi provider…</p>
+  <form name="redirect" action="${action}" method="get">
+    <input type="hidden" name="routerId" value="${safeRouterId}">
+    <input type="hidden" name="link-login" value="$(link-login-only)">
+    <input type="hidden" name="link-orig" value="$(link-orig)">
+    <input type="hidden" name="chap-id" value="$(chap-id)">
+    <input type="hidden" name="chap-challenge" value="$(chap-challenge)">
+    <input type="hidden" name="mac" value="$(mac)">
+    <input type="hidden" name="ip" value="$(ip)">
+    <input type="hidden" name="username" value="$(username)">
+  </form>
+  <noscript><p>Enable JavaScript and reload to continue.</p></noscript>
+  <script>document.forms.redirect.submit();</script>
+</body>
+</html>`;
 }
