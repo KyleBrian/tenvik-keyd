@@ -60,8 +60,11 @@ export type ProvisioningTarget =
 export async function resolveProvisioningTarget(
   tenantId: string,
   routerId?: string | null,
+  preferRouter = false,
 ): Promise<ProvisioningTarget> {
-  const radius = await resolveRadiusTarget(tenantId);
+  const radius = preferRouter
+    ? { url: null, shared: false }
+    : await resolveRadiusTarget(tenantId);
   if (radius.url) {
     if (routerId) {
       const selected = await withTenant(tenantId, (tx) =>
