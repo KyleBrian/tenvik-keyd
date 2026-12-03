@@ -27,6 +27,8 @@ export interface PlanAttributes {
   /** Hard cumulative HotSpot traffic limit; distinct from fair-use dataCapBytes. */
   hotspotDataLimitBytes?: bigint | null;
   accessType?: "hotspot" | "pppoe";
+  /** RouterOS HotSpot/PPP profile name to apply through Mikrotik-Group. */
+  mikrotikProfile?: string | null;
 }
 
 export interface RadiusAttribute {
@@ -67,6 +69,9 @@ export function projectPlanToAttributes(
     case "mikrotik":
     default:
       return [
+        ...(plan.mikrotikProfile
+          ? [{ attribute: "Mikrotik-Group", value: plan.mikrotikProfile }]
+          : []),
         {
           attribute: "Mikrotik-Rate-Limit",
           value: toMikrotikRateLimit(down, up),
