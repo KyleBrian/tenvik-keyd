@@ -4,6 +4,7 @@ import { resolveHotspotTenant } from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
+import { setHotspotGrant } from "@/lib/hotspot/session";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export async function GET(
         subscription: {
           select: {
             id: true,
+            customerId: true,
             status: true,
             radiusUsername: true,
             radiusPassword: true,
@@ -166,17 +168,24 @@ export async function GET(
     }, { status: 202 });
   }
 
+  const username = synced.username ?? subscription.radiusUsername;
+  await setHotspotGrant({
+    tenantId: tenant.id,
+    customerId: subscription.customerId,
+    subscriptionId: subscription.id,
+    username,
+    expiresAt: current.currentPeriodEnd.getTime(),
+  });
+
   return json({
     ok: true,
     status: "success",
-    username: synced.username ?? subscription.radiusUsername,
+    username,
     password,
     planName: subscription.plan.name,
     expiresAt: current.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
-    customerId: context.metadata && typeof context.metadata === "object"
-      ? ((context.metadata as Record<string, unknown>).customerId as string) ?? ""
-      : "",
+    customerId: subscription.customerId,
     receipt: context.mpesaReceiptNumber,
     router: { ok: true },
   });
