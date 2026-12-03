@@ -104,9 +104,38 @@ export async function POST(req: Request) {
     return json({ error: "A custom fair-use speed must be a positive whole number of kbps." }, { status: 400 });
   }
 
-  // RouterOS session-timeout / PPP idle-timeout is a separate control.
-  // It must not be derived from the package's prepaid access duration.
-  const sessionTimeoutSeconds = 3600;
+  // These are separate controls: one-session timeout, cumulative online
+  // time across sessions, device concurrency, and a hard HotSpot data cap.
+  const sessionTimeoutMinutes = text("sessionTimeoutMinutes")
+    ? Number(text("sessionTimeoutMinutes"))
+    : 60;
+  const onlineTimeLimitHours = text("onlineTimeLimitHours")
+    ? Number(text("onlineTimeLimitHours"))
+    : 0;
+  const maxDevices = text("maxDevices") ? Number(text("maxDevices")) : 1;
+  const hotspotDataLimitGb = text("hotspotDataLimitGb")
+    ? Number(text("hotspotDataLimitGb"))
+    : 0;
+
+  if (!Number.isInteger(sessionTimeoutMinutes) || sessionTimeoutMinutes < 0 || sessionTimeoutMinutes > 1440) {
+    return json({ error: "Session timeout must be 0 (unlimited) or a whole number of minutes up to 1440." }, { status: 400 });
+  }
+  if (!Number.isInteger(onlineTimeLimitHours) || onlineTimeLimitHours < 0 || onlineTimeLimitHours > 720) {
+    return json({ error: "Total online time must be 0 (unlimited) or a whole number of hours up to 720." }, { status: 400 });
+  }
+  if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 100) {
+    return json({ error: "Maximum simultaneous devices must be a whole number from 1 to 100." }, { status: 400 });
+  }
+  if (!Number.isFinite(hotspotDataLimitGb) || hotspotDataLimitGb < 0 || hotspotDataLimitGb > 100000) {
+    return json({ error: "HotSpot data limit must be 0 (unlimited) or a valid number of GB." }, { status: 400 });
+  }
+
+  const sessionTimeoutSeconds = sessionTimeoutMinutes * 60;
+  const onlineTimeLimitSeconds = onlineTimeLimitHours * 3600;
+  const hotspotDataLimitBytes =
+    hotspotDataLimitGb > 0
+      ? BigInt(Math.round(hotspotDataLimitGb * 1000)) * 1_000_000n
+      : 0n;
 
   const requestedGroup = text("radiusGroup");
   const group =
@@ -135,6 +164,9 @@ export async function POST(req: Request) {
         radiusGroup: group,
         radiusVendor: "mikrotik",
         sessionTimeoutSeconds,
+        onlineTimeLimitSeconds,
+        maxDevices,
+        hotspotDataLimitBytes,
         validityDays,
         isHotspot: form.get("isHotspot") === "on",
       },
@@ -156,6 +188,10 @@ export async function POST(req: Request) {
         radiusGroup: plan.radiusGroup,
         isHotspot: plan.isHotspot,
         validityDays: plan.validityDays,
+        sessionTimeoutSeconds: plan.sessionTimeoutSeconds,
+        onlineTimeLimitSeconds: plan.onlineTimeLimitSeconds,
+        maxDevices: plan.maxDevices,
+        hotspotDataLimitBytes: plan.hotspotDataLimitBytes.toString(),
         fairUseEnabled: plan.fairUseEnabled,
         fairUseAccess: plan.fairUseAccess,
         fairUseAction: plan.fairUseAction,
