@@ -7,7 +7,7 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
-      "release/2026-12-03-batch": true,
+      "release/2026-12-03-coordinated": true,
       "**": false
     }
   }
