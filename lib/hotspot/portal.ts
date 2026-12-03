@@ -50,8 +50,7 @@ import {
 } from "@/lib/billing/vouchers";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
-import { advancePeriod } from "@/lib/billing/proration";
-import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
+import { prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
 
 /** What the portal looks like. Held in the operator's own settings. */
@@ -736,9 +735,7 @@ export async function redeemVoucherAccess(options: {
   const username = voucherAccountName(found.code);
   const password = generateRadiusPassword();
   const now = new Date();
-  const { start, end } = found.accessType === "hotspot"
-    ? hotspotAccessPeriod(now, found.plan.validityDays)
-    : advancePeriod(now, "month");
+  const { start, end } = prepaidAccessPeriod(now, found.plan.validityDays);
 
   const result = await withTenant(
     tenantId,

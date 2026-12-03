@@ -3,7 +3,7 @@ import { withTenant } from "@/lib/db";
 import { resolveHotspotTenant } from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
-import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
+import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 export const dynamic = "force-dynamic";
 
@@ -111,7 +111,7 @@ export async function GET(
     new Date(),
     subscription.plan.validityDays,
   );
-  const currentPeriodEnd = await withTenant(tenant.id, async (tx) => {
+  const current = await withTenant(tenant.id, async (tx) => {
     // The callback worker and this polling request can arrive together.
     // Only the first transition from pending starts the paid access window.
     await tx.subscription.updateMany({
@@ -127,19 +127,41 @@ export async function GET(
       },
     });
 
-    const current = await tx.subscription.findFirst({
+    return tx.subscription.findFirst({
       where: { id: subscription.id, tenantId: tenant.id },
-      select: { currentPeriodEnd: true },
+      select: {
+        status: true,
+        suspendReason: true,
+        currentPeriodEnd: true,
+      },
     });
-    return current?.currentPeriodEnd ?? subscription.currentPeriodEnd;
   });
+
+  if (
+    !current ||
+    !canDeliverHotspotAccess(current.status, current.suspendReason)
+  ) {
+    // A successful payment does not override an operator pause or a
+    // suspension that the billing worker has not yet safely released.
+    return json({
+      ok: false,
+      status: "provisioning",
+      message: "Payment received. Your service is being checked before access is restored.",
+    }, { status: 202 });
+  }
 
   const metadata = context.metadata && typeof context.metadata === "object"
     ? (context.metadata as Record<string, unknown>)
     : {};
   const routerId = typeof metadata.routerId === "string" ? metadata.routerId : undefined;
   const synced = await syncSubscriptionToRadius(tenant.id, subscription.id, routerId);
-  const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
+  if (!synced.ok) {
+    return json({
+      ok: false,
+      status: "provisioning",
+      message: "Payment received. Network access is still being provisioned.",
+    }, { status: 202 });
+  }
 
   return json({
     ok: true,
@@ -147,12 +169,12 @@ export async function GET(
     username: synced.username ?? subscription.radiusUsername,
     password,
     planName: subscription.plan.name,
-    expiresAt: currentPeriodEnd.toISOString(),
+    expiresAt: current.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
     customerId: context.metadata && typeof context.metadata === "object"
       ? ((context.metadata as Record<string, unknown>).customerId as string) ?? ""
       : "",
     receipt: context.mpesaReceiptNumber,
-    router,
+    router: { ok: true },
   });
 }
