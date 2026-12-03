@@ -117,7 +117,9 @@ export async function vouchersForBatchId(
       },
       orderBy: { createdAt: "asc" },
       select: {
+        id: true,
         code: true,
+        codeEncrypted: true,
         priceMinor: true,
         currency: true,
         expiresAt: true,
@@ -128,7 +130,11 @@ export async function vouchersForBatchId(
     }),
   ).then((rows) =>
     rows.map((row) => ({
-      code: row.code,
+      code: row.codeEncrypted
+        ? decryptSecret(row.codeEncrypted, {
+            context: secretContext(`${tenantId}:${row.id}`, "voucher_code"),
+          })
+        : row.code,
       planName: row.plan.name,
       priceMinor: row.priceMinor,
       currency: row.currency,
