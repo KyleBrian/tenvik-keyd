@@ -36,7 +36,6 @@ import { maxLimitString } from "@/lib/network/queues";
 import {
   collectLocalFupTargets,
   isLocalFupQueueForSubscription,
-  legacyLocalFupQueueName,
   localFupQueueComment,
   localFupQueueName,
   localFupQueueOwner,
@@ -887,7 +886,7 @@ async function enforceLocalAuthFairUse(
       const targets = liveByRouter.get(routerId) ?? [];
       const resolved = await resolveRouter(ctx.tenantId, routerId);
       if (!resolved.ok) {
-        if (exceeded && targets.length > 0 || !exceeded || liveSessions.length === 0) {
+        if ((exceeded && targets.length > 0) || !exceeded || liveSessions.length === 0) {
           problems.push(`${subscription.radiusUsername}: ${resolved.error}`);
           failed++;
           writesSucceeded = false;
