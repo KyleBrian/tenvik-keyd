@@ -7,10 +7,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
  *
  * ONE FIELD.
  *
- * The customer has a code from the counter, or a phone number they paid
- * with. They do not know that one of those is called "redeeming" and the
- * other is called "restoring", and they should not have to. So there is
- * one box, one button, and the platform works out which it is.
+ * The customer has a voucher code from the counter. They should not need to
+ * understand the platform's provisioning terminology: one field, one
+ * button, and the platform does the work behind it.
  *
  * THE DEAD END IS A SHELF
  *
@@ -810,14 +809,17 @@ function Connected({
   return (
     <div>
       <p className="site-label" style={{ color: accent }}>
-        Connected
+        Access ready
       </p>
       <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
-        You are online.
+        Your package is active.
       </h1>
       <p className="mt-3 text-[15px] text-site-muted">
         {access.planName}
         {expiry ? ` · until ${expiry}` : ""}
+      </p>
+      <p className="mt-2 text-[13px] leading-relaxed text-site-faint">
+        Finish the router sign-in below to join the WiFi network.
       </p>
 
       {signIn ? (
