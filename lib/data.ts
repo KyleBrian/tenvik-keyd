@@ -411,6 +411,12 @@ export async function listVoucherBatches(
       take: pageSize,
       include: {
         plan: { select: { name: true } },
+        nasDevice: {
+          select: {
+            name: true,
+            site: { select: { name: true } },
+          },
+        },
         _count: { select: { vouchers: true } },
       },
     });
