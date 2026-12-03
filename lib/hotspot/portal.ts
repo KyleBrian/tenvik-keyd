@@ -578,11 +578,21 @@ export async function resolveHotspotRouterByHost(
   const cleaned = hotspotRouterHost(host.includes("://") ? host : `http://${host}/login`);
   if (!cleaned) return null;
 
-  const { getPrisma } = await import("@/lib/db");
-  const devices = await getPrisma().nasDevice.findMany({
-    where: { isActive: true, ...(tenantId ? { tenantId } : {}) },
-    select: { id: true, tenantId: true, name: true, ipAddress: true, nasName: true },
-  });
+  const where = {
+    isActive: true,
+    ...(tenantId ? { tenantId } : {}),
+    OR: [{ ipAddress: cleaned }, { nasName: cleaned }],
+  };
+  const select = {
+    id: true,
+    tenantId: true,
+    name: true,
+    ipAddress: true,
+    nasName: true,
+  };
+  const devices = tenantId
+    ? await withTenant(tenantId, (tx) => tx.nasDevice.findMany({ where, select }))
+    : await (await import("@/lib/db")).getPrisma().nasDevice.findMany({ where, select });
   const matches = devices.filter((device) =>
     matchesHotspotRouterHost(`http://${cleaned}/login`, device),
   );
