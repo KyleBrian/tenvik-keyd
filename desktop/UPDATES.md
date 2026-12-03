@@ -20,3 +20,5 @@ The packaged Electron client reads `latest.yml`, `latest-linux.yml`, or `latest-
 The update alias is intentionally prerelease and is not the repository's latest stable release. Do not publish Android assets or manifests to this alias.
 
 macOS automatic updates remain disabled until Developer ID signing and notarization are configured.
+
+The coordinated release branch runs the complete integration checks before the desktop v1.0.4 workflow is allowed to publish from `main`.
