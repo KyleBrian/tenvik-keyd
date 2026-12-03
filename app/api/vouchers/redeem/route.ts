@@ -72,13 +72,13 @@ export async function POST(req: Request) {
   const found = await withTenant(tenantId, async (tx) => {
     const protectedVoucher = await tx.voucher.findFirst({
       where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     if (protectedVoucher) return protectedVoucher;
 
     const legacyVouchers = await tx.voucher.findMany({
       where: { tenantId, codeEncrypted: null },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     return legacyVouchers.find(
       (voucher) => normaliseVoucherCode(voucher.code) === normalised,
@@ -97,6 +97,19 @@ export async function POST(req: Request) {
   if (found.expiresAt.getTime() < Date.now()) {
     return json({ error: "that voucher has expired" }, { status: 409 });
   }
+
+  const batchRouterId = found.batch?.nasDeviceId ?? undefined;
+  if (
+    input.nasDeviceId &&
+    batchRouterId &&
+    input.nasDeviceId !== batchRouterId
+  ) {
+    return json(
+      { error: "this voucher series is restricted to a different router" },
+      { status: 409 },
+    );
+  }
+  const nasDeviceId = input.nasDeviceId ?? batchRouterId;
 
   const password = input.radiusPassword || generateRadiusPassword();
   const radiusUsername = found.radiusUsername;
@@ -186,8 +199,8 @@ export async function POST(req: Request) {
     account?: string;
   } = { ok: true };
 
-  if (input.nasDeviceId) {
-    const resolved = await resolveRouter(tenantId, input.nasDeviceId);
+  if (nasDeviceId) {
+    const resolved = await resolveRouter(tenantId, nasDeviceId);
     if (!resolved.ok) {
       routerResult = { ok: false, error: resolved.error };
     } else {
