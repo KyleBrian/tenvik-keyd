@@ -4,7 +4,7 @@ import { handleStkCallback } from "@/lib/payments/settle";
 import { getPrisma } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import { normalisePhone } from "@/lib/phone";
-import { toShillings } from "@/lib/payments/daraja";
+import { selectUniqueStkIntentCandidate } from "@/lib/payments/stk-callback";
 
 export const dynamic = "force-dynamic";
 
@@ -71,12 +71,8 @@ async function findIntentForCallback(
     },
   });
 
-  const matches = candidates.filter(
-    (candidate) => toShillings(candidate.amountMinor) === amount,
-  );
-  if (matches.length !== 1) return null;
-
-  const candidate = matches[0]!;
+  const candidate = selectUniqueStkIntentCandidate(candidates, amount);
+  if (!candidate) return null;
   try {
     await prisma.paymentIntent.updateMany({
       where: {
