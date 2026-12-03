@@ -521,7 +521,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
   let state;
   try {
-    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros");
+    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros", radiusTarget.shared);
   } catch (error) {
     return degrade(
       ctx,
@@ -991,6 +991,7 @@ interface FupSubscription {
 async function loadFupState(
   tenantId: string,
   source: "radius" | "routeros",
+  sharedRadius: boolean,
 ): Promise<FupSubscription[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -1011,6 +1012,12 @@ async function loadFupState(
     );
 
     const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
+    const queryUsernames = source === "radius" && sharedRadius
+      ? [...new Set([
+          ...usernames,
+          ...usernames.map((username) => radiusUsernameFor(tenantId, username, true)),
+        ])]
+      : usernames;
     const [rollups, latestSamples, activeSessions] = await Promise.all([
       tx.usageRollup.findMany({
         where: { periodStart: { gte: earliest, lt: latest } },
@@ -1025,7 +1032,7 @@ async function loadFupState(
         where: {
           tenantId,
           source,
-          username: { in: usernames },
+          username: { in: queryUsernames },
           isBaseline: false,
           isFreshnessSample: true,
         },
@@ -1035,7 +1042,7 @@ async function loadFupState(
       }),
       source === "radius"
         ? tx.usageCounterSample.findMany({
-            where: { tenantId, source, username: { in: usernames }, sessionEndedAt: null },
+            where: { tenantId, source, username: { in: queryUsernames }, sessionEndedAt: null },
             select: { username: true },
           })
         : tx.networkSessionLog.findMany({
@@ -1061,11 +1068,20 @@ async function loadFupState(
 
     const latestSampleByUsername = new Map<string, Date>();
     for (const sample of latestSamples) {
-      if (!latestSampleByUsername.has(sample.username)) {
-        latestSampleByUsername.set(sample.username, sample.sampledAt);
+      const username = source === "radius"
+        ? platformUsernameFor(tenantId, sample.username, sharedRadius)
+        : sample.username;
+      if (username && !latestSampleByUsername.has(username)) {
+        latestSampleByUsername.set(username, sample.sampledAt);
       }
     }
-    const liveUsernames = new Set(activeSessions.map((session) => session.username));
+    const liveUsernames = new Set(
+      activeSessions
+        .map((session) => source === "radius"
+          ? platformUsernameFor(tenantId, session.username, sharedRadius)
+          : session.username)
+        .filter((username): username is string => Boolean(username)),
+    );
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, FupSubscription["rollups"]>();
