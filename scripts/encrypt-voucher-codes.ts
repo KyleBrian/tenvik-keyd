@@ -23,7 +23,7 @@ async function main(): Promise<void> {
 
   for (const tenant of tenants) {
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(
+      await tx.$queryRawUnsafe(
         "SELECT set_config('app.tenant_id', $1, true)",
         tenant.id,
       );
