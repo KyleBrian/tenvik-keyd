@@ -833,7 +833,9 @@ model NasDevice {
   routerHealth      RouterHealth[]
   discoveredDevices DiscoveredDevice[]
   radiusProvisions  RadiusProvision[]
+  voucherBatches   VoucherBatch[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, nasName])
   @@index([siteId])
   @@index([tenantId, macAddress])
@@ -1356,6 +1358,7 @@ model VoucherBatch {
   id       String @id @default(uuid()) @db.Uuid
   tenantId String @map("tenant_id") @db.Uuid
   planId   String @map("plan_id") @db.Uuid
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
 
   name              String
   quantity          Int
@@ -1367,6 +1370,7 @@ model VoucherBatch {
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  nasDevice NasDevice? @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Restrict)
   vouchers Voucher[]
 
   @@unique([tenantId, id])
