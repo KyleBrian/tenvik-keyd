@@ -375,6 +375,77 @@ export async function listVouchers(session: StaffSession) {
 }
 
 /**
+ * Recent voucher series, with lifecycle counts calculated over every code
+ * in each batch rather than only the visible voucher register page.
+ */
+export async function listVoucherBatches(session: StaffSession) {
+  return withTenant(session.tenantId, async (tx) => {
+    const batches = await tx.voucherBatch.findMany({
+      where: { tenantId: session.tenantId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: {
+        plan: { select: { name: true } },
+        _count: { select: { vouchers: true } },
+      },
+    });
+    const batchIds = batches.map((batch) => batch.id);
+    if (batchIds.length === 0) return [];
+
+    const now = new Date();
+    const baseWhere = {
+      tenantId: session.tenantId,
+      batchId: { in: batchIds },
+    };
+    const [available, redeemed, expired, disabled] = await Promise.all([
+      tx.voucher.groupBy({
+        by: ["batchId"],
+        where: { ...baseWhere, status: "unused", expiresAt: { gt: now } },
+        _count: { _all: true },
+      }),
+      tx.voucher.groupBy({
+        by: ["batchId"],
+        where: { ...baseWhere, status: "active" },
+        _count: { _all: true },
+      }),
+      tx.voucher.groupBy({
+        by: ["batchId"],
+        where: {
+          ...baseWhere,
+          OR: [
+            { status: "expired" },
+            { status: "unused", expiresAt: { lte: now } },
+          ],
+        },
+        _count: { _all: true },
+      }),
+      tx.voucher.groupBy({
+        by: ["batchId"],
+        where: { ...baseWhere, status: "disabled" },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const counts = (rows: typeof available) =>
+      new Map(rows.map((row) => [row.batchId ?? "", row._count._all]));
+
+    const availableByBatch = counts(available);
+    const redeemedByBatch = counts(redeemed);
+    const expiredByBatch = counts(expired);
+    const disabledByBatch = counts(disabled);
+
+    return batches.map((batch) => ({
+      ...batch,
+      availableCount: availableByBatch.get(batch.id) ?? 0,
+      redeemedCount: redeemedByBatch.get(batch.id) ?? 0,
+      expiredCount: expiredByBatch.get(batch.id) ?? 0,
+      disabledCount: disabledByBatch.get(batch.id) ?? 0,
+    }));
+  });
+}
+
+
+/**
  * The sites this operator runs.
  *
  * A site is a place: a town, an estate, a building. It is what makes
