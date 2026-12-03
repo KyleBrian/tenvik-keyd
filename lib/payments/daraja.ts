@@ -236,7 +236,7 @@ export async function stkPush(
   let parsed: {
     CheckoutRequestID?: string;
     MerchantRequestID?: string;
-    ResponseCode?: number;
+    ResponseCode?: number | string;
     ResponseDescription?: string;
   };
   try {
@@ -248,7 +248,14 @@ export async function stkPush(
     );
   }
 
-  if (parsed.ResponseCode !== 0) {
+  if (parsed.ResponseCode === undefined || parsed.ResponseCode === null) {
+    throw new DarajaStkPushError(
+      "Daraja returned no STK result code; the payment outcome is unknown",
+      "unknown",
+    );
+  }
+
+  if (Number(parsed.ResponseCode) !== 0) {
     throw new DarajaStkPushError(
       `Daraja rejected the STK push: ${parsed.ResponseDescription ?? text}`,
       "rejected",
