@@ -49,7 +49,7 @@ import {
 import { setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { resolveRouter } from "@/lib/network/router-target";
-import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
 
 export {
@@ -385,6 +385,25 @@ async function syncSubscriptionToRouter(
       subscription.plan.downloadKbps,
       subscription.plan.uploadKbps,
     );
+
+    const profileResult = await writeProfile(client, {
+      name: profileNameFor(subscription.plan),
+      downloadKbps: subscription.plan.downloadKbps,
+      uploadKbps: subscription.plan.uploadKbps,
+      sessionTimeoutMinutes: Math.round(
+        subscription.plan.sessionTimeoutSeconds / 60,
+      ),
+      sharedUsers: subscription.plan.maxDevices,
+      hotspot: kind === "hotspot",
+      pppoe: kind === "pppoe",
+    });
+    if (!profileResult.ok) {
+      return {
+        ok: false,
+        username,
+        reason: profileResult.reason ?? "The plan profile could not be applied.",
+      };
+    }
 
     const result = await writeAccount(client, {
       username,
