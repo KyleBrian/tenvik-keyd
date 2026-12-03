@@ -32,7 +32,7 @@ import { resolveRadiusTarget } from "@/lib/radius/database";
 import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { maxLimitString } from "@/lib/network/queues";
+import { hasActiveFastTrackRule, maxLimitString } from "@/lib/network/queues";
 import {
   collectLocalFupTargets,
   isLocalFupQueueForSubscription,
@@ -902,6 +902,20 @@ async function enforceLocalAuthFairUse(
 
       try {
         await client.login();
+        if (exceeded && targets.length > 0) {
+          const firewallRules = await client.command([
+            "/ip/firewall/filter/print",
+          ]);
+          if (hasActiveFastTrackRule(firewallRules)) {
+            const reason =
+              "FastTrack is enabled on this router. RouterOS FastTracked traffic bypasses simple queues, so the fair-use throttle is not reported as applied. Exclude this subscriber traffic from FastTrack or use a queue-tree design.";
+            problems.push(`${subscription.radiusUsername} on ${resolved.router.name}: ${reason}`);
+            failed++;
+            writesSucceeded = false;
+            await recordThrottleFailure(ctx.tenantId, subscription.id, reason);
+            continue;
+          }
+        }
         const queues = await client.listSimpleQueues();
         routersChecked++;
         const managed = queues.filter((queue) =>
@@ -1324,12 +1338,46 @@ async function recordThrottle(
       create: {
         tenantId,
         subscriptionId,
-        attributes: attributes,
+        attributes,
+        state: "applied",
         appliedAt,
+        lastError: null,
       },
       update: {
-        attributes: attributes,
+        attributes,
+        state: "applied",
         appliedAt,
+        lastError: null,
+      },
+    });
+  });
+
+}
+
+/** Mark a local fair-use throttle as degraded when RouterOS bypasses queues. */
+async function recordThrottleFailure(
+  tenantId: string,
+  subscriptionId: string,
+  reason: string,
+): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.radiusProvision.upsert({
+      where: { subscriptionId },
+      create: {
+        tenantId,
+        subscriptionId,
+        attributes: [],
+        state: "failed",
+        appliedAt: null,
+        lastError: reason,
+        attempts: 1,
+      },
+      update: {
+        attributes: [],
+        state: "failed",
+        appliedAt: null,
+        lastError: reason,
+        attempts: { increment: 1 },
       },
     });
   });
