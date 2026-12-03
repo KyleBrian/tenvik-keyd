@@ -252,7 +252,7 @@ export function hashSecret(
     .digest();
   const hmac = createHmac("sha256", key);
   if (options.context) {
-    hmac.update(options.context, "utf8").update("\\0", "utf8");
+    hmac.update(options.context, "utf8").update("\0", "utf8");
   }
   return hmac.update(plaintext, "utf8").digest("hex");
 }
