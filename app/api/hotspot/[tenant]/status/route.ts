@@ -10,6 +10,7 @@ import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/vali
 import { setHotspotGrant } from "@/lib/hotspot/session";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import { radiusUsernameFor } from "@/lib/radius/username";
+import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,8 @@ export async function GET(
   }
 
   const url = new URL(req.url);
+  const chapId = url.searchParams.get("chap-id");
+  const chapChallenge = url.searchParams.get("chap-challenge");
   const subscriptionId = url.searchParams.get("subscription") ?? "";
   if (subscriptionId) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId)) {
@@ -53,6 +56,8 @@ export async function GET(
       subscriptionId,
       url.searchParams.get("routerId"),
       url.searchParams.get("retry") === "1",
+      chapId,
+      chapChallenge,
     );
   }
 
@@ -202,6 +207,7 @@ export async function GET(
     status: "success",
     username,
     password,
+    chapResponse: routerOsChapResponse(chapId, password, chapChallenge),
     planName: subscription.plan.name,
     expiresAt: current.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
@@ -222,6 +228,8 @@ async function pollHotspotSubscription(
   subscriptionId: string,
   requestedRouterId: string | null,
   retry: boolean,
+  chapId: string | null,
+  chapChallenge: string | null,
 ) {
   const routerSelection = await resolveHotspotRouterSelection(
     tenantId,
@@ -349,6 +357,7 @@ async function pollHotspotSubscription(
     status: "success",
     username,
     password,
+    chapResponse: routerOsChapResponse(chapId, password, chapChallenge),
     planName: subscription.plan.name,
     expiresAt: subscription.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
