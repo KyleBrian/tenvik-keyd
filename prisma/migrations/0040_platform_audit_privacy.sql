@@ -290,7 +290,7 @@ GRANT SELECT, UPDATE ON public.login_attempts TO identity_retention;
 GRANT SELECT, UPDATE ON public.invitations TO identity_retention;
 
 CREATE OR REPLACE FUNCTION prepare_identity_deletion(p_identity_id uuid)
-RETURNS void
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
@@ -336,6 +336,8 @@ BEGIN
      SET email = 'deleted-account@invalid.invalid',
          status = CASE WHEN status = 'pending' THEN 'revoked' ELSE status END
    WHERE lower(email) = lower(v_email);
+
+  RETURN true;
 END;
 $retention$;
 
