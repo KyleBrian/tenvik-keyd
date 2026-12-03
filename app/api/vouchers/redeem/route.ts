@@ -148,6 +148,7 @@ export async function POST(req: Request) {
         tenantId,
         customerId: customer.id,
         planId: found.planId,
+        nasDeviceId: nasDeviceId ?? null,
         status: "active",
         cycleAnchor: now,
         currentPeriodStart: start,
