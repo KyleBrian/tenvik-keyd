@@ -102,7 +102,7 @@ export default async function VouchersPage() {
             <p className="mb-3 text-xs text-zinc-500">
               The latest 50 named batches. Reprint or export any batch after leaving the generation screen.
             </p>
-            <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Redeem by", "Value", "Actions"]}>
+            <Table headers={["Batch", "Plan", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
               {batches.map((batch) => (
                 <tr key={batch.id}>
                   <td className="px-3 py-2 text-zinc-200">
@@ -116,6 +116,7 @@ export default async function VouchersPage() {
                   <td className="px-3 py-2 font-mono text-zinc-400">{batch.availableCount}</td>
                   <td className="px-3 py-2 font-mono text-zinc-400">{batch.redeemedCount}</td>
                   <td className="px-3 py-2 font-mono text-zinc-400">{batch.expiredCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.disabledCount}</td>
                   <td className="px-3 py-2 font-mono text-zinc-500">
                     {batch.redeemByExpiresAt.toISOString().slice(0, 10)}
                   </td>
