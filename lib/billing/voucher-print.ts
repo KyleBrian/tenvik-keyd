@@ -42,6 +42,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { decryptSecret, secretContext } from "@/lib/crypto";
 import { formatMoney } from "@/lib/analytics";
 
 /**
@@ -70,7 +71,9 @@ export async function vouchersForBatch(
     tx.voucher.findMany({
       where: { tenantId, id: { in: ids } },
       select: {
+        id: true,
         code: true,
+        codeEncrypted: true,
         priceMinor: true,
         currency: true,
         expiresAt: true,
@@ -81,7 +84,11 @@ export async function vouchersForBatch(
     }),
   ).then((rows) =>
     rows.map((row) => ({
-      code: row.code,
+      code: row.codeEncrypted
+        ? decryptSecret(row.codeEncrypted, {
+            context: secretContext(`${tenantId}:${row.id}`, "voucher_code"),
+          })
+        : row.code,
       planName: row.plan.name,
       priceMinor: row.priceMinor,
       currency: row.currency,
