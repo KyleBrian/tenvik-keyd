@@ -138,6 +138,7 @@ async function recordProvisioningOutcome(
           dataCapBytes: subscription.plan.dataCapBytes,
           hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
           accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+          mikrotikProfile: profileNameFor(subscription.plan),
         },
         subscription.plan.radiusVendor === "cisco"
           ? "cisco"
