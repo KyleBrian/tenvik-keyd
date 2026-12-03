@@ -20,6 +20,8 @@ export interface CounterSample {
   sessionSeconds: bigint;
   /** True for the synthetic zero-counter observation at session start. */
   isBaseline?: boolean;
+  /** True only when sampledAt is the source's actual counter-update time. */
+  isFreshnessSample?: boolean;
   /** The session ended without a final counter observation. */
   isIncomplete?: boolean;
 }
@@ -149,7 +151,9 @@ export function allocateCounterInterval(
     overlaps.length > 1 ||
     coveredDuration < duration ||
     delta.counterReset ||
-    current.isIncomplete === true;
+    current.isIncomplete === true ||
+    (previous.isBaseline !== true && previous.isFreshnessSample === false) ||
+    (current.isBaseline !== true && current.isFreshnessSample === false);
 
   return overlaps.map((overlap, index) => ({
     username: current.username,
