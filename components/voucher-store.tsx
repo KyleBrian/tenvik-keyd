@@ -25,6 +25,10 @@ export interface VoucherPlan {
   id: string;
   name: string;
   priceMinor: string;
+  validityDays: number;
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: string;
 }
 
 export interface VoucherRouter {
@@ -145,9 +149,22 @@ export function VoucherStore({
             options={plans.map((p) => ({
               value: p.id,
               label:
-                Number(p.priceMinor) > 0
-                  ? `${p.name} — ${formatMoney(BigInt(p.priceMinor))}`
-                  : `${p.name} — free`,
+                p.name +
+                " — " +
+                (Number(p.priceMinor) > 0
+                  ? formatMoney(BigInt(p.priceMinor))
+                  : "free") +
+                " · " +
+                (p.downloadKbps / 1000).toFixed(0) +
+                "/" +
+                (p.uploadKbps / 1000).toFixed(0) +
+                " Mbps · " +
+                (Number(p.dataCapBytes) > 0
+                  ? (Number(p.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use"
+                  : "unlimited data") +
+                (accessType === "hotspot"
+                  ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access")
+                  : " · monthly access"),
             }))}
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
@@ -160,7 +177,7 @@ export function VoucherStore({
               onChange={(e) => setQuantity(e.target.value)}
             />
             <Select
-              label="Valid for"
+              label="Code expires in"
               name="validityDays"
               options={[
                 { value: "1", label: "1 day" },
@@ -170,6 +187,7 @@ export function VoucherStore({
               value={validityDays}
               onChange={(e) => setValidityDays(e.target.value)}
             />
+            <p className="col-span-2 text-xs text-zinc-500">This is how long an unused code can be redeemed. The access duration comes from the selected package.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Input

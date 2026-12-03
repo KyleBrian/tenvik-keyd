@@ -51,7 +51,7 @@ export type ProvisioningTarget =
       /** The RouterOS password, decrypted. */
       password: string;
     }
-  | { kind: "freeradius"; url: string; shared: boolean }
+  | { kind: "freeradius"; url: string; shared: boolean; nasDeviceId: string | null }
   | { kind: "none"; reason: string };
 
 /**
@@ -59,10 +59,48 @@ export type ProvisioningTarget =
  */
 export async function resolveProvisioningTarget(
   tenantId: string,
+  routerId?: string | null,
 ): Promise<ProvisioningTarget> {
   const radius = await resolveRadiusTarget(tenantId);
   if (radius.url) {
-    return { kind: "freeradius", url: radius.url, shared: radius.shared };
+    if (routerId) {
+      const selected = await withTenant(tenantId, (tx) =>
+        tx.nasDevice.findFirst({
+          // Credential withdrawal from FreeRADIUS must still work when the
+          // remembered NAS has been deactivated. Tenant ownership is the
+          // security boundary here; active status governs direct RouterOS.
+          where: { id: routerId, tenantId },
+          select: { id: true },
+        }),
+      );
+      if (!selected) {
+        return {
+          kind: "none",
+          reason: "The selected router is not registered for this operator.",
+        };
+      }
+    }
+    return {
+      kind: "freeradius",
+      url: radius.url,
+      shared: radius.shared,
+      nasDeviceId: routerId ?? null,
+    };
+  }
+
+  if (routerId) {
+    const resolved = await resolveRouter(tenantId, routerId);
+    if (!resolved.ok) {
+      return { kind: "none", reason: resolved.error };
+    }
+    return {
+      kind: "router",
+      routerId: resolved.router.id,
+      routerName: resolved.router.name,
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+    };
   }
 
   const routers = await withTenant(tenantId, (tx) =>

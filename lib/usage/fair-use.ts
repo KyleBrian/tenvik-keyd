@@ -47,6 +47,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
   capBytesForPlan,
   evaluateFup,
@@ -128,9 +129,13 @@ export interface FairUseRow {
   percent: number | null;
   /** The speed the policy throttles to. */
   throttleKbps: number;
+  /** The effective action after package and access-type policy are applied. */
+  policyAction: "none" | "throttle" | "monitor_only";
   state: FupState;
   /** The policy's own words, for the row. */
   reason: string;
+  /** Whether a live session's accounting samples are recent enough to enforce. */
+  measurementFresh: boolean;
   /** The throttle that was pushed, when there was one. */
   throttle: ThrottleRecord | null;
 }
@@ -336,6 +341,13 @@ function parseMikrotikRate(value: string): number | null {
  */
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
+  let accountingSource: "radius" | "routeros" | null = null;
+  try {
+    accountingSource = (await resolveRadiusTarget(tenantId)).url ? "radius" : "routeros";
+  } catch {
+    // A source that cannot be resolved is not safe to describe as fresh.
+    accountingSource = null;
+  }
 
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -352,6 +364,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             downloadKbps: true,
             uploadKbps: true,
             radiusVendor: true,
+            fairUseEnabled: true,
+            fairUseAccess: true,
+            fairUseAction: true,
+            fairUseThrottleKbps: true,
           },
         },
         radiusProvision: { select: { attributes: true, appliedAt: true } },
@@ -375,6 +391,39 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
               periodStart: true,
             },
           });
+
+    const [latestSamples, activeSessions] = await Promise.all([
+      ids.length > 0 && accountingSource
+        ? tx.usageCounterSample.findMany({
+            where: {
+              tenantId,
+              source: accountingSource,
+              username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
+            },
+            orderBy: { sampledAt: "desc" },
+            take: 20000,
+            select: { username: true, sampledAt: true },
+          })
+        : Promise.resolve([]),
+      ids.length > 0
+        ? tx.networkSessionLog.findMany({
+            where: {
+              tenantId,
+              username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
+              endedAt: null,
+            },
+            select: { username: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const latestSampleByUsername = new Map<string, Date>();
+    for (const sample of latestSamples) {
+      if (!latestSampleByUsername.has(sample.username)) {
+        latestSampleByUsername.set(sample.username, sample.sampledAt);
+      }
+    }
+    const liveUsernames = new Set(activeSessions.map((session) => session.username));
+    const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, typeof rollups>();
     for (const rollup of rollups) {
@@ -410,9 +459,15 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           r.periodStart < subscription.currentPeriodEnd,
       );
 
-      // No rollup for the period means the period has not been metered. A
-      // rollup of zero octets is a measurement; a missing rollup is not.
-      const measured = periodRollups.length > 0;
+      // A current-period sample with zero counters is still a measurement;
+      // a failed poll is not. Keep those states distinct in the operator view.
+      const latestSampleAt = latestSampleByUsername.get(subscription.radiusUsername) ?? null;
+      const measured =
+        periodRollups.length > 0 ||
+        Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+      const measurementFresh =
+        !liveUsernames.has(subscription.radiusUsername) ||
+        Boolean(latestSampleAt && latestSampleAt.getTime() >= staleBefore);
       const usedBytes = measured
         ? usedBytesForPeriod(
             periodRollups,
@@ -444,6 +499,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
 
       let state: FupState;
       let reason: string;
+      let policyAction: FairUseRow["policyAction"] = "none";
       let overBytes: bigint | null = null;
 
       if (capBytes <= 0n) {
@@ -458,7 +514,13 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           capBytes,
           throttleKbps,
           vendor,
+          accessType: subscription.accessType,
+          fairUseEnabled: plan.fairUseEnabled,
+          fairUseAccess: plan.fairUseAccess,
+          fairUseAction: plan.fairUseAction,
         });
+
+        policyAction = decision.action;
 
         if (!decision.exceeded) {
           state = "within";
@@ -472,6 +534,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         }
 
         overBytes = decision.overBytes;
+      }
+
+      if (!measurementFresh) {
+        reason += " Usage polling is stale; enforcement is paused until counters reconcile.";
       }
 
       const percent =
@@ -499,8 +565,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         overBytes,
         percent,
         throttleKbps,
+        policyAction,
         state,
         reason,
+        measurementFresh,
         throttle,
       });
 

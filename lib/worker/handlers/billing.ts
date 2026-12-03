@@ -36,7 +36,11 @@ import {
   tenantProviderFields,
 } from "@/lib/payments/providers";
 import { emitEventInTx } from "@/lib/webhooks";
-import { renewDueSubscriptions } from "@/lib/billing/renewal";
+import {
+  expireDueNonRenewingSubscriptions,
+  isExpiryJobCurrent,
+  renewDueSubscriptions,
+} from "@/lib/billing/renewal";
 import { expireTrials } from "@/lib/billing/trial-expiry";
 import {
   projectPlanToAttributes,
@@ -49,11 +53,11 @@ import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import {
-  resolveRadiusTarget,
   suspendSubscriptionInRadius,
   syncSubscriptionToRadius,
 } from "@/lib/radius/sync";
 import { appUrlFor } from "@/lib/app-url";
+import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 
 // ---------------------------------------------------------------------------
 // Payload helpers
@@ -890,6 +894,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const subscriptionId =
       intent.subscriptionId ?? metadataString(intent.metadata, "subscriptionId");
+    const metadataRouterId = metadataString(intent.metadata, "routerId");
 
     if (!subscriptionId) {
       return {
@@ -908,7 +913,7 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
 
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { plan: true },
+      include: { plan: true, radiusProvision: { select: { nasDeviceId: true } } },
     });
 
     if (!subscription) {
@@ -939,8 +944,21 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       };
     }
 
-    const data: Prisma.SubscriptionUpdateInput = { status: "active" };
+    const data: Prisma.SubscriptionUpdateManyMutationInput = { status: "active" };
     if (subscription.endedAt) data.endedAt = null;
+
+    // A prepaid hotspot window begins when payment settles, not when the
+    // customer first requested the M-Pesa prompt. The inline portal status
+    // route uses the same pending-only transition, so the two paths race
+    // safely and cannot extend the packet on repeated polls.
+    if (subscription.accessType === "hotspot" && subscription.status === "pending") {
+      const period = hotspotAccessPeriod(
+        new Date(),
+        subscription.plan.validityDays,
+      );
+      data.currentPeriodStart = period.start;
+      data.currentPeriodEnd = period.end;
+    }
 
     const reason = metadataString(intent.metadata, "reason");
     if (subscription.isTrial && reason === "trial_conversion") {
@@ -948,10 +966,33 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       data.trialConvertedAt = new Date();
     }
 
-    await tx.subscription.update({
-      where: { id: subscription.id },
+    const transitioned = await tx.subscription.updateMany({
+      where: {
+        id: subscription.id,
+        tenantId: ctx.tenantId,
+        status: subscription.status,
+        suspendReason: subscription.suspendReason,
+      },
       data,
     });
+
+    if (transitioned.count === 0) {
+      // The portal poll may have activated a pending hotspot packet while
+      // this worker was processing the same payment. Continue only when the
+      // resulting state is already active and not operator-paused.
+      const current = await tx.subscription.findFirst({
+        where: { id: subscription.id, tenantId: ctx.tenantId },
+        select: { status: true, suspendReason: true },
+      });
+      if (!current || current.status !== "active" || current.suspendReason) {
+        return {
+          released: false,
+          subscriptionId: null,
+          attributes: 0,
+          detail: `Subscription ${subscription.id} changed while payment release was being applied; the operator's state was preserved`,
+        };
+      }
+    }
 
     // Project the plan again, so the subscriber can log back in.
     const attributes = projectPlanToAttributes(
@@ -963,18 +1004,19 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       planVendor(subscription.plan.radiusVendor),
     );
 
-    const now = new Date();
     await tx.radiusProvision.upsert({
       where: { subscriptionId: subscription.id },
       create: {
         tenantId: ctx.tenantId,
         subscriptionId: subscription.id,
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
       },
       update: {
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
+        appliedAt: null,
+        lastError: null,
       },
     });
 
@@ -982,17 +1024,31 @@ export async function handleReleaseService(ctx: JobContext): Promise<JobResult> 
       released: true,
       subscriptionId: subscription.id,
       attributes: attributes.length,
+      routerId: metadataRouterId ?? subscription.radiusProvision?.nasDeviceId ?? null,
       detail: "",
     };
   });
 
-  if (!outcome.released) {
+  if (!outcome.released || !outcome.subscriptionId) {
     return { ok: true, detail: outcome.detail };
+  }
+
+  const synced = await syncSubscriptionToRadius(
+    ctx.tenantId,
+    outcome.subscriptionId,
+    outcome.routerId,
+  );
+
+  if (!synced.ok) {
+    return {
+      ok: false,
+      detail: "Subscription " + outcome.subscriptionId + " was paid and activated, but access could not be provisioned: " + synced.reason,
+    };
   }
 
   return {
     ok: true,
-    detail: `Subscription ${outcome.subscriptionId} is active again; ${outcome.attributes} RADIUS attribute(s) projected`,
+    detail: "Subscription " + outcome.subscriptionId + " is active; " + outcome.attributes + " RADIUS attribute(s) projected and login " + synced.username + " provisioned",
   };
 }
 
@@ -1014,17 +1070,31 @@ export async function handleSuspendSubscription(
 ): Promise<JobResult> {
   const subscriptionId = requireString(ctx.payload.subscriptionId, "subscriptionId");
   const reason = optionalString(ctx.payload.reason) ?? "suspended";
+  const expectedPeriodEnd = optionalString(ctx.payload.expectedPeriodEnd);
 
   const subject = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { customer: true },
+      include: {
+        customer: true,
+        radiusProvision: { select: { nasDeviceId: true } },
+      },
     });
 
     if (!subscription) {
       throw new Error(
         `Subscription ${subscriptionId} was not found for tenant ${ctx.tenantId}`,
       );
+    }
+
+    // Expiry jobs carry the exact period end they observed. A renewal that
+    // advanced the subscription before this job ran makes the old disconnect
+    // stale; never let an old expiry job undo that renewal.
+    if (
+      expectedPeriodEnd &&
+      !isExpiryJobCurrent(subscription, expectedPeriodEnd)
+    ) {
+      return { stale: true as const, id: subscription.id };
     }
 
     // Withdraw the entitlement first. Even if the disconnect fails, the
@@ -1043,7 +1113,7 @@ export async function handleSuspendSubscription(
         subscriptionId: subscription.id,
         customerId: subscription.customerId,
         status: "suspended",
-        reason: subscriptionId,
+        reason,
       });
     }
 
@@ -1076,14 +1146,23 @@ export async function handleSuspendSubscription(
     });
 
     return {
+      stale: false as const,
       id: subscription.id,
+      routerId: subscription.radiusProvision?.nasDeviceId ?? null,
       radiusUsername: subscription.radiusUsername,
       phone: subscription.customer.phone,
       devices: nasTargetsFrom(devices, ctx.tenantId),
     };
   });
 
-  // Remove the subscriber from FreeRADIUS BEFORE anything else.
+  if (subject.stale) {
+    return {
+      ok: true,
+      detail: `Skipped stale expiry job for subscription ${subject.id}; its period or status changed after the expiry was queued.`,
+    };
+  }
+
+  // Remove the subscriber from the configured authentication target BEFORE anything else.
   //
   // The disconnect below kicks the live session. This removes the ability
   // to start a new one: the password row goes, so the RADIUS server has
@@ -1100,6 +1179,7 @@ export async function handleSuspendSubscription(
   const radiusSuspend = await suspendSubscriptionInRadius(
     ctx.tenantId,
     subject.id,
+    subject.routerId,
   );
 
   const outcome = await withdrawAccess({
@@ -1107,6 +1187,39 @@ export async function handleSuspendSubscription(
     radiusUsername: subject.radiusUsername,
     routerOs: routerOsCredentials(),
   });
+
+  // Renewal can commit while the router disconnect is in flight. Re-read
+  // the entitlement after the network action; if a newer period won, apply
+  // that current state again so this old expiry cannot leave it disabled.
+  if (expectedPeriodEnd) {
+    const current = await withTenant(ctx.tenantId, (tx) =>
+      tx.subscription.findFirst({
+        where: { id: subject.id, tenantId: ctx.tenantId },
+        select: { status: true, currentPeriodEnd: true },
+      }),
+    );
+    if (current && !isExpiryJobCurrent(current, expectedPeriodEnd)) {
+      const reapplied = await syncSubscriptionToRadius(
+        ctx.tenantId,
+        subject.id,
+        subject.routerId,
+      );
+      if (!reapplied.ok) {
+        return {
+          ok: false,
+          detail:
+            "The subscription changed during expiry, but its current access could not be re-applied: " +
+            reapplied.reason,
+        };
+      }
+      return {
+        ok: true,
+        detail:
+          "The expiry job was superseded by a newer subscription state; access was re-applied for login " +
+          reapplied.username,
+      };
+    }
+  }
 
   if (outcome.failures.length > 0) {
     await recordDisconnectFailure({
@@ -1160,11 +1273,12 @@ export async function handleProvisionSubscription(
   ctx: JobContext,
 ): Promise<JobResult> {
   const subscriptionId = requireString(ctx.payload.subscriptionId, "subscriptionId");
+  const routerId = optionalString(ctx.payload.routerId);
 
   const projection = await withTenant(ctx.tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId: ctx.tenantId },
-      include: { plan: true },
+      include: { plan: true, radiusProvision: { select: { nasDeviceId: true } } },
     });
 
     if (!subscription) {
@@ -1187,18 +1301,19 @@ export async function handleProvisionSubscription(
       subscription.isTrial,
     );
 
-    const now = new Date();
     await tx.radiusProvision.upsert({
       where: { subscriptionId: subscription.id },
       create: {
         tenantId: ctx.tenantId,
         subscriptionId: subscription.id,
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
       },
       update: {
         attributes: attributes as unknown as Prisma.InputJsonValue,
-        appliedAt: now,
+        state: "pending",
+        appliedAt: null,
+        lastError: null,
       },
     });
 
@@ -1206,39 +1321,23 @@ export async function handleProvisionSubscription(
       attributes,
       group,
       planName: subscription.plan.name,
-      hasPassword: Boolean(subscription.radiusPassword),
+      nasDeviceId: subscription.radiusProvision?.nasDeviceId ?? null,
     };
   });
 
-  // The projection above is the platform's own record of what this
-  // subscriber should get. It is not the same thing as the subscriber
-  // being able to log in: for that, FreeRADIUS needs a row for them, and
-  // writing it is what this step now does.
-  //
-  // FreeRADIUS not being configured is not a failure — a deployment can
-  // run the platform without it, and the attributes are still projected.
-  // A FreeRADIUS that IS configured but cannot take this subscriber IS a
-  // failure, because the subscriber would be rejected by the router for
-  // reasons the operator cannot see from the platform.
-  const target = await resolveRadiusTarget(ctx.tenantId);
-  if (!target.url) {
-    return {
-      ok: true,
-      detail:
-        `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
-        `${subscriptionId} (${projection.planName}, group ${projection.group}). ` +
-        "No FreeRADIUS database is configured, so no subscriber row was written.",
-    };
-  }
+  // The projection above is not itself provisioning. Write the subscriber
+  // to the configured target: shared FreeRADIUS when available, otherwise
+  // the selected RouterOS device (or the first reachable device).
+  const selectedRouterId = routerId ?? projection.nasDeviceId;
+  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId, selectedRouterId);
 
-  const sync = await syncSubscriptionToRadius(ctx.tenantId, subscriptionId);
   if (!sync.ok) {
     return {
       ok: false,
       detail:
         `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
         `${subscriptionId} (${projection.planName}, group ${projection.group}), ` +
-        `but the subscriber was NOT written into FreeRADIUS: ${sync.reason}`,
+        `but provisioning failed: ${sync.reason}`,
     };
   }
 
@@ -1247,7 +1346,7 @@ export async function handleProvisionSubscription(
     detail:
       `Projected ${projection.attributes.length} RADIUS attribute(s) for ` +
       `${subscriptionId} (${projection.planName}, group ${projection.group}) ` +
-      `and wrote ${sync.username} into FreeRADIUS.`,
+      `and provisioned login ${sync.username}.`,
   };
 }
 
@@ -1651,8 +1750,23 @@ registerJobHandler("apply_payment", handleApplyPayment);
 registerJobHandler("verify_airtel_payment", handleVerifyAirtelPayment);
 registerJobHandler("release_service", handleReleaseService);
 registerJobHandler("suspend_subscription", handleSuspendSubscription);
+registerJobHandler("expire_nonrenewing_access", handleExpireNonRenewingSubscriptions);
 registerJobHandler("provision_subscription", handleProvisionSubscription);
 registerJobHandler("initiate_trial_conversion", handleInitiateTrialConversion);
 registerJobHandler("generate_invoices", handleGenerateInvoices);
+/**
+ * Expire prepaid hotspot packets whose purchased access window has ended.
+ * The renewal worker deliberately does not renew these subscriptions.
+ */
+export async function handleExpireNonRenewingSubscriptions(
+  ctx: JobContext,
+): Promise<JobResult> {
+  const result = await expireDueNonRenewingSubscriptions(ctx.tenantId);
+  return {
+    ok: true,
+    detail: `Scanned ${result.scanned} ended prepaid subscription(s); ${result.expired} entitlement(s) expired and queued for disconnect`,
+  };
+}
+
 registerJobHandler("renew_subscriptions", handleRenewSubscriptions);
 registerJobHandler("check_trial_expiry", handleCheckTrialExpiry);

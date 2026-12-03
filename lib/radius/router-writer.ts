@@ -54,6 +54,8 @@ export interface RouterAccount {
   rateLimit: string | null;
   /** The shared secret the router checks the account against, if any. */
   secret?: string | null;
+  /** Suspended subscriptions must be written disabled, never re-enabled. */
+  enabled?: boolean;
 }
 
 /** What a write did. */
@@ -86,22 +88,12 @@ export async function writeAccount(
     const existing = rows.find((row) => row["name"] === account.username);
 
     if (!existing?.[".id"]) {
-      if (account.kind === "hotspot") {
-        const [up, down] = (account.rateLimit ?? "/").split("/");
-        await client.addHotspotUser({
-          name: account.username,
-          password: account.password ?? "",
-          profile: account.profile || undefined,
-          limitUp: up || undefined,
-          limitDown: down || undefined,
-        });
-      } else {
-        const words = [`${path}/add`, `=name=${account.username}`];
-        if (account.password) words.push(`=password=${account.password}`);
-        if (account.profile) words.push(`=profile=${account.profile}`);
-        if (account.secret) words.push(`=secret=${account.secret}`);
-        await client.command(words);
-      }
+      const words = [`${path}/add`, `=name=${account.username}`];
+      if (account.password) words.push(`=password=${account.password}`);
+      if (account.profile) words.push(`=profile=${account.profile}`);
+      if (account.secret) words.push(`=secret=${account.secret}`);
+      if (account.enabled === false) words.push("=disabled=yes");
+      await client.command(words);
 
       return { ok: true, detail: "the account was created", reason: null };
     }
@@ -110,11 +102,9 @@ export async function writeAccount(
     if (account.password) words.push(`=password=${account.password}`);
     if (account.profile) words.push(`=profile=${account.profile}`);
     if (account.secret) words.push(`=secret=${account.secret}`);
-    if (account.kind === "hotspot" && account.rateLimit) {
-      const [up, down] = account.rateLimit.split("/");
-      if (up) words.push(`=limit-up=${up}`);
-      if (down) words.push(`=limit-down=${down}`);
-    }
+    // Only an in-service subscription may be enabled. Recreating credentials
+    // for a suspended account must not undo its service restriction.
+    words.push(account.enabled === false ? "=disabled=yes" : "=disabled=no");
     await client.command(words);
 
     return { ok: true, detail: "the account was updated", reason: null };

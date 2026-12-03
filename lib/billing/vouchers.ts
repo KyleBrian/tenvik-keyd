@@ -112,10 +112,10 @@ export function voucherRadiusUsername(code: string): string {
   return voucherAccountName(code);
 }
 
-/** How long a voucher lasts, in days. */
+/** How long an unused voucher code can be redeemed, in days. */
 export type VoucherValidityDays = 1 | 7 | 30;
 
-/** The expiry date for a voucher sold today. */
+/** The last date an unused voucher code can be redeemed. */
 export function voucherExpiry(
   now: Date,
   days: VoucherValidityDays,
