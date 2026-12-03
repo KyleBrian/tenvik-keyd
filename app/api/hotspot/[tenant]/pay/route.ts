@@ -114,20 +114,31 @@ export async function POST(
     );
   }
 
-  const creds: DarajaCredentials = {
-    consumerKey: full.mpesaConsumerKey,
-    consumerSecret: readCredential(
-      tenant.id,
-      "mpesa_consumer_secret",
-      full.mpesaConsumerSecret,
-    )!,
-    shortCode: full.mpesaShortCode,
-    passkey:
-      readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
-    env: mpesaEnvironment,
-  };
-
-  const callbackUrl = appUrlFor("/api/payments/stk/callback");
+  let creds: DarajaCredentials;
+  let callbackUrl: string;
+  try {
+    creds = {
+      consumerKey: full.mpesaConsumerKey,
+      consumerSecret: readCredential(
+        tenant.id,
+        "mpesa_consumer_secret",
+        full.mpesaConsumerSecret,
+      )!,
+      shortCode: full.mpesaShortCode,
+      passkey:
+        readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
+      env: mpesaEnvironment,
+    };
+    callbackUrl = appUrlFor("/api/payments/stk/callback");
+  } catch {
+    return json(
+      {
+        error: "M-Pesa credentials or callback URL need attention",
+        reason: "payment_configuration",
+      },
+      { status: 503 },
+    );
+  }
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
       where: {
