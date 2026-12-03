@@ -397,7 +397,7 @@ export function coaThrottleFromDecision(params: {
   sessionId: string;
   decision: FupDecision;
 }): CoaThrottle | null {
-  if (!params.decision.exceeded) return null;
+  if (params.decision.action !== "throttle") return null;
 
   const sessionId = coaSessionId(params.sessionId);
   if (!sessionId) return null;
