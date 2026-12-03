@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { evaluateFup, throttleKbpsFor } from "./fup";
+import { buildCoaThrottle, coaThrottleFromDecision, evaluateFup, throttleKbpsFor } from "./fup";
 
 const base = {
   usedBytes: 11n,
@@ -57,4 +57,26 @@ test("package throttle speed takes precedence over the legacy deployment overrid
     throttleKbpsFor({ downloadKbps: 10_000, fairUseThrottleKbps: 700 }, 1200),
     700,
   );
+});
+
+
+test("monitor-only decisions never produce a CoA packet", () => {
+  const decision = evaluateFup({
+    ...base,
+    fairUseEnabled: true,
+    fairUseAccess: "both",
+    fairUseAction: "monitor_only",
+  });
+  assert.equal(buildCoaThrottle({
+    username: "subscriber-1",
+    sessionId: "session-1",
+    usedBytes: 11n,
+    capBytes: 10n,
+    throttleKbps: 256,
+  }), null);
+  assert.equal(coaThrottleFromDecision({
+    username: "subscriber-1",
+    sessionId: "session-1",
+    decision,
+  }), null);
 });

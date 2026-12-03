@@ -369,7 +369,7 @@ export function buildCoaThrottle(params: {
     vendor: params.vendor,
   });
 
-  if (!decision.exceeded) return null;
+  if (decision.action !== "throttle") return null;
 
   const sessionId = coaSessionId(params.sessionId);
   if (!sessionId) return null;
