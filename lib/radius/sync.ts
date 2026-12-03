@@ -112,6 +112,62 @@ export function scopedGroupName(
  * That is where a router running its own RADIUS server looks for its
  * users, and it is the only place the account can be for that operator.
  */
+async function recordProvisioningOutcome(
+  tenantId: string,
+  subscriptionId: string,
+  nasDeviceId: string | null,
+  result: RadiusSyncResult,
+): Promise<void> {
+  const subscription = await withTenant(tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: { id: subscriptionId, tenantId },
+      include: { plan: true },
+    }),
+  );
+  if (!subscription) return;
+
+  const inService =
+    subscription.status === "active" || subscription.status === "grace";
+  const attributes: RadiusAttribute[] = inService
+    ? projectPlanToAttributes(
+        {
+          downloadKbps: subscription.plan.downloadKbps,
+          uploadKbps: subscription.plan.uploadKbps,
+          dataCapBytes: subscription.plan.dataCapBytes,
+        },
+        subscription.plan.radiusVendor === "cisco"
+          ? "cisco"
+          : subscription.plan.radiusVendor === "wISPr"
+            ? "wISPr"
+            : "mikrotik",
+      )
+    : [];
+
+  await withTenant(tenantId, (tx) =>
+    tx.radiusProvision.upsert({
+      where: { subscriptionId },
+      create: {
+        tenantId,
+        subscriptionId,
+        nasDeviceId,
+        attributes: attributes as unknown as Prisma.InputJsonValue,
+        state: result.ok ? "applied" : "failed",
+        appliedAt: result.ok ? new Date() : null,
+        lastError: result.ok ? null : result.reason,
+        attempts: 1,
+      },
+      update: {
+        nasDeviceId,
+        attributes: attributes as unknown as Prisma.InputJsonValue,
+        state: result.ok ? "applied" : "failed",
+        appliedAt: result.ok ? new Date() : null,
+        lastError: result.ok ? null : result.reason,
+        attempts: { increment: 1 },
+      },
+    }),
+  );
+}
+
 export async function syncSubscriptionToRadius(
   tenantId: string,
   subscriptionId: string,
@@ -124,7 +180,9 @@ export async function syncSubscriptionToRadius(
   }
 
   if (target.kind === "router") {
-    return syncSubscriptionToRouter(tenantId, subscriptionId, target);
+    const result = await syncSubscriptionToRouter(tenantId, subscriptionId, target);
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.routerId, result);
+    return result;
   }
 
   const subscription = await withTenant(tenantId, (tx) =>
@@ -169,24 +227,24 @@ export async function syncSubscriptionToRadius(
   if (!inService) {
     const writer = PostgresRadiusSubscriberWriter.forUrl(target.url);
     await writer.suspendSubscriber(username);
-    return {
-      ok: true,
-      username,
-      reason: null,
-    };
+    const result = { ok: true, username, reason: null };
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+    return result;
   }
 
   if (!password) {
     // A subscriber with no password cannot authenticate, and writing a row
     // with an empty password would produce a subscriber who appears to
     // exist in FreeRADIUS and is rejected for reasons nobody can see.
-    return {
+    const result = {
       ok: false,
       username,
       reason:
         `Subscriber ${subscription.radiusUsername} has no PPPoE password set. ` +
         "Set one before provisioning.",
     };
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+    return result;
   }
 
   const attributes: RadiusAttribute[] = projectPlanToAttributes(
@@ -216,7 +274,9 @@ export async function syncSubscriptionToRadius(
     attributes,
   });
 
-  return { ok: true, username, reason: null };
+  const result = { ok: true, username, reason: null };
+  await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+  return result;
 }
 
 /**
@@ -336,8 +396,9 @@ async function syncSubscriptionToRouter(
 export async function suspendSubscriptionInRadius(
   tenantId: string,
   subscriptionId: string,
+  routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId);
+  const target = await resolveProvisioningTarget(tenantId, routerId);
 
   if (target.kind === "none") {
     return { ok: false, username: null, reason: target.reason };
@@ -361,13 +422,15 @@ export async function suspendSubscriptionInRadius(
   if (target.kind === "router") {
     const kind =
       subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
-    const routers = await withTenant(tenantId, (tx) =>
-      tx.nasDevice.findMany({
-        where: { tenantId, isActive: true },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
-    );
+    const routers = routerId
+      ? [{ id: target.routerId, name: target.routerName }]
+      : await withTenant(tenantId, (tx) =>
+          tx.nasDevice.findMany({
+            where: { tenantId, isActive: true },
+            select: { id: true, name: true },
+            orderBy: { name: "asc" },
+          }),
+        );
     const failures: string[] = [];
 
     for (const row of routers) {
