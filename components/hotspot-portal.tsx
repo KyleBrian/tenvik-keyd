@@ -163,6 +163,14 @@ export function HotspotPortal({
         setStep("buy");
         return;
       }
+      if (reason === "verification_required") {
+        setError(
+          "We cannot restore an existing account from a phone number alone. Contact your provider to verify ownership, or choose a new package below.",
+        );
+        setPhone(input);
+        setStep("buy");
+        return;
+      }
 
       setError(err instanceof Error ? err.message : "that did not work.");
     } finally {
