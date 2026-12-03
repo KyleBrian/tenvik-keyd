@@ -126,6 +126,7 @@ test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () =>
     nasipaddress: "192.0.2.1",
     starttime: new Date("2026-01-02T00:00:00Z"),
     stoptime: null,
+    acctupdatetime: new Date("2026-01-02T00:01:00Z"),
     acctinputoctets: 25,
     acctoutputoctets: 75,
     acctinputgigawords: 2,
@@ -136,6 +137,7 @@ test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () =>
 
   assert.equal(row?.acctinputoctets, (2n << 32n) + 25n);
   assert.equal(row?.acctoutputoctets, (1n << 32n) + 75n);
+  assert.equal(row?.acctupdatetime?.toISOString(), "2026-01-02T00:01:00.000Z");
 });
 
 
