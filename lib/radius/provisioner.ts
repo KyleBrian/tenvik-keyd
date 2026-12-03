@@ -24,6 +24,9 @@ export interface PlanAttributes {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes?: bigint | null;
+  /** Hard cumulative HotSpot traffic limit; distinct from fair-use dataCapBytes. */
+  hotspotDataLimitBytes?: bigint | null;
+  accessType?: "hotspot" | "pppoe";
 }
 
 export interface RadiusAttribute {
@@ -68,6 +71,13 @@ export function projectPlanToAttributes(
           attribute: "Mikrotik-Rate-Limit",
           value: toMikrotikRateLimit(down, up),
         },
+        ...(plan.accessType === "hotspot" &&
+        (plan.hotspotDataLimitBytes ?? 0n) > 0n
+          ? [{
+              attribute: "Mikrotik-Total-Limit",
+              value: (plan.hotspotDataLimitBytes ?? 0n).toString(),
+            }]
+          : []),
       ];
   }
 }
