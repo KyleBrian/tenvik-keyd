@@ -5,6 +5,7 @@ import {
   hotspotGrantDetails,
   hotspotPackages,
   resolveHotspotTenant,
+  resolveHotspotRouterByHost,
   routerLoginUrl,
   destination,
 } from "@/lib/hotspot/portal";
@@ -123,10 +124,18 @@ export default async function HotspotPortalPage({
       typeof value === "string" ? [[key, value] as [string, string]] : [],
     ),
   );
+  const linkLogin = urlParams.get("link-login");
+  const router = linkLogin
+    ? await resolveHotspotRouterByHost(linkLogin, tenant.id)
+    : null;
+  const verifiedLoginUrl = router ? routerLoginUrl(urlParams, router) : null;
 
   return (
     <HotspotPortal
       tenant={tenant.slug}
+      routerId={router?.id ?? null}
+      routerLoginUrl={verifiedLoginUrl}
+      destination={destination(urlParams)}
       branding={{ ...branding, portalTitle }}
       packages={packages.map((pack) => ({
         id: pack.id,
@@ -145,7 +154,7 @@ export default async function HotspotPortalPage({
               password: details.password,
               planName: details.planName,
               expiresAt: details.expiresAt.toISOString(),
-              routerLoginUrl: routerLoginUrl(urlParams),
+              routerLoginUrl: verifiedLoginUrl,
               destination: destination(urlParams),
             }
           : null
