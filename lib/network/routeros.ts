@@ -1610,7 +1610,7 @@ export class RouterOsClient {
     // through html-directory-override on each active hotspot profile.
     const files = await this.command(["/file/print"]);
     const hasFlash = files.some(
-      (row) => row["name"] === "flash" && row["type"] === "directory",
+      (row) => row["name"] === "flash",
     );
     const directory = hasFlash ? "flash/tenvik-portal" : "tenvik-portal";
     const directoryExists = files.some((row) => row["name"] === directory);
