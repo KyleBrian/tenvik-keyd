@@ -436,6 +436,7 @@ jobs:
       - name: Download the completed versioned desktop release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p release
@@ -447,6 +448,7 @@ jobs:
       - name: Publish the stable generic updater feed
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if gh release view desktop-latest >/dev/null 2>&1; then
