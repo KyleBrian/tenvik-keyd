@@ -118,6 +118,11 @@ export async function GET(request: Request) {
   }
 
   if (resource === "tickets") {
+    const permitted = await apiPermission("manageTickets");
+    if (!permitted.ok) {
+      return json({ error: permitted.error }, { status: permitted.status });
+    }
+
     const tickets = await withTenant(session.tenantId, (tx) =>
       tx.ticket.findMany({
         where: { tenantId: session.tenantId },
