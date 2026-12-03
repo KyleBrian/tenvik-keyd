@@ -30,7 +30,7 @@ import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
-import { platformUsernameFor, radiusUsernameFor } from "@/lib/radius/username";
+import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { maxLimitString, queueNameFor } from "@/lib/network/queues";
@@ -363,7 +363,6 @@ async function persistRadiusCounterSamples(
       row,
       sourceKey,
       username,
-      radiusUsername: row.username,
       hasReliableObservation: observation !== null,
       samples: observation ? [baseline, observation] : [baseline],
     }];
@@ -381,20 +380,26 @@ async function persistRadiusCounterSamples(
       });
     }
     // Older shared-RADIUS samples were stored with the namespaced database
-    // username. Normalize those rows in place before the new samples are
-    // read against platform subscription usernames.
+    // username. Normalize this tenant's historical rows in one statement.
     if (sharedRadius) {
-      for (const item of prepared) {
-        await tx.usageCounterSample.updateMany({
-          where: {
-            tenantId,
-            source: "radius",
-            sourceKey: item.sourceKey,
-            username: item.radiusUsername,
-          },
-          data: { username: item.username },
-        });
-      }
+      const prefix = tenantPrefix(tenantId);
+      await tx.$executeRaw`
+        UPDATE usage_counter_samples
+           SET username = substring(username FROM ${prefix.length + 2})
+         WHERE tenant_id = ${tenantId}
+           AND source = 'radius'
+           AND username LIKE ${prefix + ".%"}
+      `;
+    }
+    for (let index = 0; index < foreignSourceKeys.length; index += 500) {
+      const chunk = foreignSourceKeys.slice(index, index + 500);
+      await tx.usageCounterSample.deleteMany({
+        where: {
+          tenantId,
+          source: "radius",
+          sourceKey: { in: chunk },
+        },
+      });
     }
 
     if (prepared.length > 0) {
