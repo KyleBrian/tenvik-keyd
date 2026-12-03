@@ -56,6 +56,9 @@ export function VoucherStore({
   const [price, setPrice] = useState("");
   const [validityDays, setValidityDays] = useState("1");
   const [accessType, setAccessType] = useState("hotspot");
+  const [batchName, setBatchName] = useState("");
+  const [generatedBatchName, setGeneratedBatchName] = useState("");
+  const [batchId, setBatchId] = useState<string | null>(null);
 
   const [codes, setCodes] = useState<string[]>([]);
   const [voucherIds, setVoucherIds] = useState<string[]>([]);
@@ -78,12 +81,15 @@ export function VoucherStore({
     setBatchError(null);
     setCodes([]);
     setVoucherIds([]);
+    setBatchId(null);
+    setGeneratedBatchName("");
     try {
       const response = await fetch("/api/vouchers", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           planId,
+          batchName: batchName.trim() || undefined,
           quantity: Number(quantity),
           priceMinor: price.trim() === "" ? undefined : price.trim(),
           validityDays: Number(validityDays),
@@ -97,6 +103,10 @@ export function VoucherStore({
       }
       setCodes(payload.codes ?? []);
       setVoucherIds(payload.voucherIds ?? []);
+      setBatchId(typeof payload.batchId === "string" ? payload.batchId : null);
+      setGeneratedBatchName(
+        typeof payload.batchName === "string" ? payload.batchName : "",
+      );
     } catch {
       setBatchError("the batch could not be made");
     } finally {
@@ -172,6 +182,14 @@ export function VoucherStore({
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
           />
+          <Input
+            label="Batch name (optional)"
+            name="batchName"
+            value={batchName}
+            onChange={(e) => setBatchName(e.target.value)}
+            placeholder="e.g. December walk-in vouchers"
+            hint="A name you can find again in voucher history"
+          />
           <div className="grid grid-cols-2 gap-3">
             <Input
               label="How many"
@@ -225,6 +243,7 @@ export function VoucherStore({
               <p className="mb-2 text-xs text-emerald-400">
                 {codes.length} code{codes.length === 1 ? "" : "s"}. They are not
                 shown again.
+                {generatedBatchName ? ` · ${generatedBatchName}` : ""}
               </p>
               <div className="grid grid-cols-2 gap-1 font-mono text-xs text-zinc-200 sm:grid-cols-3">
                 {codes.map((c) => (
@@ -234,7 +253,9 @@ export function VoucherStore({
               {voucherIds.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2 border-t border-emerald-900/40 pt-3">
                   <a
-                    href={`/api/vouchers/print?format=sheet&ids=${encodeURIComponent(voucherIds.join(","))}`}
+                    href={batchId
+                      ? `/api/vouchers/print?format=sheet&batchId=${encodeURIComponent(batchId)}`
+                      : `/api/vouchers/print?format=sheet&ids=${encodeURIComponent(voucherIds.join(","))}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center justify-center rounded-panel border border-emerald-700/50 bg-emerald-900/30 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50"
@@ -242,7 +263,9 @@ export function VoucherStore({
                     Print voucher sheet
                   </a>
                   <a
-                    href={`/api/vouchers/print?format=csv&ids=${encodeURIComponent(voucherIds.join(","))}`}
+                    href={batchId
+                      ? `/api/vouchers/print?format=csv&batchId=${encodeURIComponent(batchId)}`
+                      : `/api/vouchers/print?format=csv&ids=${encodeURIComponent(voucherIds.join(","))}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center justify-center rounded-panel border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
