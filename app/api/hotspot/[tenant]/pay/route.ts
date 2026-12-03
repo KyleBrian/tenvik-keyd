@@ -102,6 +102,14 @@ export async function POST(
     );
   }
 
+  const mpesaEnvironment = full.mpesaEnvironment ?? "sandbox";
+  if (mpesaEnvironment !== "sandbox" && mpesaEnvironment !== "production") {
+    return json(
+      { error: "M-Pesa environment is not configured correctly" },
+      { status: 503 },
+    );
+  }
+
   const creds: DarajaCredentials = {
     consumerKey: full.mpesaConsumerKey,
     consumerSecret: readCredential(
@@ -112,20 +120,10 @@ export async function POST(
     shortCode: full.mpesaShortCode,
     passkey:
       readCredential(tenant.id, "mpesa_passkey", full.mpesaPasskey) ?? undefined,
-    env: (full.mpesaEnvironment as "sandbox" | "production") ?? "sandbox",
+    env: mpesaEnvironment,
   };
 
   const callbackUrl = appUrlFor("/api/payments/stk/callback");
-  if (
-    full.mpesaEnvironment !== "sandbox" &&
-    full.mpesaEnvironment !== "production"
-  ) {
-    return json(
-      { error: "M-Pesa environment is not configured correctly" },
-      { status: 503 },
-    );
-  }
-
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
       where: {
