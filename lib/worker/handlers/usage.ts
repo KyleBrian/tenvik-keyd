@@ -50,6 +50,7 @@ import {
   capBytesForPlan,
   coaThrottleFromDecision,
   evaluateFup,
+  shouldPauseFairUseEnforcement,
   throttleKbpsFor,
   usedBytesForPeriod,
   vendorOf,
