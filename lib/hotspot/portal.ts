@@ -755,6 +755,7 @@ export async function redeemVoucherAccess(options: {
       expiresAt: Date;
       customerId: string;
       subscriptionId: string;
+      routerId: string | null;
       router: unknown;
     }
   | { ok: false; error: string; reason: string }
@@ -935,6 +936,7 @@ export async function redeemVoucherAccess(options: {
     expiresAt: result.subscription.currentPeriodEnd,
     customerId: result.customer.id,
     subscriptionId: result.subscription.id,
+    routerId,
     router,
   };
 }
