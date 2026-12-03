@@ -213,6 +213,8 @@ export async function POST(req: Request) {
               name: radiusUsername,
               password,
               profile: profileNameFor(found.plan),
+              limitUptimeSeconds: found.plan.onlineTimeLimitSeconds,
+              limitBytesTotal: found.plan.hotspotDataLimitBytes,
             });
           } else {
             await client.addPppSecret({
