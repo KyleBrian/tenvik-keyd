@@ -12,7 +12,6 @@ import {
   looksLikeVoucherCode,
   hashVoucherCode,
   normaliseVoucherCode,
-  voucherRadiusUsername,
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -70,17 +69,21 @@ export async function POST(req: Request) {
   // New vouchers are located by a tenant-bound HMAC. Legacy vouchers remain
   // redeemable during the migration window while their plaintext code is
   // converted to the same HMAC representation.
-  const candidates = await withTenant(tenantId, (tx) =>
-    tx.voucher.findMany({
-      where: { tenantId },
+  const found = await withTenant(tenantId, async (tx) => {
+    const protectedVoucher = await tx.voucher.findFirst({
+      where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
       include: { plan: true },
-    }),
-  );
-  const found = candidates.find((voucher) =>
-    voucher.codeEncrypted
-      ? voucher.code === codeHash
-      : normaliseVoucherCode(voucher.code) === normalised,
-  );
+    });
+    if (protectedVoucher) return protectedVoucher;
+
+    const legacyVouchers = await tx.voucher.findMany({
+      where: { tenantId, codeEncrypted: null },
+      include: { plan: true },
+    });
+    return legacyVouchers.find(
+      (voucher) => normaliseVoucherCode(voucher.code) === normalised,
+    ) ?? null;
+  });
 
   if (!found) {
     return json({ error: "there is no voucher with that code" }, { status: 404 });
