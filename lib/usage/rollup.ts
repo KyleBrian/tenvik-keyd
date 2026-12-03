@@ -107,7 +107,7 @@ export function previousUsagePeriod(input: {
   currentPeriodStart: Date;
   accessType: string;
   validityDays: number;
-}): UsagePeriod {
+}): UsagePeriod | null {
   if (input.accessType === "hotspot") {
     const days = Math.max(1, input.validityDays);
     return {
@@ -121,6 +121,13 @@ export function previousUsagePeriod(input: {
     "month",
     new Date(input.currentPeriodStart.getTime() - 1),
   );
+
+  // The anchor itself is the start of the first paid period. Asking for a
+  // period immediately before that instant resolves back to the first period,
+  // not a preceding one. Returning null prevents counting that same window
+  // twice in the first month.
+  if (previous.end.getTime() > input.currentPeriodStart.getTime()) return null;
+
   return { periodStart: previous.start, periodEnd: previous.end };
 }
 

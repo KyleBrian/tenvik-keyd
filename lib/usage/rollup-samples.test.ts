@@ -111,3 +111,29 @@ test("RADIUS gigawords are reconstructed into full 64-bit octet counters", () =>
   assert.equal(row?.acctinputoctets, (2n << 32n) + 25n);
   assert.equal(row?.acctoutputoctets, (1n << 32n) + 75n);
 });
+
+
+test("the first monthly billing period has no preceding usage window", () => {
+  const anchor = new Date("2026-12-03T08:00:00.000Z");
+  const previous = previousUsagePeriod({
+    cycleAnchor: anchor,
+    currentPeriodStart: anchor,
+    accessType: "pppoe",
+    validityDays: 30,
+  });
+  assert.equal(previous, null);
+});
+
+test("a later monthly period receives exactly the preceding anchored window", () => {
+  const anchor = new Date("2026-01-31T00:00:00.000Z");
+  const previous = previousUsagePeriod({
+    cycleAnchor: anchor,
+    currentPeriodStart: new Date("2026-02-28T00:00:00.000Z"),
+    accessType: "pppoe",
+    validityDays: 30,
+  });
+  assert.deepEqual(previous, {
+    periodStart: anchor,
+    periodEnd: new Date("2026-02-28T00:00:00.000Z"),
+  });
+});

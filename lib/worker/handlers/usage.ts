@@ -408,7 +408,7 @@ async function loadSubscriptionWindows(
       // can resolve to the current period itself. Do not add the same window
       // twice or the fair-use counter will be doubled for new subscribers.
       if (
-        previous.periodEnd <= currentStart &&
+        previous &&
         previous.periodEnd > windowFrom &&
         previous.periodStart < now
       ) {
