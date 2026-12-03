@@ -546,10 +546,40 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
+  let liveRadiusUsernames: Set<string> | null = null;
+  if (url) {
+    try {
+      const accountingRows = await RadiusAccountingSource.forUrl(url).readRows({
+        from: new Date(now.getTime() - 60_000),
+        to: now,
+      });
+      liveRadiusUsernames = new Set(
+        accountingRows.flatMap((row) => {
+          if (row.stoptime || !row.username) return [];
+          const username = platformUsernameFor(
+            ctx.tenantId,
+            row.username,
+            radiusTarget.shared,
+          );
+          return username ? [username] : [];
+        }),
+      );
+    } catch (error) {
+      return degrade(
+        ctx,
+        `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}`,
+      );
+    }
+  }
 
   let state;
   try {
-    state = await loadFupState(ctx.tenantId, url ? "radius" : "routeros", radiusTarget.shared);
+    state = await loadFupState(
+      ctx.tenantId,
+      url ? "radius" : "routeros",
+      radiusTarget.shared,
+      liveRadiusUsernames,
+    );
   } catch (error) {
     return degrade(
       ctx,
@@ -1020,6 +1050,7 @@ async function loadFupState(
   tenantId: string,
   source: "radius" | "routeros",
   sharedRadius: boolean,
+  liveRadiusUsernames: Set<string> | null,
 ): Promise<FupSubscription[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -1130,7 +1161,9 @@ async function loadFupState(
       const username = subscription.radiusUsername;
       const userRollups = bySubscription.get(subscription.id) ?? [];
       const latestSampleAt = latestSampleByUsername.get(username) ?? null;
-      const hasLiveSession = liveUsernames.has(username);
+      const hasLiveSession = source === "radius"
+        ? (liveRadiusUsernames?.has(username) ?? liveUsernames.has(username))
+        : liveUsernames.has(username);
       const measured =
         userRollups.some((rollup) =>
           rollup.periodStart >= subscription.currentPeriodStart &&
