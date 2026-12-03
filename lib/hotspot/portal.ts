@@ -568,6 +568,7 @@ export async function resolveHotspotTenant(
 export async function resolveHotspotRouterByHost(
   host: string,
   tenantId?: string,
+  requestedRouterId?: string | null,
 ): Promise<{
   id: string;
   tenantId: string;
@@ -597,7 +598,13 @@ export async function resolveHotspotRouterByHost(
     matchesHotspotRouterHost(`http://${cleaned}/login`, device),
   );
 
-  // A hostname shared by two registered routers is not an identity.
+  if (requestedRouterId) {
+    const selected = matches.find((device) => device.id === requestedRouterId);
+    return selected ?? null;
+  }
+
+  // A hostname shared by two registered routers is not an identity unless
+  // the router's own generated login page supplies its registered ID.
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -716,7 +723,7 @@ export function routerLoginUrl(
 
 /** Where the customer was trying to go. */
 export function destination(params: URLSearchParams): string | null {
-  return hotspotDestination(params.get("dst"));
+  return hotspotDestination(params.get("link-orig") ?? params.get("dst"));
 }
 
 /**
