@@ -585,8 +585,13 @@ export function HotspotPortal({
                 onClick={async () => {
                   setBusy(true);
                   setError(null);
-                  await pollSubscription(pendingSubscriptionId);
-                  setBusy(false);
+                  try {
+                    await pollSubscription(pendingSubscriptionId);
+                  } catch {
+                    setError("The network could not be checked. Try again when the connection is available.");
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
                 disabled={busy}
                 className="mt-6 w-full rounded-xl px-5 py-4 text-[15px] font-semibold text-white disabled:opacity-40"
