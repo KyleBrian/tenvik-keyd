@@ -14,7 +14,7 @@ import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { emitEventInTx } from "@/lib/webhooks";
-import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
 
 const Body = z.object({
@@ -339,6 +339,18 @@ export async function POST(req: Request) {
       try {
         await client.login();
         const kind = input.accessType === "hotspot" ? "hotspot" : "pppoe";
+        const profileResult = await writeProfile(client, {
+          name: profileNameFor(result.plan!),
+          downloadKbps: result.plan!.downloadKbps,
+          uploadKbps: result.plan!.uploadKbps,
+          sessionTimeoutMinutes: Math.round(result.plan!.sessionTimeoutSeconds / 60),
+          sharedUsers: result.plan!.maxDevices,
+          hotspot: kind === "hotspot",
+          pppoe: kind === "pppoe",
+        });
+        if (!profileResult.ok) {
+          throw new Error(profileResult.reason ?? "The package profile could not be applied.");
+        }
         const existing = await client.command(
           kind === "hotspot"
             ? ["/ip/hotspot/user/print"]
