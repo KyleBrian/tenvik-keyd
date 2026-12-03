@@ -184,6 +184,7 @@ export async function syncSubscriptionToRadius(
       where: { id: subscriptionId, tenantId },
       select: {
         accessType: true,
+        nasDeviceId: true,
         plan: { select: { onlineTimeLimitSeconds: true } },
       },
     }),
@@ -201,8 +202,13 @@ export async function syncSubscriptionToRadius(
   // FreeRADIUS database is configured; local HotSpot users take precedence
   // over RADIUS on RouterOS. Other plans retain the configured target order.
   const preferRouter =
-    policy.accessType === "hotspot" && policy.plan.onlineTimeLimitSeconds > 0;
-  const target = await resolveProvisioningTarget(tenantId, routerId, preferRouter);
+    policy.accessType === "hotspot" &&
+    (policy.plan.onlineTimeLimitSeconds > 0 || Boolean(policy.nasDeviceId));
+  const target = await resolveProvisioningTarget(
+    tenantId,
+    routerId ?? policy.nasDeviceId,
+    preferRouter,
+  );
 
   if (target.kind === "none") {
     return { ok: false, username: null, reason: target.reason };
@@ -457,6 +463,7 @@ export async function suspendSubscriptionInRadius(
       select: {
         radiusUsername: true,
         accessType: true,
+        nasDeviceId: true,
         plan: { select: { onlineTimeLimitSeconds: true } },
       },
     }),
@@ -472,10 +479,11 @@ export async function suspendSubscriptionInRadius(
 
   const preferRouter =
     subscription.accessType === "hotspot" &&
-    subscription.plan.onlineTimeLimitSeconds > 0;
+    (subscription.plan.onlineTimeLimitSeconds > 0 ||
+      Boolean(subscription.nasDeviceId));
   const target = await resolveProvisioningTarget(
     tenantId,
-    routerId,
+    routerId ?? subscription.nasDeviceId,
     preferRouter,
   );
 
