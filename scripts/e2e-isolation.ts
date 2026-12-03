@@ -360,12 +360,19 @@ async function main() {
     runtimeCanRunRetention: boolean;
     runtimeCanRunIdentityRetention: boolean;
   }>>`
+    WITH RECURSIVE runtime_roles(roleid) AS (
+      SELECT roleid FROM pg_auth_members WHERE member = current_user::regrole
+      UNION
+      SELECT membership.roleid
+        FROM pg_auth_members membership
+        JOIN runtime_roles parent_role ON membership.member = parent_role.roleid
+    )
     SELECT
       pg_has_role('app_user', 'platform_audit_reader', 'MEMBER') AS "canReadPlatformAudit",
       pg_has_role('app_user', 'login_attempt_retention', 'MEMBER') AS "canRunRetention",
       pg_has_role('app_user', 'identity_retention', 'MEMBER') AS "canRunIdentityRetention",
-      pg_has_role(current_user, 'login_attempt_retention', 'MEMBER') AS "runtimeCanRunRetention",
-      pg_has_role(current_user, 'identity_retention', 'MEMBER') AS "runtimeCanRunIdentityRetention"
+      EXISTS (SELECT 1 FROM runtime_roles WHERE roleid = 'login_attempt_retention'::regrole) AS "runtimeCanRunRetention",
+      EXISTS (SELECT 1 FROM runtime_roles WHERE roleid = 'identity_retention'::regrole) AS "runtimeCanRunIdentityRetention"
   `;
   if (appRoleMemberships[0]?.canReadPlatformAudit) {
     problems.push("app_user can assume the platform audit reader role");
