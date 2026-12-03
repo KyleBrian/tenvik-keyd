@@ -11,12 +11,14 @@ test("MikroTik HotSpot replies include the hard traffic limit separately from fa
       dataCapBytes: 5n * 1024n * 1024n * 1024n,
       hotspotDataLimitBytes: 2n * 1024n * 1024n * 1024n,
       accessType: "hotspot",
+      maxDevices: 3,
     },
     "mikrotik",
   );
 
   assert.deepEqual(attributes, [
     { attribute: "Mikrotik-Rate-Limit", value: "2M/10M" },
+    { attribute: "Port-Limit", value: "3" },
     { attribute: "Mikrotik-Total-Limit", value: "2147483648" },
   ]);
 });
