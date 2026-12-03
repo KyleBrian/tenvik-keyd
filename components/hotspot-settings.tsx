@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card } from "@/components/ui";
+import { HotspotPortalPreview } from "@/components/hotspot-portal";
 
 /**
  * Setting the hotspot portal up.
@@ -29,7 +30,13 @@ interface Branding {
 interface PlanRow {
   id: string;
   name: string;
+  description: string | null;
   priceMinor: string;
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: string;
+  validityDays: number;
+  isActive: boolean;
   isHotspot: boolean;
 }
 
@@ -251,50 +258,34 @@ export function HotspotSettings({
           {saved && <span className="text-xs text-emerald-400">{saved}</span>}
         </div>
 
-        {/* A preview, because a colour on a form is not a colour on a
-            phone. */}
+        {/* This preview uses the same header and package cards as the public portal. */}
         <div className="mt-5 rounded-panel border border-zinc-800 bg-zinc-950 p-4">
-          <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-zinc-600">
-            What the customer sees
+          <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+            Live customer preview
           </p>
-          <div className="mx-auto max-w-[280px] overflow-hidden rounded-panel border border-zinc-800 bg-[#F4F2EC]">
-            <div className="flex items-center gap-2.5 border-b border-[#E3DED2] bg-[#FBFAF7] px-4 py-3">
-              <span
-                className="flex h-7 w-7 items-center justify-center rounded-panel text-[12px] font-bold text-white"
-                style={{ background: form.accent || "#2E9E82" }}
-              >
-                {(form.portalTitle || operatorName || "W").slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold text-[#14181B]">
-                  {form.portalTitle || operatorName || "Your WiFi"}
-                </p>
-                <p className="truncate text-[11px] text-[#6C7580]">
-                  {form.tagline || "Connect to the internet"}
-                </p>
-              </div>
-            </div>
-            <div className="space-y-2 p-4">
-              {[
-                "I have a code",
-                "Buy internet",
-                "I paid before",
-              ].map((label, index) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between rounded-panel border border-[#E3DED2] bg-white px-4 py-3"
-                >
-                  <span
-                    className="text-[13px] font-semibold"
-                    style={{ color: index === 2 ? "#14181B" : form.accent || "#2E9E82" }}
-                  >
-                    {label}
-                  </span>
-                  <span className="text-[13px] text-[#A9B1B9]">→</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <HotspotPortalPreview
+            branding={{
+              portalTitle: form.portalTitle.trim() || `${operatorName || "Your"} WiFi`,
+              tagline: form.tagline,
+              logoUrl: form.logoUrl.trim() || null,
+              accent: form.accent || "#2E9E82",
+              supportPhone: form.supportPhone.trim() || null,
+              supportEmail: form.supportEmail.trim() || null,
+              showPackages: form.showPackages,
+            }}
+            packages={plans
+              .filter((plan) => plan.isActive && plan.isHotspot)
+              .map((plan) => ({
+                id: plan.id,
+                name: plan.name,
+                description: plan.description,
+                priceMinor: plan.priceMinor,
+                downloadKbps: plan.downloadKbps,
+                uploadKbps: plan.uploadKbps,
+                dataCapBytes: plan.dataCapBytes,
+                validityDays: plan.validityDays,
+              }))}
+          />
         </div>
       </Card>
 
