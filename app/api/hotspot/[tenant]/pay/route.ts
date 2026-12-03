@@ -3,7 +3,7 @@ import { json } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { withTenant } from "@/lib/db";
 import { normalisePhone } from "@/lib/phone";
-import { resolveHotspotTenant } from "@/lib/hotspot/portal";
+import { resolveHotspotTenant, resolveHotspotRouterSelection } from "@/lib/hotspot/portal";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
@@ -61,6 +61,12 @@ export async function POST(
   if (phone.length < 9) {
     return json({ error: "that phone number is not complete" }, { status: 400 });
   }
+
+  const routerSelection = await resolveHotspotRouterSelection(tenant.id, input.routerId);
+  if (routerSelection.error) {
+    return json({ error: routerSelection.error, reason: "router_required" }, { status: 409 });
+  }
+  const routerId = routerSelection.routerId;
 
   const limited = await limit(req, BUDGETS.stkInitiate, {
     account: phone,
@@ -148,7 +154,7 @@ export async function POST(
           planId: plan.id,
           planName: plan.name,
           accountNumber: customer.accountNumber,
-          routerId: input.routerId ?? null,
+          routerId,
         },
       },
       select: { id: true },

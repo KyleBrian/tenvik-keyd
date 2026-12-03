@@ -52,6 +52,7 @@ import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
 import { hotspotAccessPeriod, prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
+import { matchesHotspotRouterHost, hotspotRouterHost, hotspotDestination, validatedRouterLoginUrl, type HotspotRouterAddress } from "@/lib/hotspot/router-binding";
 
 /** What the portal looks like. Held in the operator's own settings. */
 export interface HotspotBranding {
@@ -291,6 +292,9 @@ export async function grantHotspotAccess(options: {
   username?: string;
 }): Promise<GrantOutcome | HotspotAccess> {
   const { tenantId, phone, planId } = options;
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
+  if (routerSelection.error) return { ok: false, error: routerSelection.error };
+  const routerId = routerSelection.routerId;
   const digits = normalisePhone(phone).replace(/\D/g, "");
   if (digits.length < 9) {
     return { ok: false, error: "that phone number is not complete" };
@@ -364,7 +368,7 @@ export async function grantHotspotAccess(options: {
       data: {
         id: crypto.randomUUID(),
         kind: "provision_subscription",
-        payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
+        payload: { subscriptionId: subscription.id, routerId },
         idempotencyKey: `provision:${subscription.id}`,
         tenantId,
       },
@@ -376,7 +380,7 @@ export async function grantHotspotAccess(options: {
 
   if (!result.ok) return result;
 
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {
@@ -561,18 +565,86 @@ export async function resolveHotspotTenant(
  * bare domain is still identified: the platform looks the router up and
  * knows whose network the customer is standing in.
  */
+export async function resolveHotspotRouterByHost(
+  host: string,
+  tenantId?: string,
+): Promise<{
+  id: string;
+  tenantId: string;
+  name: string;
+  ipAddress: string | null;
+  nasName: string;
+} | null> {
+  const cleaned = hotspotRouterHost(host.includes("://") ? host : `http://${host}/login`);
+  if (!cleaned) return null;
+
+  const where = {
+    isActive: true,
+    ...(tenantId ? { tenantId } : {}),
+    OR: [{ ipAddress: cleaned }, { nasName: cleaned }],
+  };
+  const select = {
+    id: true,
+    tenantId: true,
+    name: true,
+    ipAddress: true,
+    nasName: true,
+  };
+  const devices = tenantId
+    ? await withTenant(tenantId, (tx) => tx.nasDevice.findMany({ where, select }))
+    : await (await import("@/lib/db")).getPrisma().nasDevice.findMany({ where, select });
+  const matches = devices.filter((device) =>
+    matchesHotspotRouterHost(`http://${cleaned}/login`, device),
+  );
+
+  // A hostname shared by two registered routers is not an identity.
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export async function resolveHotspotTenantByRouterHost(
   host: string,
 ): Promise<{ id: string; name: string; slug: string } | null> {
-  const cleaned = host.trim().toLowerCase();
-  if (!cleaned) return null;
+  const router = await resolveHotspotRouterByHost(host);
+  if (!router) return null;
 
   const { getPrisma } = await import("@/lib/db");
-  const device = await getPrisma().nasDevice.findFirst({
-    where: { OR: [{ ipAddress: cleaned }, { nasName: cleaned }] },
-    select: { tenant: { select: { id: true, name: true, slug: true } } },
+  return getPrisma().tenant.findFirst({
+    where: { id: router.tenantId },
+    select: { id: true, name: true, slug: true },
   });
-  return device?.tenant ?? null;
+}
+
+/**
+ * Resolve the router a public portal operation may provision against.
+ * A single-router operator can use a manually opened tenant portal; a
+ * multi-router operator must arrive through a redirect identifying one.
+ */
+export async function resolveHotspotRouterSelection(
+  tenantId: string,
+  requestedRouterId?: string | null,
+): Promise<{ routerId: string | null; error?: string }> {
+  const routers = await withTenant(tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: { tenantId, isActive: true },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    }),
+  );
+
+  if (requestedRouterId) {
+    return routers.some((router) => router.id === requestedRouterId)
+      ? { routerId: requestedRouterId }
+      : { routerId: null, error: "The selected access point is not registered or active for this provider." };
+  }
+
+  if (routers.length > 1) {
+    return {
+      routerId: null,
+      error: "This provider has multiple access points. Reconnect to the WiFi network so the correct router can be identified.",
+    };
+  }
+
+  return { routerId: routers[0]?.id ?? null };
 }
 
 /**
@@ -635,25 +707,16 @@ export async function hotspotGrantDetails(grant: {
  * The portal hands the customer back to this address with their credentials
  * filled in, which is how they end up with a real session on the wifi.
  */
-export function routerLoginUrl(params: URLSearchParams): string | null {
-  const raw = params.get("link-login");
-  if (!raw) return null;
-  const trimmed = raw.replace(/\?+$/, "");
-  if (!/^https?:\/\//i.test(trimmed)) return null;
-  return trimmed;
+export function routerLoginUrl(
+  params: URLSearchParams,
+  router: HotspotRouterAddress | null,
+): string | null {
+  return validatedRouterLoginUrl(params.get("link-login"), router);
 }
 
 /** Where the customer was trying to go. */
 export function destination(params: URLSearchParams): string | null {
-  const dst = params.get("dst");
-  if (!dst) return null;
-  try {
-    // MikroTik sends the destination base64 encoded.
-    const decoded = atob(dst);
-    return /^https?:\/\//i.test(decoded) ? decoded : null;
-  } catch {
-    return null;
-  }
+  return hotspotDestination(params.get("dst"));
 }
 
 /**
@@ -697,6 +760,11 @@ export async function redeemVoucherAccess(options: {
   | { ok: false; error: string; reason: string }
 > {
   const { tenantId, code } = options;
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
+  if (routerSelection.error) {
+    return { ok: false, error: routerSelection.error, reason: "router_required" };
+  }
+  const routerId = routerSelection.routerId;
   const normalised = normaliseVoucherCode(code);
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
@@ -816,7 +884,7 @@ export async function redeemVoucherAccess(options: {
         data: {
           id: crypto.randomUUID(),
           kind: "provision_subscription",
-          payload: { subscriptionId: subscription.id, routerId: options.routerId ?? null },
+          payload: { subscriptionId: subscription.id, routerId },
           idempotencyKey: `provision:${subscription.id}`,
           tenantId,
         },
@@ -856,7 +924,7 @@ export async function redeemVoucherAccess(options: {
 
   // The router account, outside the transaction on purpose: a router that
   // cannot be reached must not roll back a sale that has already been made.
-  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, options.routerId);
+  const synced = await syncSubscriptionToRadius(tenantId, result.subscription.id, routerId);
   const router = { ok: synced.ok, ...(synced.reason ? { error: synced.reason } : {}) };
 
   return {

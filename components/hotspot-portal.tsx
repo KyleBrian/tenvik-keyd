@@ -67,11 +67,17 @@ export function HotspotPortal({
   branding,
   packages,
   grant,
+  routerId,
+  routerLoginUrl,
+  destination,
 }: {
   tenant: string;
   branding: PortalBranding;
   packages: PortalPackage[];
   grant: PortalGrant | null;
+  routerId: string | null;
+  routerLoginUrl: string | null;
+  destination: string | null;
 }) {
   const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
   const [input, setInput] = useState("");
@@ -122,8 +128,8 @@ export function HotspotPortal({
       password: String(payload.password ?? ""),
       planName: String(payload.planName ?? ""),
       expiresAt: String(payload.expiresAt ?? ""),
-      routerLoginUrl: grant?.routerLoginUrl ?? null,
-      destination: grant?.destination ?? null,
+      routerLoginUrl,
+      destination,
     };
     setAccess(next);
     setStep("connected");
@@ -144,7 +150,7 @@ export function HotspotPortal({
     setNotice(null);
 
     try {
-      const payload = await post("/connect", { input, fullName: name });
+      const payload = await post("/connect", { input, fullName: name, routerId });
       land(payload);
       setNotice("You are online.");
     } catch (err) {
@@ -188,6 +194,7 @@ export function HotspotPortal({
         planId: chosen.id,
         phone,
         fullName: name,
+        routerId,
       });
       const intentId = String(payload.intentId ?? "");
       await poll(intentId);
@@ -591,13 +598,25 @@ function Connected({
       </p>
 
       {signIn ? (
-        <a
-          href={signIn}
-          className="mt-8 block rounded-xl px-5 py-4 text-center text-[16px] font-semibold text-white"
-          style={{ background: accent }}
+        <form
+          method="post"
+          action={signIn}
+          className="mt-8"
+          autoComplete="off"
         >
-          Finish connecting
-        </a>
+          <input type="hidden" name="username" value={access.username} />
+          <input type="hidden" name="password" value={access.password} />
+          {access.destination && (
+            <input type="hidden" name="dst" value={access.destination} />
+          )}
+          <button
+            type="submit"
+            className="w-full rounded-xl px-5 py-4 text-center text-[16px] font-semibold text-white"
+            style={{ background: accent }}
+          >
+            Finish connecting
+          </button>
+        </form>
       ) : (
         <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
           <p className="text-[14px] leading-relaxed text-site-muted">
