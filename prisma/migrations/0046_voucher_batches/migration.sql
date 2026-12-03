@@ -1,7 +1,7 @@
 -- Persistent voucher series. Existing vouchers remain unbatched until a
 -- new generation request creates a batch; no existing code or expiry changes.
 CREATE TABLE public.voucher_batches (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   plan_id uuid NOT NULL REFERENCES public.plans(id) ON DELETE RESTRICT,
   name text NOT NULL,
@@ -25,7 +25,7 @@ ALTER TABLE public.vouchers
   ON DELETE RESTRICT;
 
 CREATE INDEX voucher_batches_tenant_created_idx
-  ON public.voucher_batches (tenant_id, created_at DESC);
+  ON public.voucher_batches (tenant_id, created_at);
 
 CREATE INDEX vouchers_tenant_batch_idx
   ON public.vouchers (tenant_id, batch_id);
