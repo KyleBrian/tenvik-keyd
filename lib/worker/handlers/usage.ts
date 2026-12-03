@@ -1136,7 +1136,11 @@ interface FupSubscription {
   measured: boolean;
   measurementFresh: boolean;
   plan: {
+    slug: string;
+    radiusGroup: string | null;
     dataCapBytes: bigint;
+    hotspotDataLimitBytes: bigint;
+    maxDevices: number;
     downloadKbps: number;
     uploadKbps: number;
     radiusVendor: string;
@@ -1301,7 +1305,11 @@ async function loadFupState(
             }),
         }),
         plan: {
+          slug: subscription.plan.slug,
+          radiusGroup: subscription.plan.radiusGroup,
           dataCapBytes: subscription.plan.dataCapBytes,
+          hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+          maxDevices: subscription.plan.maxDevices,
           downloadKbps: subscription.plan.downloadKbps,
           uploadKbps: subscription.plan.uploadKbps,
           radiusVendor: subscription.plan.radiusVendor,
