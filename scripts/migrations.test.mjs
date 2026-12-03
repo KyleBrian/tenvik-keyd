@@ -43,7 +43,7 @@ test("failed migration rolls back its schema changes and ledger row together", {
   try {
     await prisma.$connect();
     const ledger = await prisma.$queryRaw`
-      SELECT to_regclass('tenvik_migrations.applied_migrations') IS NOT NULL AS ready
+      SELECT to_regclass('tenvik_migrations.applied_migrations')::text IS NOT NULL AS ready
     `;
     if (!ledger[0]?.ready) {
       t.skip("migration ledger is not available in this database");
@@ -84,7 +84,7 @@ test("failed migration rolls back its schema changes and ledger row together", {
     assert.notEqual(result.status, 0, "the deliberately failing migration must fail");
 
     const table = await prisma.$queryRaw`
-      SELECT to_regclass(${`public.${tableName}`}) AS name
+      SELECT to_regclass(${`public.${tableName}`})::text AS name
     `;
     const applied = await prisma.$queryRaw`
       SELECT filename FROM tenvik_migrations.applied_migrations
