@@ -7,7 +7,8 @@ import { getHotspotGrant } from "@/lib/hotspot/session";
 export const dynamic = "force-dynamic";
 
 /**
- * Return usage for the current signed hotspot grant.
+ * Return usage for the current signed hotspot grant, keeping the fair-use allowance
+ * separate from the independent hard HotSpot traffic quota.
  *
  * This is deliberately cookie-bound: a phone number or subscription ID by
  * itself is not enough to read a customer's usage. The signed grant binds
