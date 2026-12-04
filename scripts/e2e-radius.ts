@@ -1,16 +1,18 @@
 /**
- * End-to-end proof that a subscriber can actually authenticate.
+ * Explicitly opted-in FreeRADIUS provisioning acceptance test.
  *
- * This runs against a real FreeRADIUS database — the stock schema, in
- * prisma/freeradius-schema.sql — because the whole point of the provisioner
- * is that a row lands in the right table with the right values. A fake
- * cannot tell you that the reply attributes went into radcheck instead of
- * radreply, which is the mistake that would make a router ignore the
- * subscriber's speed limit.
+ * This script mutates one dedicated test subscription and its RADIUS rows.
+ * Use an isolated local/staging environment and set:
  *
- * Run it with:
- *   pnpm exec tsx scripts/e2e-radius.ts
+ *   RADIUS_E2E_ENV=local|test|staging
+ *   RADIUS_E2E_CONFIRM=I_UNDERSTAND_THIS_MUTATES_A_TEST_SUBSCRIBER
+ *   RADIUS_E2E_TENANT_ID=<tenant UUID>
+ *   RADIUS_E2E_SUBSCRIPTION_ID=<dedicated test subscription UUID>
+ *
+ * RADIUS_DB_URL / tenant-specific RADIUS settings must resolve to the
+ * corresponding non-production FreeRADIUS database.
  */
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { withTenant } from "../lib/db";
 import { encryptSecret, secretContext } from "../lib/crypto";
@@ -20,187 +22,227 @@ import { loadEnv } from "./load-env.mjs";
 loadEnv({ root: process.cwd() });
 
 const app = new PrismaClient();
-const radius = new PrismaClient({
-  datasourceUrl: process.env.RADIUS_DB_URL!,
-});
+const confirmation = "I_UNDERSTAND_THIS_MUTATES_A_TEST_SUBSCRIBER";
+
+type RadiusRow = {
+  username: string;
+  attribute: string;
+  op: string;
+  value: string;
+};
+
+function requiredEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(name + " is required");
+  return value;
+}
+
+function redactValue(attribute: string, value: string): string {
+  if (/password|secret|token|key/i.test(attribute)) return "[redacted]";
+  return value;
+}
 
 async function main() {
-  const tenant = await app.tenant.findFirst({ where: { slug: "demo-isp" } });
-  if (!tenant) throw new Error("no demo tenant — run the seed first");
+  const environment = requiredEnv("RADIUS_E2E_ENV").toLowerCase();
+  if (!["local", "test", "staging"].includes(environment)) {
+    throw new Error("RADIUS_E2E_ENV must be local, test or staging; production is refused");
+  }
+  if (requiredEnv("RADIUS_E2E_CONFIRM") !== confirmation) {
+    throw new Error("Explicit mutation confirmation is required");
+  }
 
-  // The subscription read happens INSIDE the tenant context. Row-level
-  // security is forced, so a read with no context set returns nothing at
-  // all — and a script that quietly finds no subscription looks like a
-  // provisioning failure rather than a broken read.
-  const subscription = await withTenant(tenant.id, (tx) =>
+  const tenantId = requiredEnv("RADIUS_E2E_TENANT_ID");
+  const subscriptionId = requiredEnv("RADIUS_E2E_SUBSCRIPTION_ID");
+
+  const tenant = await app.tenant.findUnique({ where: { id: tenantId } });
+  if (!tenant) throw new Error("The configured RADIUS E2E tenant does not exist");
+
+  const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
-      where: { tenantId: tenant.id },
+      where: { id: subscriptionId, tenantId },
       include: { plan: true },
     }),
   );
-  if (!subscription) throw new Error("no subscription — run the seed first");
+  if (!subscription) {
+    throw new Error("The configured test subscription does not belong to the configured tenant");
+  }
+  if (subscription.status !== "active") {
+    throw new Error("The dedicated test subscription must be active before the test starts");
+  }
+  if (!subscription.radiusPassword) {
+    throw new Error("The dedicated test subscription must already have a RADIUS password so its original state can be restored");
+  }
 
-  // Give the subscriber a password, the way the platform stores one.
-  const password = "correct-horse-battery";
-  await withTenant(tenant.id, (tx) =>
-    tx.subscription.update({
-      where: { id: subscription.id },
-      data: {
-        radiusPassword: encryptSecret(password, {
-          context: secretContext(tenant.id, "radius_password"),
-        }),
+  const activeSessions = await withTenant(tenantId, (tx) =>
+    tx.networkSessionLog.count({
+      where: {
+        tenantId,
+        subscriberId: subscriptionId,
+        endedAt: null,
       },
     }),
   );
-
-  const target = await resolveRadiusTarget(tenant.id);
-  console.log(`tenant          : ${tenant.slug}`);
-  console.log(`radius database : ${target.url ? target.url.replace(/:[^:@]*@/, ":***@") : "(none)"}`);
-  console.log(`shared database : ${target.shared}`);
-  console.log("");
-
-  // 1. Write the subscriber.
-  const sync = await syncSubscriptionToRadius(tenant.id, subscription.id);
-  console.log(`write ok        : ${sync.ok}`);
-  console.log(`radius username : ${sync.username}`);
-  if (!sync.ok) {
-    console.log(`reason          : ${sync.reason}`);
-    process.exitCode = 1;
-    return;
+  if (activeSessions > 0) {
+    throw new Error("The test subscription has live sessions; refusing to mutate it");
   }
 
-  // 2. Look at what actually landed.
-  const checks = await radius.$queryRawUnsafe<
-    { username: string; attribute: string; op: string; value: string }[]
-  >("SELECT username, attribute, op, value FROM radcheck");
-  const replies = await radius.$queryRawUnsafe<
-    { username: string; attribute: string; op: string; value: string }[]
-  >("SELECT username, attribute, op, value FROM radreply");
-  const groups = await radius.$queryRawUnsafe<
-    { username: string; groupname: string }[]
-  >("SELECT username, groupname FROM radusergroup");
-
-  console.log("");
-  console.log("radcheck:");
-  for (const c of checks) {
-    console.log(`  ${c.username}  ${c.attribute} ${c.op} ${c.value}`);
-  }
-  console.log("radreply:");
-  for (const r of replies) {
-    console.log(`  ${r.username}  ${r.attribute} ${r.op} ${r.value}`);
-  }
-  console.log("radusergroup:");
-  for (const g of groups) {
-    console.log(`  ${g.username}  ->  ${g.groupname}`);
+  const target = await resolveRadiusTarget(tenantId);
+  if (!target.url) {
+    throw new Error("No RADIUS database URL resolved for the configured test tenant");
   }
 
-  // 3. Assert the things that matter.
+  // Use the resolved tenant target, not a global RADIUS_DB_URL that may point
+  // at a different database for dedicated-RADIUS tenants.
+  const radius = new PrismaClient({ datasourceUrl: target.url });
+  const original = {
+    radiusPassword: subscription.radiusPassword,
+    status: subscription.status,
+  };
+  let mutated = false;
+  const password = randomBytes(32).toString("base64url");
   const problems: string[] = [];
 
-  const check = checks.find((c) => c.attribute === "Cleartext-Password");
-  if (!check) problems.push("no Cleartext-Password row in radcheck");
-  else if (check.value !== password) {
-    problems.push(`the password stored is "${check.value}", not the one that was set`);
-  }
-  if (check && check.op !== "=") problems.push(`the password op is "${check.op}", not "="`);
-
-  if (replies.length === 0) {
-    problems.push("no reply attributes — the plan's speed limit was not applied");
-  }
-  for (const r of replies) {
-    if (r.attribute !== "Mikrotik-Rate-Limit") {
-      problems.push(`unexpected reply attribute "${r.attribute}"`);
-    }
-  }
-
-  if (groups.length === 0) problems.push("the subscriber is in no group");
-
-  // The reply attributes must NOT be in radcheck. That is the mistake this
-  // whole module exists to avoid.
-  for (const c of checks) {
-    if (c.attribute !== "Cleartext-Password") {
-      problems.push(`radcheck holds "${c.attribute}", which is a reply attribute`);
-    }
-  }
-
-  // 4. Writing again must not duplicate anything.
-  await syncSubscriptionToRadius(tenant.id, subscription.id);
-  const after = await radius.$queryRawUnsafe<{ count: bigint }[]>(
-    "SELECT count(*) AS count FROM radcheck WHERE username = $1",
-    sync.username,
-  );
-  const afterCount = Number(after[0]?.count ?? 0n);
-  if (afterCount !== 1) {
-    problems.push(`writing twice left ${afterCount} password rows, expected 1`);
-  }
-
-  // 5. A SUSPENDED subscriber must not be able to authenticate, and a
-  //    provisioning run must not quietly give them access back.
-  await withTenant(tenant.id, (tx) =>
-    tx.subscription.update({
-      where: { id: subscription.id },
-      data: { status: "suspended" },
-    }),
-  );
-
-  const suspendSync = await syncSubscriptionToRadius(tenant.id, subscription.id);
-  if (!suspendSync.ok) {
-    problems.push(`suspending failed: ${suspendSync.reason}`);
-  }
-
-  const afterSuspend = await radius.$queryRawUnsafe<
-    { username: string; attribute: string }[]
-  >(
-    "SELECT username, attribute FROM radcheck WHERE username = $1 AND attribute = 'Cleartext-Password'",
-    sync.username,
-  );
-  if (afterSuspend.length > 0) {
-    problems.push(
-      "the password row is still in radcheck after a suspension — the subscriber can still log in",
+  try {
+    await withTenant(tenantId, (tx) =>
+      tx.subscription.update({
+        where: { id: subscriptionId },
+        data: {
+          radiusPassword: encryptSecret(password, {
+            context: secretContext(tenantId, "radius_password"),
+          }),
+        },
+      }),
     );
-  }
+    mutated = true;
 
-  // And the writer must not put it back.
-  await syncSubscriptionToRadius(tenant.id, subscription.id);
-  const afterReprovision = await radius.$queryRawUnsafe<{ count: bigint }[]>(
-    "SELECT count(*) AS count FROM radcheck WHERE username = $1 AND attribute = 'Cleartext-Password'",
-    sync.username,
-  );
-  if (Number(afterReprovision[0]?.count ?? 0n) > 0) {
-    problems.push(
-      "provisioning a suspended subscriber put the password row back — the suspension was undone",
+    console.log("environment     : " + environment);
+    console.log("tenant          : " + tenant.slug);
+    console.log("radius database : resolved tenant target (credentials redacted)");
+    console.log("shared database : " + target.shared);
+
+    const sync = await syncSubscriptionToRadius(tenantId, subscriptionId);
+    if (!sync.ok) throw new Error("RADIUS provisioning failed: " + sync.reason);
+    console.log("radius username : " + sync.username);
+
+    // Read only the selected test username. Never dump radcheck/radreply.
+    const checks = await radius.$queryRawUnsafe<RadiusRow[]>(
+      "SELECT username, attribute, op, value FROM radcheck WHERE username = $1",
+      sync.username,
     );
+    const replies = await radius.$queryRawUnsafe<RadiusRow[]>(
+      "SELECT username, attribute, op, value FROM radreply WHERE username = $1",
+      sync.username,
+    );
+    const groups = await radius.$queryRawUnsafe<{ username: string; groupname: string }[]>(
+      "SELECT username, groupname FROM radusergroup WHERE username = $1",
+      sync.username,
+    );
+
+    console.log("");
+    console.log("radcheck:");
+    for (const row of checks) {
+      console.log("  " + row.attribute + " " + row.op + " " + redactValue(row.attribute, row.value));
+    }
+    console.log("radreply:");
+    for (const row of replies) {
+      console.log("  " + row.attribute + " " + row.op + " " + redactValue(row.attribute, row.value));
+    }
+    console.log("radusergroup:");
+    for (const row of groups) console.log("  " + row.groupname);
+
+    const passwordRow = checks.find((row) => row.attribute === "Cleartext-Password");
+    if (!passwordRow) problems.push("no Cleartext-Password row in radcheck");
+    else if (passwordRow.value !== password) {
+      problems.push("the test password did not round-trip into radcheck");
+    }
+    if (passwordRow && passwordRow.op !== "=") {
+      problems.push('the password operator is "' + passwordRow.op + '", not "="');
+    }
+    if (!replies.some((row) => row.attribute === "Mikrotik-Rate-Limit")) {
+      problems.push("no Mikrotik-Rate-Limit reply attribute was provisioned");
+    }
+    if (replies.some((row) => row.attribute === "Cleartext-Password")) {
+      problems.push("a password was incorrectly written to radreply");
+    }
+    if (groups.length === 0) problems.push("the subscriber is in no RADIUS group");
+    for (const reply of replies) {
+      if (checks.some((check) => check.attribute === reply.attribute)) {
+        problems.push("reply attribute " + reply.attribute + " was also written to radcheck");
+      }
+    }
+
+    // Repeating provisioning must not duplicate the test password row.
+    await syncSubscriptionToRadius(tenantId, subscriptionId);
+    const after = await radius.$queryRawUnsafe<{ count: bigint }[]>(
+      "SELECT count(*) AS count FROM radcheck WHERE username = $1 AND attribute = 'Cleartext-Password'",
+      sync.username,
+    );
+    if (Number(after[0]?.count ?? 0n) !== 1) {
+      problems.push("repeated provisioning duplicated or removed the password row");
+    }
+
+    // A suspended subscriber must not retain a RADIUS password.
+    await withTenant(tenantId, (tx) =>
+      tx.subscription.update({
+        where: { id: subscriptionId },
+        data: { status: "suspended" },
+      }),
+    );
+    const suspendSync = await syncSubscriptionToRadius(tenantId, subscriptionId);
+    if (!suspendSync.ok) problems.push("suspending failed: " + suspendSync.reason);
+
+    const afterSuspend = await radius.$queryRawUnsafe<{ username: string }[]>(
+      "SELECT username FROM radcheck WHERE username = $1 AND attribute = 'Cleartext-Password'",
+      sync.username,
+    );
+    if (afterSuspend.length > 0) problems.push("the password row remained after suspension");
+
+    await syncSubscriptionToRadius(tenantId, subscriptionId);
+    const afterReprovision = await radius.$queryRawUnsafe<{ count: bigint }[]>(
+      "SELECT count(*) AS count FROM radcheck WHERE username = $1 AND attribute = 'Cleartext-Password'",
+      sync.username,
+    );
+    if (Number(afterReprovision[0]?.count ?? 0n) > 0) {
+      problems.push("re-provisioning restored a suspended subscriber's password");
+    }
+
+    if (problems.length > 0) {
+      console.error("RADIUS E2E problems:");
+      for (const problem of problems) console.error("  - " + problem);
+      process.exitCode = 1;
+    } else {
+      console.log("");
+      console.log("PASS — test subscriber provisioning, idempotency and suspension checks passed.");
+    }
+  } finally {
+    if (mutated) {
+      try {
+        await withTenant(tenantId, (tx) =>
+          tx.subscription.update({
+            where: { id: subscriptionId },
+            data: original,
+          }),
+        );
+        const restored = await syncSubscriptionToRadius(tenantId, subscriptionId);
+        if (!restored.ok) throw new Error(restored.reason || "RADIUS restore failed");
+        console.log("Test subscription credentials and status restored.");
+      } catch (error) {
+        process.exitCode = 1;
+        console.error(
+          "CRITICAL: could not restore the original test subscription/RADIUS state:",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    await radius.$disconnect();
   }
-
-  // Put the demo subscriber back in service.
-  await withTenant(tenant.id, (tx) =>
-    tx.subscription.update({
-      where: { id: subscription.id },
-      data: { status: "active" },
-    }),
-  );
-  await syncSubscriptionToRadius(tenant.id, subscription.id);
-
-  console.log("");
-  if (problems.length > 0) {
-    console.log("PROBLEMS:");
-    for (const p of problems) console.log(`  - ${p}`);
-    process.exitCode = 1;
-    return;
-  }
-
-  console.log("PASS — the subscriber is in FreeRADIUS, with the password and the");
-  console.log("plan's reply attributes in the right tables, writing twice did");
-  console.log("not duplicate anything, and a suspended subscriber cannot log in");
-  console.log("and cannot be quietly re-provisioned.");
 }
 
 main()
   .catch((err) => {
-    console.error(err);
-    process.exit(1);
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
   })
   .finally(async () => {
     await app.$disconnect();
-    await radius.$disconnect();
   });

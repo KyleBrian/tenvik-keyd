@@ -93,7 +93,7 @@ export default async function PortalLoginPage({
                 <span className="eyebrow block">Your provider</span>
                 <input
                   name="tenantSlug"
-                  placeholder="demo-isp"
+                  placeholder="provider-slug"
                   className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
                 />
               </label>
