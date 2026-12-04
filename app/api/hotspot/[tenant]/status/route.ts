@@ -244,7 +244,7 @@ async function pollHotspotSubscription(
         radiusUsername: true,
         radiusPassword: true,
         currentPeriodEnd: true,
-        plan: { select: { name: true } },
+        plan: { select: { name: true, onlineTimeLimitSeconds: true } },
       },
     }),
   );
@@ -354,7 +354,9 @@ async function pollHotspotSubscription(
   // FreeRADIUS first, with tenant prefixing when that database is shared.
   const radiusTarget = await resolveRadiusTarget(tenantId);
   const usesRouterLocal =
-    Boolean(subscription.nasDeviceId) || !radiusTarget.url;
+    Boolean(subscription.nasDeviceId) ||
+    subscription.plan.onlineTimeLimitSeconds > 0 ||
+    !radiusTarget.url;
   const username = hotspotProvisioningUsername(
     tenantId,
     subscription.radiusUsername,
