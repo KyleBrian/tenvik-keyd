@@ -56,6 +56,7 @@ export async function GET() {
     hasClientSecret: Boolean(tenant?.airtelClientSecret),
     hasCallbackSecret: Boolean(tenant?.airtelCallbackSecret),
     clientSecretInTheClear: isLegacyPlaintext(tenant?.airtelClientSecret),
+    callbackSecretInTheClear: isLegacyPlaintext(tenant?.airtelCallbackSecret),
   });
 }
 
