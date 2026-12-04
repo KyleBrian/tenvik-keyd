@@ -106,22 +106,16 @@ async function findIntentForCallback(
 async function processCallback(body: StkCallbackBody) {
   const prisma = getPrisma();
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
-  let settledIntent: {
-    tenantId: string;
-    id: string;
-    customerId: string;
-    amountMinor: bigint;
-  } | null = null;
 
-  const outcome = await prisma.$transaction(async (tx) => {
+  const processed = await prisma.$transaction(async (tx) => {
     const intent = await findIntentForCallback(tx, body);
 
     if (!intent) {
       console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);
-      return null;
+      return { outcome: null, settledIntent: null };
     }
 
-    const result = await handleStkCallback(
+    const outcome = await handleStkCallback(
       {
         async recordEvent(event) {
           const inserted = await tx.paymentEvent.createMany({
@@ -158,12 +152,6 @@ async function processCallback(body: StkCallbackBody) {
             }],
             skipDuplicates: true,
           });
-          settledIntent = {
-            tenantId: payment.tenantId,
-            id: payment.id,
-            customerId: payment.customerId,
-            amountMinor: payment.amountMinor,
-          };
         },
         async applyPayment(payment) {
           await tx.jobQueue.createMany({
@@ -206,20 +194,23 @@ async function processCallback(body: StkCallbackBody) {
       async () => intent,
     );
 
-    return result;
+    return {
+      outcome,
+      settledIntent: outcome.status === "settled" ? intent : null,
+    };
   });
 
   // Webhook delivery is a notification, not part of settling the money.
   // Emit it after the payment transaction commits so a webhook failure cannot
   // roll back a settled payment or strand its ledger/provisioning jobs.
-  if (outcome?.status === "settled" && settledIntent) {
-    await emitEvent(settledIntent.tenantId, "payment.received", {
-      paymentIntentId: settledIntent.id,
-      customerId: settledIntent.customerId,
-      amountMinor: settledIntent.amountMinor.toString(),
+  if (processed.outcome?.status === "settled" && processed.settledIntent) {
+    await emitEvent(processed.settledIntent.tenantId, "payment.received", {
+      paymentIntentId: processed.settledIntent.id,
+      customerId: processed.settledIntent.customerId,
+      amountMinor: processed.settledIntent.amountMinor.toString(),
       currency: "KES",
     });
   }
 
-  return outcome;
+  return processed.outcome;
 }
