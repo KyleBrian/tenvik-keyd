@@ -8,7 +8,7 @@ test("missing latest.yml metadata gets release-channel guidance", () => {
     new Error("Cannot download https://github.com/example/repo/releases/download/desktop-latest/latest.yml: 404"),
     "fallback",
   );
-  assert.match(message, /desktop update metadata was not found/i);
+  assert.match(message, /dedicated desktop update feed was not found/i);
   assert.match(message, /desktop-latest/i);
 });
 
