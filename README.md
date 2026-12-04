@@ -129,9 +129,12 @@ A walk-in customer has three main journeys:
    the pending subscription is activated and pushed to the network. The
    portal reports payment success separately from network provisioning, so
    a router/RADIUS failure is not misreported as a failed payment.
-3. **Return to service.** A customer can recover an existing hotspot
-   service using their phone number and the recorded payment/customer
-   relationship instead of needing to retain a voucher slip.
+3. **Payment status and retry.** A package purchase is associated with a
+   customer phone number and payment intent. The portal can retry checking
+   that payment and its provisioning state. Phone-number-only credential
+   recovery is deliberately not enabled yet: a phone number must first be
+   verified with a one-time code. Voucher customers should retain their code
+   until that verified recovery flow is available.
 
 The operator controls portal title, tagline, logo, accent colour, support
 contacts and whether packages are shown. The package catalogue is read from
@@ -169,7 +172,9 @@ The customer portal exposes voucher history and device associations. A new
 device registration must prove that the submitted MAC address belongs to
 the customer's voucher username in a live RouterOS active session. Removing
 a device revokes matching hotspot cookies before disconnecting the active
-router session. The configured device count is enforced as a package policy.
+router session. The plan's device limit is projected to the network's shared-user/session
+controls. The registered-device list is a separate customer-facing
+association and revocation feature.
 
 **Boundary:** device registration and removal are not yet a universal
 RouterOS MAC-authentication allowlist. A device association does not mean
