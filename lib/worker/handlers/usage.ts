@@ -1610,10 +1610,11 @@ async function degrade(ctx: JobContext, reason: string): Promise<JobResult> {
 }
 
 /**
- * Mark the job as failed, with the reason.
+ * Record a handler failure while preserving the current lease.
  *
- * Best effort: the dispatcher owns the queue, but a job that could not run
- * should not be left looking successful in the queue either.
+ * The dispatcher owns the status transition and retry policy. Changing the
+ * status here would invalidate the lease before the dispatcher can apply
+ * its backoff, so this writes only the diagnostic message.
  */
 async function markJobFailed(ctx: JobContext, reason: string): Promise<void> {
   try {
@@ -1631,7 +1632,7 @@ async function markJobFailed(ctx: JobContext, reason: string): Promise<void> {
     );
   } catch (error) {
     console.error(
-      `[usage] job ${ctx.jobId} could not be marked as failed: ${message(error)}`,
+      `[usage] job ${ctx.jobId} failure detail could not be recorded: ${message(error)}`,
     );
   }
 }
