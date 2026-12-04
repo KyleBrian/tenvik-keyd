@@ -115,7 +115,10 @@ export function PortalVoucherDevices({
         <p className="mt-2 text-xs text-ink-muted">No devices have been linked to this voucher.</p>
       )}
 
-      <form onSubmit={addDevice} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+      <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+        Connect the device to this Wi-Fi using the voucher first. Tenvik verifies its live router session before registering the MAC address.
+      </p>
+      <form onSubmit={addDevice} className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
         <input
           value={macAddress}
           onChange={(event) => setMacAddress(event.target.value)}
