@@ -33,6 +33,7 @@ export interface VoucherPlan {
   onlineTimeLimitSeconds: number;
   maxDevices: number;
   hotspotDataLimitBytes: string;
+  isHotspot: boolean;
 }
 
 export interface VoucherRouter {
@@ -53,13 +54,14 @@ export function VoucherStore({
   // the list means a batch of codes worth nothing is one click away from
   // being made and sold. The free plan is still in the list — it is a
   // legitimate thing to sell — it is just not the one the form starts on.
-  const [planId, setPlanId] = useState(
-    plans.find((p) => Number(p.priceMinor) > 0)?.id ?? plans[0]?.id ?? "",
-  );
+  const initialPlan =
+    plans.find((p) => Number(p.priceMinor) > 0) ?? plans[0];
+  const [planId, setPlanId] = useState(initialPlan?.id ?? "");
   const [quantity, setQuantity] = useState("10");
   const [price, setPrice] = useState("");
   const [validityDays, setValidityDays] = useState("1");
-  const [accessType, setAccessType] = useState("hotspot");
+  const selectedPlan = plans.find((plan) => plan.id === planId);
+  const accessType = selectedPlan?.isHotspot ? "hotspot" : "pppoe";
   const [batchName, setBatchName] = useState("");
   const [generatedBatchName, setGeneratedBatchName] = useState("");
   const [batchId, setBatchId] = useState<string | null>(null);
@@ -229,16 +231,17 @@ export function VoucherStore({
               onChange={(e) => setPrice(e.target.value)}
               hint="Leave blank to use the plan's price"
             />
-            <Select
-              label="Grants"
-              name="accessType"
-              options={[
-                { value: "hotspot", label: "Hotspot access" },
-                { value: "pppoe", label: "PPPoE access" },
-              ]}
-              value={accessType}
-              onChange={(e) => setAccessType(e.target.value)}
-            />
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-zinc-400">
+                Grants
+              </label>
+              <p className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200">
+                {accessType === "hotspot" ? "Hotspot access" : "PPPoE access"}
+              </p>
+              <p className="text-xs text-zinc-500">
+                Access type follows the selected plan.
+              </p>
+            </div>
           </div>
 
           <Button disabled={busy || !planId} onClick={() => void makeBatch()}>
