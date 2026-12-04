@@ -193,9 +193,17 @@ export async function POST(request: Request) {
         locked_until = NULL,
         lock_token = NULL,
         updated_at = NOW()
-    WHERE status = 'running'
-      AND attempts >= ${JOB_MAX_ATTEMPTS}
-      AND (locked_until IS NULL OR locked_until <= NOW())
+    WHERE attempts >= ${JOB_MAX_ATTEMPTS}
+      AND (
+        (
+          status = 'running'
+          AND (locked_until IS NULL OR locked_until <= NOW())
+        )
+        OR (
+          status = 'pending'
+          AND run_at <= NOW()
+        )
+      )
   `;
 
   const claimed = await prisma.$queryRaw<
@@ -277,7 +285,11 @@ export async function POST(request: Request) {
         },
       });
 
-      failed.push(`${job.kind}: ${message}`);
+      failed.push(
+        marked.count === 1
+          ? `${job.kind}: ${message}`
+          : `${job.kind}: worker lease was lost before the unknown job could be marked failed`,
+      );
       continue;
     }
 
