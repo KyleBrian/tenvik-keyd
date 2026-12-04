@@ -8,8 +8,6 @@ import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
-import { resolveRadiusTarget } from "@/lib/radius/database";
-import { radiusUsernameFor } from "@/lib/radius/username";
 import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
 import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 
@@ -348,10 +346,10 @@ async function pollHotspotSubscription(
     }
   }
 
-  const radiusTarget = await resolveRadiusTarget(tenantId);
-  const username = radiusTarget.url
-    ? radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared)
-    : subscription.radiusUsername;
+  // This retry path always provisions against the selected RouterOS NAS
+  // (see syncSubscriptionToRadius(..., selectedRouterId)), not the shared
+  // FreeRADIUS database. Keep the local account username un-namespaced.
+  const username = subscription.radiusUsername;
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
