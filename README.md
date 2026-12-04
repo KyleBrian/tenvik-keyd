@@ -188,18 +188,28 @@ Copy `.env.example` to `.env` and fill it in. The core runtime values are:
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | the credentials of the Auth0 Regular Web Application |
 | `AUTH0_SECRET` | a separate 32-byte hex secret used to encrypt Auth0 session cookies |
 | `APP_BASE_URL` | the canonical public origin; production uses `https://tenvik.co.ke`. Keep it aligned with the Auth0 application settings |
+| `RESEND_API_KEY` / `MAIL_FROM` | Tenvik-managed transactional email, such as organisation invitations and account email-change confirmations; this is not Auth0's own identity-provider email delivery |
+| `SUPABASE_STORAGE_URL` / `SUPABASE_STORAGE_BUCKET` / `SUPABASE_SERVICE_KEY` | optional server-side object storage; keep the service key server-only |
 
 The ones that turn features on rather than switch them off: `RADIUS_DB_URL`
 for the FreeRADIUS accounting database, `ROUTEROS_USER` and
 `ROUTEROS_PASSWORD` for the routers, `HOTSPOT_SESSION_SECRET` for the
 captive portal, `CRON_SECRET` for the worker, `APP_BACKUP_KEY` for the
 backups, `REDIS_URL` for the shared cache, `ETIMS_ENVIRONMENT`,
-`ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA, `RESEND_API_KEY`,
+`ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA,
 `MOBILESASA_API_TOKEN`, `MOBILESASA_SENDER_ID`, `MOBILESASA_OTP_SENDER_ID`, `MOBILESASA_DLR_CALLBACK_URL` and `MOBILESASA_WEBHOOK_SECRET` for SMS and delivery reports, plus
 `AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` for WhatsApp, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
 for the address customers are given, `DIAGNOSTIC_TOKEN` for the endpoint
 that says why the database is unreachable, and `PORTAL_DEFAULT_TENANT_SLUG`
 for a deployment that hosts more than one operator.
+
+**Authentication status:** the current operator identity implementation is Auth0.
+Supabase Storage is used for object storage where configured; that does not mean
+Supabase Auth is live. The Supabase Auth migration is tracked in
+[issue #98](https://github.com/KyleBrian/tenvik-keyd/issues/98) and is not
+complete. Keep the Auth0 configuration until sign-in, verification, recovery,
+native login, session revocation and RLS identity mapping have all been migrated
+and accepted.
 
 `APP_BACKUP_KEY` must be different from `APP_ENCRYPTION_KEY` and must be
 stored somewhere else: a backup encrypted with the key that sits beside the
