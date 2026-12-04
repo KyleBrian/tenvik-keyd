@@ -156,7 +156,7 @@ export async function loadTraffic(
         WHERE tenant_id = ${tenantId}
           AND source = ${source}
           AND sampled_at < b.start_at
-          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
+          AND (session_ended_at IS NULL OR session_ended_at >= b.start_at)
         ORDER BY source_key, sampled_at DESC
       ),
       inside_window AS (
@@ -171,17 +171,29 @@ export async function loadTraffic(
           AND sampled_at < b.end_at
           AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
       ),
+      candidate_keys AS (
+        SELECT source_key FROM prior
+        UNION
+        SELECT source_key FROM inside_window
+      ),
       next_sample AS (
-        SELECT DISTINCT ON (source_key)
-          source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds,
-          is_baseline, is_incomplete, is_freshness_sample
-        FROM usage_counter_samples, bounds b
-        WHERE tenant_id = ${tenantId}
-          AND source = ${source}
-          AND sampled_at >= b.end_at
-          AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
-        ORDER BY source_key, sampled_at ASC
+        SELECT next_row.*
+        FROM candidate_keys candidate
+        CROSS JOIN bounds b
+        CROSS JOIN LATERAL (
+          SELECT
+            source_key, username, session_key, session_started_at, sampled_at,
+            input_octets, output_octets, session_seconds,
+            is_baseline, is_incomplete, is_freshness_sample
+          FROM usage_counter_samples
+          WHERE tenant_id = ${tenantId}
+            AND source = ${source}
+            AND source_key = candidate.source_key
+            AND sampled_at >= b.end_at
+            AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
+          ORDER BY sampled_at ASC
+          LIMIT 1
+        ) next_row
       ),
       samples AS (
         SELECT * FROM prior
