@@ -222,6 +222,10 @@ export async function readBackSubscription(
       downloadKbps: subscription.plan.downloadKbps,
       uploadKbps: subscription.plan.uploadKbps,
       dataCapBytes: subscription.plan.dataCapBytes,
+      hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+      accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+      mikrotikProfile: profileNameFor(subscription.plan),
+      maxDevices: subscription.plan.maxDevices,
     },
     subscription.plan.radiusVendor === "cisco"
       ? "cisco"
