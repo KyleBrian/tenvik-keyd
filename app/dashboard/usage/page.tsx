@@ -395,6 +395,15 @@ export default async function UsagePage({
                 timestamps between samples.
               </p>
             )}
+            {traffic.lastObservedAt && (
+              <p className="mt-1 text-xs text-zinc-500">
+                Counter observations through {traffic.lastObservedAt.toLocaleString("en-KE", {
+                  timeZone: "Africa/Nairobi",
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })} EAT.
+              </p>
+            )}
             <div className="mt-5 grid gap-4 border-t border-zinc-800 pt-4 sm:grid-cols-3">
               {[
                 {
