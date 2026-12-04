@@ -31,7 +31,7 @@
  */
 
 import { readSettings, saveSettings } from "@/lib/settings";
-import { encryptSecret, decryptSecret, secretContext } from "@/lib/crypto";
+import { encryptSecret, secretContext } from "@/lib/crypto";
 import { withTenant } from "@/lib/db";
 import { isLegacyPlaintext, readCredential } from "@/lib/credentials";
 
