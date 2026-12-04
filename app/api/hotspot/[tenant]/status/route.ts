@@ -5,6 +5,8 @@ import {
   resolveHotspotRouterSelection,
 } from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
+import { resolveRadiusTarget } from "@/lib/radius/database";
+import { radiusUsernameFor } from "@/lib/radius/username";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
@@ -346,10 +348,16 @@ async function pollHotspotSubscription(
     }
   }
 
-  // This retry path always provisions against the selected RouterOS NAS
-  // (see syncSubscriptionToRadius(..., selectedRouterId)), not the shared
-  // FreeRADIUS database. Keep the local account username un-namespaced.
-  const username = subscription.radiusUsername;
+  // Match syncSubscriptionToRadius's target precedence: subscriptions
+  // already pinned to a NAS (including portal-created vouchers) prefer
+  // RouterOS-local accounts; an unpinned subscription uses configured
+  // FreeRADIUS first, with tenant prefixing when that database is shared.
+  const radiusTarget = await resolveRadiusTarget(tenantId);
+  const usesRouterLocal =
+    Boolean(subscription.nasDeviceId) || !radiusTarget.url;
+  const username = usesRouterLocal
+    ? subscription.radiusUsername
+    : radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared);
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
