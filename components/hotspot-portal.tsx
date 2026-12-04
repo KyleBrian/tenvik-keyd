@@ -924,6 +924,7 @@ function formatPortalMoney(minor: string): string {
 interface HotspotUsage {
   usageBytes: string | null;
   dataCapBytes: string;
+  hotspotDataLimitBytes: string;
   fairUseEnabled: boolean;
   fairUseAction: string;
   usageUpdatedAt: string | null;
@@ -984,13 +985,16 @@ function Connected({
   }, [loadUsage]);
 
   const usedBytes = usage?.usageBytes ? BigInt(usage.usageBytes) : 0n;
-  const capBytes = usage ? BigInt(usage.dataCapBytes) : 0n;
-  const usagePercent =
-    usage && usage.usageBytes !== null && capBytes > 0n
-      ? usedBytes >= capBytes
+  const fairUseCapBytes = usage ? BigInt(usage.dataCapBytes) : 0n;
+  const hardQuotaBytes = usage ? BigInt(usage.hotspotDataLimitBytes) : 0n;
+  const percentage = (cap: bigint) =>
+    usage && usage.usageBytes !== null && cap > 0n
+      ? usedBytes >= cap
         ? 100
-        : Number((usedBytes * 10000n) / capBytes) / 100
+        : Number((usedBytes * 10000n) / cap) / 100
       : null;
+  const fairUsePercent = percentage(fairUseCapBytes);
+  const hardQuotaPercent = percentage(hardQuotaBytes);
 
   return (
     <div>
@@ -1022,9 +1026,7 @@ function Connected({
                   : usage
                     ? formatPortalBytes(usage.usageBytes ?? "0")
                     : "Usage unavailable"}
-              {usage && usage.usageBytes !== null && capBytes > 0n
-                ? ` of ${formatPortalBytes(usage.dataCapBytes)}`
-                : ""}
+
             </p>
           </div>
           <button
@@ -1037,18 +1039,42 @@ function Connected({
           </button>
         </div>
 
-        {usage && usage.usageBytes !== null && usagePercent !== null && (
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(usagePercent)}>
-            <div
-              className="h-full rounded-full"
-              style={{ width: `${usagePercent}%`, background: accent }}
-            />
+        {usage && fairUseCapBytes > 0n && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3 text-[12px]">
+              <span className="text-site-faint">Fair-use allowance</span>
+              <span className="text-site-ink">
+                {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.dataCapBytes)}`}
+              </span>
+            </div>
+            {fairUsePercent !== null && (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Fair-use allowance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fairUsePercent)}>
+                <div className="h-full rounded-full" style={{ width: `${fairUsePercent}%`, background: accent }} />
+              </div>
+            )}
           </div>
         )}
 
-        {usage && usage.usageBytes === null && capBytes > 0n && (
+        {usage && hardQuotaBytes > 0n && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3 text-[12px]">
+              <span className="text-site-faint">Hard HotSpot data limit</span>
+              <span className="text-site-ink">
+                {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.hotspotDataLimitBytes)}`}
+              </span>
+            </div>
+            {hardQuotaPercent !== null && (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Hard HotSpot data limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hardQuotaPercent)}>
+                <div className="h-full rounded-full" style={{ width: `${hardQuotaPercent}%`, background: accent }} />
+              </div>
+            )}
+            <p className="mt-2 text-[11px] text-site-faint">Access is stopped when this hard quota is reached.</p>
+          </div>
+        )}
+
+        {usage && usage.usageBytes === null && (fairUseCapBytes > 0n || hardQuotaBytes > 0n) && (
           <p className="mt-2 text-[12px] text-site-faint">
-            Fair-use allowance: {formatPortalBytes(usage.dataCapBytes)}. Usage will appear after the next successful network sample.
+            Configured limits are shown above. Usage will appear after the next successful network sample.
           </p>
         )}
         {usageError && (
@@ -1059,13 +1085,13 @@ function Connected({
         {usage && (
           <div className="mt-3 space-y-1 text-[11px] text-site-faint">
             <p>
-              {usage.dataCapBytes === "0"
-                ? "This package has no configured data allowance."
+              {fairUseCapBytes === 0n
+                ? "No fair-use allowance is configured."
                 : usage.fairUseEnabled && usage.fairUseAction === "throttle"
-                  ? "This package uses fair-use speed reduction when its allowance is reached."
+                  ? "Fair-use speed reduction applies when its allowance is reached."
                   : usage.fairUseEnabled
-                    ? "This package monitors fair use without automatic speed reduction."
-                    : "No fair-use action is enabled for this package."}
+                    ? "Fair use is monitored without automatic speed reduction."
+                    : "A fair-use allowance is configured, but fair-use enforcement is disabled."}
             </p>
             {usage.usageUpdatedAt && (
               <p>
