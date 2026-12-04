@@ -17,16 +17,22 @@
  * failure mode that hides for a month: the usage screen stays empty and
  * nobody notices until the revenue is wrong.
  *
- * The CoA transport lives here rather than in the shared radius client
- * because the attribute set is vendor-specific and the shared builder only
- * speaks the MikroTik dialect. See DELIVERABLE.md.
+ * CoA packet framing, authenticators and response validation are shared
+ * with the billing disconnect path; this module supplies the vendor policy
+ * attributes selected by the fair-use resolver.
  */
 
-import { createHash, randomBytes } from "node:crypto";
-import { createSocket } from "node:dgram";
-
+import { createHash } from "node:crypto";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
+import {
+  buildDynamicAuthorizationRequest,
+  radiusIpv4Attribute,
+  RADIUS_COA_REQUEST,
+  sendDynamicAuthorizationRequest,
+  type DynamicAuthorizationAttribute,
+  type DynamicAuthorizationRequest,
+} from "@/lib/network/radius-dynamic-authorization";
 import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
@@ -721,9 +727,10 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
           continue;
         }
 
-        const deviceRestore = deviceFor(devices, liveRestore.nasIpAddress);
-        const hostRestore = deviceRestore?.ipAddress ?? liveRestore.nasIpAddress;
-        if (!deviceRestore || !hostRestore) {
+        const nasIpRestore = liveRestore.nasIpAddress;
+        const deviceRestore = deviceFor(devices, nasIpRestore);
+        const hostRestore = deviceRestore?.ipAddress ?? nasIpRestore;
+        if (!deviceRestore || !hostRestore || !nasIpRestore) {
           problems.push(
             `${subscription.radiusUsername}: no configured NAS is available to restore session ${liveRestore.sessionId}`,
           );
@@ -735,6 +742,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
         const result = await sendCoa(
           {
             host: hostRestore,
+            nasIp: nasIpRestore,
             port: deviceRestore.coaPort || 3799,
             secret: deviceRestore.secret,
           },
@@ -811,8 +819,9 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
         continue;
       }
 
-      const device = deviceFor(devices, live.nasIpAddress);
-      if (!device) {
+      const nasIp = live.nasIpAddress;
+      const device = deviceFor(devices, nasIp);
+      if (!device || !nasIp) {
         problems.push(
           `${subscription.radiusUsername}: no NAS device is configured for ${live.nasIpAddress ?? "an unknown address"}, so session ${live.sessionId} could not be throttled`,
         );
@@ -821,7 +830,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
         continue;
       }
 
-      const host = device.ipAddress ?? live.nasIpAddress;
+      const host = device.ipAddress ?? nasIp;
       if (!host) {
         problems.push(
           `${subscription.radiusUsername}: the NAS device has no address, so session ${live.sessionId} could not be throttled`,
@@ -834,6 +843,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       const result = await sendCoa(
         {
           host,
+          nasIp,
           port: device.coaPort || 3799,
           secret: device.secret,
         },
@@ -1508,44 +1518,56 @@ function deviceFor(devices: NasTarget[], address: string | null) {
 }
 
 // ---------------------------------------------------------------------------
-// CoA transport
+// CoA transport (RFC 5176)
 // ---------------------------------------------------------------------------
 
-/**
- * RADIUS attribute types.
- *
- * The vendor attributes share the type number with the standard attributes
- * — that is how the vendor id in the dictionary disambiguates them.
- */
-const ATTR_TYPE: Record<string, number> = {
-  "User-Name": 1,
-  "NAS-IP-Address": 4,
-  "Session-Timeout": 27,
-  "Acct-Session-Id": 32,
-  "Mikrotik-Rate-Limit": 8, // vendor 14988
-  "WISPr-Bandwidth-Max-Down": 8, // vendor 14122
-  "WISPr-Bandwidth-Max-Up": 7, // vendor 14122
-  "Cisco-AVPair-Attribute-Desc": 1, // vendor 9
-};
+const RADIUS_ATTR_USER_NAME = 1;
+const RADIUS_ATTR_NAS_IP_ADDRESS = 4;
+const RADIUS_ATTR_SESSION_TIMEOUT = 27;
+const RADIUS_ATTR_NAS_IDENTIFIER = 32;
+const RADIUS_ATTR_ACCT_SESSION_ID = 44;
 
-const CODE_COA_REQUEST = 11;
-const CODE_COA_ACK = 12;
-const CODE_COA_NAK = 13;
+const VENDOR_MIKROTIK = 14988;
+const VENDOR_WISPR = 14122;
+const VENDOR_CISCO = 9;
 
 export interface CoaResult {
   ok: boolean;
-  /** The RADIUS code that came back: 12 (ACK) or 13 (NAK). */
+  /** The RADIUS response code: 44 (ACK) or 45 (NAK). */
   code?: number;
   error?: string;
 }
 
-/**
- * Build a CoA-Request.
- *
- * The attribute list is generic, because the fair-use policy produces the
- * attribute set for whichever dialect the router speaks and the shared
- * radius client only encodes the MikroTik one.
- */
+function encodeCoaAttribute(name: string, value: string): DynamicAuthorizationAttribute {
+  if (name === "User-Name") return { type: RADIUS_ATTR_USER_NAME, value };
+  if (name === "NAS-IP-Address") return { type: RADIUS_ATTR_NAS_IP_ADDRESS, value: radiusIpv4Attribute(RADIUS_ATTR_NAS_IP_ADDRESS, value).subarray(2) };
+  if (name === "NAS-Identifier") return { type: RADIUS_ATTR_NAS_IDENTIFIER, value };
+  if (name === "Acct-Session-Id") return { type: RADIUS_ATTR_ACCT_SESSION_ID, value };
+  if (name === "Session-Timeout") {
+    const seconds = Number(value);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 0xffffffff) {
+      throw new Error(`Invalid Session-Timeout value: ${value}`);
+    }
+    const payload = Buffer.alloc(4);
+    payload.writeUInt32BE(seconds);
+    return { type: RADIUS_ATTR_SESSION_TIMEOUT, value: payload };
+  }
+
+  const vendor = name === "Mikrotik-Rate-Limit"
+    ? { vendorId: VENDOR_MIKROTIK, vendorType: 8 }
+    : name === "WISPr-Bandwidth-Max-Down"
+      ? { vendorId: VENDOR_WISPR, vendorType: 8 }
+      : name === "WISPr-Bandwidth-Max-Up"
+        ? { vendorId: VENDOR_WISPR, vendorType: 7 }
+        : name === "Cisco-AVPair-Attribute-Desc"
+          ? { vendorId: VENDOR_CISCO, vendorType: 1 }
+          : null;
+
+  if (!vendor) throw new Error(`Unknown RADIUS attribute for CoA: ${name}`);
+  return { ...vendor, value };
+}
+
+/** Build a standards-compliant CoA-Request with a request authenticator. */
 export function buildCoaRequest(params: {
   username: string;
   sessionId: string;
@@ -1553,191 +1575,66 @@ export function buildCoaRequest(params: {
   secret: string;
   attributes: Array<{ attribute: string; value: string }>;
   identifier?: number;
-}): { packet: Buffer; requestAuthenticator: Buffer } {
-  const identifier = params.identifier ?? Math.floor(Math.random() * 256);
-  const authenticator = randomBytes(16);
+}): { packet: Buffer; requestAuthenticator: Buffer; identifier: number; code: number } {
+  const attributes = [
+    { type: RADIUS_ATTR_USER_NAME, value: params.username } as DynamicAuthorizationAttribute,
+    { type: RADIUS_ATTR_ACCT_SESSION_ID, value: params.sessionId.replace(/^0x/i, "").toLowerCase() } as DynamicAuthorizationAttribute,
+    { type: RADIUS_ATTR_NAS_IP_ADDRESS, value: radiusIpv4Attribute(RADIUS_ATTR_NAS_IP_ADDRESS, params.nasIp).subarray(2) } as DynamicAuthorizationAttribute,
+    ...params.attributes
+      .filter((attribute) => attribute.attribute !== "Acct-Session-Id")
+      .map((attribute) => encodeCoaAttribute(attribute.attribute, attribute.value)),
+  ];
 
-  const encoded = params.attributes.map((attribute) =>
-    encodeAttribute(attribute.attribute, attribute.value),
-  );
-
-  const body = Buffer.concat(encoded);
-  const length = 20 + body.length;
-
-  const header = Buffer.alloc(4);
-  header.writeUInt8(CODE_COA_REQUEST, 0);
-  header.writeUInt8(identifier, 1);
-  header.writeUInt16BE(length, 2);
-
+  const request = buildDynamicAuthorizationRequest({
+    code: RADIUS_COA_REQUEST,
+    identifier: params.identifier ?? Math.floor(Math.random() * 256),
+    attributes,
+    secret: params.secret,
+  });
   return {
-    packet: Buffer.concat([header, authenticator, body]),
-    requestAuthenticator: authenticator,
+    packet: request.packet,
+    requestAuthenticator: request.requestAuthenticator,
+    identifier: request.identifier,
+    code: request.code,
   };
 }
 
-function encodeAttribute(name: string, value: string): Buffer {
-  const type = ATTR_TYPE[name];
-  if (type === undefined) {
-    // A silent no-op here would produce a CoA packet that looks fine and
-    // does nothing, which is the hardest kind of bug to find.
-    throw new Error(`Unknown RADIUS attribute for CoA: ${name}`);
-  }
-
-  let payload: Buffer;
-
-  if (name === "NAS-IP-Address") {
-    payload = Buffer.from(value.split(".").map((part) => Number(part) & 0xff));
-    if (payload.length !== 4) {
-      throw new Error(`Invalid NAS-IP-Address for CoA: ${value}`);
-    }
-  } else if (name === "Session-Timeout") {
-    payload = Buffer.alloc(4);
-    payload.writeInt32BE(Number.parseInt(value, 10) || 0);
-  } else {
-    payload = Buffer.from(value, "utf8");
-  }
-
-  return Buffer.concat([Buffer.from([type, payload.length + 2]), payload]);
-}
-
-/**
- * Push a throttle to a live session.
- *
- * The packet is a CoA-Request (RFC 5176). The response is checked: a
- * CoA-NAK means the NAS refused, and a response whose authenticator does
- * not validate means the shared secret differs between the two ends — a
- * different problem with the same symptom, so they are reported apart.
- */
+/** Push a throttle to the owning NAS and accept only an authenticated CoA-ACK. */
 export async function sendCoa(
-  target: { host: string; port: number; secret: string },
+  target: { host: string; nasIp: string; port: number; secret: string },
   throttle: CoaThrottle,
 ): Promise<CoaResult> {
-  const attributes = [
-    { attribute: "User-Name", value: throttle.username },
-    { attribute: "Acct-Session-Id", value: throttle.sessionId },
-    { attribute: "NAS-IP-Address", value: target.host },
-    ...throttle.attributes.filter(
-      (a) => a.attribute !== "Acct-Session-Id",
-    ),
-  ];
-
-  let built;
+  let built: ReturnType<typeof buildCoaRequest>;
   try {
     built = buildCoaRequest({
       username: throttle.username,
       sessionId: throttle.sessionId,
-      nasIp: target.host,
+      nasIp: target.nasIp,
       secret: target.secret,
-      attributes,
+      attributes: throttle.attributes,
     });
   } catch (error) {
     return { ok: false, error: message(error) };
   }
 
-  return new Promise<CoaResult>((resolve) => {
-    const socket = createSocket("udp4");
-    let settled = false;
-
-    const finish = (result: CoaResult) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try {
-        socket.close();
-      } catch {
-        // Already closed. Nothing to do.
-      }
-      resolve(result);
-    };
-
-    const timer = setTimeout(() => {
-      finish({
-        ok: false,
-        error: `No CoA response from ${target.host}:${target.port} within ${COA_TIMEOUT_MS}ms.`,
-      });
-    }, COA_TIMEOUT_MS);
-
-    socket.on("error", (error: Error) => {
-      finish({
-        ok: false,
-        error: `Cannot reach the NAS at ${target.host}:${target.port} — ${error.message}`,
-      });
-    });
-
-    socket.on("message", (response: Buffer) => {
-      if (response.length < 20) {
-        finish({ ok: false, error: "The CoA response is shorter than a RADIUS packet." });
-        return;
-      }
-
-      const code = response[0]!;
-
-      if (!verifyResponseAuthenticator(
-        response,
-        built.requestAuthenticator,
-        target.secret,
-      )) {
-        finish({
-          ok: false,
-          code,
-          error:
-            "The CoA response authenticator did not validate. The shared secret differs between the platform and the router.",
-        });
-        return;
-      }
-
-      if (code === CODE_COA_ACK) {
-        finish({ ok: true, code });
-        return;
-      }
-
-      if (code === CODE_COA_NAK) {
-        finish({
-          ok: false,
-          code,
-          error: "The NAS refused the CoA request (CoA-NAK).",
-        });
-        return;
-      }
-
-      finish({
-        ok: false,
-        code,
-        error: `Unexpected RADIUS response code ${code} to a CoA request.`,
-      });
-    });
-
-    socket.send(built.packet, target.port, target.host, (error) => {
-      if (error) {
-        finish({
-          ok: false,
-          error: `Cannot send the CoA to ${target.host}:${target.port} — ${error.message}`,
-        });
-      }
-    });
+  const request: DynamicAuthorizationRequest = {
+    packet: built.packet,
+    requestAuthenticator: built.requestAuthenticator,
+    identifier: built.identifier,
+    code: RADIUS_COA_REQUEST,
+  };
+  const result = await sendDynamicAuthorizationRequest({
+    request,
+    host: target.host,
+    port: target.port,
+    secret: target.secret,
+    timeoutMs: COA_TIMEOUT_MS,
   });
-}
-
-/**
- * Verify the authenticator of a RADIUS response.
- *
- * The response authenticator is MD5 over the code, id and length, the
- * request authenticator, the response attributes and the shared secret
- * (RFC 2865 section 3, and the same construction for a CoA-ACK).
- */
-function verifyResponseAuthenticator(
-  response: Buffer,
-  requestAuthenticator: Buffer,
-  secret: string,
-): boolean {
-  const expected = createHash("md5")
-    .update(response.subarray(0, 4))
-    .update(requestAuthenticator)
-    .update(response.subarray(20))
-    .update(secret)
-    .digest();
-
-  return expected.equals(response.subarray(4, 20));
+  return {
+    ok: result.ok,
+    code: result.code ?? undefined,
+    error: result.error,
+  };
 }
 
 // ---------------------------------------------------------------------------

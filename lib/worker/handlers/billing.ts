@@ -21,8 +21,6 @@
  * rather than swallowed — a handler that cannot do its job says so.
  */
 
-import { randomBytes } from "node:crypto";
-import { createSocket } from "node:dgram";
 import type { Prisma } from "@prisma/client";
 import { registerJobHandler } from "@/lib/worker/registry";
 import type { JobContext, JobResult } from "@/lib/worker/types";
@@ -48,7 +46,14 @@ import {
   type RadiusVendor,
 } from "@/lib/radius/provisioner";
 import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
-import { verifyResponseAuthenticator } from "@/lib/network/radius-client";
+import {
+  buildDynamicAuthorizationRequest,
+  radiusAttribute,
+  radiusIpv4Attribute,
+  RADIUS_DISCONNECT_REQUEST,
+  sendDynamicAuthorizationRequest,
+  type DynamicAuthorizationRequest,
+} from "@/lib/network/radius-dynamic-authorization";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
@@ -94,183 +99,69 @@ function planVendor(value: string | null | undefined): RadiusVendor {
 }
 
 // ---------------------------------------------------------------------------
-// RADIUS CoA / Packet of Disconnect
+// RADIUS Disconnect-Request (RFC 5176)
 // ---------------------------------------------------------------------------
-
-const COA_REQUEST = 11;
-const COA_ACK = 12;
-const COA_NAK = 13;
 
 const ATTR_USER_NAME = 1;
 const ATTR_NAS_IP_ADDRESS = 4;
-const ATTR_ACCT_TERMINATE_CAUSE = 28;
-const ATTR_ACCT_SESSION_ID = 32;
-
-/** Acct-Terminate-Cause 1 = User Request. This is what makes it a
- *  Disconnect-Request rather than a plain CoA. */
+const ATTR_NAS_IDENTIFIER = 32;
+const ATTR_ACCT_SESSION_ID = 44;
+const ATTR_ACCT_TERMINATE_CAUSE = 49;
 const ACCT_TERMINATE_USER_REQUEST = 1;
 
-function radiusAttribute(type: number, value: Buffer): Buffer {
-  return Buffer.concat([Buffer.from([type, value.length + 2]), value]);
+function isIpv4Address(value: string): boolean {
+  const parts = value.split(".");
+  return parts.length === 4 && parts.every((part) =>
+    /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255
+  );
 }
 
-function radiusString(type: number, value: string): Buffer {
-  return radiusAttribute(type, Buffer.from(value, "utf8"));
-}
-
-function radiusIp(type: number, value: string): Buffer {
-  return radiusAttribute(type, Buffer.from(value.split(".").map(Number)));
-}
-
-/**
- * Build a Packet of Disconnect (RFC 5176).
- *
- * A CoA-Request that carries Acct-Terminate-Cause = User Request. The NAS
- * answers with a CoA-ACK when it has dropped the session and a CoA-NAK when
- * it has not — the NAK is the difference between "the customer is off the
- * network" and "the customer is still on it", so it is never treated as
- * success.
- */
 export function buildDisconnectRequest(params: {
   username: string;
   sessionId: string;
-  nasIp: string;
+  nasIp?: string | null;
+  nasIdentifier?: string | null;
+  secret: string;
   identifier?: number;
-}): Buffer {
-  const identifier = params.identifier ?? Math.floor(Math.random() * 256);
-  const authenticator = randomBytes(16);
-
+}): DynamicAuthorizationRequest {
   const attributes = [
-    radiusString(ATTR_USER_NAME, params.username),
+    radiusAttribute(ATTR_USER_NAME, params.username),
   ];
-
-  // The session id is what tells the NAS which session to drop. It is
-  // omitted when it is not known, because an empty id is worse than no id.
   if (params.sessionId) {
-    attributes.push(radiusString(ATTR_ACCT_SESSION_ID, params.sessionId));
+    attributes.push(radiusAttribute(ATTR_ACCT_SESSION_ID, params.sessionId));
   }
+  if (params.nasIp && isIpv4Address(params.nasIp)) {
+    attributes.push(radiusIpv4Attribute(ATTR_NAS_IP_ADDRESS, params.nasIp));
+  }
+  if (params.nasIdentifier) {
+    attributes.push(radiusAttribute(ATTR_NAS_IDENTIFIER, params.nasIdentifier));
+  }
+  attributes.push(radiusAttribute(
+    ATTR_ACCT_TERMINATE_CAUSE,
+    Buffer.from([0, 0, 0, ACCT_TERMINATE_USER_REQUEST]),
+  ));
 
-  attributes.push(
-    radiusIp(ATTR_NAS_IP_ADDRESS, params.nasIp),
-    radiusAttribute(
-      ATTR_ACCT_TERMINATE_CAUSE,
-      Buffer.from([0, 0, 0, ACCT_TERMINATE_USER_REQUEST]),
-    ),
-  );
-
-  const payload = Buffer.concat(attributes);
-
-  const header = Buffer.alloc(4);
-  header.writeUInt8(COA_REQUEST, 0);
-  header.writeUInt8(identifier, 1);
-  header.writeUInt16BE(20 + payload.length, 2);
-
-  return Buffer.concat([header, authenticator, payload]);
+  return buildDynamicAuthorizationRequest({
+    code: RADIUS_DISCONNECT_REQUEST,
+    identifier: params.identifier ?? Math.floor(Math.random() * 256),
+    attributes: attributes.map((packet) => ({ type: packet[0]!, value: packet.subarray(2) })),
+    secret: params.secret,
+  });
 }
 
-/**
- * Send a CoA/PoD and wait for the NAS to answer.
- *
- * The response authenticator is checked, because a NAK from a NAS that does
- * not share the secret is not a real answer.
- */
 export async function sendCoaRequest(params: {
-  packet: Buffer;
+  request: DynamicAuthorizationRequest;
   nasIp: string;
   port: number;
   secret: string;
   timeoutMs?: number;
 }): Promise<{ ok: boolean; code: number | null; error?: string }> {
-  const timeoutMs = params.timeoutMs ?? 5000;
-
-  return new Promise((resolve) => {
-    const socket = createSocket("udp4");
-    let settled = false;
-
-    const finish = (result: { ok: boolean; code: number | null; error?: string }) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try {
-        socket.close();
-      } catch {
-        // Already closed. Nothing to do.
-      }
-      resolve(result);
-    };
-
-    const timer = setTimeout(() => {
-      finish({
-        ok: false,
-        code: null,
-        error: `No CoA response from ${params.nasIp}:${params.port} within ${timeoutMs}ms`,
-      });
-    }, timeoutMs);
-
-    socket.on("error", (err: Error) => {
-      finish({
-        ok: false,
-        code: null,
-        error: `Cannot send CoA to ${params.nasIp}:${params.port} — ${err.message}`,
-      });
-    });
-
-    socket.on("message", (response: Buffer) => {
-      if (response.length < 20) {
-        finish({
-          ok: false,
-          code: null,
-          error: "CoA response is shorter than the minimum packet length",
-        });
-        return;
-      }
-
-      const code = response[0]!;
-      const length = response.readUInt16BE(2);
-      const packet = response.subarray(0, length);
-
-      const authenticatorValid = verifyResponseAuthenticator(
-        packet,
-        params.packet.subarray(4, 20),
-        params.secret,
-      );
-
-      if (code === COA_ACK) {
-        finish({
-          ok: true,
-          code,
-          error: authenticatorValid
-            ? undefined
-            : "WARNING: the CoA response authenticator did not validate. The shared secret differs between the RADIUS server and the NAS.",
-        });
-        return;
-      }
-
-      if (code === COA_NAK) {
-        finish({
-          ok: false,
-          code,
-          error: `The NAS refused the disconnect request (CoA-NAK) for ${params.nasIp}. The session is probably still up.`,
-        });
-        return;
-      }
-
-      finish({
-        ok: false,
-        code,
-        error: `Unexpected CoA response code ${code} from ${params.nasIp}`,
-      });
-    });
-
-    socket.send(params.packet, params.port, params.nasIp, (err) => {
-      if (err) {
-        finish({
-          ok: false,
-          code: null,
-          error: `Cannot send CoA to ${params.nasIp}:${params.port} — ${err.message}`,
-        });
-      }
-    });
+  return sendDynamicAuthorizationRequest({
+    request: params.request,
+    host: params.nasIp,
+    port: params.port,
+    secret: params.secret,
+    timeoutMs: params.timeoutMs,
   });
 }
 
@@ -360,11 +251,17 @@ export async function withdrawAccess(params: {
     return result;
   }
 
+  if (params.nasDevices.length > 1) {
+    result.failures.push(
+      "the subscription has no unambiguous assigned NAS and multiple routers are active; disconnect was refused rather than risking another router's session",
+    );
+    return result;
+  }
+
   const routerOs = params.routerOs ?? null;
 
   for (const device of params.nasDevices) {
     const pending: Array<{ sessionId: string; label: string }> = [];
-    let routerReachable = false;
 
     // A router registered with its own credentials uses those. The
     // environment is the fallback for the routers that were configured
@@ -374,7 +271,7 @@ export async function withdrawAccess(params: {
 
     if (routerUsername && routerPassword) {
       const client = new RouterOsClient({
-        host: device.nasName,
+        host: device.ipAddress ?? device.nasName,
         username: routerUsername,
         password: routerPassword,
         timeoutMs: params.timeoutMs ?? 8000,
@@ -382,7 +279,6 @@ export async function withdrawAccess(params: {
 
       try {
         await client.login();
-        routerReachable = true;
         result.attempts.push(`RouterOS ${device.nasName} reachable`);
 
         const ppp = await client.activePppSessions();
@@ -402,22 +298,32 @@ export async function withdrawAccess(params: {
         result.sessionsFound += matches.length;
 
         for (const match of matches) {
-          const id = match.row[".id"] ?? "";
+          const id = String(match.row[".id"] ?? "");
+          const radiusSessionId = typeof match.row["session-id"] === "string"
+            ? match.row["session-id"] as string
+            : "";
           const label = `${match.kind === "ppp" ? "ppp" : "hotspot"} session ${id || "(no id)"} on ${device.nasName}`;
           try {
+            if (!id) throw new Error("RouterOS did not provide a removable session ID");
             await client.command([
               match.kind === "ppp"
                 ? "/ppp/active/remove"
-                : "/ip/hotspot/user/active/remove",
+                : "/ip/hotspot/active/remove",
               `=.id=${id}`,
             ]);
+            const remaining = match.kind === "ppp"
+              ? await client.activePppSessions()
+              : await client.activeHotspotUsers();
+            if (remaining.some((row) => String(row[".id"] ?? "") === id)) {
+              throw new Error("RouterOS still reports the session after the remove command");
+            }
             result.disconnected += 1;
             result.sessions.push(label);
-            result.attempts.push(`removed ${label}`);
+            result.attempts.push(`removed and verified ${label}`);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             result.failures.push(`could not remove ${label}: ${message}`);
-            pending.push({ sessionId: id, label });
+            pending.push({ sessionId: radiusSessionId, label });
           }
         }
 
@@ -440,50 +346,6 @@ export async function withdrawAccess(params: {
       );
     }
 
-    // When the router could not be reached there is no session id to send,
-    // but a Disconnect-Request that names the subscriber is still worth
-    // trying: some NASes will drop every session of that user.
-    //
-    // A CoA packet is authenticated with the shared secret, so without one
-    // there is nothing to send. Saying so is better than sending a packet
-    // the router will reject and reporting that as a refusal.
-    if (!routerReachable) {
-      if (!device.secret) {
-        result.failures.push(
-          device.secretError
-            ? `the shared secret for ${device.nasName} could not be read, so the live session could not be disconnected: ${device.secretError}`
-            : `no shared secret is configured for ${device.nasName}, so the live session could not be disconnected`,
-        );
-        continue;
-      }
-
-      const blind = buildDisconnectRequest({
-        username,
-        sessionId: "",
-        nasIp: device.nasName,
-      });
-
-      const response = await sendCoaRequest({
-        packet: blind,
-        nasIp: device.nasName,
-        port: device.coaPort,
-        secret: device.secret,
-        timeoutMs: params.timeoutMs ?? 5000,
-      });
-
-      if (response.ok) {
-        result.disconnected += 1;
-        result.sessions.push(`${username} on ${device.nasName}`);
-        result.attempts.push(
-          `disconnected ${username} on ${device.nasName} with a CoA`,
-        );
-      } else {
-        result.failures.push(
-          `could not disconnect ${username} on ${device.nasName}: ${response.error ?? "the NAS did not answer"}`,
-        );
-      }
-    }
-
     // Fall back to a Packet of Disconnect for anything the router would not
     // remove, and for sessions the router API could not report.
     for (const session of pending) {
@@ -496,15 +358,17 @@ export async function withdrawAccess(params: {
         continue;
       }
 
-      const packet = buildDisconnectRequest({
+      const request = buildDisconnectRequest({
         username,
         sessionId: session.sessionId,
-        nasIp: device.nasName,
+        nasIp: isIpv4Address(device.nasName) ? device.nasName : null,
+        nasIdentifier: device.nasName,
+        secret: device.secret,
       });
 
       const response = await sendCoaRequest({
-        packet,
-        nasIp: device.nasName,
+        request,
+        nasIp: device.ipAddress ?? device.nasName,
         port: device.coaPort,
         secret: device.secret,
         timeoutMs: params.timeoutMs ?? 5000,
@@ -1183,7 +1047,9 @@ export async function handleSuspendSubscription(
   );
 
   const outcome = await withdrawAccess({
-    nasDevices: subject.devices,
+    nasDevices: subject.routerId
+      ? subject.devices.filter((device) => device.id === subject.routerId)
+      : subject.devices,
     radiusUsername: subject.radiusUsername,
     routerOs: routerOsCredentials(),
   });
@@ -1564,7 +1430,10 @@ async function expireTrial(
   const subject = await withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
-      include: { customer: true },
+      include: {
+        customer: true,
+        radiusProvision: { select: { nasDeviceId: true } },
+      },
     });
 
     if (!subscription) return null;
@@ -1600,6 +1469,7 @@ async function expireTrial(
     return {
       id: subscription.id,
       radiusUsername: subscription.radiusUsername,
+      routerId: subscription.radiusProvision?.nasDeviceId ?? null,
       phone: subscription.customer.phone,
       devices: nasTargetsFrom(devices, tenantId),
     };
@@ -1610,7 +1480,9 @@ async function expireTrial(
   // The network work happens outside the transaction: a router that does not
   // answer must not hold a database transaction open.
   const outcome = await withdrawAccess({
-    nasDevices: subject.devices,
+    nasDevices: subject.routerId
+      ? subject.devices.filter((device) => device.id === subject.routerId)
+      : subject.devices,
     radiusUsername: subject.radiusUsername,
     routerOs: routerOsCredentials(),
   });

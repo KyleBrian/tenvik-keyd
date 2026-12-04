@@ -16,6 +16,11 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import {
+  buildDynamicAuthorizationRequest,
+  radiusIpv4Attribute,
+  RADIUS_COA_REQUEST,
+} from "@/lib/network/radius-dynamic-authorization";
 import { createSocket } from "node:dgram";
 
 export const RADIUS_AUTH_PORT = 1812;
@@ -31,9 +36,6 @@ const ATTR_NAS_PORT = 5;
 const ATTR_SERVICE_TYPE = 6;
 const ATTR_REPLY_MESSAGE = 18;
 const ATTR_SESSION_TIMEOUT = 27;
-const ATTR_MIKROTIK_RATE_LIMIT = 8; // MikroTik-Rate-Limit, vendor 14988
-const ATTR_WISPR_MAX_DOWN = 8; // WISPr-Bandwidth-Max-Down, vendor 14122
-const ATTR_WISPR_MAX_UP = 7;
 
 export interface RadiusTestResult {
   ok: boolean;
@@ -356,8 +358,8 @@ export async function testRadiusAuth(params: {
 }
 
 /**
- * CoA request builder — used to push a rate change to a live session.
- * Kept here alongside the client so the shared-secret handling is consistent.
+ * Compatibility wrapper for the former CoA helper. Dynamic authorization
+ * packet construction is owned by the shared RFC 5176 implementation.
  */
 export function buildCoaPacket(params: {
   username: string;
@@ -368,33 +370,29 @@ export function buildCoaPacket(params: {
   sessionTimeout?: number;
   identifier?: number;
 }): Buffer {
-  const identifier = params.identifier ?? Math.floor(Math.random() * 256);
-  const authenticator = randomBytes(16);
-
-  const attrs = [
-    stringAttribute(ATTR_USER_NAME, params.username),
-    // MikroTik expects the session id lowercase hex without a 0x prefix.
-    stringAttribute(ATTR_SESSION_ID, params.sessionId.replace(/^0x/i, "").toLowerCase()),
-    ipAttribute(ATTR_NAS_IP_ADDRESS, params.nasIp),
+  const attributes = [
+    { type: 1, value: params.username },
+    { type: 44, value: params.sessionId.replace(/^0x/i, "").toLowerCase() },
+    { type: 4, value: radiusIpv4Attribute(4, params.nasIp).subarray(2) },
   ];
-
   if (params.newRateLimit) {
-    attrs.push(stringAttribute(ATTR_MIKROTIK_RATE_LIMIT, params.newRateLimit));
+    attributes.push({
+      vendorId: 14988,
+      vendorType: 8,
+      value: params.newRateLimit,
+    } as never);
   }
   if (params.sessionTimeout !== undefined) {
-    attrs.push(intAttribute(ATTR_SESSION_TIMEOUT, params.sessionTimeout));
+    const timeout = Buffer.alloc(4);
+    timeout.writeUInt32BE(params.sessionTimeout);
+    attributes.push({ type: 27, value: timeout });
   }
 
-  const payload = Buffer.concat(attrs);
-  const length = 20 + payload.length;
-  const header = Buffer.alloc(4);
-  header.writeUInt8(11, 0); // CoA-Request
-  header.writeUInt8(identifier, 1);
-  header.writeUInt16BE(length, 2);
-
-  return Buffer.concat([header, authenticator, payload]);
+  return buildDynamicAuthorizationRequest({
+    code: RADIUS_COA_REQUEST,
+    identifier: params.identifier ?? Math.floor(Math.random() * 256),
+    attributes,
+    secret: params.secret,
+  }).packet;
 }
 
-const ATTR_SESSION_ID = 32;
-
-export { ATTR_WISPR_MAX_DOWN, ATTR_WISPR_MAX_UP };
