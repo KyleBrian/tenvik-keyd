@@ -5,6 +5,7 @@ import {
   platformUsernameFor,
   radiusUsernameFor,
   tenantPrefix,
+  hotspotPurchaseRadiusUsername,
 } from "./username";
 
 test("shared RADIUS usernames round-trip to the correct tenant account", () => {
@@ -28,7 +29,6 @@ test("tenant-owned RADIUS databases keep plain usernames", () => {
   assert.equal(platformUsernameFor("tenant-alpha", "acct0001", false), "acct0001");
 });
 
-import { hotspotPurchaseRadiusUsername } from "./username";
 
 test("repeat hotspot purchases by one phone receive distinct stable RADIUS usernames", () => {
   const phone = "+254 712 345 678";
