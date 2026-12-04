@@ -2,7 +2,8 @@ import { z } from "zod";
 import { json } from "@/lib/http";
 import { audit, type AuditContext } from "@/lib/audit";
 import { getPortalSession } from "@/lib/portal/session";
-import { normaliseMacAddress } from "@/lib/portal/devices";
+import { hotspotEntryIdsForDevice, normaliseMacAddress } from "@/lib/portal/devices";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -133,8 +134,16 @@ export async function POST(
         });
 
     return { kind: "linked" as const, device };
+  }).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { kind: "conflict" as const };
+    }
+    throw error;
   });
 
+  if (result.kind === "conflict") {
+    return json({ error: "That device was registered by another request. Refresh the voucher and try again." }, { status: 409 });
+  }
   if (result.kind === "missing") return json({ error: "That active voucher is not on this account." }, { status: 404 });
   if (result.kind === "owned-elsewhere") return json({ error: "That device is already registered to another account." }, { status: 409 });
   if (result.kind === "linked-elsewhere") return json({ error: "Remove this device from its current voucher before linking it here." }, { status: 409 });
@@ -220,6 +229,9 @@ export async function DELETE(
     );
   }
 
+  let disconnected = false;
+  let cookiesRevoked = 0;
+
   for (const router of routers) {
     const resolved = await resolveRouter(session.tenantId, router.id);
     if (!resolved.ok) {
@@ -234,14 +246,22 @@ export async function DELETE(
     });
     try {
       await client.login();
+
+      // RouterOS may silently log a device back in through a saved MAC or
+      // HTTP cookie. Revoke those credentials before disconnecting its live
+      // session, otherwise it can immediately reauthenticate.
+      const cookies = await client.command(["/ip/hotspot/cookie/print"]);
+      const cookieIds = hotspotEntryIdsForDevice(cookies, voucher.radiusUsername, device.macAddress);
+      for (const cookieId of cookieIds) {
+        await client.command(["/ip/hotspot/cookie/remove", `=.id=${cookieId}`]);
+        cookiesRevoked++;
+      }
+
       const active = await client.activeHotspotUsers();
-      const matches = active.filter(
-        (row) => normaliseMacAddress(String(row["mac-address"] ?? "")) === device.macAddress,
-      );
-      for (const match of matches) {
-        const activeId = match[".id"];
-        if (!activeId) continue;
+      const activeIds = hotspotEntryIdsForDevice(active, voucher.radiusUsername, device.macAddress);
+      for (const activeId of activeIds) {
         await client.command(["/ip/hotspot/active/remove", `=.id=${activeId}`]);
+        disconnected = true;
       }
     } catch {
       return json({ error: `Could not verify or disconnect the device on ${router.name}; it was not removed.` }, { status: 503 });
@@ -271,10 +291,11 @@ export async function DELETE(
         customerId: session.customerId,
         deviceId: device.id,
         macAddress: device.macAddress,
-        disconnected: routers.length > 0,
+        disconnected,
+        cookiesRevoked,
       },
     },
   );
 
-  return json({ ok: true, disconnected: routers.length > 0 });
+  return json({ ok: true, disconnected, cookiesRevoked });
 }
