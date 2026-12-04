@@ -41,6 +41,8 @@
 
 import { randomBytes } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
+import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 import { normalisePhone, samePhone } from "@/lib/phone";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
@@ -776,11 +778,6 @@ export async function redeemVoucherAccess(options: {
   | { ok: false; error: string; reason: string }
 > {
   const { tenantId, code } = options;
-  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
-  if (routerSelection.error) {
-    return { ok: false, error: routerSelection.error, reason: "router_required" };
-  }
-  const routerId = routerSelection.routerId;
   const normalised = normaliseVoucherCode(code);
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
@@ -789,13 +786,13 @@ export async function redeemVoucherAccess(options: {
   const found = await withTenant(tenantId, async (tx) => {
     const protectedVoucher = await tx.voucher.findFirst({
       where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     if (protectedVoucher) return protectedVoucher;
 
     const legacyVouchers = await tx.voucher.findMany({
       where: { tenantId, codeEncrypted: null },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     return legacyVouchers.find(
       (voucher) => normaliseVoucherCode(voucher.code) === normalised,
@@ -831,6 +828,16 @@ export async function redeemVoucherAccess(options: {
     };
   }
 
+  const routerScope = selectVoucherRouterId(options.routerId, found.batch?.nasDeviceId);
+  if (!routerScope.ok) {
+    return { ok: false, error: routerScope.error, reason: "router_mismatch" };
+  }
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, routerScope.routerId ?? undefined);
+  if (routerSelection.error) {
+    return { ok: false, error: routerSelection.error, reason: "router_required" };
+  }
+  const routerId = routerSelection.routerId;
+
   const username = found.radiusUsername;
   const password = generateRadiusPassword();
   const now = new Date();
@@ -855,6 +862,27 @@ export async function redeemVoucherAccess(options: {
           };
         }
     > => {
+      // Serialize public-portal redemptions as well as staff redemptions.
+      // Two captive-browser requests can arrive before either transaction
+      // commits, so re-check the voucher after taking its row lock.
+      await tx.$queryRaw`SELECT id FROM public.vouchers
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${found.id}::uuid
+        FOR UPDATE`;
+
+      const currentVoucher = await tx.voucher.findFirst({
+        where: { id: found.id, tenantId },
+        select: { status: true, expiresAt: true },
+      });
+      if (!currentVoucher) {
+        return { ok: false, error: "that voucher is no longer available", reason: "used_code" };
+      }
+      if (currentVoucher.status !== "unused") {
+        return { ok: false, error: `that voucher has already been ${currentVoucher.status}`, reason: "used_code" };
+      }
+      if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+        return { ok: false, error: "that voucher has expired", reason: "expired_code" };
+      }
+
       const existing = await tx.customer.findFirst({
         where: {
           tenantId,
@@ -890,6 +918,7 @@ export async function redeemVoucherAccess(options: {
           tenantId,
           customerId: customer.id,
           planId: found.planId,
+          nasDeviceId: routerId,
           status: "active",
           cycleAnchor: now,
           currentPeriodStart: start,
@@ -953,7 +982,12 @@ export async function redeemVoucherAccess(options: {
 
       return { ok: true, customer, subscription, plan: found.plan };
     },
-  );
+  ).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { ok: false as const, error: "this voucher was redeemed concurrently; check its status before retrying", reason: "used_code" };
+    }
+    throw error;
+  });
 
   if (!result.ok) {
     return { ok: false, error: result.error, reason: result.reason };
