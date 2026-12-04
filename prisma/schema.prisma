@@ -33,7 +33,9 @@ model Tenant {
   // encrypted with tenant/field-bound APP_ENCRYPTION_KEY ciphertext on new
   // writes and are never returned by an endpoint. Legacy plaintext values
   // remain readable during migration and are flagged in the settings UI
-  // until re-saved or moved by db:encrypt-secrets.
+  // until re-saved or moved by db:encrypt-secrets. The initiator password
+  // lives in tenant_settings.data for the "mpesa" section and uses the same
+  // tenant/field-bound encryption context.
   mpesaEnvironment    String  @default("sandbox") @map("mpesa_environment")
   mpesaShortCode      String? @map("mpesa_short_code")
   mpesaConsumerKey    String? @map("mpesa_consumer_key")
@@ -61,7 +63,8 @@ model Tenant {
   // stranger's word for it, so when this is set a callback that does not
   // carry a matching HMAC-SHA256 is refused. Empty means the operator has
   // chosen not to sign, and the platform says so rather than pretending
-  // the callback was verified.
+  // the callback was verified. The callback secret is encrypted on new
+  // writes; legacy plaintext values are flagged until re-saved or backfilled.
   airtelCallbackSecret String? @map("airtel_callback_secret")
 
   // The FreeRADIUS server this operator's routers authenticate against.
