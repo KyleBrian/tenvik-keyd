@@ -34,6 +34,7 @@
 import type { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
+import { resolveRadiusTarget as resolveRadiusTargetFromDatabase } from "@/lib/radius/database";
 import { projectSubscriptionPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
 import {
   radiusUsernameFor,
