@@ -33,7 +33,7 @@
 import { readSettings, saveSettings } from "@/lib/settings";
 import { encryptSecret, decryptSecret, secretContext } from "@/lib/crypto";
 import { withTenant } from "@/lib/db";
-import { readCredential } from "@/lib/credentials";
+import { isLegacyPlaintext, readCredential } from "@/lib/credentials";
 
 /** The settings section this module owns. */
 const SECTION = "mpesa" as const;
@@ -54,6 +54,8 @@ export interface MpesaSettingsView {
   initiatorUsername: string;
   /** Whether an initiator password is stored. The value is never returned. */
   hasInitiatorPassword: boolean;
+  /** Whether the stored initiator password is still legacy plaintext. */
+  initiatorPasswordInTheClear: boolean;
   nominatedPhoneNumber: string;
   apiVersion: string;
   autoRegisterCallback: boolean;
@@ -100,6 +102,7 @@ export async function readMpesaSettings(
     hasPasskey: Boolean(tenant?.mpesaPasskey),
     initiatorUsername: String(doc.initiatorUsername ?? ""),
     hasInitiatorPassword: stored.length > 0,
+    initiatorPasswordInTheClear: isLegacyPlaintext(stored),
     nominatedPhoneNumber: String(doc.nominatedPhoneNumber ?? ""),
     apiVersion: String(doc.apiVersion ?? "v2"),
     autoRegisterCallback: doc.autoRegisterCallback !== false,
@@ -218,9 +221,10 @@ export async function readInitiatorPassword(
   if (typeof stored !== "string" || stored.length === 0) return null;
 
   try {
-    return decryptSecret(stored, {
-      context: secretContext(tenantId, "mpesa_initiator_password"),
-    });
+    // Existing deployments may still have a plaintext value from before
+    // encrypted settings writes existed. Keep it usable while the settings
+    // page flags it for re-save/backfill.
+    return readCredential(tenantId, "mpesa_initiator_password", stored);
   } catch {
     // The key changed, or the value was moved. Either way the platform
     // cannot use it, and it says so rather than sending a wrong password.
