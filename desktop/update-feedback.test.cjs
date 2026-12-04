@@ -5,25 +5,25 @@ const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 
 test("missing latest.yml metadata gets release-channel guidance", () => {
   const message = friendlyUpdateError(
-    new Error("Cannot download https://github.com/example/repo/releases/latest/download/latest.yml: 404"),
+    new Error("Cannot download https://github.com/example/repo/releases/download/desktop-latest/latest.yml: 404"),
     "fallback",
   );
-  assert.match(message, /desktop update metadata was not found/i);
-  assert.match(message, /Android release/i);
+  assert.match(message, /dedicated desktop update feed was not found/i);
+  assert.match(message, /desktop-latest/i);
 });
 
 test("authorization errors take precedence over metadata URL text", () => {
   const message = friendlyUpdateError(
-    new Error("Request to https://github.com/example/repo/releases/latest/download/latest.yml failed: 403 Forbidden"),
+    new Error("Request to https://github.com/example/repo/releases/download/desktop-latest/latest.yml failed: 403 Forbidden"),
     "fallback",
   );
   assert.match(message, /GitHub refused access/i);
-  assert.doesNotMatch(message, /marked as the latest GitHub release/i);
+  assert.doesNotMatch(message, /repository-wide latest release/i);
 });
 
 test("network errors take precedence over metadata URL text", () => {
   const message = friendlyUpdateError(
-    new Error("GET https://github.com/example/repo/releases/latest/download/latest.yml failed: ENOTFOUND"),
+    new Error("GET https://github.com/example/repo/releases/download/desktop-latest/latest.yml failed: ENOTFOUND"),
     "fallback",
   );
   assert.match(message, /could not reach GitHub/i);

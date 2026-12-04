@@ -6,8 +6,8 @@
  *
  * `vercel.json` used to say `"buildCommand": "next build"`, which builds
  * the application and nothing else. The migrations were never run by the
- * Vercel build — they were run by the container's entrypoint, on the
- * Kubernetes deployment, and nowhere else. So a build made on Vercel and a
+ * Vercel build — they were run by the container's entrypoint, on self-hosted deployments,
+ * and nowhere else. So a build made on Vercel and a
  * database that had never been migrated were two things that happened to be
  * called "the deployment", and only one of them applied the schema.
  *
@@ -15,7 +15,7 @@
  *
  * On a PRODUCTION build, it applies every pending migration first and then
  * builds. If a migration fails, the build fails, and the running version is
- * left exactly as it was — the same rule the Kubernetes pipeline follows.
+ * left exactly as it was — the same rule the self-hosted container entrypoint follows.
  *
  * On a PREVIEW build it does not touch the database at all. This matters
  * more than it looks:

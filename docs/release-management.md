@@ -1,69 +1,75 @@
 # Tenvik release and download conventions
 
-GitHub Releases is the official distribution point for end users. Actions artifacts are build outputs for maintainers and CI, not the public download catalogue.
+GitHub Releases is the official distribution point for end users. Actions artifacts are temporary CI outputs for maintainers, not public downloads.
 
 ## Independent version tracks
 
-Android and desktop versions are intentionally independent:
+Android and desktop releases have independent version sequences:
 
-- Android tags use `android-vX.Y.Z` and are handled by `.github/workflows/android-release.yml`.
-- Desktop tags use `vX.Y.Z` and are handled by `.github/workflows/desktop-release.yml`.
-- Desktop release tags must match `desktop/package.json` exactly.
-- Never reuse an Android tag for desktop publication. The desktop updater is configured for the stable GitHub Releases channel with a `v` tag prefix.
+- Android tags: `android-vX.Y.Z`, built by `.github/workflows/android-release.yml`.
+- Desktop tags: `vX.Y.Z`, built by `.github/workflows/desktop-release.yml`.
+- Desktop's `desktop/package.json` and `.github/desktop-release.json` versions must match.
+- The shared numeric version does not imply that Android and desktop releases are the same build.
 
-This separation prevents the desktop updater from treating Android-only releases as desktop updates.
+Do not use GitHub's repository-wide **Latest** badge as the source of truth for desktop updates. Android and desktop releases share one repository and can be published in either order.
 
-## Naming
+## Published assets
 
-Use a platform and version in every release title and downloadable asset:
+| Platform | Official asset | Notes |
+|---|---|---|
+| Android | `Tenvik-Android-vX.Y.Z.apk` | Direct installation on Android devices. |
+| Android | `Tenvik-Android-vX.Y.Z.aab` | Google Play distribution; not the normal direct-install package. |
+| Windows | `Tenvik-Windows-x64-vX.Y.Z.exe` | NSIS installer. Authenticode signing is conditional on the signing secrets. |
+| Linux | `Tenvik-Linux-x64-vX.Y.Z.AppImage` | AppImage distribution. |
+| macOS | `Tenvik-macOS-universal-vX.Y.Z.dmg` and `.zip` | Universal Intel and Apple Silicon builds. Currently unsigned and not notarized. |
 
-- Android release: `Tenvik for Android vX.Y.Z`
-- Android APK: `Tenvik-Android-vX.Y.Z.apk`
-- Android App Bundle: `Tenvik-Android-vX.Y.Z.aab`
-- Windows installer: `Tenvik-Windows-x64-vX.Y.Z.exe`
-- Linux AppImage: `Tenvik-Linux-x64-vX.Y.Z.AppImage`
+Every platform release must include a SHA-256 manifest. Windows and Linux desktop releases also include their electron-updater metadata; macOS metadata is published for completeness, but macOS automatic updates remain disabled until Developer ID signing and notarization are configured.
 
-Never publish a generic `app-release.apk`, `unknown`, or an asset without a platform label.
+## Desktop update channel
 
-## Android
+The Electron client uses a dedicated generic feed:
 
-- APK is for direct installation on Android devices.
-- AAB is for Google Play distribution and is not the ordinary direct-install package.
-- Verify APK and AAB signatures before publishing.
-- Publish SHA-256 checksums with the packages.
-- Release notes must identify the platform, version, intended file, installation steps, and known limitations.
-- Android updates are distributed as a new APK/AAB release; the desktop auto-updater does not update Android applications.
+`https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/`
 
-## Windows and Linux desktop
+That prerelease alias must contain `latest.yml`, `latest-linux.yml`, and `latest-mac.yml`, plus the matching versioned packages, blockmaps where applicable, and checksums. The client must not use the repository-wide latest release because that may be an Android-only release.
 
-- Windows uses an NSIS installer. Linux uses an AppImage.
-- The release workflow builds and smoke-tests each platform before attaching its assets.
-- The Windows installer is Authenticode-signed only when both signing secrets are configured. Without a certificate, it is intentionally unsigned and Windows SmartScreen may show an unknown-publisher warning.
-- Each platform publishes a SHA-256 manifest alongside its installer and updater metadata. Keep filenames relative in the manifest so users can verify downloads in the same directory (for example, `sha256sum -c SHA256SUMS-Linux.txt`).
-- The app checks GitHub Releases for updates at startup. The GitHub provider uses the stable `latest` channel and `v` tag prefix.
-- Windows updater metadata includes `latest.yml` and blockmaps. Linux updater metadata includes `latest-linux.yml`.
-- A successful package build or offline-screen smoke test does not by itself prove that a real update from a previous installed version works. That must be verified separately before calling auto-update production-validated.
-- macOS is not currently a supported desktop release target.
+The desktop workflow creates or replaces `desktop-latest` only after the Windows, Linux, and macOS release jobs have all succeeded. A versioned desktop release existing by itself does not prove that the updater feed was published. Verify the alias and its assets after every release.
 
-## Publication procedure
+## Android release requirements
 
-1. Update `desktop/package.json` and `.github/desktop-release.json` to the same MAJOR.MINOR.PATCH version.
-2. Merge the reviewed release-manifest change to `main`; that reviewed change triggers the desktop release workflow. A maintainer can also use the workflow's manual version input.
-3. A dedicated validation job checks that the matching `vX.Y.Z` tag does not already exist and publishes the resolved version to both platform jobs. Windows builds and publishes first, creating the release tag.
-4. The Linux job runs after the Windows job and attaches its assets and checksum manifest to the same release. If Windows fails, Linux may still publish a clearly documented Linux-only release.
-5. Verify the Windows installer, Linux AppImage, updater metadata, checksums, and release notes on GitHub Releases.
-6. Test installation on each supported operating system. Test a real update from the previous version before claiming auto-update is verified.
+- Require an explicit `MAJOR.MINOR.PATCH` version and a new `android-vX.Y.Z` tag.
+- Build both APK and AAB from a commit already reachable from `main`.
+- Verify both package signatures before publication.
+- Publish platform-labelled files and `SHA256SUMS.txt`.
+- Release notes must explain which file to install and the known limitations.
 
-Never reuse an existing desktop release tag or publish from an unreviewed branch.
+Android updates are delivered as new APK/AAB releases. The desktop auto-updater does not update Android applications.
+
+## Desktop publication procedure
+
+1. Set the same new version in `desktop/package.json` and `.github/desktop-release.json`.
+2. Merge the reviewed manifest change to `main`, or manually dispatch the workflow from `main` with an explicit version.
+3. The workflow validates the version and refuses to overwrite an existing `vX.Y.Z` tag.
+4. Windows, Linux, and macOS jobs build and smoke-test their packages, then publish clearly named assets and checksums to the versioned release.
+5. The final job copies the completed desktop assets and update manifests into the `desktop-latest` prerelease.
+6. Verify the versioned release and the updater alias separately. Confirm that no Android assets were copied into the desktop feed.
+7. Test installation on each operating system. Test a real upgrade from the previous installed version before claiming auto-update is production-validated.
+
+## Signing and platform limitations
+
+- Windows installers are Authenticode-signed only when the certificate secrets are configured. Otherwise Windows may show an unknown-publisher or SmartScreen warning.
+- macOS packages are currently unsigned and not notarized. Gatekeeper may warn or block first launch. macOS automatic updates are disabled until signing and notarization are configured.
+- A successful build or offline-screen smoke test does not prove that a real in-place upgrade works.
 
 ## Publication acceptance
 
-A platform release must have:
-1. A versioned title and platform-specific tag.
-2. Clearly named assets.
-3. Human-readable release notes with a file-selection and installation guide.
-4. Verified build outputs and SHA-256 checksums.
-5. Required updater metadata for the platform.
-6. No placeholder or unexplained assets.
+A release is complete only when it has:
 
-A GitHub Actions artifact alone does not satisfy these requirements.
+1. A platform-specific tag and versioned release title.
+2. The expected platform assets with clear filenames.
+3. Human-readable installation notes and known limitations.
+4. Verified package signatures where required and SHA-256 checksums.
+5. The correct updater metadata and, for desktop, a verified `desktop-latest` feed.
+6. Successful build and install smoke tests for each published platform.
+
+A workflow artifact alone is not a public release. A versioned desktop release without its updater alias is not a complete desktop update publication.

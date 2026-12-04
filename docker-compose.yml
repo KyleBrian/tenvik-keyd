@@ -1,11 +1,10 @@
 # The whole platform, on one machine.
 #
-# THIS IS THE DEPLOYMENT MOST READERS WILL ACTUALLY RUN
+# OPTIONAL SELF-HOSTED DEPLOYMENT
 #
-# An ISP with two thousand subscribers does not need Kubernetes. It needs
-# one server, a database, and something that keeps running. So this file
-# is the primary deployment, and the Kubernetes manifests are the
-# alternative for somebody who has a cluster already.
+# Vercel is the production deployment target. This Compose stack remains
+# available for local integration testing and operators who explicitly
+# choose to self-host on one machine. No Kubernetes deployment is maintained.
 #
 # WHAT IS IN HERE
 #
@@ -162,7 +161,6 @@ services:
       # a line in .env rather than an edit to this file.
       PORTAL_DEFAULT_TENANT_SLUG: ${PORTAL_DEFAULT_TENANT_SLUG:-}
       WHATSAPP_SENDER_ID: ${WHATSAPP_SENDER_ID:-}
-      RESEND_FROM_ADDRESS: ${RESEND_FROM_ADDRESS:-}
       SUPABASE_STORAGE_URL: ${SUPABASE_STORAGE_URL:-}
       SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-}
       SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
