@@ -336,7 +336,7 @@ export async function POST(request: Request) {
       handled.push(job.kind);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const exhausted = job.attempts >= 5;
+      const exhausted = job.attempts >= JOB_MAX_ATTEMPTS;
 
       // The backoff is exponential with a cap, and it is jittered. The
       // jitter matters: without it, every job that failed at the same
