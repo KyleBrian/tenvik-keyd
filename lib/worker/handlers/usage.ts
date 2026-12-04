@@ -62,10 +62,12 @@ import {
 } from "@/lib/usage/rollup";
 import {
   capBytesForPlan,
+  coaRestoreFromPlan,
   coaThrottleFromDecision,
   evaluateFup,
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
+  sessionsNeedingCoa,
   throttleKbpsFor,
   usedBytesForPeriod,
   vendorOf,
@@ -612,6 +614,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   );
 
   let throttled = 0;
+  let restored = 0;
   let alreadyThrottled = 0;
   let noLiveSession = 0;
   let failed = 0;
@@ -664,139 +667,200 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       },
       vendorOf(subscription.plan),
     );
+    const vendor = vendorOf(subscription.plan);
 
     if (decision.action !== "throttle") {
       // A prior fair-use CoA must be actively reversed when the allowance
-      // resets or the plan changes. Otherwise the NAS keeps the reduced rate
-      // until the subscriber happens to reconnect.
-      if (!applied || sameAttributes(applied, planAttributes)) continue;
+      // resets or the plan changes. Restore every live session, not only the
+      // most recent one.
+      if (!applied || sameAttributes(applied.attributes, planAttributes)) continue;
 
-      let liveRestore;
+      let liveRestores;
       try {
-        liveRestore = await source.findLiveSession(radiusUsername);
+        liveRestores = await source.findLiveSessions(radiusUsername);
       } catch (error) {
         problems.push(
-          `${subscription.radiusUsername}: the live session could not be read for throttle restoration (${message(error)})`,
+          `${subscription.radiusUsername}: live sessions could not be read for throttle restoration (${message(error)})`,
         );
         failed++;
         continue;
       }
-      if (!liveRestore?.sessionId) {
+
+      if (liveRestores.length === 0) {
+        // No active session needs a CoA. The next login already receives the
+        // restored plan reply, so record the desired state for that login.
+        await recordThrottle(ctx.tenantId, subscription.id, planAttributes, now);
         noLiveSession++;
         continue;
       }
 
-      const deviceRestore = deviceFor(devices, liveRestore.nasIpAddress);
-      const hostRestore = deviceRestore?.ipAddress ?? liveRestore.nasIpAddress;
-      if (!deviceRestore || !hostRestore) {
-        problems.push(
-          `${subscription.radiusUsername}: no configured NAS is available to restore the original plan rate`,
+      let allRestored = true;
+      for (const liveRestore of liveRestores) {
+        if (!liveRestore.sessionId) {
+          problems.push(
+            `${subscription.radiusUsername}: a live session has no Acct-Session-Id and could not be restored`,
+          );
+          failed++;
+          allRestored = false;
+          continue;
+        }
+
+        const restore = coaRestoreFromPlan({
+          username: radiusUsername,
+          sessionId: liveRestore.sessionId,
+          vendor,
+          planAttributes,
+        });
+        if (!restore) {
+          problems.push(
+            `${subscription.radiusUsername}: no supported CoA attributes were available to restore the plan; re-authentication is required`,
+          );
+          failed++;
+          allRestored = false;
+          continue;
+        }
+
+        const deviceRestore = deviceFor(devices, liveRestore.nasIpAddress);
+        const hostRestore = deviceRestore?.ipAddress ?? liveRestore.nasIpAddress;
+        if (!deviceRestore || !hostRestore) {
+          problems.push(
+            `${subscription.radiusUsername}: no configured NAS is available to restore session ${liveRestore.sessionId}`,
+          );
+          failed++;
+          allRestored = false;
+          continue;
+        }
+
+        const result = await sendCoa(
+          {
+            host: hostRestore,
+            port: deviceRestore.coaPort || 3799,
+            secret: deviceRestore.secret,
+          },
+          restore,
         );
-        failed++;
-        continue;
+        if (!result.ok) {
+          problems.push(
+            `${subscription.radiusUsername} session ${liveRestore.sessionId}: plan-rate restoration was not accepted (${result.error ?? "unknown error"})`,
+          );
+          failed++;
+          allRestored = false;
+          continue;
+        }
+        restored++;
       }
 
-      const restore: CoaThrottle = {
-        username: radiusUsername,
-        sessionId: liveRestore.sessionId,
-        attributes: [
-          { attribute: "Acct-Session-Id", value: liveRestore.sessionId },
-          ...planAttributes,
-        ],
-        throttleKbps: 0,
-        reason: "Fair-use allowance reset; restoring the subscription plan rate.",
-      };
-      const restored = await sendCoa(
-        { host: hostRestore, port: deviceRestore.coaPort || 3799, secret: deviceRestore.secret },
-        restore,
-      );
-      if (!restored.ok) {
-        problems.push(
-          `${subscription.radiusUsername}: plan-rate restoration was not accepted (${restored.error ?? "unknown error"})`,
-        );
-        failed++;
-        continue;
+      if (allRestored) {
+        await recordThrottle(ctx.tenantId, subscription.id, planAttributes, now);
       }
-      await recordThrottle(ctx.tenantId, subscription.id, planAttributes, now);
-      throttled++;
       continue;
     }
 
-    let live;
+    let liveSessions;
     try {
-      live = await source.findLiveSession(radiusUsername);
+      liveSessions = await source.findLiveSessions(radiusUsername);
     } catch (error) {
       problems.push(
-        `${subscription.radiusUsername}: the live session could not be read (${message(error)})`,
+        `${subscription.radiusUsername}: live sessions could not be read (${message(error)})`,
       );
       failed += 1;
       continue;
     }
 
-    if (!live || !live.sessionId) {
-      // No session to slow down. The cap is still over, so the next
-      // authorisation has to pick it up.
+    if (liveSessions.length === 0) {
+      // No session to slow down. A later login starts after applied.appliedAt
+      // and will be picked up by the next enforcement pass.
       noLiveSession += 1;
       continue;
     }
 
-    const throttle = coaThrottleFromDecision({
-      username: radiusUsername,
-      sessionId: live.sessionId,
-      decision,
-    });
-    if (!throttle) continue;
-
-    if (applied && sameAttributes(applied, decision.attributes)) {
-      // The session is already running at the throttled rate. Re-sending
-      // the same CoA every hour would be noise, not enforcement.
-      alreadyThrottled += 1;
-      continue;
-    }
-
-    const device = deviceFor(devices, live.nasIpAddress);
-    if (!device) {
-      problems.push(
-        `${subscription.radiusUsername}: no NAS device is configured for ` +
-          `${live.nasIpAddress ?? "an unknown address"}, so the throttle could not be sent`,
-      );
-      failed += 1;
-      continue;
-    }
-
-    const host = device.ipAddress ?? live.nasIpAddress;
-    if (!host) {
-      problems.push(
-        `${subscription.radiusUsername}: the NAS device has no address, so the throttle could not be sent`,
-      );
-      failed += 1;
-      continue;
-    }
-
-    const result = await sendCoa(
-      {
-        host,
-        port: device.coaPort || 3799,
-        secret: device.secret,
-      },
-      throttle,
+    const alreadyApplied = Boolean(
+      applied && sameAttributes(applied.attributes, decision.attributes),
     );
+    const sessionsToThrottle = sessionsNeedingCoa(liveSessions, {
+      alreadyApplied,
+      appliedAt: applied?.appliedAt ?? null,
+    });
+    alreadyThrottled += liveSessions.length - sessionsToThrottle.length;
+    if (sessionsToThrottle.length === 0) continue;
 
-    if (!result.ok) {
-      problems.push(
-        `${subscription.radiusUsername}: the throttle was not accepted (${result.error ?? "unknown error"})`,
+    let allThrottled = true;
+    for (const live of sessionsToThrottle) {
+      if (!live.sessionId) {
+        problems.push(
+          `${subscription.radiusUsername}: a live session has no Acct-Session-Id and could not be throttled`,
+        );
+        failed++;
+        allThrottled = false;
+        continue;
+      }
+
+      const throttle = coaThrottleFromDecision({
+        username: radiusUsername,
+        sessionId: live.sessionId,
+        decision,
+        vendor,
+      });
+      if (!throttle) {
+        problems.push(
+          `${subscription.radiusUsername} session ${live.sessionId}: no CoA throttle could be built`,
+        );
+        failed++;
+        allThrottled = false;
+        continue;
+      }
+
+      const device = deviceFor(devices, live.nasIpAddress);
+      if (!device) {
+        problems.push(
+          `${subscription.radiusUsername}: no NAS device is configured for ${live.nasIpAddress ?? "an unknown address"}, so session ${live.sessionId} could not be throttled`,
+        );
+        failed++;
+        allThrottled = false;
+        continue;
+      }
+
+      const host = device.ipAddress ?? live.nasIpAddress;
+      if (!host) {
+        problems.push(
+          `${subscription.radiusUsername}: the NAS device has no address, so session ${live.sessionId} could not be throttled`,
+        );
+        failed++;
+        allThrottled = false;
+        continue;
+      }
+
+      const result = await sendCoa(
+        {
+          host,
+          port: device.coaPort || 3799,
+          secret: device.secret,
+        },
+        throttle,
       );
-      failed += 1;
-      continue;
+
+      if (!result.ok) {
+        problems.push(
+          `${subscription.radiusUsername} session ${live.sessionId}: the throttle was not accepted (${result.error ?? "unknown error"})`,
+        );
+        failed++;
+        allThrottled = false;
+        continue;
+      }
+      throttled++;
     }
 
-    await recordThrottle(ctx.tenantId, subscription.id, decision.attributes, now);
-    throttled += 1;
+    // Record the subscription-level state only after every required live
+    // session accepted it. The timestamp lets the next run detect logins
+    // that happened after this application and CoA only those new sessions.
+    if (allThrottled) {
+      await recordThrottle(ctx.tenantId, subscription.id, decision.attributes, now);
+    }
   }
 
   const summary =
-    `fup_enforce: ${throttled} throttled, ${alreadyThrottled} already at the throttled rate, ` +
-    `${noLiveSession} over the cap with no live session, ${failed} failed.`;
+    `fup_enforce: ${throttled} sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
+    `${noLiveSession} with no live session, ${failed} failed.`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
