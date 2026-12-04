@@ -46,6 +46,7 @@ export async function GET(
         plan: {
           select: {
             dataCapBytes: true,
+            hotspotDataLimitBytes: true,
             fairUseEnabled: true,
             fairUseAction: true,
           },
@@ -85,6 +86,7 @@ export async function GET(
       status: subscription.status,
       usageBytes: rollups.length > 0 ? usageBytes.toString() : null,
       dataCapBytes: subscription.plan.dataCapBytes.toString(),
+      hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes.toString(),
       fairUseEnabled: subscription.plan.fairUseEnabled,
       fairUseAction: subscription.plan.fairUseAction,
       usageUpdatedAt: latest?.toISOString() ?? null,
