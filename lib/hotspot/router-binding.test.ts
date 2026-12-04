@@ -80,9 +80,9 @@ test("accepts RouterOS link-orig as a normal URL and keeps legacy base64 URLs", 
 
 test("builds a local RouterOS redirect page that forwards CHAP and router identity", () => {
   const html = buildRouterOsLoginHtml("https://tenvik.co.ke/hotspot/demo", "router-id");
-  assert.match(html, /name="chap-id" value="\$\(chap-id\)"/);
-  assert.match(html, /name="chap-challenge" value="\$\(chap-challenge\)"/);
-  assert.match(html, /name="link-login" value="\$\(link-login-only\)"/);
+  assert.match(html, /name="chap-id" value="\$\(chap-id-esc\)"/);
+  assert.match(html, /name="chap-challenge" value="\$\(chap-challenge-esc\)"/);
+  assert.match(html, /name="link-login" value="\$\(link-login-only-esc\)"/);
   assert.match(html, /name="routerId" value="router-id"/);
   assert.match(html, /action="https:\/\/tenvik\.co\.ke\/hotspot\/demo"/);
 });
