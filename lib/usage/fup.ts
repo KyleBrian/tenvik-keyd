@@ -376,8 +376,72 @@ export function evaluateFup(input: {
  * match, so the id is only stripped of the `0x` prefix RouterOS adds and
  * lower-cased — never truncated.
  */
-export function coaSessionId(sessionId: string): string {
-  return sessionId.trim().replace(/^0x/i, "").toLowerCase();
+export function coaSessionId(
+  sessionId: string,
+  vendor: RadiusVendor = "mikrotik",
+): string {
+  const trimmed = sessionId.trim();
+  // RouterOS prepends 0x and emits hex session ids in mixed case. Preserve
+  // other NAS vendors' identifiers exactly; their session IDs are opaque.
+  return vendor === "mikrotik"
+    ? trimmed.replace(/^0x/i, "").toLowerCase()
+    : trimmed;
+}
+
+/**
+ * Select sessions that need a CoA after the last successful application.
+ *
+ * The stored attributes are subscription-level, while RADIUS can have more
+ * than one live session for a username. A session that started after the
+ * last successful CoA has not necessarily received that change.
+ */
+export function sessionsNeedingCoa<T extends { startTime: Date }>(
+  sessions: readonly T[],
+  input: { alreadyApplied: boolean; appliedAt: Date | null },
+): T[] {
+  if (!input.alreadyApplied || !input.appliedAt) return [...sessions];
+  const appliedAt = input.appliedAt.getTime();
+  return sessions.filter((session) => session.startTime.getTime() >= appliedAt);
+}
+
+/**
+ * Build a CoA that restores the plan's mutable attributes.
+ *
+ * MikroTik's Total-Limit attributes are Access-Accept limits, not mutable
+ * CoA attributes. They remain in the RADIUS reply for the next login; a
+ * change to the hard quota requires re-authentication rather than sending
+ * unsupported attributes in a CoA packet.
+ */
+export function coaRestoreFromPlan(params: {
+  username: string;
+  sessionId: string;
+  vendor: RadiusVendor;
+  planAttributes: RadiusAttribute[];
+}): CoaThrottle | null {
+  const sessionId = coaSessionId(params.sessionId, params.vendor);
+  if (!sessionId) return null;
+
+  const mutableAttributes =
+    params.vendor === "mikrotik"
+      ? params.planAttributes.filter((item) =>
+          ["Mikrotik-Group", "Mikrotik-Rate-Limit", "Port-Limit"].includes(
+            item.attribute,
+          ),
+        )
+      : params.planAttributes;
+
+  if (mutableAttributes.length === 0) return null;
+
+  return {
+    username: params.username,
+    sessionId,
+    attributes: [
+      { attribute: "Acct-Session-Id", value: sessionId },
+      ...mutableAttributes,
+    ],
+    throttleKbps: 0,
+    reason: "Fair-use allowance reset; restoring the subscription plan rate.",
+  };
 }
 
 /**
@@ -414,7 +478,7 @@ export function buildCoaThrottle(params: {
 
   if (decision.action !== "throttle") return null;
 
-  const sessionId = coaSessionId(params.sessionId);
+  const sessionId = coaSessionId(params.sessionId, params.vendor ?? "mikrotik");
   if (!sessionId) return null;
 
   return {
@@ -439,10 +503,11 @@ export function coaThrottleFromDecision(params: {
   username: string;
   sessionId: string;
   decision: FupDecision;
+  vendor?: RadiusVendor;
 }): CoaThrottle | null {
   if (params.decision.action !== "throttle") return null;
 
-  const sessionId = coaSessionId(params.sessionId);
+  const sessionId = coaSessionId(params.sessionId, params.vendor ?? "mikrotik");
   if (!sessionId) return null;
 
   return {
