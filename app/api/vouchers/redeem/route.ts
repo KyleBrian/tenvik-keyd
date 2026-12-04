@@ -128,13 +128,13 @@ export async function POST(req: Request) {
       select: { status: true, expiresAt: true },
     });
     if (!currentVoucher) {
-      return { error: "that voucher is no longer available" };
+      return { kind: "error" as const, error: "that voucher is no longer available" };
     }
     if (currentVoucher.status !== "unused") {
-      return { error: `that voucher has already been ${currentVoucher.status}` };
+      return { kind: "error" as const, error: `that voucher has already been ${currentVoucher.status}` };
     }
     if (currentVoucher.expiresAt.getTime() < now.getTime()) {
-      return { error: "that voucher has expired" };
+      return { kind: "error" as const, error: "that voucher has expired" };
     }
 
     const existing = await tx.customer.findFirst({
@@ -147,7 +147,7 @@ export async function POST(req: Request) {
       },
     });
     if (existing) {
-      return { error: "that voucher has already been redeemed" };
+      return { kind: "error" as const, error: "that voucher has already been redeemed" };
     }
 
     const customer = await tx.customer.create({
@@ -205,15 +205,15 @@ export async function POST(req: Request) {
       },
     });
 
-    return { subscription, customer };
+    return { kind: "success" as const, subscription, customer };
   }).catch((error: unknown) => {
     if (isPrismaUniqueConstraintError(error)) {
-      return { error: "this voucher was redeemed concurrently; refresh its status before retrying" };
+      return { kind: "error" as const, error: "this voucher was redeemed concurrently; refresh its status before retrying" };
     }
     throw error;
   });
 
-  if ("error" in result && result.error) {
+  if (result.kind === "error") {
     return json({ error: result.error }, { status: 409 });
   }
 
@@ -291,7 +291,7 @@ export async function POST(req: Request) {
 
   return json({
     ok: true,
-    subscriptionId: result.subscription!.id,
+    subscriptionId: result.subscription.id,
     radiusUsername,
     // Returned once. There is nowhere else to read it from.
     radiusPassword: password,
