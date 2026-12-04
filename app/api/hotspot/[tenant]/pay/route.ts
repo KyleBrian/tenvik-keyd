@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
@@ -7,6 +8,7 @@ import { resolveHotspotTenant, resolveHotspotRouterSelection } from "@/lib/hotsp
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
+import { hotspotPurchaseRadiusUsername } from "@/lib/radius/username";
 import {
   DarajaStkPushError,
   stkPush,
@@ -177,13 +179,16 @@ export async function POST(
 
     const now = new Date();
     const expiry = hotspotAccessPeriod(now, plan.validityDays).end;
-    const username = `hs${phone.replace(/\D/g, "").slice(-9)}`;
+    const subscriptionId = randomUUID();
+    const username = hotspotPurchaseRadiusUsername(phone, subscriptionId);
     const password = generateRadiusPassword();
 
     // Pending: the service exists in the books but is not switched on
-    // until the money arrives.
+    // until the money arrives. The pre-generated ID also gives this
+    // purchase its own stable RADIUS username, even on repeat phone buys.
     const subscription = await tx.subscription.create({
       data: {
+        id: subscriptionId,
         tenantId: tenant.id,
         customerId: customer.id,
         planId: plan.id,
