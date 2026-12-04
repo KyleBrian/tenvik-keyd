@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import type { StkCallbackBody } from "@/lib/payments/daraja";
 import { handleStkCallback } from "@/lib/payments/settle";
-import { getPrisma } from "@/lib/db";
+import { getPrisma, setTenantContext } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import { normalisePhone } from "@/lib/phone";
 import { selectUniqueStkIntentCandidate } from "@/lib/payments/stk-callback";
@@ -45,15 +45,28 @@ export async function POST(req: Request) {
  * must identify exactly one recent, still-open intent. Phone alone is never
  * enough, and ambiguous candidates are left for reconciliation.
  */
+type StkIntentResolution = {
+  id: string;
+  tenantId: string;
+  needsCheckoutLink: boolean;
+};
+
+/**
+ * Resolve the intent by provider checkout id. When the callback wins the race
+ * against the STK HTTP response, use phone + amount to find exactly one
+ * recent open intent. The cross-tenant lookup returns only an intent id and
+ * tenant id; all tenant-owned reads and writes happen after setTenantContext.
+ */
 async function findIntentForCallback(
   prisma: Prisma.TransactionClient,
   body: StkCallbackBody,
-) {
+): Promise<StkIntentResolution | null> {
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
   const exact = await prisma.paymentIntent.findUnique({
     where: { checkoutRequestId },
+    select: { id: true, tenantId: true },
   });
-  if (exact) return exact;
+  if (exact) return { ...exact, needsCheckoutLink: false };
 
   const items = body.stkCallback.CallbackMetadata?.Item ?? [];
   const phoneValue = items.find((item) => item.Name === "PhoneNumber")?.Value;
@@ -77,30 +90,19 @@ async function findIntentForCallback(
     },
     select: {
       id: true,
+      tenantId: true,
       amountMinor: true,
     },
   });
 
   const candidate = selectUniqueStkIntentCandidate(candidates, amount);
   if (!candidate) return null;
-  try {
-    await prisma.paymentIntent.updateMany({
-      where: {
-        id: candidate.id,
-        checkoutRequestId: null,
-        status: { in: ["initiated", "pending", "unknown"] },
-      },
-      data: { checkoutRequestId },
-    });
-  } catch (error) {
-    // A competing callback or the original request may have linked this id.
-    // The exact lookup below decides whether it now belongs to this intent.
-    if ((error as { code?: string }).code !== "P2002") throw error;
-  }
 
-  return prisma.paymentIntent.findUnique({
-    where: { checkoutRequestId },
-  });
+  return {
+    id: candidate.id,
+    tenantId: candidate.tenantId,
+    needsCheckoutLink: true,
+  };
 }
 
 async function processCallback(body: StkCallbackBody) {
@@ -108,10 +110,34 @@ async function processCallback(body: StkCallbackBody) {
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
 
   const processed = await prisma.$transaction(async (tx) => {
-    const intent = await findIntentForCallback(tx, body);
+    const resolution = await findIntentForCallback(tx, body);
 
-    if (!intent) {
+    if (!resolution) {
       console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);
+      return { outcome: null, settledIntent: null };
+    }
+
+    // Resolve the one cross-tenant key first, then switch into the owning
+    // tenant's forced-RLS context before reading or changing business data.
+    await setTenantContext(tx, resolution.tenantId);
+
+    if (resolution.needsCheckoutLink) {
+      await tx.paymentIntent.updateMany({
+        where: {
+          id: resolution.id,
+          tenantId: resolution.tenantId,
+          checkoutRequestId: null,
+          status: { in: ["initiated", "pending", "unknown"] },
+        },
+        data: { checkoutRequestId },
+      });
+    }
+
+    const intent = await tx.paymentIntent.findFirst({
+      where: { id: resolution.id, tenantId: resolution.tenantId },
+    });
+    if (!intent || intent.checkoutRequestId !== checkoutRequestId) {
+      console.warn(`[stk] checkout id ${checkoutRequestId} could not be linked to its resolved intent`);
       return { outcome: null, settledIntent: null };
     }
 
@@ -126,7 +152,7 @@ async function processCallback(body: StkCallbackBody) {
         },
         async transitionIntent(id, from, to, extra) {
           const res = await tx.paymentIntent.updateMany({
-            where: { id, status: { in: from } },
+            where: { id, tenantId: resolution.tenantId, status: { in: from } },
             data: {
               status: to,
               ...(extra?.mpesaReceiptNumber !== undefined && {
@@ -169,7 +195,7 @@ async function processCallback(body: StkCallbackBody) {
           await tx.jobQueue.createMany({
             data: [{
               id: crypto.randomUUID(),
-              tenantId: intent.tenantId,
+              tenantId: resolution.tenantId,
               kind,
               payload: payload as Prisma.InputJsonValue,
               idempotencyKey: key,
