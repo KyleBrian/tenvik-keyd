@@ -1402,17 +1402,17 @@ async function readAppliedAttributes(
   appliedAt: Date;
 } | null> {
   return withTenant(tenantId, async (tx) => {
-    const provision = await tx.radiusProvision.findUnique({
-      where: { subscriptionId },
+    const state = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       select: { attributes: true, appliedAt: true },
     });
 
-    if (!provision || !provision.appliedAt) return null;
-    if (!Array.isArray(provision.attributes)) return null;
+    if (!state || !state.appliedAt) return null;
+    if (!Array.isArray(state.attributes)) return null;
 
     return {
-      attributes: provision.attributes as Array<{ attribute: string; value: string }>,
-      appliedAt: provision.appliedAt,
+      attributes: state.attributes as Array<{ attribute: string; value: string }>,
+      appliedAt: state.appliedAt,
     };
   });
 }
@@ -1425,8 +1425,8 @@ async function recordThrottle(
   appliedAt: Date,
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    const existing = await tx.radiusProvision.findUnique({
-      where: { subscriptionId },
+    const existing = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       select: { state: true, lastError: true },
     });
     const recoveredFastTrack =
@@ -1436,45 +1436,42 @@ async function recordThrottle(
       ? clearFastTrackDegradation(existing?.lastError)
       : existing?.lastError ?? null;
 
-    await tx.radiusProvision.upsert({
-      where: { subscriptionId },
+    await tx.fairUseEnforcementState.upsert({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       create: {
         tenantId,
         subscriptionId,
         attributes,
-        state: "applied",
+        state: remainingError ? "degraded" : "applied",
         appliedAt,
+        lastError: remainingError,
       },
       update: {
         attributes,
         appliedAt,
-        ...(recoveredFastTrack
-          ? {
-              state: remainingError ? "degraded" : "applied",
-              lastError: remainingError,
-            }
-          : {}),
+        state: remainingError ? "degraded" : "applied",
+        lastError: remainingError,
       },
     });
   });
 }
 
-/** Mark a local fair-use throttle as degraded when RouterOS bypasses queues. */
+/** Record a local fair-use throttle as degraded when RouterOS bypasses queues. */
 async function recordThrottleFailure(
   tenantId: string,
   subscriptionId: string,
   reason: string,
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    const existing = await tx.radiusProvision.findUnique({
-      where: { subscriptionId },
+    const existing = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       select: { state: true, lastError: true },
     });
     const state = existing?.state === "failed" ? "failed" : "degraded";
     const detail = "Fair-use degraded: FastTrack is enabled. " + reason;
 
-    await tx.radiusProvision.upsert({
-      where: { subscriptionId },
+    await tx.fairUseEnforcementState.upsert({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       create: {
         tenantId,
         subscriptionId,
@@ -1485,11 +1482,7 @@ async function recordThrottleFailure(
         attempts: 1,
       },
       update: {
-        // This reports a queue-enforcement limitation, not a RADIUS change.
-        // Preserve the last known provisioning attributes.
         state,
-        // Keep the timestamp of the last successful enforcement attempt.
-        // The degraded state separately communicates that FastTrack bypasses it.
         lastError: mergeFastTrackDegradation(existing?.lastError, detail),
         attempts: { increment: 1 },
       },
