@@ -9,7 +9,7 @@ Each release identifies its platform and version. The release notes explain whic
 | **Android App Bundle** (`.aab`) | Google Play distribution. It is not the normal file for direct installation. |
 | **Windows installer** (`.exe`) | Windows desktop installation. The installer may be unsigned if the release signing certificate is not configured. |
 | **Linux AppImage** (`.AppImage`) | Linux desktop installation. |
-| **macOS DMG / ZIP** (`.dmg` / `.zip`) | Universal Intel and Apple Silicon packages. They are currently unsigned and not notarized; Gatekeeper may warn or block first launch. |
+| **macOS DMG / ZIP** (`.dmg` / `.zip`) | Universal Intel and Apple Silicon packages. They are currently unsigned and not notarized; Gatekeeper may warn or block first launch. macOS automatic updates are disabled. |
 
 Only assets actually attached to a published Release are official downloads. An Actions build artifact is a temporary CI download and is not a public product release.
 
