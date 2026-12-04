@@ -1719,7 +1719,7 @@ model FairUseEnforcementState {
   subscription   Subscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Cascade)
 
   @@id([tenantId, subscriptionId])
-  @@index([tenantId, state])
+  @@index([tenantId, state], map: "fair_use_enforcement_states_tenant_state_idx")
   @@map("fair_use_enforcement_states")
 }
 
