@@ -35,7 +35,7 @@ const Body = z.object({
   batchName: z.string().trim().min(1).max(80).optional(),
   nasDeviceId: z.string().uuid().optional(),
   quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
-  priceMinor: z.string().optional(),
+  priceMinor: z.string().regex(/^\d{1,18}$/, "enter a valid non-negative price in minor units").optional(),
   validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]), // code expiry, not service duration
   accessType: z.enum(["hotspot", "pppoe"]).default("hotspot"),
 });
@@ -81,6 +81,14 @@ export async function POST(req: Request) {
   if (!plan.isActive) {
     return json(
       { error: "that plan is switched off, so it cannot be sold" },
+      { status: 400 },
+    );
+  }
+
+  const expectedAccessType = plan.isHotspot ? "hotspot" : "pppoe";
+  if (input.accessType !== expectedAccessType) {
+    return json(
+      { error: `that plan can only be sold as ${expectedAccessType}` },
       { status: 400 },
     );
   }
