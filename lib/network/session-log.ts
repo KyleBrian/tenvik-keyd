@@ -64,37 +64,35 @@ export function sessionSubscriberIdMap(
 
 /** RouterOS uptime strings: "1w3d4h5m6s", "3d4h5m6s", "45s". */
 export function parseRouterOsUptime(value: string | undefined): bigint {
-  if (!value) return 0n;
-  const match = /^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(
-    value.trim(),
+  const raw = value?.trim() ?? "";
+  const match = /^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(raw);
+  if (!match || !match.slice(1).some(Boolean)) {
+    throw new Error("RouterOS session response is missing a valid uptime value");
+  }
+
+  const [, weeks, days, hours, minutes, seconds] = match;
+  return (
+    BigInt(weeks ?? "0") * 604800n +
+    BigInt(days ?? "0") * 86400n +
+    BigInt(hours ?? "0") * 3600n +
+    BigInt(minutes ?? "0") * 60n +
+    BigInt(seconds ?? "0")
   );
-  if (!match) return 0n;
-  const [, w, d, h, m, s] = match;
-  const total =
-    Number(w ?? 0) * 604800 +
-    Number(d ?? 0) * 86400 +
-    Number(h ?? 0) * 3600 +
-    Number(m ?? 0) * 60 +
-    Number(s ?? 0);
-  return BigInt(total);
 }
 
 /** RouterOS reports traffic as "in/out" in one field. */
 export function parseRouterOsBytes(
   value: string | undefined,
 ): { bytesIn: bigint; bytesOut: bigint } {
-  if (!value) return { bytesIn: 0n, bytesOut: 0n };
-  const [rawIn, rawOut] = value.split("/");
-  const toBigInt = (raw: string | undefined) => {
-    const cleaned = (raw ?? "").trim();
-    if (!/^\d+$/.test(cleaned)) return 0n;
-    try {
-      return BigInt(cleaned);
-    } catch {
-      return 0n;
-    }
+  const parts = value?.split("/") ?? [];
+  if (parts.length !== 2 || !parts.every((part) => /^\d+$/.test(part.trim()))) {
+    throw new Error("RouterOS session response is missing a valid bytes-in/bytes-out pair");
+  }
+
+  return {
+    bytesIn: BigInt(parts[0]!.trim()),
+    bytesOut: BigInt(parts[1]!.trim()),
   };
-  return { bytesIn: toBigInt(rawIn), bytesOut: toBigInt(rawOut) };
 }
 
 /** Normalise a MAC to upper-case colon form, or null if it is not one. */
@@ -125,39 +123,50 @@ export function normaliseRouterOsSessions(
     const mac =
       normaliseMac(row["caller-id"]) ?? normaliseMac(row["mac-address"]);
 
-    // Hotspot reports the two counters separately; PPPoE reports a pair.
-    const pair = parseRouterOsBytes(row["bytes"]);
-    const parseCounter = (raw: string | undefined): bigint => {
-      const cleaned = (raw ?? "").trim();
-      if (!/^\d+$/.test(cleaned)) return 0n;
-      try {
-        return BigInt(cleaned);
-      } catch {
-        return 0n;
+    // Hotspot may expose separate counters instead of the PPPoE pair.
+    // Do not require the combined field when both separate fields are present.
+    const hasSeparateHotspotCounters =
+      kind === "hotspot" &&
+      (row["bytes-in"] !== undefined || row["bytes-out"] !== undefined);
+    const pair = hasSeparateHotspotCounters
+      ? null
+      : parseRouterOsBytes(row["bytes"]);
+    const parseCounter = (raw: string | undefined, field: string): bigint => {
+      const cleaned = raw?.trim() ?? "";
+      if (!/^\d+$/.test(cleaned)) {
+        throw new Error(`RouterOS session response is missing a valid ${field} counter`);
       }
+      return BigInt(cleaned);
     };
-    const bytesIn =
-      kind === "hotspot" && row["bytes-in"] !== undefined
-        ? parseCounter(row["bytes-in"])
-        : pair.bytesIn;
-    const bytesOut =
-      kind === "hotspot" && row["bytes-out"] !== undefined
-        ? parseCounter(row["bytes-out"])
-        : pair.bytesOut;
+    const bytesIn = hasSeparateHotspotCounters
+      ? parseCounter(row["bytes-in"], "bytes-in")
+      : pair!.bytesIn;
+    const bytesOut = hasSeparateHotspotCounters
+      ? parseCounter(row["bytes-out"], "bytes-out")
+      : pair!.bytesOut;
+    const username = row["name"] ?? row["user"] ?? null;
+    const sessionKey = row[".id"] ?? row["acct-session-id"] ?? null;
+    if (!username || !sessionKey) {
+      throw new Error("RouterOS session response is missing a username or stable session id");
+    }
+    const secondsNumber = Number(seconds);
+    if (!Number.isSafeInteger(secondsNumber)) {
+      throw new Error("RouterOS session uptime is outside the supported range");
+    }
 
     return {
       accessType: kind,
-      username: row["name"] ?? row["user"] ?? null,
+      username,
       macAddress: mac,
       ipAddress: row["address"] ?? row["framed-ip-address"] ?? null,
-      sessionKey: row[".id"] ?? row["acct-session-id"] ?? null,
+      sessionKey,
       bytesIn,
       bytesOut,
       seconds,
       // RouterOS gives uptime, not a start timestamp, so the start is
       // derived. It is accurate to the second, which is what the operator
       // needs, and it is corrected when the session is closed.
-      startedAt: new Date(now.getTime() - Number(seconds) * 1000),
+      startedAt: new Date(now.getTime() - secondsNumber * 1000),
     };
   });
 }
