@@ -786,7 +786,7 @@ export async function redeemVoucherAccess(options: {
 
     const legacyVouchers = await tx.voucher.findMany({
       where: { tenantId, codeEncrypted: null },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     return legacyVouchers.find(
       (voucher) => normaliseVoucherCode(voucher.code) === normalised,
