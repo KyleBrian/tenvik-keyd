@@ -1099,15 +1099,14 @@ async function enforceLocalAuthFairUse(
         const localAttributes = [
           { attribute: "Tenvik-Local-Queue", value: String(decision.throttleKbps) },
         ];
-        const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
-        if (!recordedAttributes || !sameAttributes(recordedAttributes.attributes, localAttributes)) {
-          await recordThrottle(
-            ctx.tenantId,
-            subscription.id,
-            localAttributes,
-            new Date(),
-          );
-        }
+        // Record every successful pass so a previous FastTrack degradation
+        // is cleared as soon as the queue is enforceable again.
+        await recordThrottle(
+          ctx.tenantId,
+          subscription.id,
+          localAttributes,
+          new Date(),
+        );
       } catch (error) {
         problems.push(
           `${subscription.radiusUsername}: could not record the applied local throttle (${message(error)})`,
@@ -1117,7 +1116,11 @@ async function enforceLocalAuthFairUse(
     } else if ((!exceeded || liveSessions.length === 0) && writesSucceeded && routersChecked > 0) {
       try {
         const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
-        if (recordedAttributes?.attributes.some((item) => item.attribute === "Tenvik-Local-Queue")) {
+        if (
+          recordedAttributes?.attributes.some((item) => item.attribute === "Tenvik-Local-Queue") ||
+          (recordedAttributes?.state === "degraded" &&
+            hasFastTrackDegradation(recordedAttributes.lastError))
+        ) {
           await recordThrottle(
             ctx.tenantId,
             subscription.id,
@@ -1399,20 +1402,24 @@ async function readAppliedAttributes(
   subscriptionId: string,
 ): Promise<{
   attributes: Array<{ attribute: string; value: string }>;
-  appliedAt: Date;
+  appliedAt: Date | null;
+  state: string;
+  lastError: string | null;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const state = await tx.fairUseEnforcementState.findUnique({
       where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
-      select: { attributes: true, appliedAt: true },
+      select: { attributes: true, appliedAt: true, state: true, lastError: true },
     });
 
-    if (!state || !state.appliedAt) return null;
+    if (!state) return null;
     if (!Array.isArray(state.attributes)) return null;
 
     return {
       attributes: state.attributes as Array<{ attribute: string; value: string }>,
       appliedAt: state.appliedAt,
+      state: state.state,
+      lastError: state.lastError,
     };
   });
 }
