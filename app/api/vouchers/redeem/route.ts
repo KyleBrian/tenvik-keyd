@@ -212,7 +212,7 @@ export async function POST(req: Request) {
     throw error;
   });
 
-  if ("error" in result && result.error) {
+  if (!("subscription" in result)) {
     return json({ error: result.error }, { status: 409 });
   }
 
