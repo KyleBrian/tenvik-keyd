@@ -17,7 +17,7 @@ permissions:
 
 # Desktop builds must use the canonical Tenvik production deployment.
 env:
-  TENVIK_APP_URL: https://tenvik.co.ke
+  TENVIK_APP_URL: https://tenvik-keyd.vercel.app
 
 concurrency:
   group: desktop-release-${{ github.ref }}
