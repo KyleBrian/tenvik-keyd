@@ -85,15 +85,18 @@ export async function POST(
   if (!job) return json({ error: "No such job." }, { status: 404 });
 
   if (action === "requeue") {
-    // Put it back with a clean slate.
-    //
-    // The attempt counter goes to zero because the counter answers "how
-    // many times has this been tried", and a re-queued job is a new try of
-    // the same work — the history of the failed attempts is in the audit
-    // log, not in a counter that the next failure would overwrite.
+    if (job.status !== "failed") {
+      return json(
+        { error: "Only failed jobs can be requeued. Pending jobs are already queued; running jobs must finish or lose their lease." },
+        { status: 409 },
+      );
+    }
+
+    // Put it back with a clean slate. The update is conditional so a
+    // concurrent state change cannot overwrite a new worker lease.
     const requeued = await withTenant(tenantId, async (tx) => {
-      const updated = await tx.jobQueue.update({
-        where: { id: job.id },
+      const changed = await tx.jobQueue.updateMany({
+        where: { id: job.id, tenantId, status: "failed" },
         data: {
           status: "pending",
           attempts: 0,
@@ -102,8 +105,14 @@ export async function POST(
           lockToken: null,
           lastError: null,
         },
+      });
+      if (changed.count !== 1) return null;
+
+      const updated = await tx.jobQueue.findFirst({
+        where: { id: job.id, tenantId },
         select: { id: true, kind: true, status: true, runAt: true },
       });
+      if (!updated) return null;
 
       await writeAudit(tx, actor, "job.requeued", "job_queue", job.id, {
         before: { status: job.status, attempts: job.attempts, lastError: job.lastError },
@@ -112,6 +121,13 @@ export async function POST(
 
       return updated;
     });
+
+    if (!requeued) {
+      return json(
+        { error: "The job changed state before it could be requeued. Refresh and try again." },
+        { status: 409 },
+      );
+    }
 
     return json({
       ok: true,
