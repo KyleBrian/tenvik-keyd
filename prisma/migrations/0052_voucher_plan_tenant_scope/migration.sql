@@ -35,10 +35,10 @@ $voucher_plan_scope_preflight$;
 -- Prisma relation and the database both express the same composite scope.
 DO $voucher_plan_fk_cleanup$
 DECLARE
-  constraint_name text;
+  foreign_key record;
 BEGIN
-  FOR constraint_name IN
-    SELECT conname
+  FOR foreign_key IN
+    SELECT conrelid::regclass AS table_name, conname
       FROM pg_constraint
      WHERE contype = 'f'
        AND confrelid = 'public.plans'::regclass
@@ -48,12 +48,11 @@ BEGIN
        )
        AND cardinality(conkey) = 1
   LOOP
-    IF (SELECT conrelid = 'public.vouchers'::regclass
-          FROM pg_constraint WHERE conname = constraint_name) THEN
-      EXECUTE format('ALTER TABLE public.vouchers DROP CONSTRAINT %I', constraint_name);
-    ELSE
-      EXECUTE format('ALTER TABLE public.voucher_batches DROP CONSTRAINT %I', constraint_name);
-    END IF;
+    EXECUTE format(
+      'ALTER TABLE %s DROP CONSTRAINT %I',
+      foreign_key.table_name,
+      foreign_key.conname
+    );
   END LOOP;
 END
 $voucher_plan_fk_cleanup$;
