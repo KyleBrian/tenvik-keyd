@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import type { StkCallbackBody } from "@/lib/payments/daraja";
 import { handleStkCallback } from "@/lib/payments/settle";
 import { getPrisma } from "@/lib/db";
@@ -11,9 +12,9 @@ export const dynamic = "force-dynamic";
 /**
  * STK push callback.
  *
- * Respond 200 immediately. Safaricom retries a slow callback, and every retry
- * is a chance to credit the customer twice.
- */
+ * Acknowledge only after the callback event, payment transition and follow-up
+ * jobs have committed together. If processing fails, return a retryable
+ * response; the transaction rolls back so a provider retry can safely run it.
 export async function POST(req: Request) {
   let body: StkCallbackBody;
   try {
@@ -26,11 +27,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "malformed callback" }, { status: 400 });
   }
 
-  void processCallback(body).catch((err) => {
+  try {
+    await processCallback(body);
+    return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
+  } catch (err) {
     console.error("[stk] callback processing failed", err);
-  });
-
-  return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
+    return NextResponse.json(
+      { ResultCode: 1, ResultDesc: "Temporary processing failure" },
+      { status: 500 },
+    );
+  }
 }
 
 /**
@@ -40,7 +46,7 @@ export async function POST(req: Request) {
  * enough, and ambiguous candidates are left for reconciliation.
  */
 async function findIntentForCallback(
-  prisma: ReturnType<typeof getPrisma>,
+  prisma: Prisma.TransactionClient,
   body: StkCallbackBody,
 ) {
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
@@ -100,120 +106,120 @@ async function findIntentForCallback(
 async function processCallback(body: StkCallbackBody) {
   const prisma = getPrisma();
   const checkoutRequestId = body.stkCallback.CheckoutRequestID;
+  let settledIntent: {
+    tenantId: string;
+    id: string;
+    customerId: string;
+    amountMinor: bigint;
+  } | null = null;
 
-  const intent = await findIntentForCallback(prisma, body);
+  const outcome = await prisma.$transaction(async (tx) => {
+    const intent = await findIntentForCallback(tx, body);
 
-  if (!intent) {
-    console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);
-    return;
+    if (!intent) {
+      console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);
+      return null;
+    }
+
+    const result = await handleStkCallback(
+      {
+        async recordEvent(event) {
+          const inserted = await tx.paymentEvent.createMany({
+            data: [event],
+            skipDuplicates: true,
+          });
+          return inserted.count === 1;
+        },
+        async transitionIntent(id, from, to, extra) {
+          const res = await tx.paymentIntent.updateMany({
+            where: { id, status: { in: from } },
+            data: {
+              status: to,
+              ...(extra?.mpesaReceiptNumber !== undefined && {
+                mpesaReceiptNumber: extra.mpesaReceiptNumber,
+              }),
+              ...(extra?.settledAt !== undefined && { settledAt: extra.settledAt }),
+            },
+          });
+          return res.count === 1;
+        },
+        async postLedgerEntry(payment) {
+          await tx.jobQueue.createMany({
+            data: [{
+              id: crypto.randomUUID(),
+              tenantId: payment.tenantId,
+              kind: "post_ledger_entry",
+              payload: {
+                intentId: payment.id,
+                amountMinor: payment.amountMinor.toString(),
+                customerId: payment.customerId,
+              },
+              idempotencyKey: `ledger:${payment.id}`,
+            }],
+            skipDuplicates: true,
+          });
+          settledIntent = {
+            tenantId: payment.tenantId,
+            id: payment.id,
+            customerId: payment.customerId,
+            amountMinor: payment.amountMinor,
+          };
+        },
+        async applyPayment(payment) {
+          await tx.jobQueue.createMany({
+            data: [{
+              id: crypto.randomUUID(),
+              tenantId: payment.tenantId,
+              kind: "apply_payment",
+              payload: { intentId: payment.id },
+              idempotencyKey: `apply:${payment.id}`,
+            }],
+            skipDuplicates: true,
+          });
+        },
+        async enqueue(kind, payload, key) {
+          await tx.jobQueue.createMany({
+            data: [{
+              id: crypto.randomUUID(),
+              tenantId: intent.tenantId,
+              kind,
+              payload: payload as Prisma.InputJsonValue,
+              idempotencyKey: key,
+            }],
+            skipDuplicates: true,
+          });
+        },
+        async releaseService(payment) {
+          await tx.jobQueue.createMany({
+            data: [{
+              id: crypto.randomUUID(),
+              tenantId: payment.tenantId,
+              kind: "release_service",
+              payload: { intentId: payment.id },
+              idempotencyKey: `release:${payment.id}`,
+            }],
+            skipDuplicates: true,
+          });
+        },
+      },
+      body,
+      async () => intent,
+    );
+
+    return result;
+  });
+
+  // Webhook delivery is a notification, not part of settling the money.
+  // Emit it after the payment transaction commits so a webhook failure cannot
+  // roll back a settled payment or strand its ledger/provisioning jobs.
+  if (outcome?.status === "settled" && settledIntent) {
+    await emitEvent(settledIntent.tenantId, "payment.received", {
+      paymentIntentId: settledIntent.id,
+      customerId: settledIntent.customerId,
+      amountMinor: settledIntent.amountMinor.toString(),
+      currency: "KES",
+    });
   }
 
-  await handleStkCallback(
-    {
-      async recordEvent(event) {
-        try {
-          await prisma.paymentEvent.create({ data: event });
-          return true;
-        } catch (e) {
-          if ((e as { code?: string }).code === "P2002") return false;
-          throw e;
-        }
-      },
-      async transitionIntent(id, from, to, extra) {
-        const res = await prisma.paymentIntent.updateMany({
-          where: { id, status: { in: from } },
-          data: {
-            status: to,
-            ...(extra?.mpesaReceiptNumber !== undefined && {
-              mpesaReceiptNumber: extra.mpesaReceiptNumber,
-            }),
-            ...(extra?.settledAt !== undefined && { settledAt: extra.settledAt }),
-          },
-        });
-        return res.count === 1;
-      },
-      async postLedgerEntry(intent) {
-        await prisma.jobQueue.create({
-          data: {
-            id: crypto.randomUUID(),
-            tenantId: intent.tenantId,
-            kind: "post_ledger_entry",
-            payload: {
-              intentId: intent.id,
-              amountMinor: intent.amountMinor.toString(),
-              customerId: intent.customerId,
-            },
-            idempotencyKey: `ledger:${intent.id}`,
-          },
-        });
-        /*
-         * The money has arrived, so tell the operator's endpoints.
-         *
-         * This is the point in the flow where a payment is definitely being
-         * recorded — not merely attempted — which is what makes it the right
-         * trigger for `payment.received`.
-         *
-         * It is deliberately NOT inside a transaction: `emitEvent` opens its
-         * own tenant transaction, and nesting one inside another would run it
-         * on a second connection while this one still holds locks.
-         *
-         * It cannot throw: `emitEvent` catches everything and returns a count.
-         * A webhook that fails must never fail a payment — the money moving is
-         * the fact and the notification is the courtesy. Without this call the
-         * whole webhook feature would exist and never fire, which is the
-         * failure mode this codebase already wrote down once for the job
-         * queue: every handler registered, and nothing enqueued.
-         */
-        await emitEvent(intent.tenantId, "payment.received", {
-          paymentIntentId: intent.id,
-          customerId: intent.customerId,
-          amountMinor: intent.amountMinor.toString(),
-          currency: "KES",
-        });
-      },
-      /**
-       * The money onto the account.
-       *
-       * The ledger says the money is in the bank. This says which bills it
-       * settled and what is left over as credit — the same step the
-       * paybill does, so a customer who pays from the portal and a customer
-       * who pays by paybill end up in the same state.
-       */
-      async applyPayment(intent) {
-        await prisma.jobQueue.create({
-          data: {
-            id: crypto.randomUUID(),
-            tenantId: intent.tenantId,
-            kind: "apply_payment",
-            payload: { intentId: intent.id },
-            idempotencyKey: `apply:${intent.id}`,
-          },
-        });
-      },
-      async enqueue(kind, payload, key) {
-        await prisma.jobQueue.create({
-          data: {
-            id: crypto.randomUUID(),
-            tenantId: intent.tenantId,
-            kind,
-            payload: payload as never,
-            idempotencyKey: key,
-          },
-        });
-      },
-      async releaseService(intent) {
-        await prisma.jobQueue.create({
-          data: {
-            id: crypto.randomUUID(),
-            tenantId: intent.tenantId,
-            kind: "release_service",
-            payload: { intentId: intent.id },
-            idempotencyKey: `release:${intent.id}`,
-          },
-        });
-      },
-    },
-    body,
-    async () => intent,
-  );
+  return outcome;
 }
