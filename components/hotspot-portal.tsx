@@ -1,5 +1,7 @@
 "use client";
 
+import { formatPortalRate } from "@/lib/hotspot/presentation";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /**
@@ -402,7 +404,7 @@ export function HotspotPortal({
       // well as in the browser. Left to the machine, the server writes the
       // expiry in the server's timezone and the browser rewrites it in the
       // reader's — and the two disagree, and React rebuilds the tree.
-      timeZone: "UTC",
+      timeZone: "Africa/Nairobi",
     });
   }, [access]);
 
@@ -889,8 +891,8 @@ function PortalPackageCardContent({
         </p>
       )}
       <p className="mt-2 text-[12px]" style={{ color: detailColor }}>
-        {Math.round(pack.downloadKbps / 1000)} Mbps down ·{" "}
-        {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
+        {formatPortalRate(pack.downloadKbps)} down ·{" "}
+        {formatPortalRate(pack.uploadKbps)} up ·{" "}
         {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
         {Number(pack.dataCapBytes) > 0
           ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use`
