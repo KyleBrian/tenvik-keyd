@@ -190,12 +190,11 @@ export function portalUrlOrNull(tenantSlug: string): string | null {
 }
 
 /**
- * The value the operator puts on the router.
+ * The HTTPS URL embedded in the router-local login.html redirect page.
  *
- * MikroKit redirects the customer's browser to `http-server` and appends
- * "/login" to it, so the platform's own login route has to sit at that
- * path. The value is therefore the portal URL, and the router turns it into
- * `<portal url>/login?dst=...`.
+ * RouterOS serves that local file through html-directory-override; it does
+ * not receive an external portal URL through an /ip/hotspot http-server
+ * property. The legacy function name is retained for existing call sites.
  */
 export function portalHttpServer(tenantSlug: string): string {
   return portalUrl(tenantSlug);
@@ -577,6 +576,7 @@ export async function resolveHotspotTenant(
 export async function resolveHotspotRouterByHost(
   host: string,
   tenantId?: string,
+  requestedRouterId?: string | null,
 ): Promise<{
   id: string;
   tenantId: string;
@@ -606,7 +606,13 @@ export async function resolveHotspotRouterByHost(
     matchesHotspotRouterHost(`http://${cleaned}/login`, device),
   );
 
-  // A hostname shared by two registered routers is not an identity.
+  if (requestedRouterId) {
+    const selected = matches.find((device) => device.id === requestedRouterId);
+    return selected ?? null;
+  }
+
+  // A hostname shared by two registered routers is not an identity unless
+  // the router's own generated login page supplies its registered ID.
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -725,7 +731,7 @@ export function routerLoginUrl(
 
 /** Where the customer was trying to go. */
 export function destination(params: URLSearchParams): string | null {
-  return hotspotDestination(params.get("dst"));
+  return hotspotDestination(params.get("link-orig") ?? params.get("dst"));
 }
 
 /**
