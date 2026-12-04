@@ -150,3 +150,34 @@ test("samples from different sessions and non-increasing timestamps are ignored"
     [],
   );
 });
+test("daily buckets split a multi-day observation interval and conserve integer counters", () => {
+  const result = allocateCounterInterval(
+    sample(new Date("2026-01-31T23:30:00Z"), 0n, 0n, 0n),
+    sample(new Date("2026-02-01T00:30:00Z"), 1001n, 2001n, 61n),
+    [
+      { periodStart: jan, periodEnd: feb },
+      { periodStart: feb, periodEnd: mar },
+    ],
+  );
+
+  assert.equal(result.length, 2);
+  assert.equal(result[0]!.inputOctets, 500n);
+  assert.equal(result[1]!.inputOctets, 501n);
+  assert.equal(result[0]!.outputOctets + result[1]!.outputOctets, 2001n);
+  assert.equal(result[0]!.sessionSeconds + result[1]!.sessionSeconds, 61n);
+  assert.ok(result.every((row) => row.estimated));
+});
+
+test("a session that began before the chart window contributes only its in-window interval share", () => {
+  const result = allocateCounterInterval(
+    sample(new Date("2026-01-31T23:30:00Z"), 0n, 0n, 0n),
+    sample(new Date("2026-02-01T00:30:00Z"), 1000n, 2000n, 60n),
+    [{ periodStart: feb, periodEnd: mar }],
+  );
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0]!.inputOctets, 500n);
+  assert.equal(result[0]!.outputOctets, 1000n);
+  assert.equal(result[0]!.sessionSeconds, 30n);
+  assert.equal(result[0]!.estimated, true);
+});
