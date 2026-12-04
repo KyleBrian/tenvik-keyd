@@ -15,6 +15,7 @@ import {
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 
 /**
  * Redeem a voucher.
@@ -116,6 +117,25 @@ export async function POST(req: Request) {
   const now = new Date();
 
   const result = await withTenant(tenantId, async (tx) => {
+    // Serialize redemptions of the same voucher. The initial lookup above is
+    // intentionally read-only; this lock plus the in-transaction state check
+    // prevents two requests from both creating a subscriber for one code.
+    await tx.$queryRaw`SELECT id FROM public.vouchers
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${found.id}::uuid
+      FOR UPDATE`;
+
+    const currentVoucher = await tx.voucher.findFirst({
+      where: { id: found.id, tenantId },
+      select: { status: true, expiresAt: true },
+    });
+    if (!currentVoucher) return { error: "that voucher is no longer available" };
+    if (currentVoucher.status !== "unused") {
+      return { error: `that voucher has already been ${currentVoucher.status}` };
+    }
+    if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+      return { error: "that voucher has expired" };
+    }
+
     const existing = await tx.customer.findFirst({
       where: {
         tenantId,
@@ -185,6 +205,11 @@ export async function POST(req: Request) {
     });
 
     return { subscription, customer };
+  }).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { error: "this voucher was redeemed concurrently; refresh and check its status" };
+    }
+    throw error;
   });
 
   if ("error" in result && result.error) {
