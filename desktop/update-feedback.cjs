@@ -23,7 +23,7 @@ function friendlyUpdateError(error, fallback) {
     /\b404\b|not found|no such file|does not exist|could not find/.test(message);
 
   if (isMetadataFile && isMissingFile) {
-    return "The stable desktop update metadata was not found. Check that a Windows or Linux desktop release—not an Android release—is marked as the latest GitHub release, then try again.";
+    return "The dedicated desktop update feed was not found. Confirm that the desktop-latest release contains the required latest.yml metadata and try again.";
   }
 
   return raw.trim().slice(0, 500) || fallback;
