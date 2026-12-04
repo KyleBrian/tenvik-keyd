@@ -378,7 +378,11 @@ BEGIN
 END;
 $retention$;
 
+-- OWNER TO requires the new owner to hold CREATE on the function's schema.
+-- public no longer grants CREATE to PUBLIC, so grant it only for the transfer.
+GRANT CREATE ON SCHEMA public TO identity_retention;
 ALTER FUNCTION prepare_identity_deletion(uuid) OWNER TO identity_retention;
+REVOKE CREATE ON SCHEMA public FROM identity_retention;
 REVOKE ALL ON FUNCTION prepare_identity_deletion(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION prepare_identity_deletion(uuid) TO app_user;
 DO $retention_owner_cleanup$
@@ -508,7 +512,9 @@ END;
 $cleanup$;
 
 GRANT login_attempt_retention TO current_user;
+GRANT CREATE ON SCHEMA public TO login_attempt_retention;
 ALTER FUNCTION cleanup_expired_login_attempts() OWNER TO login_attempt_retention;
+REVOKE CREATE ON SCHEMA public FROM login_attempt_retention;
 REVOKE login_attempt_retention FROM current_user;
 REVOKE ALL ON FUNCTION cleanup_expired_login_attempts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cleanup_expired_login_attempts() TO app_user;
