@@ -69,6 +69,9 @@ async function main() {
   if (subscription.status !== "active") {
     throw new Error("The dedicated test subscription must be active before the test starts");
   }
+  if (!subscription.radiusPassword) {
+    throw new Error("The dedicated test subscription must already have a RADIUS password so its original state can be restored");
+  }
 
   const activeSessions = await withTenant(tenantId, (tx) =>
     tx.networkSessionLog.count({
