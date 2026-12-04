@@ -308,7 +308,7 @@ export async function loadTraffic(
       classified AS (
         SELECT
           a.*,
-          coalesce(subscription.access_type, voucher.access_type, 'unknown') AS access_type
+          coalesce(sub.access_type, voucher.access_type, 'unknown') AS access_type
         FROM allocated a
         LEFT JOIN LATERAL (
           SELECT access_type
@@ -316,7 +316,7 @@ export async function loadTraffic(
           WHERE tenant_id = ${tenantId}
             AND radius_username = a.username
           LIMIT 1
-        ) subscription ON true
+        ) sub ON true
         LEFT JOIN LATERAL (
           SELECT access_type
           FROM vouchers
