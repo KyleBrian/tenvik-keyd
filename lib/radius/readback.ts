@@ -40,6 +40,7 @@ import { PrismaClient } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { projectPlanToAttributes, radiusGroupFor } from "@/lib/radius/provisioner";
 import { radiusUsernameFor } from "@/lib/radius/username";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { resolveRadiusTarget, scopedGroupName } from "@/lib/radius/sync";
 
 /** The attribute the password lives under in `radcheck`. */
