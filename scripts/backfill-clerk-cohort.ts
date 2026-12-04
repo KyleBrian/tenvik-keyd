@@ -331,7 +331,7 @@ async function issueClaimTokens() {
 
   const expiresAt = new Date(Date.now() + CLAIM_TOKEN_DAYS * 24 * 60 * 60 * 1000);
   const base =
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik-keyd.vercel.app";
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke";
 
   for (const identity of identities) {
     // One outstanding claim per identity. A second link would only
