@@ -189,24 +189,20 @@ export function vouchersCsv(vouchers: PrintableVoucher[]): string {
 }
 
 /**
- * A CSV cell, with the formula-injection guard.
- *
- * A leading `=`, `+`, `-` or `@` makes a spreadsheet treat the cell as a
- * formula. The plan name is operator-supplied, so it can start with any
- * of those.
+ * Spreadsheet applications may evaluate formula-like cells after removing
+ * CSV quoting. Prefix dangerous values with an apostrophe before escaping;
+ * quoting alone is not a formula-injection defence. Check after leading
+ * whitespace/control characters, including tabs and line breaks.
  */
 export function csvCell(value: string): string {
-  const trimmed = value.replace(/^[\t\r ]+/, "");
+  const formulaCandidate = value.replace(/^[\s\uFEFF\u200B]+/u, "");
+  const safeValue = /^[=+\-@]/u.test(formulaCandidate) ? `'${value}` : value;
 
-  if (/^[=+\-@]/.test(trimmed)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  if (/[",\n\r]/.test(safeValue)) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
 
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-
-  return value;
+  return safeValue;
 }
 
 /**
