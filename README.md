@@ -7,9 +7,9 @@ Each release identifies its platform and version. The release notes explain whic
 |---|---|
 | **Android APK** (`.apk`) | Install directly on an Android phone or tablet. This is the normal Android download. |
 | **Android App Bundle** (`.aab`) | Google Play distribution. It is not the normal file for direct installation. |
-| **Windows installer** (`.exe` / `.msi`) | Windows desktop installation, when published in a desktop release. |
-| **Linux package** (`.AppImage` / `.deb`) | Linux desktop installation, when published in a desktop release. |
-| **macOS installer** (`.dmg` / `.zip`) | Universal Intel and Apple Silicon desktop packages, when published in a desktop release. |
+| **Windows installer** (`.exe`) | Windows desktop installation. The installer may be unsigned if the release signing certificate is not configured. |
+| **Linux AppImage** (`.AppImage`) | Linux desktop installation. |
+| **macOS DMG / ZIP** (`.dmg` / `.zip`) | Universal Intel and Apple Silicon packages. They are currently unsigned and not notarized; Gatekeeper may warn or block first launch. macOS automatic updates are disabled. |
 
 Only assets actually attached to a published Release are official downloads. An Actions build artifact is a temporary CI download and is not a public product release.
 
@@ -290,19 +290,29 @@ Copy `.env.example` to `.env` and fill it in. The core runtime values are:
 | `AUTH0_DOMAIN` | your Auth0 tenant domain, without a protocol prefix |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | the credentials of the Auth0 Regular Web Application |
 | `AUTH0_SECRET` | a separate 32-byte hex secret used to encrypt Auth0 session cookies |
-| `APP_BASE_URL` | the canonical origin of this deployment, such as `https://your-domain.example`; keep it aligned with the Auth0 application settings |
+| `APP_BASE_URL` | the canonical public origin; production uses `https://tenvik.co.ke`. Keep it aligned with the Auth0 application settings |
+| `RESEND_API_KEY` / `MAIL_FROM` | Tenvik-managed transactional email, such as organisation invitations and account email-change confirmations; this is not Auth0's own identity-provider email delivery |
+| `SUPABASE_STORAGE_URL` / `SUPABASE_STORAGE_BUCKET` / `SUPABASE_SERVICE_KEY` | optional server-side object storage; keep the service key server-only |
 
 The ones that turn features on rather than switch them off: `RADIUS_DB_URL`
 for the FreeRADIUS accounting database, `ROUTEROS_USER` and
 `ROUTEROS_PASSWORD` for the routers, `HOTSPOT_SESSION_SECRET` for the
 captive portal, `CRON_SECRET` for the worker, `APP_BACKUP_KEY` for the
 backups, `REDIS_URL` for the shared cache, `ETIMS_ENVIRONMENT`,
-`ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA, `RESEND_API_KEY`,
+`ETIMS_BHF_ID` and `ETIMS_CMC_KEY` for the KRA,
 `MOBILESASA_API_TOKEN`, `MOBILESASA_SENDER_ID`, `MOBILESASA_OTP_SENDER_ID`, `MOBILESASA_DLR_CALLBACK_URL` and `MOBILESASA_WEBHOOK_SECRET` for SMS and delivery reports, plus
 `AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` for WhatsApp, `SUPPORT_EMAIL` and `SUPPORT_PHONE`
 for the address customers are given, `DIAGNOSTIC_TOKEN` for the endpoint
 that says why the database is unreachable, and `PORTAL_DEFAULT_TENANT_SLUG`
 for a deployment that hosts more than one operator.
+
+**Authentication status:** the current operator identity implementation is Auth0.
+Supabase Storage is used for object storage where configured; that does not mean
+Supabase Auth is live. The Supabase Auth migration is tracked in
+[issue #98](https://github.com/KyleBrian/tenvik-keyd/issues/98) and is not
+complete. Keep the Auth0 configuration until sign-in, verification, recovery,
+native login, session revocation and RLS identity mapping have all been migrated
+and accepted.
 
 `APP_BACKUP_KEY` must be different from `APP_ENCRYPTION_KEY` and must be
 stored somewhere else: a backup encrypted with the key that sits beside the
@@ -413,18 +423,35 @@ is enabled" cannot see that the only role that ever connects was exempt.
 
 ## Deployment
 
-**Production deployment is Vercel.** The connected `main` branch
-is the production source. `vercel.json` builds with
-`scripts/vercel-build.mjs`, which applies pending SQL migrations before a
-production build and does not mutate the database during preview builds.
-The application connects to PostgreSQL through `POSTGRES_PRISMA_URL`;
-Supabase-hosted PostgreSQL can provide that database endpoint. CI uses a
-disposable PostgreSQL service and does not deploy or modify production
-infrastructure.
+**The image.** `Dockerfile` is multi-stage: the dependencies are installed
+once in a stage that is thrown away, the Prisma client is generated at build
+time where a failure breaks the build instead of the first request, and the
+runtime stage carries only what it runs. It runs as a non-root user, with
+`tini` reaping the processes Node leaves behind, and its health check is the
+platform's own `/api/health` — a static file answers even when the database
+is down, and an orchestrator that keeps a broken container in the load
+balancer is worse than one that restarts it.
 
-Kubernetes is not part of the supported production path. The repository's
-release and deployment process is centred on Vercel, PostgreSQL and the
-GitHub Actions workflows described below.
+**The migrations run in the container.** The entrypoint applies them before
+the application serves its first request, records what it applied, takes an
+advisory lock so replicas take turns, and refuses to start if a migration
+fails — a container whose schema does not match its code serves errors on
+half its pages, and that is much harder to diagnose than a container that
+will not come up. `SKIP_MIGRATIONS=1` is there for the operator who manages
+the schema themselves.
+
+**Vercel is the production deployment path.** `vercel.json` builds with
+`scripts/vercel-build.mjs`, which applies the pending migrations before a
+production build and never touches the database on a preview build. The
+canonical production origin is `https://tenvik.co.ke`; preview deployments
+remain separate.
+
+**Docker Compose is retained for self-hosted deployments and local
+integration testing.** It runs Postgres, Redis, the web container, the worker
+and nginx on one machine. The worker is separate so long-running jobs do not
+compete with dashboard requests. Kubernetes deployment manifests are not
+maintained.
+
 **Redis is optional.** Without it the platform uses Postgres for the cache
 and the rate limiter's fast path, which is correct and one round trip
 slower.
