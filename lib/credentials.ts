@@ -3,9 +3,9 @@
  *
  * WHY THIS MODULE EXISTS
  *
- * Two separate pieces of work needed the same thing and neither had it: a
- * writer for the M-Pesa Daraja credentials, and a writer for the subscriber
- * credentials that FreeRADIUS needs. Both are "take a secret an operator
+ * Several parts of the platform need the same thing: writers for M-Pesa and
+ * Airtel payment credentials, and writers for the subscriber/network
+ * credentials that FreeRADIUS and RouterOS need. They are all "take a secret an operator
  * typed, encrypt it with APP_ENCRYPTION_KEY, bind it to the tenant and the
  * column, and store it" — and both were blocked on the same missing
  * primitive.
