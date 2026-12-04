@@ -17,6 +17,7 @@
  */
 
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 
 export type RadiusVendor = "mikrotik" | "wISPr" | "cisco";
 
@@ -35,6 +36,42 @@ export interface PlanAttributes {
 export interface RadiusAttribute {
   attribute: string;
   value: string;
+}
+
+/**
+ * The one authoritative projection of a subscription's plan into a NAS reply.
+ * Keep the live writer, provisioning record and read-back verifier on this
+ * same projection so a policy cannot be recorded as applied without being sent.
+ */
+export function projectSubscriptionPlanToAttributes(plan: {
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: bigint;
+  hotspotDataLimitBytes: bigint;
+  radiusVendor: string;
+  radiusGroup: string | null;
+  slug: string;
+  maxDevices: number;
+}, accessType: "hotspot" | "pppoe"): RadiusAttribute[] {
+  const vendor =
+    plan.radiusVendor === "cisco"
+      ? "cisco"
+      : plan.radiusVendor === "wISPr"
+        ? "wISPr"
+        : "mikrotik";
+
+  return projectPlanToAttributes(
+    {
+      downloadKbps: plan.downloadKbps,
+      uploadKbps: plan.uploadKbps,
+      dataCapBytes: plan.dataCapBytes,
+      hotspotDataLimitBytes: plan.hotspotDataLimitBytes,
+      accessType,
+      mikrotikProfile: profileNameFor(plan),
+      maxDevices: plan.maxDevices,
+    },
+    vendor,
+  );
 }
 
 /**
