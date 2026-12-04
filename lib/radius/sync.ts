@@ -34,7 +34,7 @@
 import type { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
-import { projectPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
+import { projectSubscriptionPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
 import {
   radiusUsernameFor,
   tenantPrefix,
@@ -131,21 +131,9 @@ async function recordProvisioningOutcome(
   const inService =
     subscription.status === "active" || subscription.status === "grace";
   const attributes: RadiusAttribute[] = inService
-    ? projectPlanToAttributes(
-        {
-          downloadKbps: subscription.plan.downloadKbps,
-          uploadKbps: subscription.plan.uploadKbps,
-          dataCapBytes: subscription.plan.dataCapBytes,
-          hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
-          accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
-          mikrotikProfile: profileNameFor(subscription.plan),
-          maxDevices: subscription.plan.maxDevices,
-        },
-        subscription.plan.radiusVendor === "cisco"
-          ? "cisco"
-          : subscription.plan.radiusVendor === "wISPr"
-            ? "wISPr"
-            : "mikrotik",
+    ? projectSubscriptionPlanToAttributes(
+        subscription.plan,
+        subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
       )
     : [];
 
@@ -282,21 +270,9 @@ export async function syncSubscriptionToRadius(
     return result;
   }
 
-  const attributes: RadiusAttribute[] = projectPlanToAttributes(
-    {
-      downloadKbps: subscription.plan.downloadKbps,
-      uploadKbps: subscription.plan.uploadKbps,
-      dataCapBytes: subscription.plan.dataCapBytes,
-      hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
-      accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
-      mikrotikProfile: profileNameFor(subscription.plan),
-      maxDevices: subscription.plan.maxDevices,
-    },
-    subscription.plan.radiusVendor === "cisco"
-      ? "cisco"
-      : subscription.plan.radiusVendor === "wISPr"
-        ? "wISPr"
-        : "mikrotik",
+  const attributes: RadiusAttribute[] = projectSubscriptionPlanToAttributes(
+    subscription.plan,
+    subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
   );
 
   const groupName = scopedGroupName(
