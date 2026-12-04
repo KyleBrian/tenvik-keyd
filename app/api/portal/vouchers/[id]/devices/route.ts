@@ -2,7 +2,7 @@ import { z } from "zod";
 import { json } from "@/lib/http";
 import { audit, type AuditContext } from "@/lib/audit";
 import { getPortalSession } from "@/lib/portal/session";
-import { normaliseMacAddress } from "@/lib/portal/devices";
+import { hotspotEntryIdsForDevice, normaliseMacAddress } from "@/lib/portal/devices";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -234,13 +234,29 @@ export async function DELETE(
     });
     try {
       await client.login();
-      const active = await client.activeHotspotUsers();
-      const matches = active.filter(
-        (row) => normaliseMacAddress(String(row["mac-address"] ?? "")) === device.macAddress,
+
+      // Revoke remembered browser/MAC-cookie credentials first. Removing
+      // only the active session would let the same device reconnect
+      // automatically with a still-valid RouterOS cookie.
+      const cookies = await client.command(["/ip/hotspot/cookie/print"]);
+      const cookieIds = hotspotEntryIdsForDevice(
+        cookies,
+        voucher.radiusUsername,
+        device.macAddress,
       );
-      for (const match of matches) {
-        const activeId = match[".id"];
-        if (!activeId) continue;
+      for (const cookieId of cookieIds) {
+        await client.command(["/ip/hotspot/cookie/remove", `=.id=${cookieId}`]);
+      }
+
+      // Match both the voucher username and station MAC. A MAC by itself
+      // must not disconnect a different account using the same station.
+      const active = await client.activeHotspotUsers();
+      const activeIds = hotspotEntryIdsForDevice(
+        active,
+        voucher.radiusUsername,
+        device.macAddress,
+      );
+      for (const activeId of activeIds) {
         await client.command(["/ip/hotspot/active/remove", `=.id=${activeId}`]);
       }
     } catch {
