@@ -53,7 +53,7 @@ test("installs a local RouterOS portal page and configures active hotspot profil
   assert.ok(commands.some((words) =>
     words[0] === "/file/add" &&
     words.some((word) => word.startsWith("=name=flash/tenvik-portal/login.html")) &&
-    words.some((word) => word.includes("$(chap-challenge)")),
+    words.some((word) => word.includes("$(chap-challenge-esc)")),
   ));
   assert.ok(commands.some((words) =>
     words[0] === "/ip/hotspot/profile/set" &&
