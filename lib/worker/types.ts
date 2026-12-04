@@ -15,6 +15,8 @@ export interface JobContext {
   tenantId: string;
   payload: Record<string, unknown>;
   attempts: number;
+  /** Fencing token for the worker lease; absent in direct test contexts. */
+  lockToken?: string;
 }
 
 export interface JobResult {

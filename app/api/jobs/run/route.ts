@@ -60,6 +60,7 @@ import { getJobHandler } from "@/lib/worker/registry";
 import { enqueueRecurringJobs } from "@/lib/worker/recurring";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import type { JobContext } from "@/lib/worker/types";
+import { JOB_LEASE_SECONDS, JOB_MAX_ATTEMPTS } from "@/lib/worker/lease";
 
 /**
  * Importing a handler module registers its handlers.
@@ -182,6 +183,29 @@ export async function POST(request: Request) {
   //
   // So the tenant context is set per job, from the row, and never
   // inherited from the caller. A cron run has no tenant of its own.
+  // A worker that died after claiming must not leave the job running forever.
+  // Exhausted expired leases are terminal; the remaining expired leases are
+  // reclaimed below with a new fencing token.
+  await prisma.$executeRaw`
+    UPDATE job_queue
+    SET status = 'failed',
+        last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts'),
+        locked_until = NULL,
+        lock_token = NULL,
+        updated_at = NOW()
+    WHERE attempts >= ${JOB_MAX_ATTEMPTS}
+      AND (
+        (
+          status = 'running'
+          AND (locked_until IS NULL OR locked_until <= NOW())
+        )
+        OR (
+          status = 'pending'
+          AND run_at <= NOW()
+        )
+      )
+  `;
+
   const claimed = await prisma.$queryRaw<
     Array<{
       id: string;
@@ -189,23 +213,39 @@ export async function POST(request: Request) {
       payload: unknown;
       attempts: number;
       tenant_id: string;
+      lock_token: string;
     }>
   >`
     UPDATE job_queue
     SET status = 'running',
-        locked_until = NOW() + INTERVAL '30 seconds',
+        locked_until = NOW() + (${JOB_LEASE_SECONDS} * INTERVAL '1 second'),
+        lock_token = gen_random_uuid(),
         attempts = attempts + 1,
+        last_error = CASE
+          WHEN status = 'running' THEN 'Previous worker lease expired; retrying'
+          ELSE last_error
+        END,
         updated_at = NOW()
     WHERE id IN (
       SELECT id FROM job_queue
-      WHERE status = 'pending'
-        AND run_at <= NOW()
-        AND (locked_until IS NULL OR locked_until < NOW())
-      ORDER BY run_at
+      WHERE (
+        (
+          status = 'pending'
+          AND run_at <= NOW()
+          AND attempts < ${JOB_MAX_ATTEMPTS}
+          AND (locked_until IS NULL OR locked_until <= NOW())
+        )
+        OR (
+          status = 'running'
+          AND attempts < ${JOB_MAX_ATTEMPTS}
+          AND (locked_until IS NULL OR locked_until <= NOW())
+        )
+      )
+      ORDER BY run_at, created_at
       FOR UPDATE SKIP LOCKED
       LIMIT 10
     )
-    RETURNING id, kind, payload, attempts, tenant_id
+    RETURNING id, kind, payload, attempts, tenant_id, lock_token
   `;
 
   const handled: string[] = [];
@@ -231,12 +271,25 @@ export async function POST(request: Request) {
       const message = `Unknown job kind: ${job.kind}`;
       console.error(`[jobs] ${message} (job ${job.id})`);
 
-      await prisma.jobQueue.update({
-        where: { id: job.id },
-        data: { status: "failed", lastError: message, lockedUntil: null },
+      const marked = await prisma.jobQueue.updateMany({
+        where: {
+          id: job.id,
+          status: "running",
+          lockToken: job.lock_token,
+        },
+        data: {
+          status: "failed",
+          lastError: message,
+          lockedUntil: null,
+          lockToken: null,
+        },
       });
 
-      failed.push(`${job.kind}: ${message}`);
+      failed.push(
+        marked.count === 1
+          ? `${job.kind}: ${message}`
+          : `${job.kind}: worker lease was lost before the unknown job could be marked failed`,
+      );
       continue;
     }
 
@@ -249,6 +302,7 @@ export async function POST(request: Request) {
       tenantId: job.tenant_id,
       payload: (job.payload ?? {}) as Record<string, unknown>,
       attempts: job.attempts,
+      lockToken: job.lock_token,
     };
 
     try {
@@ -260,14 +314,29 @@ export async function POST(request: Request) {
         throw new Error(result.detail ?? `${job.kind} reported a failure`);
       }
 
-      await prisma.jobQueue.update({
-        where: { id: job.id },
-        data: { status: "done", lockedUntil: null },
+      const completed = await prisma.jobQueue.updateMany({
+        where: {
+          id: job.id,
+          status: "running",
+          lockToken: job.lock_token,
+        },
+        data: {
+          status: "done",
+          lockedUntil: null,
+          lockToken: null,
+          lastError: null,
+        },
       });
+      if (completed.count !== 1) {
+        const detail = `${job.kind}: worker lease was lost before completion; another tick may be retrying the job`;
+        console.warn(`[jobs] ${detail} (job ${job.id})`);
+        failed.push(detail);
+        continue;
+      }
       handled.push(job.kind);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const exhausted = job.attempts >= 5;
+      const exhausted = job.attempts >= JOB_MAX_ATTEMPTS;
 
       // The backoff is exponential with a cap, and it is jittered. The
       // jitter matters: without it, every job that failed at the same
@@ -278,17 +347,33 @@ export async function POST(request: Request) {
         2 ** job.attempts * 30 * (0.5 + Math.random()),
       );
 
-      await prisma.jobQueue.update({
-        where: { id: job.id },
+      const retried = await prisma.jobQueue.updateMany({
+        where: {
+          id: job.id,
+          status: "running",
+          lockToken: job.lock_token,
+        },
         data: exhausted
-          ? { status: "failed", lastError: message, lockedUntil: null }
+          ? {
+              status: "failed",
+              lastError: message,
+              lockedUntil: null,
+              lockToken: null,
+            }
           : {
               status: "pending",
               lastError: message,
               runAt: new Date(Date.now() + backoffSeconds * 1000),
               lockedUntil: null,
+              lockToken: null,
             },
       });
+      if (retried.count !== 1) {
+        const detail = `${job.kind}: worker lease was lost while handling the job; another tick may be retrying it`;
+        console.warn(`[jobs] ${detail} (job ${job.id})`);
+        failed.push(detail);
+        continue;
+      }
       failed.push(`${job.kind}: ${message}`);
     }
   }

@@ -25,6 +25,7 @@
  * So a locked job is refused, and the refusal says why.
  */
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { auditContext, writeAudit } from "@/lib/audit";
@@ -33,6 +34,7 @@ import { json } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { getJobHandler } from "@/lib/worker/registry";
 import type { JobContext } from "@/lib/worker/types";
+import { isJobLeaseActive, JOB_LEASE_SECONDS } from "@/lib/worker/lease";
 
 export const dynamic = "force-dynamic";
 
@@ -83,24 +85,34 @@ export async function POST(
   if (!job) return json({ error: "No such job." }, { status: 404 });
 
   if (action === "requeue") {
-    // Put it back with a clean slate.
-    //
-    // The attempt counter goes to zero because the counter answers "how
-    // many times has this been tried", and a re-queued job is a new try of
-    // the same work — the history of the failed attempts is in the audit
-    // log, not in a counter that the next failure would overwrite.
+    if (job.status !== "failed") {
+      return json(
+        { error: "Only failed jobs can be requeued. Pending jobs are already queued; running jobs must finish or lose their lease." },
+        { status: 409 },
+      );
+    }
+
+    // Put it back with a clean slate. The update is conditional so a
+    // concurrent state change cannot overwrite a new worker lease.
     const requeued = await withTenant(tenantId, async (tx) => {
-      const updated = await tx.jobQueue.update({
-        where: { id: job.id },
+      const changed = await tx.jobQueue.updateMany({
+        where: { id: job.id, tenantId, status: "failed" },
         data: {
           status: "pending",
           attempts: 0,
           runAt: new Date(),
           lockedUntil: null,
+          lockToken: null,
           lastError: null,
         },
+      });
+      if (changed.count !== 1) return null;
+
+      const updated = await tx.jobQueue.findFirst({
+        where: { id: job.id, tenantId },
         select: { id: true, kind: true, status: true, runAt: true },
       });
+      if (!updated) return null;
 
       await writeAudit(tx, actor, "job.requeued", "job_queue", job.id, {
         before: { status: job.status, attempts: job.attempts, lastError: job.lastError },
@@ -109,6 +121,13 @@ export async function POST(
 
       return updated;
     });
+
+    if (!requeued) {
+      return json(
+        { error: "The job changed state before it could be requeued. Refresh and try again." },
+        { status: 409 },
+      );
+    }
 
     return json({
       ok: true,
@@ -119,7 +138,9 @@ export async function POST(
     });
   }
 
-  // RUN NOW.
+  // RUN NOW. Claim the row atomically before invoking the handler. A
+  // pending job must not remain visible to the scheduled worker while the
+  // operator is executing it directly.
   if (job.status === "done") {
     return json(
       { error: "That job has already run. Re-queue it if it needs to run again." },
@@ -127,7 +148,8 @@ export async function POST(
     );
   }
 
-  if (job.status === "running" && job.lockedUntil && job.lockedUntil > new Date()) {
+  const now = new Date();
+  if (isJobLeaseActive(job.status, job.lockedUntil, now)) {
     return json(
       {
         error:
@@ -147,6 +169,44 @@ export async function POST(
     );
   }
 
+  const lockToken = randomUUID();
+  const lockedUntil = new Date(now.getTime() + JOB_LEASE_SECONDS * 1000);
+  const claimed = await withTenant(tenantId, (tx) =>
+    tx.jobQueue.updateMany({
+      where: {
+        id: job.id,
+        tenantId,
+        OR: [
+          {
+            status: "pending",
+            OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+          },
+          {
+            status: "failed",
+            OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+          },
+          {
+            status: "running",
+            OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+          },
+        ],
+      },
+      data: {
+        status: "running",
+        attempts: { increment: 1 },
+        lockedUntil,
+        lockToken,
+      },
+    }),
+  );
+
+  if (claimed.count !== 1) {
+    return json(
+      { error: "The job changed state before it could be claimed. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
   const ctx: JobContext = {
     jobId: job.id,
     kind: job.kind,
@@ -156,6 +216,7 @@ export async function POST(
     tenantId: job.tenantId ?? tenantId,
     payload: (job.payload ?? {}) as Record<string, unknown>,
     attempts: job.attempts + 1,
+    lockToken,
   };
 
   let detail: string;
@@ -171,16 +232,28 @@ export async function POST(
   }
 
   const updated = await withTenant(tenantId, async (tx) => {
-    const row = await tx.jobQueue.update({
-      where: { id: job.id },
+    const changed = await tx.jobQueue.updateMany({
+      where: {
+        id: job.id,
+        tenantId,
+        status: "running",
+        lockToken,
+      },
       data: {
         status: ok ? "done" : "failed",
-        attempts: job.attempts + 1,
         lockedUntil: null,
+        lockToken: null,
         lastError: ok ? null : detail,
       },
+    });
+
+    if (changed.count !== 1) return null;
+
+    const row = await tx.jobQueue.findFirst({
+      where: { id: job.id, tenantId },
       select: { id: true, kind: true, status: true, attempts: true },
     });
+    if (!row) return null;
 
     await writeAudit(tx, actor, "job.ran_now", "job_queue", job.id, {
       before: { status: job.status, attempts: job.attempts },
@@ -189,6 +262,16 @@ export async function POST(
 
     return row;
   });
+
+  if (!updated) {
+    return json(
+      {
+        error:
+          "The worker lease expired or was reclaimed while this job was running. Its result was not allowed to overwrite the newer lease.",
+      },
+      { status: 409 },
+    );
+  }
 
   return json({
     ok: updated.status === "done",
