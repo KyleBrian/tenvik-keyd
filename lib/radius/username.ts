@@ -48,6 +48,25 @@ export function tenantPrefix(tenantId: string): string {
 }
 
 /**
+ * A distinct RADIUS identity for each prepaid M-Pesa purchase.
+ *
+ * A phone number identifies the customer, not a subscription. Reusing only
+ * its last nine digits would collide with the tenant-unique subscription
+ * username constraint on every later purchase by that customer.
+ */
+export function hotspotPurchaseRadiusUsername(
+  phone: string,
+  subscriptionId: string,
+): string {
+  const digits = phone.replace(/\D/g, "");
+  const compactId = subscriptionId.replace(/-/g, "").toLowerCase();
+  if (digits.length < 9 || !/^[0-9a-f]{32}$/.test(compactId)) {
+    throw new Error("A valid phone number and subscription ID are required.");
+  }
+  return `hs${digits.slice(-9)}-${compactId}`;
+}
+
+/**
  * Is this tenant's FreeRADIUS database shared with other tenants?
  *
  * A tenant that has set its own database has one to themselves. A tenant
