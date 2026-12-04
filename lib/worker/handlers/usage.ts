@@ -1424,7 +1424,7 @@ async function readAppliedAttributes(
   });
 }
 
-/** Record the rate that was pushed to the NAS. */
+/** Record the fair-use attributes successfully applied to the subscriber. */
 async function recordThrottle(
   tenantId: string,
   subscriptionId: string,
@@ -1442,6 +1442,12 @@ async function recordThrottle(
     const remainingError = recoveredFastTrack
       ? clearFastTrackDegradation(existing?.lastError)
       : existing?.lastError ?? null;
+    const nextState =
+      existing?.state === "failed"
+        ? "failed"
+        : remainingError
+          ? "degraded"
+          : "applied";
 
     await tx.fairUseEnforcementState.upsert({
       where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
@@ -1449,14 +1455,14 @@ async function recordThrottle(
         tenantId,
         subscriptionId,
         attributes,
-        state: remainingError ? "degraded" : "applied",
+        state: nextState,
         appliedAt,
         lastError: remainingError,
       },
       update: {
         attributes,
         appliedAt,
-        state: remainingError ? "degraded" : "applied",
+        state: nextState,
         lastError: remainingError,
       },
     });
