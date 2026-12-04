@@ -1,11 +1,10 @@
 # The whole platform, on one machine.
 #
-# THIS IS THE DEPLOYMENT MOST READERS WILL ACTUALLY RUN
+# OPTIONAL SELF-HOSTED DEPLOYMENT
 #
-# An ISP with two thousand subscribers does not need Kubernetes. It needs
-# one server, a database, and something that keeps running. So this file
-# is the primary deployment, and the Kubernetes manifests are the
-# alternative for somebody who has a cluster already.
+# Vercel is the production deployment target. This Compose stack remains
+# available for local integration testing and operators who explicitly
+# choose to self-host on one machine. No Kubernetes deployment is maintained.
 #
 # WHAT IS IN HERE
 #
