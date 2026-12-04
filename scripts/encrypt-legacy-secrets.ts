@@ -108,7 +108,7 @@ async function encryptInPlace(
   }
 
   const updated = await prisma.$executeRawUnsafe(
-    `UPDATE ${table} SET ${column} = $1 WHERE id = $2::uuid AND ${column} = $3`,
+    `UPDATE ${table} SET ${column} = $1, updated_at = NOW() WHERE id = $2::uuid AND ${column} = $3`,
     encrypted,
     tenantId,
     plaintext,
@@ -253,7 +253,8 @@ async function encryptMpesaInitiatorPasswords(): Promise<{ moved: number; left: 
 
           const updated = await tx.$executeRaw`
             UPDATE tenant_settings
-            SET data = jsonb_set(data, '{initiatorPassword}', to_jsonb(${encrypted}::text), true)
+            SET data = jsonb_set(data, '{initiatorPassword}', to_jsonb(${encrypted}::text), true),
+                updated_at = NOW()
             WHERE tenant_id = ${tenant.id}::uuid
               AND section = 'mpesa'
               AND data->>'initiatorPassword' = ${stored}
