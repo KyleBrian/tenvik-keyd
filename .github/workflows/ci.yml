@@ -43,7 +43,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Include the HotSpot feature branch so stacked review PRs run the same gate.
+    branches: [main, feat/hotspot-policy-limits]
 
 # A new push cancels the run in flight. On a busy repository this is the
 # difference between a queue of stale runs and a queue of current ones.
