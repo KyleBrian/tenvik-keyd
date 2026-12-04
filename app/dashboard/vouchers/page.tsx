@@ -108,6 +108,9 @@ export default async function VouchersPage({
             onlineTimeLimitSeconds: p.onlineTimeLimitSeconds,
             maxDevices: p.maxDevices,
             hotspotDataLimitBytes: p.hotspotDataLimitBytes.toString(),
+            // The client derives voucher access type from the actual plan.
+            // Keep this contract sourced from the tenant-scoped plan record.
+            isHotspot: p.isHotspot,
           }))}
           routers={devices.map((d) => ({ id: d.id, name: d.name }))}
         />
