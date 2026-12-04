@@ -106,6 +106,11 @@ test("portal readiness requires every active server profile to be configured", (
   });
   assert.equal(hotspotPortalProfilesReady(servers, [profile("guest"), profile("staff")]), true);
   assert.equal(hotspotPortalProfilesReady(servers, [profile("guest")]), false);
+  assert.equal(hotspotPortalProfilesReady([...servers, { profile: null }], [profile("guest"), profile("staff")]), false);
+  assert.equal(hotspotPortalProfilesReady(servers, [
+    profile("guest"),
+    { ...profile("staff"), macCookieTimeout: "0s" },
+  ]), false);
   assert.equal(hotspotPortalProfilesReady(servers, [
     profile("guest"),
     { ...profile("staff"), loginBy: "cookie,http-chap" },
