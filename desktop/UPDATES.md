@@ -8,7 +8,7 @@ Tenvik desktop clients use a dedicated generic update feed so Android releases i
 - Mutable desktop update feed: `https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/`
 - Android packages: GitHub releases tagged `android-vMAJOR.MINOR.PATCH`
 
-The packaged Electron client reads `latest.yml`, `latest-linux.yml`, or `latest-mac.yml` from the dedicated `desktop-latest` release. It does not query GitHub's repository-wide latest-release endpoint.
+The Windows and Linux Electron clients read `latest.yml` and `latest-linux.yml` from the dedicated `desktop-latest` release. The feed also carries `latest-mac.yml` for packaging completeness, but macOS automatic updates remain disabled until Developer ID signing and notarization are configured. The client does not query GitHub's repository-wide latest-release endpoint.
 
 ## Publishing
 
