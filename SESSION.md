@@ -2,6 +2,7 @@
 
 **Last reconciled:** 2026-12-04  
 **Repository:** `KyleBrian/tenvik-keyd`  
+**Main commit:** `b8a741da71780892979ff38f2e40897d749db4f8`  
 **Production target:** `https://tenvik.co.ke`
 
 This file is the engineering handover. Verify live GitHub state before relying on release versions, workflow results, PR heads, or deployment status.
@@ -12,6 +13,7 @@ This file is the engineering handover. Verify live GitHub state before relying o
 - Vercel is the production application and deployment target.
 - PostgreSQL/Prisma and versioned SQL migrations are the persistence layer. Tenant isolation and database RLS are release-critical.
 - The current interactive identity provider in the codebase is **Auth0**, which bridges verified identities into Tenvik's own revocable database-backed sessions. A planned move to Supabase Auth is not complete until the application, native login, identity mapping, recovery, and RLS subject model have all been migrated and tested. Do not document Supabase Auth as live prematurely.
+- Supabase Storage is used for object storage where configured; it is not evidence that Supabase Auth is active.
 - Android is a Capacitor application; desktop is an Electron application.
 - MikroTik RouterOS is integrated directly, with FreeRADIUS available for shared RADIUS authentication/accounting.
 - No Kubernetes deployment path is maintained. Vercel is production; Docker Compose remains useful for local integration and optional self-hosting.
@@ -20,18 +22,23 @@ This file is the engineering handover. Verify live GitHub state before relying o
 
 Use `https://tenvik.co.ke` for production defaults, metadata, native shells, offline retry links, scheduled worker calls, and release smoke-test configuration. Vercel preview URLs are deployment previews, not canonical application URLs.
 
-## Release model
+## Verified release state
 
-Android and desktop have independent version tracks:
-
-- Android: `android-vX.Y.Z`, APK and AAB, signature verification, SHA-256 checksums.
-- Desktop: `vX.Y.Z`, Windows NSIS installer, Linux AppImage, universal macOS DMG and ZIP.
-- Desktop package version and `.github/desktop-release.json` must match.
-- Electron updates use the dedicated `desktop-latest` prerelease feed. Never use the repository-wide latest release because Android releases share the repository.
-- macOS packages are currently unsigned and not notarized; macOS automatic updates remain disabled until signing and notarization are configured.
-- Windows Authenticode signing depends on the release certificate secrets.
+- **Android v1.0.5** is published as `android-v1.0.5` with APK, AAB and SHA-256 checksums. It was built from commit `81fa5865fed7e97f9b674c04991af0a944583ee6`, before the canonical-origin reconciliation. Issue [#115](https://github.com/KyleBrian/tenvik-keyd/issues/115) tracks Android v1.0.6 with the corrected origin and a real-device upgrade test.
+- **Desktop v1.0.5** is published as `v1.0.5` with Windows NSIS, Linux AppImage, universal macOS DMG/ZIP and platform checksums.
+- The dedicated **`desktop-latest`** prerelease updater feed is published and contains `latest.yml`, `latest-linux.yml`, `latest-mac.yml` and all desktop packages. The release run that published it is [47307031699](https://github.com/KyleBrian/tenvik-keyd/actions/runs/47307031699).
+- Windows Authenticode signing is not configured, so the installer is unsigned. macOS packages are unsigned and not notarized; macOS automatic updates remain disabled until Developer ID signing and notarization are configured.
+- Main commit `b8a741d` has successful CI, Android release verification, Vercel and Vercel Deployments checks. The production-domain live smoke test is still tracked in [issue #75](https://github.com/KyleBrian/tenvik-keyd/issues/75).
 
 Always inspect actual GitHub Releases and verify the updater alias after publishing. A versioned desktop release alone does not prove that automatic updates are available.
+
+## Active review and acceptance records
+
+- [PR #108](https://github.com/KyleBrian/tenvik-keyd/pull/108) consolidates HotSpot limits, voucher security, customer portal, and RouterOS enforcement. Its head CI and Android verification passed, but it must be refreshed against current main, independently reviewed, and tested against real RouterOS/FreeRADIUS before merge.
+- [Issue #75](https://github.com/KyleBrian/tenvik-keyd/issues/75): both Vercel checks are green for current main; confirm the `tenvik.co.ke` alias and run live landing/auth/dashboard smoke tests.
+- [Issue #76](https://github.com/KyleBrian/tenvik-keyd/issues/76): confirm Android signing fingerprint continuity and real-device upgrade behavior.
+- [Issue #98](https://github.com/KyleBrian/tenvik-keyd/issues/98): complete the Auth0-to-Supabase-Auth migration safely; do not remove Auth0 before sign-in, recovery, native login, session and RLS acceptance.
+- [Issue #110](https://github.com/KyleBrian/tenvik-keyd/issues/110): enforce registered HotSpot devices at authentication time. The current MAC registry is not an authentication allowlist.
 
 ## Engineering guardrails
 
