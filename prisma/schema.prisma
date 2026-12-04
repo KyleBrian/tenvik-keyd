@@ -29,13 +29,11 @@ model Tenant {
   slug   String @unique
   status String @default("active")
 
-  // M-Pesa Daraja credentials. The consumer secret and passkey are never
-  // returned by an endpoint.
-  //
-  // They are NOT encrypted at rest yet: nothing writes them, so an operator
-  // sets them by hand, and there is no code path that could encrypt a value
-  // on the way in. That is a separate piece of work, and until it lands this
-  // comment says so rather than claiming a protection that is not there.
+  // M-Pesa Daraja credentials. The consumer secret and passkey are
+  // encrypted with tenant/field-bound APP_ENCRYPTION_KEY ciphertext on new
+  // writes and are never returned by an endpoint. Legacy plaintext values
+  // remain readable during migration and are flagged in the settings UI
+  // until re-saved or moved by db:encrypt-secrets.
   mpesaEnvironment    String  @default("sandbox") @map("mpesa_environment")
   mpesaShortCode      String? @map("mpesa_short_code")
   mpesaConsumerKey    String? @map("mpesa_consumer_key")
@@ -49,8 +47,9 @@ model Tenant {
   // take their money. The credentials are the OAuth2 client pair Airtel's
   // developer portal issues.
   //
-  // The client secret is never returned by an endpoint, the same as the
-  // M-Pesa consumer secret above.
+  // The client secret is encrypted with tenant/field-bound APP_ENCRYPTION_KEY
+  // ciphertext on new writes and is never returned by an endpoint. Legacy
+  // plaintext values are flagged until re-saved or moved by db:encrypt-secrets.
   airtelEnvironment    String  @default("sandbox") @map("airtel_environment")
   airtelClientId       String? @map("airtel_client_id")
   airtelClientSecret   String? @map("airtel_client_secret")
