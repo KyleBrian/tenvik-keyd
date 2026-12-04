@@ -4,6 +4,7 @@ import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
+import { hotspotPortalProfilesReady } from "@/lib/hotspot/router-binding";
 import { walledGardenHosts } from "@/lib/network/walled-garden";
 import { portalHttpServer } from "@/lib/hotspot/portal";
 
@@ -86,14 +87,10 @@ export async function POST(req: Request) {
     });
     readBack = await client.readHotspotPortal();
 
-    const profilesReady =
-      readBack.profiles.length > 0 &&
-      readBack.profiles.every(
-        (profile) =>
-          Boolean(profile.htmlDirectoryOverride?.endsWith("tenvik-portal")) &&
-          Boolean(profile.loginBy?.split(",").includes("http-chap")) &&
-          profile.addMacCookie === "yes",
-      );
+    const profilesReady = hotspotPortalProfilesReady(
+      readBack.hotspotServers,
+      readBack.profiles,
+    );
     const gardenReady = hosts.every((host) =>
       readBack?.walledGarden.includes(host),
     );
