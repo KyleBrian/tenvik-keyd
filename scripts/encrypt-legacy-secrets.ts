@@ -15,11 +15,11 @@
  *      it encrypted. Migration 0008 drops the old column, so the value has
  *      to be moved first or it is simply gone.
  *
- *   2. The M-Pesa Daraja credentials. `tenants.mpesa_consumer_secret` and
- *      `tenants.mpesa_passkey` are the same columns they always were, but
- *      the values in them were typed straight into the database by an
- *      operator, because until there was a writer there was no other way.
- *      Nothing drops them; they just stop being readable.
+ *   2. The M-Pesa and Airtel tenant credentials. Legacy plaintext values
+ *      in the consumer secret, passkey, client secret and callback secret
+ *      columns are encrypted in place with tenant/field-bound contexts.
+ *   3. The M-Pesa initiator password in the tenant_settings JSON document.
+ *      It is migrated under the tenant's RLS context.
  *
  * THE ORDER MATTERS FOR THE FIRST ONE
  *
@@ -107,11 +107,27 @@ async function encryptInPlace(
     throw new Error("the encrypted value did not read back correctly");
   }
 
-  await prisma.$executeRawUnsafe(
-    `UPDATE ${table} SET ${column} = $1 WHERE id = $2::uuid`,
+  const updated = await prisma.$executeRawUnsafe(
+    `UPDATE ${table} SET ${column} = $1 WHERE id = $2::uuid AND ${column} = $3`,
     encrypted,
     tenantId,
+    plaintext,
   );
+  if (updated !== 1) {
+    throw new Error("the credential row changed during the backfill");
+  }
+
+  const stored = await prisma.$queryRawUnsafe<{ value: string }[]>(
+    `SELECT ${column} AS value FROM ${table} WHERE id = $1::uuid`,
+    tenantId,
+  );
+  if (!stored[0]) throw new Error("the encrypted value could not be read back");
+  const decrypted = decryptSecret(stored[0].value, {
+    context: secretContext(tenantId, column),
+  });
+  if (decrypted !== plaintext) {
+    throw new Error("the stored ciphertext did not decrypt to the original value");
+  }
 }
 
 /**
@@ -120,7 +136,7 @@ async function encryptInPlace(
  * These are per tenant, so the tenant is the row that owns the value and
  * the tenant is also what the ciphertext is bound to.
  */
-async function encryptMpesaCredentials(): Promise<{ moved: number; left: number }> {
+async function encryptTenantPaymentCredentials(): Promise<{ moved: number; left: number }> {
   if (!(await tableExists("tenants"))) {
     console.log("No tenants table. Nothing to move.");
     return { moved: 0, left: 0 };
@@ -129,41 +145,146 @@ async function encryptMpesaCredentials(): Promise<{ moved: number; left: number 
   const targets = [
     { column: "mpesa_consumer_secret", label: "M-Pesa consumer secret" },
     { column: "mpesa_passkey", label: "M-Pesa passkey" },
+    { column: "airtel_client_secret", label: "Airtel client secret" },
+    { column: "airtel_callback_secret", label: "Airtel callback secret" },
   ];
 
   let moved = 0;
   let left = 0;
 
   for (const target of targets) {
-    if (!(await columnExists("tenants", target.column))) {
-      continue;
-    }
+    if (!(await columnExists("tenants", target.column))) continue;
 
-    const tenants = await prisma.$queryRawUnsafe<TenantRow[]>(
-      `SELECT id, slug, name FROM tenants ORDER BY slug`,
+    // Fetch each credential with its own tenant id. Never nest a global
+    // credential query inside a tenant loop: ciphertext is bound to the
+    // row's tenant, not to whichever tenant happens to be in the loop.
+    const rows = await prisma.$queryRawUnsafe<
+      { id: string; slug: string; value: string }[]
+    >(
+      `SELECT id, slug, ${target.column} AS value FROM tenants
+       WHERE ${target.column} IS NOT NULL AND ${target.column} <> ''
+       ORDER BY slug`,
     );
 
-    for (const tenant of tenants) {
-      const rows = await prisma.$queryRawUnsafe<
-        { id: string; value: string }[]
-      >(
-        `SELECT id, ${target.column} AS value FROM tenants
-         WHERE ${target.column} IS NOT NULL AND ${target.column} <> ''`,
-      );
-
-      for (const row of rows) {
-        if (row.value.startsWith("enc:v1:")) continue; // already encrypted
+    for (const row of rows) {
+      const context = secretContext(row.id, target.column);
+      if (row.value.startsWith("enc:v1:")) {
         try {
-          await encryptInPlace("tenants", target.column, tenant.id, row.value);
-          moved += 1;
-          console.log(`  moved  ${tenant.slug} / ${target.label}`);
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : String(err);
-          console.error(`  FAILED ${tenant.slug} / ${target.label} — ${reason}`);
-          left += 1;
+          decryptSecret(row.value, { context });
+        } catch {
+          failures.push(
+            `${row.slug} / ${target.label}: ciphertext is not bound to this tenant and field; restore/re-enter the credential`,
+          );
+          left++;
         }
+        continue;
+      }
+
+      try {
+        await encryptInPlace("tenants", target.column, row.id, row.value);
+        moved++;
+        console.log(`  moved  ${row.slug} / ${target.label}`);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        failures.push(`${row.slug} / ${target.label}: ${reason}`);
+        console.error(`  FAILED ${row.slug} / ${target.label} — ${reason}`);
+        left++;
       }
     }
+  }
+
+  return { moved, left };
+}
+
+/**
+ * Migrate the initiator password stored inside each tenant's M-Pesa settings
+ * JSON document. This field uses the same tenant/field-bound credential
+ * format as the tenant columns, but it must be updated through tenant RLS.
+ */
+async function encryptMpesaInitiatorPasswords(): Promise<{ moved: number; left: number }> {
+  if (!(await tableExists("tenant_settings")) || !(await columnExists("tenant_settings", "data"))) {
+    console.log("No tenant_settings.data table. No initiator passwords to move.");
+    return { moved: 0, left: 0 };
+  }
+
+  const tenants = await prisma.$queryRawUnsafe<TenantRow[]>(
+    `SELECT id, slug, name FROM tenants ORDER BY slug`,
+  );
+  let moved = 0;
+  let left = 0;
+
+  for (const tenant of tenants) {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
+
+      const rows = await tx.$queryRaw<{ data: unknown }[]>`
+        SELECT data
+        FROM tenant_settings
+        WHERE tenant_id = ${tenant.id}::uuid
+          AND section = 'mpesa'
+      `;
+
+      for (const row of rows) {
+        const doc =
+          typeof row.data === "object" && row.data !== null
+            ? (row.data as Record<string, unknown>)
+            : {};
+        const stored = doc.initiatorPassword;
+        if (typeof stored !== "string" || stored.trim().length === 0) continue;
+
+        const context = secretContext(tenant.id, "mpesa_initiator_password");
+        if (stored.startsWith("enc:v1:")) {
+          try {
+            decryptSecret(stored, { context });
+          } catch {
+            failures.push(
+              `${tenant.slug} / M-Pesa initiator password: ciphertext is not bound to this tenant and field; re-enter the credential`,
+            );
+            left++;
+          }
+          continue;
+        }
+
+        try {
+          const encrypted = encryptSecret(stored, { context });
+          if (decryptSecret(encrypted, { context }) !== stored) {
+            throw new Error("the encrypted value did not read back correctly");
+          }
+
+          const updated = await tx.$executeRaw`
+            UPDATE tenant_settings
+            SET data = jsonb_set(data, '{initiatorPassword}', to_jsonb(${encrypted}::text), true)
+            WHERE tenant_id = ${tenant.id}::uuid
+              AND section = 'mpesa'
+              AND data->>'initiatorPassword' = ${stored}
+          `;
+          if (updated !== 1) {
+            throw new Error("the settings row changed during the backfill");
+          }
+
+          const verify = await tx.$queryRaw<{ value: string }[]>`
+            SELECT data->>'initiatorPassword' AS value
+            FROM tenant_settings
+            WHERE tenant_id = ${tenant.id}::uuid
+              AND section = 'mpesa'
+          `;
+          if (
+            !verify[0]?.value ||
+            decryptSecret(verify[0].value, { context }) !== stored
+          ) {
+            throw new Error("the stored initiator password did not decrypt correctly");
+          }
+
+          moved++;
+          console.log(`  moved  ${tenant.slug} / M-Pesa initiator password`);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          failures.push(`${tenant.slug} / M-Pesa initiator password: ${reason}`);
+          console.error(`  FAILED ${tenant.slug} / M-Pesa initiator password — ${reason}`);
+          left++;
+        }
+      }
+    });
   }
 
   return { moved, left };
@@ -272,14 +393,17 @@ async function main() {
     process.exit(1);
   }
 
-  console.log("M-Pesa credentials:");
-  const mpesa = await encryptMpesaCredentials();
+  console.log("M-Pesa and Airtel tenant credentials:");
+  const payments = await encryptTenantPaymentCredentials();
+  console.log("");
+  console.log("M-Pesa initiator passwords:");
+  const initiators = await encryptMpesaInitiatorPasswords();
   console.log("");
   console.log("RADIUS shared secrets:");
   const radius = await encryptRadiusSecrets();
 
-  const moved = mpesa.moved + radius.moved;
-  const left = mpesa.left + radius.left;
+  const moved = payments.moved + initiators.moved + radius.moved;
+  const left = payments.left + initiators.left + radius.left;
 
   console.log("");
   console.log(`Moved ${moved} credential(s) into the encrypted form.`);
