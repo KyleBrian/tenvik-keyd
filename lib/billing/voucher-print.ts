@@ -196,10 +196,10 @@ export function vouchersCsv(vouchers: PrintableVoucher[]): string {
  */
 export function csvCell(value: string): string {
   const formulaCandidate = value.replace(/^[\s\uFEFF\u200B]+/u, "");
-  const safeValue = /^[=+\-@]/u.test(formulaCandidate) ? \`'\${value}\` : value;
+  const safeValue = /^[=+\-@]/u.test(formulaCandidate) ? `'${value}` : value;
 
   if (/[",\n\r]/.test(safeValue)) {
-    return \`"\${safeValue.replace(/"/g, '""')}"\`;
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
 
   return safeValue;
