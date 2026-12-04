@@ -357,10 +357,12 @@ export default async function UsagePage({
       <Card
         className="mb-4"
         title="How much is being consumed"
-        description={`Bytes recorded per day — the last ${traffic.windowDays} days. This is the session log, not the usage rollups: a rollup is a billing period, and a billing period is not a day.`}
+        description={`Daily traffic from cumulative RouterOS/FreeRADIUS counter deltas — the last ${traffic.windowDays} UTC days. Session starts are counted separately from traffic.`}
       >
         {!traffic.recorded ? (
-          <EmptyState message="No sessions have been recorded in this window. The session log is written by the MikroTik collector and by the accounting ingest; until one of them runs there is nothing to plot, and a flat line of zeroes would only say that." />
+          <EmptyState message="No sessions or counter observations have been recorded in this window. A flat line of zeroes would incorrectly imply that the network carried no traffic." />
+        ) : !traffic.measured ? (
+          <EmptyState message="Sessions have been recorded, but the selected accounting source has not produced a usable counter interval yet. Usage is not being reported as zero; check the router polling or RADIUS interim-accounting configuration." />
         ) : (
           <>
             <LineChart
@@ -385,13 +387,20 @@ export default async function UsagePage({
               axisWidth={62}
               height={190}
             />
-
+            {traffic.estimatedDays > 0 && (
+              <p className="mt-3 text-xs text-amber-500">
+                Estimated allocation on {traffic.estimatedDays} of {traffic.windowDays} days.
+                Day-boundary splits, counter resets, gaps or incomplete observations can make
+                those daily allocations approximate; the chart does not invent exact byte
+                timestamps between samples.
+              </p>
+            )}
             <div className="mt-5 grid gap-4 border-t border-zinc-800 pt-4 sm:grid-cols-3">
               {[
                 {
                   label: "Carried in the window",
                   value: formatBytes(trafficBytes),
-                  hint: "Both directions, every session",
+                  hint: "Observed counter deltas, both directions",
                 },
                 {
                   label: "Busiest day",
