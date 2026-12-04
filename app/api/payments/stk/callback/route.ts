@@ -86,6 +86,7 @@ async function findIntentForCallback(
       OR: [
         { metadata: { path: ["source"], equals: "hotspot_portal" } },
         { metadata: { path: ["source"], equals: "staff_console" } },
+        { metadata: { path: ["source"], equals: "customer_portal" } },
       ],
       createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
     },
