@@ -44,6 +44,10 @@
  */
 
 import { createHash } from "node:crypto";
+import {
+  buildRouterOsLoginHtml,
+  hotspotPortalLoginPagesReady,
+} from "@/lib/hotspot/router-binding";
 import { connect, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
@@ -1588,48 +1592,72 @@ export class RouterOsClient {
    * Everything is idempotent: a second run changes nothing and says so.
    */
   async configureHotspotPortal(options: {
-    /** The portal URL. MikroTik appends "/login" to it. */
-    httpServer: string;
+    /** The tenant's HTTPS captive portal URL. */
+    portalUrl: string;
+    /** The exact Tenvik router record that is being configured. */
+    routerId: string;
     /** Hosts the customer may reach before the session is established. */
     walledGardenHosts: string[];
     /** How long the router remembers a MAC address, in hours. */
     macCookieHours?: number;
     /** How long the browser cookie lives, in hours. */
     cookieHours?: number;
-    /** The hotspot profile to change. */
-    profileName?: string;
   }): Promise<RouterOsChange[]> {
     const changes: RouterOsChange[] = [];
-    const profileName = options.profileName ?? "default";
-
     const push = (
       step: string,
       action: RouterOsChange["action"],
       detail?: string,
     ) => changes.push({ step, action, detail });
 
-    // The portal address, on every interface that has the hotspot on it.
-    const interfaces = await this.command(["/ip/hotspot/print"]).catch(
-      () => [] as RouterOsReply[],
-    );
-
-    for (const iface of interfaces) {
-      const id = iface[".id"];
-      if (!id) continue;
-      const current = iface["http-server"] ?? "";
-      if (current === options.httpServer) {
-        push("portal address", "unchanged", current);
-        continue;
-      }
-      await this.command([
-        "/ip/hotspot/set",
-        `=.id=${id}`,
-        `=http-server=${options.httpServer}`,
-      ]);
-      push("portal address", current ? "updated" : "created", options.httpServer);
+    const hotspotServers = await this.command(["/ip/hotspot/print"]);
+    if (hotspotServers.length === 0) {
+      push("hotspot server", "failed", "no hotspot server is configured on this router");
+      return changes;
     }
 
-    // The walled garden.
+    // RouterOS does not have an /ip/hotspot http-server property. The
+    // documented external-portal integration is a local login.html served
+    // through html-directory-override on each active hotspot profile.
+    const files = await this.command(["/file/print"]);
+    const hasFlash = files.some(
+      (row) => row["name"] === "flash",
+    );
+    const directory = hasFlash ? "flash/tenvik-portal" : "tenvik-portal";
+    const directoryExists = files.some((row) => row["name"] === directory);
+    if (!directoryExists) {
+      await this.command([
+        "/file/add",
+        `=name=${directory}`,
+        "=type=directory",
+      ]);
+      push("portal directory", "created", directory);
+    } else {
+      push("portal directory", "unchanged", directory);
+    }
+
+    const loginHtml = buildRouterOsLoginHtml(options.portalUrl, options.routerId);
+    const loginFileName = `${directory}/login.html`;
+    const currentFiles = await this.command(["/file/print"]);
+    const loginFile = currentFiles.find((row) => row["name"] === loginFileName);
+    if (loginFile?.[".id"]) {
+      await this.command([
+        "/file/set",
+        `=.id=${loginFile[".id"]}`,
+        `=contents=${loginHtml}`,
+      ]);
+      push("portal login page", "updated", loginFileName);
+    } else {
+      await this.command([
+        "/file/add",
+        `=name=${loginFileName}`,
+        `=contents=${loginHtml}`,
+      ]);
+      push("portal login page", "created", loginFileName);
+    }
+
+    // The walled garden lets unauthenticated customers reach the external
+    // tenant portal and payment providers before RouterOS opens the session.
     const garden = await this.listWalledGarden();
     for (const host of options.walledGardenHosts) {
       const already = garden.some((row) => row["dst-host"] === host);
@@ -1641,31 +1669,53 @@ export class RouterOsClient {
       push("walled garden", "created", host);
     }
 
-    // The login methods, and how long the router remembers.
     const profiles = await this.listHotspotProfiles();
-    const profile =
-      profiles.find((row) => row["name"] === profileName) ?? profiles[0];
-    if (!profile?.[".id"]) {
-      push("hotspot profile", "failed", `no hotspot profile named ${profileName}`);
-      return changes;
-    }
+    const profileNames = Array.from(
+      new Set(
+        hotspotServers
+          .map((row) => String(row["profile"] ?? "").trim())
+          .filter(Boolean),
+      ),
+    );
+    if (profileNames.length === 0) profileNames.push("default");
 
     const macCookieHours = options.macCookieHours ?? 72;
     const cookieHours = options.cookieHours ?? 72;
-    const wanted = {
-      "login-by": "mac-cookie,cookie,http-chap",
-      "add-mac-cookie": "yes",
-      "mac-cookie-timeout": `${macCookieHours}h`,
-      "http-cookie-lifetime": `${cookieHours}h`,
-    };
+    for (const profileName of profileNames) {
+      const profile = profiles.find((row) => row["name"] === profileName);
+      if (!profile?.[".id"]) {
+        push("hotspot profile", "failed", `no hotspot profile named ${profileName}`);
+        continue;
+      }
 
-    const differences = Object.entries(wanted).filter(
-      ([key, value]) => profile[key] !== value,
-    );
+      // Preserve operator-configured login methods (such as trial) while
+      // adding the methods required for Tenvik's CHAP and remember-me flow.
+      const loginMethods = new Set(
+        String(profile["login-by"] ?? "")
+          .split(",")
+          .map((method) => method.trim())
+          .filter(Boolean),
+      );
+      for (const method of ["mac-cookie", "cookie", "http-chap"]) {
+        loginMethods.add(method);
+      }
 
-    if (differences.length === 0) {
-      push("hotspot profile", "unchanged", "remember-me is on");
-    } else {
+      const wanted = {
+        "login-by": Array.from(loginMethods).join(","),
+        "add-mac-cookie": "yes",
+        "mac-cookie-timeout": `${macCookieHours}h`,
+        "http-cookie-lifetime": `${cookieHours}h`,
+        "html-directory-override": directory,
+      };
+      const differences = Object.entries(wanted).filter(
+        ([key, value]) => profile[key] !== value,
+      );
+
+      if (differences.length === 0) {
+        push("hotspot profile", "unchanged", `${profileName}: portal and remember-me are configured`);
+        continue;
+      }
+
       await this.command([
         "/ip/hotspot/profile/set",
         `=.id=${profile[".id"]}`,
@@ -1674,7 +1724,7 @@ export class RouterOsClient {
       push(
         "hotspot profile",
         "updated",
-        differences.map(([key, value]) => `${key}=${value}`).join(", "),
+        `${profileName}: ${differences.map(([key, value]) => `${key}=${value}`).join(", ")}`,
       );
     }
 
@@ -1682,37 +1732,62 @@ export class RouterOsClient {
   }
 
   /**
-   * Read back what the hotspot is pointing at.
-   *
-   * The portal address and the walled garden are the two things that go
-   * stale — an operator changes the domain and the portal stops appearing
-   * — so they are read rather than assumed.
+   * Read back the router-local login file, active hotspot profiles and
+   * walled garden. A successful API write is not treated as proof that the
+   * router will actually serve the Tenvik portal.
    */
   async readHotspotPortal(): Promise<{
-    httpServers: string[];
+    hotspotServers: Array<{ name: string | null; profile: string | null; interface: string | null }>;
     walledGarden: string[];
-    loginBy: string | null;
-    macCookie: string | null;
-    macCookieTimeout: string | null;
+    profiles: Array<{
+      name: string;
+      loginBy: string | null;
+      htmlDirectoryOverride: string | null;
+      addMacCookie: string | null;
+      macCookieTimeout: string | null;
+      httpCookieLifetime: string | null;
+    }>;
+    portalLoginPagePresent: boolean;
   }> {
-    const [interfaces, garden, profiles] = await Promise.all([
-      this.command(["/ip/hotspot/print"]).catch(() => [] as RouterOsReply[]),
-      this.listWalledGarden().catch(() => [] as RouterOsReply[]),
-      this.listHotspotProfiles().catch(() => [] as RouterOsReply[]),
+    const [hotspotServers, garden, profiles, files] = await Promise.all([
+      this.command(["/ip/hotspot/print"]),
+      this.listWalledGarden(),
+      this.listHotspotProfiles(),
+      this.command(["/file/print"]),
     ]);
 
-    const profile = profiles.find((row) => row["name"] === "default") ?? profiles[0];
+    const activeProfileNames = new Set(
+      hotspotServers
+        .map((row) => String(row["profile"] ?? "").trim())
+        .filter(Boolean),
+    );
+    const activeProfiles = profiles
+      .filter((row) => activeProfileNames.has(String(row["name"] ?? "")))
+      .map((row) => ({
+        name: String(row["name"] ?? ""),
+        loginBy: row["login-by"] ?? null,
+        htmlDirectoryOverride: row["html-directory-override"] ?? null,
+        addMacCookie: row["add-mac-cookie"] ?? null,
+        macCookieTimeout: row["mac-cookie-timeout"] ?? null,
+        httpCookieLifetime: row["http-cookie-lifetime"] ?? null,
+      }));
+
+    const portalLoginPagePresent = hotspotPortalLoginPagesReady(
+      activeProfiles,
+      files.map((file) => String(file["name"] ?? "")),
+    );
 
     return {
-      httpServers: interfaces
-        .map((row) => row["http-server"])
-        .filter((value): value is string => Boolean(value)),
+      hotspotServers: hotspotServers.map((row) => ({
+        name: row["name"] ?? null,
+        profile: row["profile"] ?? null,
+        interface: row["interface"] ?? null,
+      })),
       walledGarden: garden
         .map((row) => row["dst-host"])
         .filter((value): value is string => Boolean(value)),
-      loginBy: profile?.["login-by"] ?? null,
-      macCookie: profile?.["add-mac-cookie"] ?? null,
-      macCookieTimeout: profile?.["mac-cookie-timeout"] ?? null,
+      profiles: activeProfiles,
+      portalLoginPagePresent,
     };
   }
 
