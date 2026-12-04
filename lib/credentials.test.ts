@@ -7,7 +7,9 @@ import {
   readCredential,
 } from "./credentials";
 
-process.env.APP_ENCRYPTION_KEY ??= "a".repeat(64);
+if (!process.env.APP_ENCRYPTION_KEY?.trim()) {
+  process.env.APP_ENCRYPTION_KEY = "a".repeat(64);
+}
 
 test("M-Pesa initiator passwords use a tenant-and-field-bound credential context", () => {
   const encrypted = encryptCredential(
