@@ -114,8 +114,10 @@ async function processCallback(body: StkCallbackBody) {
     const resolution = await findIntentForCallback(tx, body);
 
     if (!resolution) {
-      console.warn(`[stk] no intent for checkout id ${checkoutRequestId}`);
-      return { outcome: null, settledIntent: null };
+      // Do not acknowledge an unmatched callback. A fast failure callback
+      // may arrive before the STK HTTP response persists its checkout id;
+      // returning 5xx lets the provider retry after that link is stored.
+      throw new Error(`No matching payment intent for STK checkout ${checkoutRequestId}`);
     }
 
     // Resolve the one cross-tenant key first, then switch into the owning
@@ -138,8 +140,7 @@ async function processCallback(body: StkCallbackBody) {
       where: { id: resolution.id, tenantId: resolution.tenantId },
     });
     if (!intent || intent.checkoutRequestId !== checkoutRequestId) {
-      console.warn(`[stk] checkout id ${checkoutRequestId} could not be linked to its resolved intent`);
-      return { outcome: null, settledIntent: null };
+      throw new Error(`STK checkout ${checkoutRequestId} could not be linked to its resolved payment intent`);
     }
 
     const outcome = await handleStkCallback(
