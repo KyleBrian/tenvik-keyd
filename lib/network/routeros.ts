@@ -44,7 +44,10 @@
  */
 
 import { createHash } from "node:crypto";
-import { buildRouterOsLoginHtml } from "@/lib/hotspot/router-binding";
+import {
+  buildRouterOsLoginHtml,
+  hotspotPortalLoginPagesReady,
+} from "@/lib/hotspot/router-binding";
 import { connect, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
@@ -1761,11 +1764,9 @@ export class RouterOsClient {
         httpCookieLifetime: row["http-cookie-lifetime"] ?? null,
       }));
 
-    const portalDirectories = activeProfiles
-      .map((profile) => profile.htmlDirectoryOverride)
-      .filter((value): value is string => Boolean(value));
-    const portalLoginPagePresent = portalDirectories.some((directory) =>
-      files.some((file) => file["name"] === `${directory}/login.html`),
+    const portalLoginPagePresent = hotspotPortalLoginPagesReady(
+      activeProfiles,
+      files.map((file) => String(file["name"] ?? "")),
     );
 
     return {
