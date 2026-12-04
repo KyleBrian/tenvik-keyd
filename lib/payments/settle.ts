@@ -20,7 +20,8 @@
  */
 
 import type { Prisma } from "@prisma/client";
-import type { StkCallbackBody } from "./daraja";
+import { toShillings, type StkCallbackBody } from "./daraja";
+import { samePhone } from "@/lib/phone";
 
 export interface SettleIntent {
   id: string;
@@ -159,6 +160,34 @@ export async function handleStkCallback(
       status: "unknown",
       reason: "no payment intent for this checkout request",
     };
+  }
+
+  if (resultCode === 0) {
+    const callbackPhone = metadataValue(body, "PhoneNumber");
+    const callbackAmount = amount === null ? Number.NaN : Number(amount);
+    const amountMatches =
+      Number.isSafeInteger(callbackAmount) &&
+      callbackAmount > 0 &&
+      toShillings(intent.amountMinor) === callbackAmount;
+    const phoneMatches =
+      Boolean(intent.phone && callbackPhone && samePhone(intent.phone, callbackPhone));
+
+    if (!amountMatches || !phoneMatches) {
+      // A success callback that does not agree with the original intent is
+      // not safe to settle automatically. Keep it visible for reconciliation
+      // instead of trusting callback metadata to change the ledger amount.
+      await deps.transitionIntent(
+        intent.id,
+        ["initiated", "pending", "unknown"],
+        "unknown",
+      );
+      return {
+        status: "unknown",
+        reason: !amountMatches
+          ? "successful callback amount does not match the payment intent"
+          : "successful callback phone does not match the payment intent",
+      };
+    }
   }
 
   if (resultCode !== 0) {
