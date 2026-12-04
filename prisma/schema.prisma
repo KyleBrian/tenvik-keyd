@@ -416,6 +416,8 @@ model Plan {
   priceListVersions    PriceListVersion[]
 
   @@unique([tenantId, slug])
+  // Composite target for tenant-safe foreign keys from voucher records.
+  @@unique([tenantId, id])
   @@index([tenantId, isActive])
   @@map("plans")
 }
@@ -1350,7 +1352,7 @@ model Voucher {
   // a PPPoE secret.
   accessType String @default("hotspot") @map("access_type")
   tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan       Plan         @relation(fields: [planId], references: [id])
+  plan       Plan         @relation(fields: [tenantId, planId], references: [tenantId, id])
   batch      VoucherBatch? @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
   devices    CustomerDevice[]
 
@@ -1405,7 +1407,7 @@ model VoucherBatch {
   createdAt         DateTime @default(now()) @map("created_at")
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  plan     Plan      @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
   nasDevice NasDevice? @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Restrict)
   vouchers Voucher[]
 
