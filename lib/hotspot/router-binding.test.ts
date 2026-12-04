@@ -7,6 +7,8 @@ import {
   validatedRouterLoginUrl,
   routerOsChapResponse,
   buildRouterOsLoginHtml,
+  hotspotPortalProfilesReady,
+  hotspotPortalLoginPagesReady,
 } from "./router-binding";
 
 const router = { ipAddress: "192.168.88.1", nasName: "gateway.local" };
@@ -90,4 +92,35 @@ test("rejects non-HTTPS router portal targets", () => {
     () => buildRouterOsLoginHtml("http://tenvik.co.ke/hotspot/demo", "router-id"),
     /HTTPS URL/,
   );
+});
+
+test("portal readiness requires every active server profile to be configured", () => {
+  const servers = [{ profile: "guest" }, { profile: "staff" }];
+  const profile = (name: string) => ({
+    name,
+    loginBy: "mac-cookie,cookie,http-chap",
+    htmlDirectoryOverride: "flash/tenvik-portal",
+    addMacCookie: "yes",
+    macCookieTimeout: "72h",
+    httpCookieLifetime: "72h",
+  });
+  assert.equal(hotspotPortalProfilesReady(servers, [profile("guest"), profile("staff")]), true);
+  assert.equal(hotspotPortalProfilesReady(servers, [profile("guest")]), false);
+  assert.equal(hotspotPortalProfilesReady(servers, [
+    profile("guest"),
+    { ...profile("staff"), loginBy: "cookie,http-chap" },
+  ]), false);
+});
+
+test("portal readiness requires login.html in every active profile directory", () => {
+  const profiles = [
+    { htmlDirectoryOverride: "flash/tenvik-portal" },
+    { htmlDirectoryOverride: "tenvik-portal" },
+  ];
+  assert.equal(
+    hotspotPortalLoginPagesReady(profiles, ["flash/tenvik-portal/login.html", "tenvik-portal/login.html"]),
+    true,
+  );
+  assert.equal(hotspotPortalLoginPagesReady(profiles, ["flash/tenvik-portal/login.html"]), false);
+  assert.equal(hotspotPortalLoginPagesReady([], []), false);
 });
