@@ -279,6 +279,7 @@ export async function loadTraffic(
       allocated AS (
         SELECT
           bucket,
+          sampled_at,
           username,
           CASE
             WHEN covered_us = duration_us AND overlap_number = overlap_count
