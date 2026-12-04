@@ -49,6 +49,7 @@ import {
 import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import type { JobContext, JobResult } from "@/lib/worker/types";
 import type { CounterSample } from "@/lib/usage/counter-samples";
+import { loadUsageMeasurementState } from "@/lib/usage/measurement";
 import {
   persistRollups,
   planCounterSampleRollups,
@@ -1249,19 +1250,7 @@ async function loadFupState(
     );
 
     const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
-    const usernameSet = new Set(usernames);
-    const platformUsername = (username: string) => {
-      if (source !== "radius" || !sharedRadius) return username;
-      return platformUsernameFor(tenantId, username, true) ??
-        (usernameSet.has(username) ? username : null);
-    };
-    const queryUsernames = source === "radius" && sharedRadius
-      ? [...new Set([
-          ...usernames,
-          ...usernames.map((username) => radiusUsernameFor(tenantId, username, true)),
-        ])]
-      : usernames;
-    const [rollups, latestSamples, activeSessions] = await Promise.all([
+    const [rollups, measurementByUsername, activeSessions] = await Promise.all([
       tx.usageRollup.findMany({
         where: { periodStart: { gte: earliest, lt: latest } },
         select: {
@@ -1271,33 +1260,27 @@ async function loadFupState(
           periodStart: true,
         },
       }),
-      tx.usageCounterSample.findMany({
-        where: {
-          tenantId,
-          source,
-          username: { in: queryUsernames },
-          isBaseline: false,
-          isFreshnessSample: true,
-        },
-        orderBy: { sampledAt: "desc" },
-        take: 20000,
-        select: { username: true, sampledAt: true },
+      loadUsageMeasurementState(tx, {
+        tenantId,
+        source,
+        sharedRadius,
+        requests: subscriptions.map((subscription) => ({
+          username: subscription.radiusUsername,
+          periodStart: subscription.currentPeriodStart,
+        })),
       }),
-      source === "radius"
-        ? tx.usageCounterSample.findMany({
-            where: { tenantId, source, username: { in: queryUsernames }, sessionEndedAt: null },
-            select: { username: true },
-          })
-        : tx.networkSessionLog.findMany({
+      source === "routeros"
+        ? tx.networkSessionLog.findMany({
             where: { tenantId, username: { in: usernames }, endedAt: null },
             select: { username: true, nasDeviceId: true },
-          }),
+          })
+        : Promise.resolve([]),
     ]);
 
     const liveRouterIds = source === "routeros"
       ? [...new Set(
           activeSessions
-            .map((session) => "nasDeviceId" in session ? session.nasDeviceId : null)
+            .map((session) => session.nasDeviceId)
             .filter((id): id is string => Boolean(id)),
         )]
       : [];
@@ -1308,22 +1291,17 @@ async function loadFupState(
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-
-    const latestSampleByUsername = new Map<string, Date>();
-    for (const sample of latestSamples) {
-      const username = platformUsername(sample.username);
-      if (username === null) continue;
-      if (!latestSampleByUsername.has(username)) {
-        latestSampleByUsername.set(username, sample.sampledAt);
-      }
-    }
-    const liveUsernames = new Set(
-      activeSessions
-        .map((session) => session.username
-          ? platformUsername(session.username)
-          : null)
-        .filter((username): username is string => Boolean(username)),
-    );
+    const liveUsernames = source === "radius"
+      ? new Set(
+          subscriptions
+            .filter((subscription) =>
+              liveRadiusUsernames?.has(subscription.radiusUsername) ??
+              measurementByUsername.get(subscription.radiusUsername)?.hasLiveSession ??
+              false,
+            )
+            .map((subscription) => subscription.radiusUsername),
+        )
+      : new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, FupSubscription["rollups"]>();
@@ -1340,10 +1318,12 @@ async function loadFupState(
     return subscriptions.map((subscription) => {
       const username = subscription.radiusUsername;
       const userRollups = bySubscription.get(subscription.id) ?? [];
-      const latestSampleAt = latestSampleByUsername.get(username) ?? null;
-      const hasLiveSession = source === "radius"
-        ? (liveRadiusUsernames?.has(username) ?? liveUsernames.has(username))
-        : liveUsernames.has(username);
+      const measurement = measurementByUsername.get(username);
+      const latestSampleAt = measurement?.latestSampleAt ?? null;
+      const hasLiveSession = liveUsernames.has(username);
+      const latestSampleForFreshness = hasLiveSession
+        ? measurement?.latestLiveSampleAt ?? null
+        : latestSampleAt;
       const measured =
         userRollups.some((rollup) =>
           rollup.periodStart >= subscription.currentPeriodStart &&
@@ -1361,7 +1341,7 @@ async function loadFupState(
         measured,
         measurementFresh: isUsageMeasurementFresh({
           hasLiveSession,
-          latestSampleAt,
+          latestSampleAt: latestSampleForFreshness,
           now: new Date(),
           maxAgeMs: 45 * 60 * 1000,
           routerPollsHealthy: source !== "routeros" || activeSessions
