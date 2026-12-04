@@ -7,6 +7,7 @@ import {
 } from "@/lib/hotspot/portal";
 import { looksLikeVoucherCode } from "@/lib/billing/vouchers";
 import { setHotspotGrant } from "@/lib/hotspot/session";
+import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,8 @@ const Body = z.object({
   input: z.string().min(1),
   fullName: z.string().optional(),
   routerId: z.string().uuid().optional(),
+  chapId: z.string().max(4).optional(),
+  chapChallenge: z.string().max(64).optional(),
 });
 
 export async function POST(
@@ -93,6 +96,11 @@ export async function POST(
       ok: true,
       username: result.username,
       password: result.password,
+      chapResponse: routerOsChapResponse(
+        parsed.data.chapId,
+        result.password,
+        parsed.data.chapChallenge,
+      ),
       planName: result.planName,
       expiresAt: result.expiresAt.toISOString(),
       customerId: result.customerId,
