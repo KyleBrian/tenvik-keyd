@@ -32,7 +32,7 @@ function readPngDimensions(filePath) {
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
 assert.match(
   offline,
-  /https:\/\/tenvik-keyd\.vercel\.app\//,
+  /https:\/\/tenvik\.co\.ke\//,
   "Desktop offline retry must default to the canonical Tenvik production URL.",
 );
 assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
@@ -87,7 +87,7 @@ assert.match(desktopReleaseWorkflow, /runs-on: macos-latest/, "The desktop relea
 assert.match(desktopReleaseWorkflow, /--mac dmg zip --universal/, "The desktop release workflow must publish universal macOS DMG and ZIP packages.");
 assert.match(desktopReleaseWorkflow, /unsigned and not notarized/, "The release notes must disclose the unsigned macOS distribution status.");
 assert.match(ciWorkflow, /platform: macos[\s\S]*?os: macos-latest/, "CI must include the macOS build target.");
-assert.match(main, /https:\/\/tenvik-keyd\.vercel\.app/, "Desktop must default to the canonical Tenvik production URL.");
+assert.match(main, /https:\/\/tenvik\.co\.ke/, "Desktop must default to the canonical Tenvik production URL.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");

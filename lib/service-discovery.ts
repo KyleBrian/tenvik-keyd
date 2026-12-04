@@ -7,11 +7,9 @@
  * whatever a deployment adds later. On one machine they talk over
  * localhost. Across three machines they need to find each other.
  *
- * The brief for this platform was explicit: service discovery for now, and
- * the honest version of "for now" is DNS. It is what Kubernetes gives you
- * for free (`my-service.my-namespace.svc.cluster.local`), it is what a
- * Docker Compose network gives you (`my-service`), and it is what a single
- * box gives you (`127.0.0.1`).
+ * The brief for this platform is service discovery without a separate
+ * registry. DNS covers the supported deployment shapes: Docker Compose
+ * service names, private network hostnames, and localhost on one machine.
  *
  * So the platform does not carry a service registry, a gossip protocol or a
  * client library. It resolves a service name to an address, and the address
@@ -23,13 +21,11 @@
  *   3. DNS. The name is resolved and the first address is used.
  *   4. The fallback list, which is what a single-machine deployment uses.
  *
- * WHY NOT KUBERNETES SERVICE DISCOVERY PROPERLY
+ * WHY DNS
  *
- * Because the platform does not have to run on Kubernetes. A deployment on
- * a single VPS, a Raspberry Pi in a cupboard, or a laptop should work with
- * no extra machinery. DNS works in all of them, and a Kubernetes Service
- * IS DNS. So the Kubernetes path is the DNS path, and the deployment gets
- * it for free by naming the service.
+ * A deployment on a single VPS, a small office server, or a laptop should
+ * work without a separate service registry. DNS and explicit environment
+ * overrides cover those environments without adding infrastructure.
  *
  * WHEN TO REPLACE THIS
  *

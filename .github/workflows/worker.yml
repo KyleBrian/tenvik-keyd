@@ -39,7 +39,7 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             --header "Accept: application/json" \
-            https://tenvik-keyd.vercel.app/api/jobs/run)"
+            https://tenvik.co.ke/api/jobs/run)"
           printf '%s\n' "$response"
           node -e '
             const result = JSON.parse(process.argv[1]);

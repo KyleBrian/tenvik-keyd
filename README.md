@@ -7,8 +7,9 @@ Each release identifies its platform and version. The release notes explain whic
 |---|---|
 | **Android APK** (`.apk`) | Install directly on an Android phone or tablet. This is the normal Android download. |
 | **Android App Bundle** (`.aab`) | Google Play distribution. It is not the normal file for direct installation. |
-| **Windows installer** (`.exe` / `.msi`) | Windows desktop installation, when published in a desktop release. |
-| **Linux package** (`.AppImage` / `.deb`) | Linux desktop installation, when published in a desktop release. |
+| **Windows installer** (`.exe`) | Windows desktop installation. The installer may be unsigned if the release signing certificate is not configured. |
+| **Linux AppImage** (`.AppImage`) | Linux desktop installation. |
+| **macOS DMG / ZIP** (`.dmg` / `.zip`) | Universal Intel and Apple Silicon packages. They are currently unsigned and not notarized; Gatekeeper may warn or block first launch. macOS automatic updates are disabled. |
 
 Only assets actually attached to a published Release are official downloads. An Actions build artifact is a temporary CI download and is not a public product release.
 
@@ -186,7 +187,7 @@ Copy `.env.example` to `.env` and fill it in. The core runtime values are:
 | `AUTH0_DOMAIN` | your Auth0 tenant domain, without a protocol prefix |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | the credentials of the Auth0 Regular Web Application |
 | `AUTH0_SECRET` | a separate 32-byte hex secret used to encrypt Auth0 session cookies |
-| `APP_BASE_URL` | the canonical origin of this deployment, such as `https://your-domain.example`; keep it aligned with the Auth0 application settings |
+| `APP_BASE_URL` | the canonical public origin; production uses `https://tenvik.co.ke`. Keep it aligned with the Auth0 application settings |
 
 The ones that turn features on rather than switch them off: `RADIUS_DB_URL`
 for the FreeRADIUS accounting database, `ROUTEROS_USER` and
@@ -326,17 +327,17 @@ half its pages, and that is much harder to diagnose than a container that
 will not come up. `SKIP_MIGRATIONS=1` is there for the operator who manages
 the schema themselves.
 
-**Compose is the deployment most readers will run.** `docker-compose.yml` is
-Postgres, Redis, the web container, the worker and nginx, on one machine.
-An ISP does not need Kubernetes; it needs one server, a database, and
-something that keeps running. The worker is a separate service because a
-long job — a month of invoices for five thousand subscribers — must not
-compete with the dashboard for the same event loop. `deploy/k8s/tenvik.yaml`
-is the same platform for somebody who already has a cluster.
-
-**Vercel is the other road.** `vercel.json` builds with
+**Vercel is the production deployment path.** `vercel.json` builds with
 `scripts/vercel-build.mjs`, which applies the pending migrations before a
-production build and never touches the database on a preview build.
+production build and never touches the database on a preview build. The
+canonical production origin is `https://tenvik.co.ke`; preview deployments
+remain separate.
+
+**Docker Compose is retained for self-hosted deployments and local
+integration testing.** It runs Postgres, Redis, the web container, the worker
+and nginx on one machine. The worker is separate so long-running jobs do not
+compete with dashboard requests. Kubernetes deployment manifests are not
+maintained.
 
 **Redis is optional.** Without it the platform uses Postgres for the cache
 and the rate limiter's fast path, which is correct and one round trip
