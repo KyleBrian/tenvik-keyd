@@ -94,6 +94,20 @@ export function radiusUsernameFor(
 }
 
 /**
+ * A HotSpot retry can provision either to a local RouterOS account or to
+ * FreeRADIUS. The database's shared flag matters only for the latter.
+ */
+export function hotspotProvisioningUsername(
+  tenantId: string,
+  radiusUsername: string,
+  target: { kind: "router" } | { kind: "freeradius"; shared: boolean },
+): string {
+  return target.kind === "router"
+    ? radiusUsername
+    : radiusUsernameFor(tenantId, radiusUsername, target.shared);
+}
+
+/**
  * The reverse: the platform's own username for a username seen in
  * FreeRADIUS.
  *
