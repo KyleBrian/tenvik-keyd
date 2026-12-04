@@ -1397,7 +1397,10 @@ async function loadFupState(
 async function readAppliedAttributes(
   tenantId: string,
   subscriptionId: string,
-): Promise<Array<{ attribute: string; value: string }> | null> {
+): Promise<{
+  attributes: Array<{ attribute: string; value: string }>;
+  appliedAt: Date;
+} | null> {
   return withTenant(tenantId, async (tx) => {
     const provision = await tx.radiusProvision.findUnique({
       where: { subscriptionId },
@@ -1407,7 +1410,10 @@ async function readAppliedAttributes(
     if (!provision || !provision.appliedAt) return null;
     if (!Array.isArray(provision.attributes)) return null;
 
-    return provision.attributes as Array<{ attribute: string; value: string }>;
+    return {
+      attributes: provision.attributes as Array<{ attribute: string; value: string }>,
+      appliedAt: provision.appliedAt,
+    };
   });
 }
 
