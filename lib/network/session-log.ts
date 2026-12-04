@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
+import { resolveRadiusTarget } from "@/lib/radius/database";
+import { radiusUsernameFor } from "@/lib/radius/username";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
 
 /**
@@ -35,6 +37,29 @@ export interface NormalisedSession {
   bytesOut: bigint;
   seconds: bigint;
   startedAt: Date;
+}
+
+/**
+ * Map both the platform username and the actual NAS username to the
+ * subscription. Shared FreeRADIUS tenants present the tenant-prefixed name
+ * to RouterOS, while tenant-owned RADIUS and local-auth routers use the
+ * platform username unchanged.
+ */
+export function sessionSubscriberIdMap(
+  tenantId: string,
+  subscriptions: readonly { id: string; radiusUsername: string }[],
+  sharedRadius: boolean,
+): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const subscription of subscriptions) {
+    const username = subscription.radiusUsername.toLowerCase();
+    result.set(username, subscription.id);
+    result.set(
+      radiusUsernameFor(tenantId, subscription.radiusUsername, sharedRadius).toLowerCase(),
+      subscription.id,
+    );
+  }
+  return result;
 }
 
 /** RouterOS uptime strings: "1w3d4h5m6s", "3d4h5m6s", "45s". */
@@ -479,17 +504,19 @@ export async function collectRouterSessions(params: {
     ...normaliseRouterOsSessions(hotspotRows, "hotspot"),
   ];
 
-  const subscriberIds = await withTenant(params.tenantId, async (tx) => {
-    const subscriptions = await tx.subscription.findMany({
-      select: { id: true, radiusUsername: true },
-    });
-    return new Map(
-      subscriptions.map((subscription) => [
-        subscription.radiusUsername.toLowerCase(),
-        subscription.id,
-      ]),
-    );
-  });
+  const [subscriptions, radiusTarget] = await Promise.all([
+    withTenant(params.tenantId, (tx) =>
+      tx.subscription.findMany({
+        select: { id: true, radiusUsername: true },
+      }),
+    ),
+    resolveRadiusTarget(params.tenantId),
+  ]);
+  const subscriberIds = sessionSubscriberIdMap(
+    params.tenantId,
+    subscriptions,
+    radiusTarget.shared,
+  );
 
   const result = await recordSessions(params.tenantId, sessions, {
     nasDeviceId: params.nasDeviceId,
