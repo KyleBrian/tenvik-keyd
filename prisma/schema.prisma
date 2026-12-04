@@ -102,12 +102,14 @@ model Tenant {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   customers             Customer[]
+  customerDevices       CustomerDevice[]
   plans                 Plan[]
   subscriptions         Subscription[]
   staffUsers            StaffUser[]
   sessions              Session[]
   tickets               Ticket[]
   vouchers              Voucher[]
+  voucherBatches        VoucherBatch[]
   ipPools               IpPool[]
   equipment             Equipment[]
   notifications         Notification[]
@@ -125,6 +127,7 @@ model Tenant {
   portalSessions        PortalSession[]
   portalOtps            PortalOtp[]
   radiusProvisions      RadiusProvision[]
+  fairUseEnforcementStates FairUseEnforcementState[]
   dunningActions        DunningAction[]
   auditLogs             AuditLog[]
   loginAttempts         LoginAttempt[]
@@ -351,6 +354,7 @@ model Customer {
   equipmentMovementsFrom EquipmentMovement[] @relation("EquipmentFrom")
   equipmentMovementsTo   EquipmentMovement[] @relation("EquipmentTo")
   technicianJobs         TechnicianJob[]
+  devices                 CustomerDevice[]
 
   @@unique([tenantId, accountNumber])
   // Referenced as a compound key by Invoice, so an invoice can never point
@@ -383,7 +387,13 @@ model Plan {
   fairUseThrottleKbps   Int?    @map("fair_use_throttle_kbps")
   radiusGroup           String  @map("radius_group")
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
-  sessionTimeoutSeconds Int    @default(3600) @map("session_timeout_seconds")
+  sessionTimeoutSeconds Int @default(3600) @map("session_timeout_seconds")
+  // Cumulative connected time across sessions; zero means unlimited.
+  onlineTimeLimitSeconds Int @default(0) @map("online_time_limit_seconds")
+  // Simultaneous HotSpot logins using the same voucher/account.
+  maxDevices Int @default(1) @map("max_devices")
+  // Hard HotSpot traffic quota; separate from the fair-use throttle allowance.
+  hotspotDataLimitBytes BigInt @default(0) @map("hotspot_data_limit_bytes")
   // How long a prepaid hotspot package lasts after activation.
   validityDays Int @default(1) @map("validity_days")
 
@@ -403,9 +413,12 @@ model Plan {
   subscriptions        Subscription[]
   pendingSubscriptions Subscription[]     @relation("PendingPlan")
   vouchers             Voucher[]
+  voucherBatches       VoucherBatch[]
   priceListVersions    PriceListVersion[]
 
   @@unique([tenantId, slug])
+  // Composite target for tenant-safe foreign keys from voucher records.
+  @@unique([tenantId, id])
   @@index([tenantId, isActive])
   @@map("plans")
 }
@@ -422,6 +435,7 @@ model Subscription {
   tenantId   String @map("tenant_id") @db.Uuid
   customerId String @map("customer_id") @db.Uuid
   planId     String @map("plan_id") @db.Uuid
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
 
   // Plan change scheduled for the end of the current period.
   pendingPlanId String? @map("pending_plan_id") @db.Uuid
@@ -480,12 +494,14 @@ model Subscription {
 
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  plan        Plan     @relation(fields: [planId], references: [id])
-  pendingPlan Plan?    @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
+  plan        Plan      @relation(fields: [planId], references: [id])
+  nasDevice   NasDevice? @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Restrict)
+  pendingPlan Plan?     @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
 
   paymentIntents  PaymentIntent[]
   usageRollups    UsageRollup[]
   radiusProvision RadiusProvision?
+  fairUseEnforcementState FairUseEnforcementState?
   ipAllocations   IpAllocation[]
   usageAlerts     UsageAlert[]
   technicianJobs  TechnicianJob[]
@@ -517,6 +533,7 @@ model Subscription {
 
   networkSessionLogs NetworkSessionLog[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, radiusUsername])
   @@index([tenantId, status])
   @@index([currentPeriodEnd])
@@ -825,7 +842,10 @@ model NasDevice {
   routerHealth      RouterHealth[]
   discoveredDevices DiscoveredDevice[]
   radiusProvisions  RadiusProvision[]
+  voucherBatches   VoucherBatch[]
+  subscriptions    Subscription[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, nasName])
   @@index([siteId])
   @@index([tenantId, macAddress])
@@ -1315,7 +1335,9 @@ model Voucher {
   tenantId String @map("tenant_id") @db.Uuid
 
   code           String
+  codeEncrypted  String? @map("code_encrypted")
   planId         String @map("plan_id") @db.Uuid
+  batchId        String? @map("batch_id") @db.Uuid
   // The RADIUS username the voucher provisions.
   radiusUsername String @map("radius_username")
   priceMinor     BigInt @map("price_minor")
@@ -1332,12 +1354,69 @@ model Voucher {
   // are provisioned in different places: a hotspot user on the router, or
   // a PPPoE secret.
   accessType String @default("hotspot") @map("access_type")
-  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan       Plan   @relation(fields: [planId], references: [id])
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan       Plan         @relation(fields: [tenantId, planId], references: [tenantId, id])
+  batch      VoucherBatch? @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  devices    CustomerDevice[]
 
   @@unique([tenantId, code])
+  @@unique([tenantId, id])
   @@index([tenantId, status])
+  @@index([tenantId, batchId])
   @@map("vouchers")
+}
+
+// A customer's known device, optionally assigned to one active voucher.
+// The MAC is unique within an operator so one customer's device cannot be
+// silently claimed by another customer in the same network.
+model CustomerDevice {
+  id         String @id @default(uuid()) @db.Uuid
+  tenantId   String @map("tenant_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  voucherId  String? @map("voucher_id") @db.Uuid
+
+  macAddress String @map("mac_address")
+  name       String?
+  deviceType String? @map("device_type")
+
+  firstSeenAt DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime? @map("last_seen_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  voucher  Voucher? @relation(fields: [tenantId, voucherId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, macAddress])
+  @@index([tenantId, customerId])
+  @@index([tenantId, voucherId])
+  @@map("customer_devices")
+}
+
+model VoucherBatch {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  planId   String @map("plan_id") @db.Uuid
+  nasDeviceId String? @map("nas_device_id") @db.Uuid
+
+  name              String
+  quantity          Int
+  priceMinor        BigInt   @map("price_minor")
+  currency          String   @default("KES")
+  accessType        String   @default("hotspot") @map("access_type")
+  redeemByExpiresAt DateTime @map("redeem_by_expires_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
+  nasDevice NasDevice? @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Restrict)
+  vouchers Voucher[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("voucher_batches")
 }
 
 // ---------------------------------------------------------------------------
@@ -1625,6 +1704,24 @@ model RadiusProvision {
 // say what is owed; this says what was sent, when, and whether it landed.
 // "We sent a notice" is not something an operator can otherwise evidence.
 // ---------------------------------------------------------------------------
+
+model FairUseEnforcementState {
+  tenantId       String       @map("tenant_id") @db.Uuid
+  subscriptionId String       @map("subscription_id") @db.Uuid
+  attributes     Json         @default("[]")
+  appliedAt      DateTime?    @map("applied_at")
+  state          String       @default("pending")
+  lastError      String?      @map("last_error")
+  attempts       Int          @default(0)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription   Subscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, subscriptionId])
+  @@index([tenantId, state], map: "fair_use_enforcement_states_tenant_state_idx")
+  @@map("fair_use_enforcement_states")
+}
 
 model DunningAction {
   id         String  @id @default(uuid()) @db.Uuid

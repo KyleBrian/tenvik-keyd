@@ -42,6 +42,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { decryptSecret, secretContext } from "@/lib/crypto";
 import { formatMoney } from "@/lib/analytics";
 
 /**
@@ -68,9 +69,16 @@ export async function vouchersForBatch(
 
   return withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
-      where: { tenantId, id: { in: ids } },
+      where: {
+        tenantId,
+        id: { in: ids },
+        status: "unused",
+        expiresAt: { gt: new Date() },
+      },
       select: {
+        id: true,
         code: true,
+        codeEncrypted: true,
         priceMinor: true,
         currency: true,
         expiresAt: true,
@@ -81,7 +89,57 @@ export async function vouchersForBatch(
     }),
   ).then((rows) =>
     rows.map((row) => ({
-      code: row.code,
+      code: row.codeEncrypted
+        ? decryptSecret(row.codeEncrypted, {
+            context: secretContext(`${tenantId}:${row.id}`, "voucher_code"),
+          })
+        : row.code,
+      planName: row.plan.name,
+      priceMinor: row.priceMinor,
+      currency: row.currency,
+      expiresAt: row.expiresAt,
+      status: row.status,
+      usedAt: row.usedAt,
+    })),
+  );
+}
+
+/**
+ * Retrieve a persistent voucher series by its tenant-scoped batch ID.
+ * This is what makes reprinting possible after the generation screen closes.
+ */
+export async function vouchersForBatchId(
+  tenantId: string,
+  batchId: string,
+): Promise<PrintableVoucher[]> {
+  return withTenant(tenantId, (tx) =>
+    tx.voucher.findMany({
+      where: {
+        tenantId,
+        batchId,
+        status: "unused",
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        code: true,
+        codeEncrypted: true,
+        priceMinor: true,
+        currency: true,
+        expiresAt: true,
+        status: true,
+        usedAt: true,
+        plan: { select: { name: true } },
+      },
+    }),
+  ).then((rows) =>
+    rows.map((row) => ({
+      code: row.codeEncrypted
+        ? decryptSecret(row.codeEncrypted, {
+            context: secretContext(`${tenantId}:${row.id}`, "voucher_code"),
+          })
+        : row.code,
       planName: row.plan.name,
       priceMinor: row.priceMinor,
       currency: row.currency,
@@ -131,24 +189,20 @@ export function vouchersCsv(vouchers: PrintableVoucher[]): string {
 }
 
 /**
- * A CSV cell, with the formula-injection guard.
- *
- * A leading `=`, `+`, `-` or `@` makes a spreadsheet treat the cell as a
- * formula. The plan name is operator-supplied, so it can start with any
- * of those.
+ * Spreadsheet applications may evaluate formula-like cells after removing
+ * CSV quoting. Prefix dangerous values with an apostrophe before escaping;
+ * quoting alone is not a formula-injection defence. Check after leading
+ * whitespace/control characters, including tabs and line breaks.
  */
 export function csvCell(value: string): string {
-  const trimmed = value.replace(/^[\t\r ]+/, "");
+  const formulaCandidate = value.replace(/^[\s\uFEFF\u200B]+/u, "");
+  const safeValue = /^[=+\-@]/u.test(formulaCandidate) ? `'${value}` : value;
 
-  if (/^[=+\-@]/.test(trimmed)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  if (/[",\n\r]/.test(safeValue)) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
 
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-
-  return value;
+  return safeValue;
 }
 
 /**

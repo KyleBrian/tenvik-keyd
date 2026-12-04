@@ -43,7 +43,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Include the HotSpot feature branch so stacked review PRs run the same gate.
+    branches: [main, feat/hotspot-policy-limits]
 
 # A new push cancels the run in flight. On a busy repository this is the
 # difference between a queue of stale runs and a queue of current ones.
@@ -139,6 +140,7 @@ jobs:
           END
           $role$;
           SQL
+
       # The migrations are applied before the isolation and schema checks,
       # because those checks run against the real schema — including the
       # row-level security policies, which is the point of using a real

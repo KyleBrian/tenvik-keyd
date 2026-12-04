@@ -3,15 +3,16 @@ import { json } from "@/lib/http";
 import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { advancePeriod } from "@/lib/billing/proration";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
-import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import {
   looksLikeVoucherCode,
+  hashVoucherCode,
   normaliseVoucherCode,
-  voucherRadiusUsername,
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
@@ -64,19 +65,26 @@ export async function POST(req: Request) {
     );
   }
   const normalised = normaliseVoucherCode(input.code);
+  const codeHash = hashVoucherCode(tenantId, normalised);
 
-  // The code is stored with its dashes, and an operator typing at a
-  // counter will lose them. So the tenant's vouchers are read and matched
-  // on the normalised form rather than on the exact string.
-  const candidates = await withTenant(tenantId, (tx) =>
-    tx.voucher.findMany({
-      where: { tenantId },
-      include: { plan: true },
-    }),
-  );
-  const found = candidates.find(
-    (v) => normaliseVoucherCode(v.code) === normalised,
-  );
+  // New vouchers are located by a tenant-bound HMAC. Legacy vouchers remain
+  // redeemable during the migration window while their plaintext code is
+  // converted to the same HMAC representation.
+  const found = await withTenant(tenantId, async (tx) => {
+    const protectedVoucher = await tx.voucher.findFirst({
+      where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
+    });
+    if (protectedVoucher) return protectedVoucher;
+
+    const legacyVouchers = await tx.voucher.findMany({
+      where: { tenantId, codeEncrypted: null },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
+    });
+    return legacyVouchers.find(
+      (voucher) => normaliseVoucherCode(voucher.code) === normalised,
+    ) ?? null;
+  });
 
   if (!found) {
     return json({ error: "there is no voucher with that code" }, { status: 404 });
@@ -91,22 +99,61 @@ export async function POST(req: Request) {
     return json({ error: "that voucher has expired" }, { status: 409 });
   }
 
+  const batchRouterId = found.batch?.nasDeviceId ?? undefined;
+  if (
+    input.nasDeviceId &&
+    batchRouterId &&
+    input.nasDeviceId !== batchRouterId
+  ) {
+    return json(
+      { error: "this voucher series is restricted to a different router" },
+      { status: 409 },
+    );
+  }
+  const nasDeviceId = input.nasDeviceId ?? batchRouterId;
+
   const password = input.radiusPassword || generateRadiusPassword();
-  const radiusUsername = voucherRadiusUsername(found.code);
+  const radiusUsername = found.radiusUsername;
   const now = new Date();
 
   const result = await withTenant(tenantId, async (tx) => {
+    // Serialize staff redemptions against public captive-portal requests.
+    // Both paths must re-check the voucher after acquiring the same row lock.
+    await tx.$queryRaw`SELECT id FROM public.vouchers
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${found.id}::uuid
+      FOR UPDATE`;
+
+    const currentVoucher = await tx.voucher.findFirst({
+      where: { id: found.id, tenantId },
+      select: { status: true, expiresAt: true },
+    });
+    if (!currentVoucher) {
+      return { kind: "error" as const, error: "that voucher is no longer available" };
+    }
+    if (currentVoucher.status !== "unused") {
+      return { kind: "error" as const, error: `that voucher has already been ${currentVoucher.status}` };
+    }
+    if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+      return { kind: "error" as const, error: "that voucher has expired" };
+    }
+
     const existing = await tx.customer.findFirst({
-      where: { tenantId, accountNumber: `voucher-${normalised}` },
+      where: {
+        tenantId,
+        OR: [
+          { accountNumber: `voucher-${found.id}` },
+          { accountNumber: `voucher-${normalised}` },
+        ],
+      },
     });
     if (existing) {
-      return { error: "that voucher has already been redeemed" };
+      return { kind: "error" as const, error: "that voucher has already been redeemed" };
     }
 
     const customer = await tx.customer.create({
       data: {
         tenantId,
-        accountNumber: `voucher-${normalised}`,
+        accountNumber: `voucher-${found.id}`,
         fullName: input.fullName,
         phone: input.phone,
         status: "active",
@@ -122,6 +169,7 @@ export async function POST(req: Request) {
         tenantId,
         customerId: customer.id,
         planId: found.planId,
+        nasDeviceId: nasDeviceId ?? null,
         status: "active",
         cycleAnchor: now,
         currentPeriodStart: start,
@@ -157,10 +205,15 @@ export async function POST(req: Request) {
       },
     });
 
-    return { subscription, customer };
+    return { kind: "success" as const, subscription, customer };
+  }).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { kind: "error" as const, error: "this voucher was redeemed concurrently; refresh its status before retrying" };
+    }
+    throw error;
   });
 
-  if ("error" in result && result.error) {
+  if (result.kind === "error") {
     return json({ error: result.error }, { status: 409 });
   }
 
@@ -173,8 +226,8 @@ export async function POST(req: Request) {
     account?: string;
   } = { ok: true };
 
-  if (input.nasDeviceId) {
-    const resolved = await resolveRouter(tenantId, input.nasDeviceId);
+  if (nasDeviceId) {
+    const resolved = await resolveRouter(tenantId, nasDeviceId);
     if (!resolved.ok) {
       routerResult = { ok: false, error: resolved.error };
     } else {
@@ -186,6 +239,18 @@ export async function POST(req: Request) {
       });
       try {
         await client.login();
+        const profileResult = await writeProfile(client, {
+          name: profileNameFor(found.plan),
+          downloadKbps: found.plan.downloadKbps,
+          uploadKbps: found.plan.uploadKbps,
+          sessionTimeoutMinutes: Math.round(found.plan.sessionTimeoutSeconds / 60),
+          sharedUsers: found.plan.maxDevices,
+          hotspot: found.accessType === "hotspot",
+          pppoe: found.accessType === "pppoe",
+        });
+        if (!profileResult.ok) {
+          throw new Error(profileResult.reason ?? "The package profile could not be applied.");
+        }
 
         const existing = await client.command([
           found.accessType === "hotspot"
@@ -200,6 +265,8 @@ export async function POST(req: Request) {
               name: radiusUsername,
               password,
               profile: profileNameFor(found.plan),
+              limitUptimeSeconds: found.plan.onlineTimeLimitSeconds,
+              limitBytesTotal: found.plan.hotspotDataLimitBytes,
             });
           } else {
             await client.addPppSecret({
@@ -224,7 +291,7 @@ export async function POST(req: Request) {
 
   return json({
     ok: true,
-    subscriptionId: result.subscription!.id,
+    subscriptionId: result.subscription.id,
     radiusUsername,
     // Returned once. There is nowhere else to read it from.
     radiusPassword: password,

@@ -41,10 +41,13 @@
 
 import { randomBytes } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
+import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 import { normalisePhone, samePhone } from "@/lib/phone";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
 import {
+  hashVoucherCode,
   normaliseVoucherCode,
   voucherAccountName,
 } from "@/lib/billing/vouchers";
@@ -93,6 +96,10 @@ export interface HotspotPackage {
   uploadKbps: number;
   dataCapBytes: bigint;
   validityDays: number;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: bigint;
 }
 
 /**
@@ -145,6 +152,10 @@ export async function hotspotPackages(
         uploadKbps: true,
         dataCapBytes: true,
         validityDays: true,
+        sessionTimeoutSeconds: true,
+        onlineTimeLimitSeconds: true,
+        maxDevices: true,
+        hotspotDataLimitBytes: true,
       },
       orderBy: { priceMinor: "asc" },
     }),
@@ -181,12 +192,11 @@ export function portalUrlOrNull(tenantSlug: string): string | null {
 }
 
 /**
- * The value the operator puts on the router.
+ * The HTTPS URL embedded in the router-local login.html redirect page.
  *
- * MikroKit redirects the customer's browser to `http-server` and appends
- * "/login" to it, so the platform's own login route has to sit at that
- * path. The value is therefore the portal URL, and the router turns it into
- * `<portal url>/login?dst=...`.
+ * RouterOS serves that local file through html-directory-override; it does
+ * not receive an external portal URL through an /ip/hotspot http-server
+ * property. The legacy function name is retained for existing call sites.
  */
 export function portalHttpServer(tenantSlug: string): string {
   return portalUrl(tenantSlug);
@@ -568,6 +578,7 @@ export async function resolveHotspotTenant(
 export async function resolveHotspotRouterByHost(
   host: string,
   tenantId?: string,
+  requestedRouterId?: string | null,
 ): Promise<{
   id: string;
   tenantId: string;
@@ -597,7 +608,13 @@ export async function resolveHotspotRouterByHost(
     matchesHotspotRouterHost(`http://${cleaned}/login`, device),
   );
 
-  // A hostname shared by two registered routers is not an identity.
+  if (requestedRouterId) {
+    const selected = matches.find((device) => device.id === requestedRouterId);
+    return selected ?? null;
+  }
+
+  // A hostname shared by two registered routers is not an identity unless
+  // the router's own generated login page supplies its registered ID.
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -716,7 +733,7 @@ export function routerLoginUrl(
 
 /** Where the customer was trying to go. */
 export function destination(params: URLSearchParams): string | null {
-  return hotspotDestination(params.get("dst"));
+  return hotspotDestination(params.get("link-orig") ?? params.get("dst"));
 }
 
 /**
@@ -761,23 +778,26 @@ export async function redeemVoucherAccess(options: {
   | { ok: false; error: string; reason: string }
 > {
   const { tenantId, code } = options;
-  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
-  if (routerSelection.error) {
-    return { ok: false, error: routerSelection.error, reason: "router_required" };
-  }
-  const routerId = routerSelection.routerId;
   const normalised = normaliseVoucherCode(code);
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
 
-  const found = await withTenant(tenantId, (tx) =>
-    tx.voucher.findMany({
-      where: { tenantId },
-      include: { plan: true },
-    }),
-  ).then((rows) =>
-    rows.find((v) => normaliseVoucherCode(v.code) === normalised) ?? null,
-  );
+  const codeHash = hashVoucherCode(tenantId, normalised);
+  const found = await withTenant(tenantId, async (tx) => {
+    const protectedVoucher = await tx.voucher.findFirst({
+      where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
+    });
+    if (protectedVoucher) return protectedVoucher;
+
+    const legacyVouchers = await tx.voucher.findMany({
+      where: { tenantId, codeEncrypted: null },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
+    });
+    return legacyVouchers.find(
+      (voucher) => normaliseVoucherCode(voucher.code) === normalised,
+    ) ?? null;
+  });
 
   if (!found) {
     return {
@@ -808,7 +828,17 @@ export async function redeemVoucherAccess(options: {
     };
   }
 
-  const username = voucherAccountName(found.code);
+  const routerScope = selectVoucherRouterId(options.routerId, found.batch?.nasDeviceId);
+  if (!routerScope.ok) {
+    return { ok: false, error: routerScope.error, reason: "router_mismatch" };
+  }
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, routerScope.routerId ?? undefined);
+  if (routerSelection.error) {
+    return { ok: false, error: routerSelection.error, reason: "router_required" };
+  }
+  const routerId = routerSelection.routerId;
+
+  const username = found.radiusUsername;
   const password = generateRadiusPassword();
   const now = new Date();
   const { start, end } = prepaidAccessPeriod(now, found.plan.validityDays);
@@ -832,8 +862,35 @@ export async function redeemVoucherAccess(options: {
           };
         }
     > => {
+      // Serialize public-portal redemptions as well as staff redemptions.
+      // Two captive-browser requests can arrive before either transaction
+      // commits, so re-check the voucher after taking its row lock.
+      await tx.$queryRaw`SELECT id FROM public.vouchers
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${found.id}::uuid
+        FOR UPDATE`;
+
+      const currentVoucher = await tx.voucher.findFirst({
+        where: { id: found.id, tenantId },
+        select: { status: true, expiresAt: true },
+      });
+      if (!currentVoucher) {
+        return { ok: false, error: "that voucher is no longer available", reason: "used_code" };
+      }
+      if (currentVoucher.status !== "unused") {
+        return { ok: false, error: `that voucher has already been ${currentVoucher.status}`, reason: "used_code" };
+      }
+      if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+        return { ok: false, error: "that voucher has expired", reason: "expired_code" };
+      }
+
       const existing = await tx.customer.findFirst({
-        where: { tenantId, accountNumber: `voucher-${normalised}` },
+        where: {
+          tenantId,
+          OR: [
+            { accountNumber: `voucher-${found.id}` },
+            { accountNumber: `voucher-${normalised}` },
+          ],
+        },
         select: { id: true },
       });
       if (existing) {
@@ -847,7 +904,7 @@ export async function redeemVoucherAccess(options: {
       const customer = await tx.customer.create({
         data: {
           tenantId,
-          accountNumber: `voucher-${normalised}`,
+          accountNumber: `voucher-${found.id}`,
           fullName:
             options.fullName?.trim() || `Voucher ${normalised.slice(-4)}`,
           phone: phone.length >= 9 ? `254${phone.slice(-9)}` : null,
@@ -861,6 +918,7 @@ export async function redeemVoucherAccess(options: {
           tenantId,
           customerId: customer.id,
           planId: found.planId,
+          nasDeviceId: routerId,
           status: "active",
           cycleAnchor: now,
           currentPeriodStart: start,
@@ -924,7 +982,12 @@ export async function redeemVoucherAccess(options: {
 
       return { ok: true, customer, subscription, plan: found.plan };
     },
-  );
+  ).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { ok: false as const, error: "this voucher was redeemed concurrently; check its status before retrying", reason: "used_code" };
+    }
+    throw error;
+  });
 
   if (!result.ok) {
     return { ok: false, error: result.error, reason: result.reason };

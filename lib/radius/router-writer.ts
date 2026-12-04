@@ -56,6 +56,10 @@ export interface RouterAccount {
   secret?: string | null;
   /** Suspended subscriptions must be written disabled, never re-enabled. */
   enabled?: boolean;
+  /** Cumulative HotSpot connected time across all sessions. */
+  limitUptimeSeconds?: number;
+  /** Cumulative HotSpot traffic cap, upload plus download. */
+  limitBytesTotal?: bigint;
 }
 
 /** What a write did. */
@@ -92,6 +96,20 @@ export async function writeAccount(
       if (account.password) words.push(`=password=${account.password}`);
       if (account.profile) words.push(`=profile=${account.profile}`);
       if (account.secret) words.push(`=secret=${account.secret}`);
+      if (account.kind === "hotspot") {
+        words.push(
+          "=limit-uptime=" +
+            (account.limitUptimeSeconds && account.limitUptimeSeconds > 0
+              ? Math.floor(account.limitUptimeSeconds) + "s"
+              : "0s"),
+        );
+        words.push(
+          "=limit-bytes-total=" +
+            (account.limitBytesTotal && account.limitBytesTotal > 0n
+              ? account.limitBytesTotal.toString()
+              : "0"),
+        );
+      }
       if (account.enabled === false) words.push("=disabled=yes");
       await client.command(words);
 
@@ -104,6 +122,20 @@ export async function writeAccount(
     if (account.secret) words.push(`=secret=${account.secret}`);
     // Only an in-service subscription may be enabled. Recreating credentials
     // for a suspended account must not undo its service restriction.
+    if (account.kind === "hotspot") {
+      words.push(
+        "=limit-uptime=" +
+          (account.limitUptimeSeconds && account.limitUptimeSeconds > 0
+            ? Math.floor(account.limitUptimeSeconds) + "s"
+            : "0s"),
+      );
+      words.push(
+        "=limit-bytes-total=" +
+          (account.limitBytesTotal && account.limitBytesTotal > 0n
+            ? account.limitBytesTotal.toString()
+            : "0"),
+      );
+    }
     words.push(account.enabled === false ? "=disabled=yes" : "=disabled=no");
     await client.command(words);
 

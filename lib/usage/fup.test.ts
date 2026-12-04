@@ -3,7 +3,10 @@ import test from "node:test";
 
 import {
   buildCoaThrottle,
+  coaRestoreFromPlan,
+  coaSessionId,
   coaThrottleFromDecision,
+  sessionsNeedingCoa,
   evaluateFup,
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
@@ -144,4 +147,51 @@ test("live usage measurement requires a recent sample and healthy router polling
     hasLiveSession: false, latestSampleAt: null, now, maxAgeMs: 45 * 60_000,
     routerPollsHealthy: false,
   }), true);
+});
+
+
+test("MikroTik CoA restoration normalizes the session id and excludes Access-Accept-only quota attributes", () => {
+  const restore = coaRestoreFromPlan({
+    username: "subscriber-1",
+    sessionId: "0xABCD1234",
+    vendor: "mikrotik",
+    planAttributes: [
+      { attribute: "Mikrotik-Group", value: "home" },
+      { attribute: "Mikrotik-Rate-Limit", value: "10M/20M" },
+      { attribute: "Port-Limit", value: "2" },
+      { attribute: "Mikrotik-Total-Limit", value: "4294967295" },
+      { attribute: "Mikrotik-Total-Limit-Gigawords", value: "1" },
+    ],
+  });
+
+  assert.ok(restore);
+  assert.equal(restore.sessionId, "abcd1234");
+  assert.deepEqual(restore.attributes, [
+    { attribute: "Acct-Session-Id", value: "abcd1234" },
+    { attribute: "Mikrotik-Group", value: "home" },
+    { attribute: "Mikrotik-Rate-Limit", value: "10M/20M" },
+    { attribute: "Port-Limit", value: "2" },
+  ]);
+});
+
+test("non-MikroTik CoA session identifiers are preserved as opaque values", () => {
+  assert.equal(coaSessionId("0xABCD-Session", "cisco"), "0xABCD-Session");
+});
+
+test("new RADIUS sessions receive CoA even when subscription attributes were already applied", () => {
+  const appliedAt = new Date("2026-12-04T12:00:00.000Z");
+  const sessions = [
+    { sessionId: "old-1", startTime: new Date("2026-12-04T11:00:00.000Z") },
+    { sessionId: "same-time", startTime: appliedAt },
+    { sessionId: "new-1", startTime: new Date("2026-12-04T12:01:00.000Z") },
+  ];
+
+  assert.deepEqual(
+    sessionsNeedingCoa(sessions, { alreadyApplied: true, appliedAt }).map((s) => s.sessionId),
+    ["same-time", "new-1"],
+  );
+  assert.deepEqual(
+    sessionsNeedingCoa(sessions, { alreadyApplied: false, appliedAt }).map((s) => s.sessionId),
+    ["old-1", "same-time", "new-1"],
+  );
 });

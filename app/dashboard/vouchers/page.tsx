@@ -1,9 +1,10 @@
 import { requireStaff } from "@/lib/auth";
-import { listVouchers, listPlans, listNasDevices } from "@/lib/data";
+import { listVouchers, listVoucherBatches, listPlans, listNasDevices } from "@/lib/data";
 import { voucherSales } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
 import { VoucherStore } from "@/components/voucher-store";
+import { DisableVoucherBatch } from "@/components/disable-voucher-batch";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +27,30 @@ const VOUCHER_STATUS: Record<string, string> = {
  * The counter. A batch of codes is made here and sold off the shelf; a
  * code is redeemed here when somebody pays for it.
  *
- * The list underneath is the operator's record of what has been sold. It
- * does not show the codes themselves — they are not kept in the clear —
- * so a lost sheet cannot be reprinted. It does show which plan a code was
- * sold on, what it was worth, and whether it has been used.
+ * The list underneath is the operator's record of what has been sold.
+ * Raw codes are not displayed in the register. Persistent batch history
+ * supports reprinting and export; at-rest code protection is tracked in
+ * issue #104 and remains a production security requirement.
  */
-export default async function VouchersPage() {
+export default async function VouchersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{
+    voucherPage?: string | string[];
+    batchPage?: string | string[];
+  }>;
+}) {
   const session = await requireStaff("/dashboard/vouchers");
-  const [vouchers, plans, devices, sales] = await Promise.all([
-    listVouchers(session),
+  const params = searchParams ? await searchParams : {};
+  const pageNumber = (value: string | string[] | undefined) => {
+    const parsed = Number(Array.isArray(value) ? value[0] : value ?? 1);
+    return Number.isFinite(parsed) ? Math.max(1, Math.floor(parsed)) : 1;
+  };
+  const requestedVoucherPage = pageNumber(params.voucherPage);
+  const requestedBatchPage = pageNumber(params.batchPage);
+  const [vouchers, batches, plans, devices, sales] = await Promise.all([
+    listVouchers(session, requestedVoucherPage),
+    listVoucherBatches(session, requestedBatchPage),
     listPlans(session),
     listNasDevices(session),
     voucherSales(session.tenantId),
@@ -47,9 +63,13 @@ export default async function VouchersPage() {
     .filter((bucket) => bucket.bucket === "unused")
     .reduce((sum, bucket) => sum + bucket.amountMinor, 0n);
 
-  const unused = vouchers.filter((v) => v.status === "unused").length;
-  const used = vouchers.filter((v) => v.status === "active").length;
-  const expired = vouchers.filter((v) => v.status === "expired").length;
+  // Summary cards use the full SQL aggregation, not the latest 100 rows
+  // displayed in the register below.
+  const count = (bucket: string) =>
+    sales.find((row) => row.bucket === bucket)?.itemCount ?? 0;
+  const unused = count("unused");
+  const used = count("active");
+  const expired = count("expired");
 
   return (
     <>
@@ -84,17 +104,115 @@ export default async function VouchersPage() {
             downloadKbps: p.downloadKbps,
             uploadKbps: p.uploadKbps,
             dataCapBytes: p.dataCapBytes.toString(),
+            sessionTimeoutSeconds: p.sessionTimeoutSeconds,
+            onlineTimeLimitSeconds: p.onlineTimeLimitSeconds,
+            maxDevices: p.maxDevices,
+            hotspotDataLimitBytes: p.hotspotDataLimitBytes.toString(),
+            // The client derives voucher access type from the actual plan.
+            // Keep this contract sourced from the tenant-scoped plan record.
+            isHotspot: p.isHotspot,
           }))}
           routers={devices.map((d) => ({ id: d.id, name: d.name }))}
         />
       </div>
 
-      <Card title="What has been sold">
-        {vouchers.length === 0 ? (
+      <Card title="Voucher batches">
+        {batches.items.length === 0 ? (
+          <EmptyState message="No persistent voucher batches yet. Newly generated batches will appear here." />
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-zinc-500">
+              All named voucher batches, 50 per page. Reprint or export available codes after leaving the generation screen. Older vouchers created before batch history remain in the register below.
+            </p>
+            <Table headers={["Batch", "Plan", "Router / site", "Codes", "Available", "Redeemed", "Expired", "Disabled", "Redeem by", "Value", "Actions"]}>
+              {batches.items.map((batch) => (
+                <tr key={batch.id}>
+                  <td className="px-3 py-2 text-zinc-200">
+                    <div className="font-medium">{batch.name}</div>
+                    <div className="mt-1 text-[11px] text-zinc-500">
+                      {batch.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-zinc-400">{batch.plan.name}</td>
+                  <td className="px-3 py-2 text-zinc-400">
+                    {batch.nasDevice
+                      ? `${batch.nasDevice.name}${batch.nasDevice.site?.name ? ` · ${batch.nasDevice.site.name}` : ""}`
+                      : "Any router"}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-300">{batch._count.vouchers}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.availableCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.redeemedCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.expiredCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">{batch.disabledCount}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-500">
+                    {batch.redeemByExpiresAt.toISOString().slice(0, 10)}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
+                    {formatMoney(batch.priceMinor, batch.currency)}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={`/api/vouchers/print?format=sheet&batchId=${encodeURIComponent(batch.id)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-emerald-300 underline underline-offset-4"
+                      >
+                        Print
+                      </a>
+                      <a
+                        href={`/api/vouchers/print?format=csv&batchId=${encodeURIComponent(batch.id)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-zinc-300 underline underline-offset-4"
+                      >
+                        CSV
+                      </a>
+                      <DisableVoucherBatch
+                        batchId={batch.id}
+                        batchName={batch.name}
+                        availableCount={batch.availableCount}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+            <div className="mt-3 flex items-center justify-between text-xs text-zinc-500">
+              <span>{batches.total} batches · page {batches.page} of {batches.pageCount}</span>
+              <div className="flex gap-3">
+                {batches.page > 1 && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page - 1}&voucherPage=${vouchers.page}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Previous
+                  </a>
+                )}
+                {batches.page < batches.pageCount && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page + 1}&voucherPage=${vouchers.page}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Next
+                  </a>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Card title="Voucher register">
+        {vouchers.items.length === 0 ? (
           <EmptyState message="No vouchers generated." />
         ) : (
-          <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
-            {vouchers.map((v) => (
+          <>
+            <p className="mb-3 text-xs text-zinc-500">
+              All voucher records, 100 per page. The summary figures above include all voucher stock.
+            </p>
+            <Table headers={["Plan", "Access", "Price", "Status", "Sold", "Redeem by"]}>
+            {vouchers.items.map((v) => (
               <tr key={v.id}>
                 <td className="px-3 py-2 text-zinc-300">{v.plan.name}</td>
                 <td className="px-3 py-2 font-mono text-zinc-400">
@@ -119,7 +237,29 @@ export default async function VouchersPage() {
                 </td>
               </tr>
             ))}
-          </Table>
+            </Table>
+            <div className="mt-3 flex items-center justify-between text-xs text-zinc-500">
+              <span>{vouchers.total} vouchers · page {vouchers.page} of {vouchers.pageCount}</span>
+              <div className="flex gap-3">
+                {vouchers.page > 1 && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page}&voucherPage=${vouchers.page - 1}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Previous
+                  </a>
+                )}
+                {vouchers.page < vouchers.pageCount && (
+                  <a
+                    href={`/dashboard/vouchers?batchPage=${batches.page}&voucherPage=${vouchers.page + 1}`}
+                    className="text-emerald-300 underline underline-offset-4"
+                  >
+                    Next
+                  </a>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </Card>
     </>

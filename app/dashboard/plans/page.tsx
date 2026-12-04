@@ -54,6 +54,9 @@ export default async function PlansPage() {
               "Speed down/up",
               "Fair-use allowance",
               "Hotspot validity",
+              "Session / total time",
+              "Devices",
+              "Hard data",
               "Profile",
               "Subscribers",
               "Sold on",
@@ -109,6 +112,19 @@ export default async function PlansPage() {
                     {p.isHotspot ? `${p.validityDays} days` : "—"}
                   </td>
                   <td className="px-3 py-2 font-mono text-zinc-400">
+                    {p.isHotspot
+                      ? `${p.sessionTimeoutSeconds === 0 ? "unlimited" : Math.round(p.sessionTimeoutSeconds / 60) + "m"} / ${p.onlineTimeLimitSeconds === 0 ? "unlimited" : Math.round(p.onlineTimeLimitSeconds / 3600) + "h"}`
+                      : "—"}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
+                    {p.isHotspot ? p.maxDevices : "—"}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
+                    {p.isHotspot && p.hotspotDataLimitBytes > 0n
+                      ? `${(Number(p.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB`
+                      : "—"}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-zinc-400">
                     {p.radiusGroup ?? (
                       <span className="text-rose-500">not set</span>
                     )}
@@ -149,6 +165,10 @@ export default async function PlansPage() {
                             fairUseAccess: p.fairUseAccess,
                             fairUseAction: p.fairUseAction,
                             fairUseThrottleKbps: p.fairUseThrottleKbps,
+                            sessionTimeoutMinutes: Math.round(p.sessionTimeoutSeconds / 60),
+                            onlineTimeLimitHours: Math.round(p.onlineTimeLimitSeconds / 3600),
+                            maxDevices: p.maxDevices,
+                            hotspotDataLimitGb: Number(p.hotspotDataLimitBytes) / (1024 ** 3),
                             validityDays: p.validityDays,
                             radiusGroup: p.radiusGroup,
                             isHotspot: p.isHotspot,

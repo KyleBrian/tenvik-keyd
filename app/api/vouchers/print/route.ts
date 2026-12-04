@@ -16,6 +16,7 @@ import {
   vouchersCsv,
   voucherSheet,
   vouchersForBatch,
+  vouchersForBatchId,
 } from "@/lib/billing/voucher-print";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +27,9 @@ export const dynamic = "force-dynamic";
  * `?format=sheet` for the printable document, `?format=csv` for the
  * spreadsheet.
  *
- * The batch is named by its voucher ids. That is deliberately explicit —
- * a batch id would be one more thing to store, and the ids are already
- * in the response that created the batch.
+ * Prefer a persistent batch ID so the operator can reprint after leaving
+ * the generation screen. Explicit voucher IDs remain supported for older
+ * batches created before persistent series were introduced.
  */
 export async function GET(request: Request) {
   const auth = await apiPermission("manageSubscribers");
@@ -43,23 +44,30 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const format = url.searchParams.get("format") ?? "sheet";
+  const batchId = url.searchParams.get("batchId");
   const ids = (url.searchParams.get("ids") ?? "")
     .split(",")
     .map((id) => id.trim())
     .filter((id) => id.length > 0)
     .slice(0, 500);
 
-  if (ids.length === 0) {
+  if (
+    (batchId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) ||
+    (batchId && ids.length > 0) ||
+    (!batchId && ids.length === 0)
+  ) {
     return json(
       {
         error: "invalid_request",
-        message: "The ids of the vouchers to print are required",
+        message: "Provide one valid batchId or a list of voucher ids",
       },
       { status: 400 },
     );
   }
 
-  const vouchers = await vouchersForBatch(auth.session.tenantId, ids);
+  const vouchers = batchId
+    ? await vouchersForBatchId(auth.session.tenantId, batchId)
+    : await vouchersForBatch(auth.session.tenantId, ids);
 
   if (vouchers.length === 0) {
     return json(

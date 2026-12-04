@@ -110,11 +110,114 @@ invoices, pay a bill, change their plan, buy a top-up and raise a ticket.
 
 ### The hotspot portal
 
-The page a phone opens when it joins the wifi. It is public, it is on the
-operator's own domain, and it carries the operator's own branding. The
-customer buys a package or redeems a voucher, and the session is handed back
-to the router at the end — so they end up connected rather than on a page
-that says they are.
+The captive portal is tenant-branded and served from the operator's public
+domain. RouterOS redirects the handset through its local HotSpot
+`login.html` handoff to the hosted portal; the portal then returns the
+credentials to the router's own login endpoint. For HTTP-CHAP, the handoff
+computes the RouterOS challenge response rather than sending a plain
+password to a CHAP-only login. If the browser cannot reach the router login
+address (for example, because of NAT or subnet separation), the portal
+provides a controlled fallback with the credentials and instructions.
+
+A walk-in customer has three main journeys:
+
+1. **Redeem a voucher.** Enter a prepaid code purchased from the operator.
+   The voucher is resolved within the operator's tenant and its assigned
+   router scope, then provisioned to the matching MikroTik / RADIUS target.
+2. **Buy a package.** Choose an active HotSpot plan, start an M-Pesa STK
+   payment, and wait for the payment status. Once settlement is confirmed,
+   the pending subscription is activated and pushed to the network. The
+   portal reports payment success separately from network provisioning, so
+   a router/RADIUS failure is not misreported as a failed payment.
+3. **Payment status and retry.** A package purchase is associated with a
+   customer phone number and payment intent. The portal can retry checking
+   that payment and its provisioning state. Phone-number-only credential
+   recovery is deliberately not enabled yet: a phone number must first be
+   verified with a one-time code. Voucher customers should retain their code
+   until that verified recovery flow is available.
+
+The operator controls portal title, tagline, logo, accent colour, support
+contacts and whether packages are shown. The package catalogue is read from
+that tenant's active HotSpot plans; unrelated plans and other operators'
+plans are not exposed.
+
+#### HotSpot package policy
+
+A HotSpot plan keeps distinct controls for different kinds of limits:
+
+| Policy | Meaning |
+|---|---|
+| Session timeout | Maximum duration of one router session |
+| Cumulative online-time allowance | Total connected time allowed across sessions |
+| Maximum devices | Simultaneous device limit for the voucher/service |
+| Fair-use allowance | Usage threshold that triggers a reduced-speed policy |
+| Hard HotSpot traffic quota | Separate traffic ceiling for the prepaid package |
+
+The fair-use allowance and hard traffic quota are not interchangeable.
+Fair-use enforcement can throttle a live session; the hard quota is an
+access ceiling. The policy is projected to RouterOS HotSpot profiles and
+FreeRADIUS using the relevant session, shared-user, port-limit and
+traffic-limit attributes. A plan's configured limits are also returned to
+the customer portal as separate usage values.
+
+#### Voucher and customer-device controls
+
+Operators can organise voucher stock into named, paginated batches and bind
+a batch to a specific router. Voucher lookup uses a tenant-bound HMAC hash;
+the bearer code is stored encrypted so it can be retrieved for authorised
+operational workflows without keeping a plaintext lookup value. Batch
+withdrawal is limited to unused, unexpired vouchers.
+
+The customer portal exposes voucher history and device associations. A new
+device registration must prove that the submitted MAC address belongs to
+the customer's voucher username in a live RouterOS active session. Removing
+a device revokes matching hotspot cookies before disconnecting the active
+router session. At present, `maxDevices` is checked when customers register
+voucher devices and is also projected to RouterOS shared-user / RADIUS
+Port-Limit controls for concurrent sessions. Those controls constrain
+counts, not device identity; the exact product meaning across registered
+devices and simultaneous sessions still needs final reconciliation.
+
+**Boundary:** the customer MAC registry is not a RouterOS or FreeRADIUS
+authentication allowlist. An unregistered MAC can still authenticate if it
+has valid voucher credentials and a session slot is available. Enforcing
+registered MAC identity in both local RouterOS and RADIUS authentication,
+including safe behaviour for MAC randomisation and removed devices, is
+tracked separately in
+[issue #110](https://github.com/KyleBrian/tenvik-keyd/issues/110).
+
+#### Usage and fair-use processing
+
+Usage ingestion selects the configured accounting source: FreeRADIUS
+accounting when configured, otherwise RouterOS session snapshots. It stores
+counter observations, calculates deltas from prior samples, and allocates
+usage to the subscriber's billing-period windows. Repeated cumulative
+counters are not added as if they were new traffic, and rollups are written
+idempotently. Boundary allocations and first-observation baselines are
+identified as estimated rather than presented as exact measurements.
+
+The worker evaluates fair-use policy against the persisted rollups and
+queues enforcement. Live throttling uses the appropriate RADIUS CoA or
+RouterOS queue path. FastTrack can bypass simple queues, so the worker
+detects that condition and records a degraded enforcement state instead of
+claiming a throttle succeeded when the packet path may bypass it.
+
+#### Payment and provisioning transaction boundary
+
+A successful payment and a working network session are separate states.
+The payment intent and provider callback establish the financial result;
+the settlement path records the payment and its ledger effects. The portal
+polls the payment status and can activate a pending subscription inline so
+a customer does not have to wait for the next worker interval. The
+background settlement/provisioning worker may observe the same payment,
+which is why activation and provisioning are designed to be idempotent.
+
+Voucher redemption is protected against concurrent requests: the
+transaction locks the tenant-scoped voucher row and re-checks status and
+expiry before marking it used and creating or activating the associated
+service. Router/NAS scope is validated again during redemption and
+provisioning retries. This prevents two simultaneous requests from
+successfully spending the same voucher or moving it to a different router.
 
 ### The public site
 

@@ -20,17 +20,16 @@
  *
  * THE ORDER
  *
- *   1. A FreeRADIUS database, if one is configured. The platform writes
- *      subscriber credentials there when the ISP has configured its routers
- *      to authenticate against that RADIUS server.
- *   2. Otherwise, an adopted MikroTik using local PPP/Hotspot authentication.
- *      The platform writes the account directly into RouterOS local tables.
- *   3. Otherwise, nothing, and a sentence saying what to do about it.
+ *   1. When a policy explicitly requires RouterOS-local enforcement, the
+ *      platform writes to the selected MikroTik first. HotSpot local users
+ *      take precedence over RADIUS users with the same name, and RouterOS
+ *      maintains cumulative limit-uptime and limit-bytes counters there.
+ *   2. Otherwise, a configured FreeRADIUS database wins.
+ *   3. Otherwise, an adopted MikroTik using local PPP/HotSpot authentication.
+ *   4. Otherwise, nothing, and a sentence saying what to do about it.
  *
- * The order matters because a deployment can have both. When it does, the
- * FreeRADIUS database wins — because that is where the routers are
- * pointed, and an account in the wrong place is an account that does not
- * work.
+ * The caller sets preferRouter for HotSpot plans with cumulative online-time
+ * limits. Other plans retain the configured FreeRADIUS-first behaviour.
  */
 
 import { withTenant } from "@/lib/db";
@@ -60,8 +59,11 @@ export type ProvisioningTarget =
 export async function resolveProvisioningTarget(
   tenantId: string,
   routerId?: string | null,
+  preferRouter = false,
 ): Promise<ProvisioningTarget> {
-  const radius = await resolveRadiusTarget(tenantId);
+  const radius = preferRouter
+    ? { url: null, shared: false }
+    : await resolveRadiusTarget(tenantId);
   if (radius.url) {
     if (routerId) {
       const selected = await withTenant(tenantId, (tx) =>

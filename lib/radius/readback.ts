@@ -38,7 +38,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { withTenant } from "@/lib/db";
-import { projectPlanToAttributes, radiusGroupFor } from "@/lib/radius/provisioner";
+import { projectSubscriptionPlanToAttributes, radiusGroupFor } from "@/lib/radius/provisioner";
 import { radiusUsernameFor } from "@/lib/radius/username";
 import { resolveRadiusTarget, scopedGroupName } from "@/lib/radius/sync";
 
@@ -217,17 +217,9 @@ export async function readBackSubscription(
     target.shared,
   );
 
-  const expected = projectPlanToAttributes(
-    {
-      downloadKbps: subscription.plan.downloadKbps,
-      uploadKbps: subscription.plan.uploadKbps,
-      dataCapBytes: subscription.plan.dataCapBytes,
-    },
-    subscription.plan.radiusVendor === "cisco"
-      ? "cisco"
-      : subscription.plan.radiusVendor === "wISPr"
-        ? "wISPr"
-        : "mikrotik",
+  const expected = projectSubscriptionPlanToAttributes(
+    subscription.plan,
+    subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
   ).map((a) => ({ attribute: a.attribute, value: a.value }));
 
   const client = radiusClient(target.url);

@@ -33,6 +33,7 @@
 
 import { randomInt } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { hashSecret, secretContext } from "@/lib/crypto";
 
 /**
  * The alphabet a voucher code is drawn from.
@@ -74,6 +75,17 @@ export function normaliseVoucherCode(input: string): string {
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * HMAC lookup key for a voucher bearer code. The raw code is encrypted
+ * separately for authorized print/export; this hash is what the database
+ * stores in the unique lookup column.
+ */
+export function hashVoucherCode(tenantId: string, code: string): string {
+  return hashSecret(normaliseVoucherCode(code), {
+    context: secretContext(tenantId, "voucher_code"),
+  });
 }
 
 /**
@@ -125,6 +137,23 @@ export function voucherExpiry(
   return expiry;
 }
 
+/**
+ * The status an operator should see for a voucher.
+ *
+ * An unused code stops being stock at its redeem-by deadline even if no
+ * worker has touched the row. Redeemed and manually disabled vouchers keep
+ * their lifecycle status; this only derives expiry for unused codes.
+ */
+export function effectiveVoucherStatus(
+  status: string,
+  expiresAt: Date,
+  now: Date = new Date(),
+): string {
+  return status === "unused" && expiresAt.getTime() <= now.getTime()
+    ? "expired"
+    : status;
+}
+
 /** The maximum number of codes one batch may contain. */
 export const MAX_VOUCHER_BATCH = 200;
 
@@ -139,6 +168,7 @@ export const MAX_VOUCHER_BATCH = 200;
 export async function makeUniqueCodes(
   existing: Set<string>,
   count: number,
+  keyForCode: (code: string) => string = normaliseVoucherCode,
 ): Promise<string[]> {
   const codes: string[] = [];
   const seen = new Set<string>();
@@ -150,7 +180,7 @@ export async function makeUniqueCodes(
   while (codes.length < count && attempts < count * 20) {
     attempts += 1;
     const code = generateVoucherCode();
-    const key = normaliseVoucherCode(code);
+    const key = keyForCode(code);
     if (seen.has(key) || existing.has(key)) continue;
     seen.add(key);
     codes.push(code);
@@ -178,11 +208,11 @@ export interface VoucherTemplate {
 export async function resolveVoucherPlan(
   tenantId: string,
   planId: string,
-): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean } | null> {
+): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean; isHotspot: boolean } | null> {
   return withTenant(tenantId, (tx) =>
     tx.plan.findFirst({
       where: { id: planId, tenantId },
-      select: { id: true, name: true, priceMinor: true, isActive: true },
+      select: { id: true, name: true, priceMinor: true, isActive: true, isHotspot: true },
     }),
   );
 }

@@ -18,6 +18,7 @@ const NAV = [
   { href: "/portal", label: "Overview" },
   { href: "/portal/invoices", label: "Invoices" },
   { href: "/portal/usage", label: "Usage" },
+  { href: "/portal/vouchers", label: "Vouchers" },
   { href: "/portal/plan", label: "Plan" },
   { href: "/portal/pay", label: "Pay" },
   { href: "/portal/topup", label: "Top up" },

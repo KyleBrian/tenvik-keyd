@@ -5,11 +5,13 @@ import {
   resolveHotspotRouterSelection,
 } from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
+import { resolveRadiusTarget } from "@/lib/radius/database";
+import { hotspotProvisioningUsername } from "@/lib/radius/username";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
-import { resolveRadiusTarget } from "@/lib/radius/database";
-import { radiusUsernameFor } from "@/lib/radius/username";
+import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
+import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +45,8 @@ export async function GET(
   }
 
   const url = new URL(req.url);
+  const chapId = url.searchParams.get("chap-id");
+  const chapChallenge = url.searchParams.get("chap-challenge");
   const subscriptionId = url.searchParams.get("subscription") ?? "";
   if (subscriptionId) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subscriptionId)) {
@@ -53,6 +57,8 @@ export async function GET(
       subscriptionId,
       url.searchParams.get("routerId"),
       url.searchParams.get("retry") === "1",
+      chapId,
+      chapChallenge,
     );
   }
 
@@ -202,6 +208,7 @@ export async function GET(
     status: "success",
     username,
     password,
+    chapResponse: routerOsChapResponse(chapId, password, chapChallenge),
     planName: subscription.plan.name,
     expiresAt: current.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,
@@ -222,34 +229,22 @@ async function pollHotspotSubscription(
   subscriptionId: string,
   requestedRouterId: string | null,
   retry: boolean,
+  chapId: string | null,
+  chapChallenge: string | null,
 ) {
-  const routerSelection = await resolveHotspotRouterSelection(
-    tenantId,
-    requestedRouterId,
-  );
-  if (routerSelection.error) {
-    return json(
-      {
-        ok: false,
-        status: "provisioning",
-        message: "Your voucher is saved. Your provider needs to check the access point before it can connect.",
-      },
-      { status: 202 },
-    );
-  }
-
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId, accessType: "hotspot" },
       select: {
         id: true,
         customerId: true,
+        nasDeviceId: true,
         status: true,
         suspendReason: true,
         radiusUsername: true,
         radiusPassword: true,
         currentPeriodEnd: true,
-        plan: { select: { name: true } },
+        plan: { select: { name: true, onlineTimeLimitSeconds: true } },
       },
     }),
   );
@@ -257,6 +252,27 @@ async function pollHotspotSubscription(
   if (!subscription) {
     return json({ error: "that voucher service could not be found" }, { status: 404 });
   }
+
+  const requestedScope = selectVoucherRouterId(requestedRouterId, subscription.nasDeviceId);
+  if (!requestedScope.ok) {
+    return json({
+      ok: false,
+      status: "wrong_router",
+      message: "This voucher is assigned to a different access point. Connect to the Wi-Fi network for the assigned router, then check again.",
+    }, { status: 409 });
+  }
+  const routerSelection = await resolveHotspotRouterSelection(
+    tenantId,
+    requestedScope.routerId ?? undefined,
+  );
+  if (routerSelection.error) {
+    return json({
+      ok: false,
+      status: "provisioning",
+      message: "Your voucher is saved. Your provider needs to check the access point before it can connect.",
+    }, { status: 202 });
+  }
+  const selectedRouterId = routerSelection.routerId;
 
   if (subscription.currentPeriodEnd.getTime() <= Date.now()) {
     return json({
@@ -291,7 +307,7 @@ async function pollHotspotSubscription(
   );
 
   const targetMatches =
-    provisioning?.nasDeviceId === routerSelection.routerId;
+    provisioning?.nasDeviceId === selectedRouterId;
   if (provisioning?.state !== "applied" || !targetMatches) {
     if (!retry) {
       return json({
@@ -304,7 +320,7 @@ async function pollHotspotSubscription(
     const synced = await syncSubscriptionToRadius(
       tenantId,
       subscription.id,
-      routerSelection.routerId,
+      selectedRouterId,
     );
     if (!synced.ok) {
       return json({
@@ -322,7 +338,7 @@ async function pollHotspotSubscription(
     );
     if (
       provisioning?.state !== "applied" ||
-      provisioning.nasDeviceId !== routerSelection.routerId
+      provisioning.nasDeviceId !== selectedRouterId
     ) {
       return json({
         ok: false,
@@ -332,10 +348,22 @@ async function pollHotspotSubscription(
     }
   }
 
+  // Match syncSubscriptionToRadius's target precedence: subscriptions
+  // already pinned to a NAS (including portal-created vouchers) prefer
+  // RouterOS-local accounts; an unpinned subscription uses configured
+  // FreeRADIUS first, with tenant prefixing when that database is shared.
   const radiusTarget = await resolveRadiusTarget(tenantId);
-  const username = radiusTarget.url
-    ? radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared)
-    : subscription.radiusUsername;
+  const usesRouterLocal =
+    Boolean(subscription.nasDeviceId) ||
+    subscription.plan.onlineTimeLimitSeconds > 0 ||
+    !radiusTarget.url;
+  const username = hotspotProvisioningUsername(
+    tenantId,
+    subscription.radiusUsername,
+    usesRouterLocal
+      ? { kind: "router" }
+      : { kind: "freeradius", shared: radiusTarget.shared },
+  );
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
@@ -349,6 +377,7 @@ async function pollHotspotSubscription(
     status: "success",
     username,
     password,
+    chapResponse: routerOsChapResponse(chapId, password, chapChallenge),
     planName: subscription.plan.name,
     expiresAt: subscription.currentPeriodEnd.toISOString(),
     subscriptionId: subscription.id,

@@ -10,6 +10,7 @@ import {
   destination,
 } from "@/lib/hotspot/portal";
 import { getHotspotGrant } from "@/lib/hotspot/session";
+import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
 import { HotspotPortal } from "@/components/hotspot-portal";
 
 export const dynamic = "force-dynamic";
@@ -125,16 +126,24 @@ export default async function HotspotPortalPage({
     ),
   );
   const linkLogin = urlParams.get("link-login");
+  const requestedRouterId = urlParams.get("routerId");
   const router = linkLogin
-    ? await resolveHotspotRouterByHost(linkLogin, tenant.id)
+    ? await resolveHotspotRouterByHost(linkLogin, tenant.id, requestedRouterId)
     : null;
   const verifiedLoginUrl = router ? routerLoginUrl(urlParams, router) : null;
+  const chapId = urlParams.get("chap-id");
+  const chapChallenge = urlParams.get("chap-challenge");
+  const chapResponse = details
+    ? routerOsChapResponse(chapId, details.password, chapChallenge)
+    : null;
 
   return (
     <HotspotPortal
       tenant={tenant.slug}
       routerId={router?.id ?? null}
       routerLoginUrl={verifiedLoginUrl}
+      chapId={chapId}
+      chapChallenge={chapChallenge}
       destination={destination(urlParams)}
       branding={{ ...branding, portalTitle }}
       packages={packages.map((pack) => ({
@@ -146,12 +155,17 @@ export default async function HotspotPortalPage({
         uploadKbps: pack.uploadKbps,
         dataCapBytes: pack.dataCapBytes.toString(),
         validityDays: pack.validityDays,
+        sessionTimeoutSeconds: pack.sessionTimeoutSeconds,
+        onlineTimeLimitSeconds: pack.onlineTimeLimitSeconds,
+        maxDevices: pack.maxDevices,
+        hotspotDataLimitBytes: pack.hotspotDataLimitBytes.toString(),
       }))}
       grant={
         details && mine
           ? {
               username: details.username,
               password: details.password,
+              chapResponse,
               planName: details.planName,
               expiresAt: details.expiresAt.toISOString(),
               routerLoginUrl: verifiedLoginUrl,

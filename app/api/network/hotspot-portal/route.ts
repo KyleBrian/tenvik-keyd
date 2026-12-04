@@ -4,6 +4,7 @@ import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
+import { hotspotPortalProfilesReady } from "@/lib/hotspot/router-binding";
 import { walledGardenHosts } from "@/lib/network/walled-garden";
 import { portalHttpServer } from "@/lib/hotspot/portal";
 
@@ -12,17 +13,11 @@ export const dynamic = "force-dynamic";
 /**
  * Point the router's hotspot at the operator's portal.
  *
- * Four things are written:
- *
- *   1. The portal's address, so the customer's phone is sent to the
- *      operator's own login page instead of MikroTik's.
- *   2. The walled garden, so the customer can reach that page — and the
- *      payment provider — before the session exists.
- *   3. The "mac-cookie" login method, so the router remembers the phone
- *      and logs the customer back in by itself. This is the setting that
- *      decides whether a customer who falls off has to find their code
- *      again.
- *   4. The cookie lifetimes, which are how long that memory lasts.
+ * The action installs a router-local login.html redirect page, points each
+ * active hotspot profile at it with html-directory-override, adds the
+ * unauthenticated portal/payment hosts to the walled garden, and enables
+ * HTTP-CHAP plus MAC/browser cookies. It then reads the configuration back;
+ * an API write alone is not treated as proof that the portal is installed.
  *
  * The commands are also returned, because an operator who prefers to run
  * them in the terminal should be able to.
@@ -67,7 +62,7 @@ export async function POST(req: Request) {
     return json({ error: "this operator is not set up" }, { status: 404 });
   }
 
-  const httpServer = portalHttpServer(tenant.slug);
+  const portalUrl = portalHttpServer(tenant.slug);
   const hosts = walledGardenHosts({ appUrl: process.env.APP_URL });
 
   const router = resolved.router;
@@ -86,10 +81,23 @@ export async function POST(req: Request) {
   try {
     await client.login();
     changes = await client.configureHotspotPortal({
-      httpServer,
+      portalUrl,
+      routerId: router.id,
       walledGardenHosts: hosts,
     });
     readBack = await client.readHotspotPortal();
+
+    const profilesReady = hotspotPortalProfilesReady(
+      readBack.hotspotServers,
+      readBack.profiles,
+    );
+    const gardenReady = hosts.every((host) =>
+      readBack?.walledGarden.includes(host),
+    );
+    if (!readBack.portalLoginPagePresent || !profilesReady || !gardenReady) {
+      failure =
+        "RouterOS did not confirm the local Tenvik login page, active hotspot profile and walled-garden entries.";
+    }
   } catch (err) {
     failure =
       err instanceof RouterOsError
@@ -113,19 +121,22 @@ export async function POST(req: Request) {
   return json({
     ok: failure === null,
     router: { id: router.id, name: router.name },
-    portalUrl: httpServer,
+    portalUrl,
     changes,
     readBack,
     error: failure,
     commands: [
-      `/ip hotspot set [find] http-server=${httpServer}`,
+      "# The local login.html redirect page is generated and written by the Tenvik RouterOS API action.",
       ...hosts.map((host) => `/ip hotspot walled-garden add dst-host=${host}`),
-      "/ip hotspot profile set [find name=default] login-by=mac-cookie,cookie,http-chap add-mac-cookie=yes mac-cookie-timeout=72h http-cookie-lifetime=72h",
+      ...(readBack?.profiles ?? []).map(
+        (profile) =>
+          `/ip hotspot profile set [find name=${profile.name}] html-directory-override=${profile.htmlDirectoryOverride} login-by=${profile.loginBy} add-mac-cookie=yes mac-cookie-timeout=72h http-cookie-lifetime=72h`,
+      ),
     ],
     notes: [
-      `MikroTik sends the customer to ${httpServer}/login — the "/login" is appended by the router.`,
-      "The walled garden is what lets a customer who has not paid reach the page that takes their payment.",
-      "mac-cookie is what reconnects the customer automatically when they come back to the wifi.",
+      "RouterOS serves a local login.html page that forwards link-login, link-orig, chap-id, chap-challenge and the registered router ID to Tenvik.",
+      "Tenvik calculates the HTTP-CHAP response and submits it to the validated router /login endpoint.",
+      "The Tenvik portal hostname and payment-provider hosts must be present in the walled garden.",
     ],
   });
 }

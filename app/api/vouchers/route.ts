@@ -1,11 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
+import { encryptSecret, secretContext } from "@/lib/crypto";
 import {
   makeUniqueCodes,
+  hashVoucherCode,
+  voucherRadiusUsername,
   resolveVoucherPlan,
   voucherExpiry,
   MAX_VOUCHER_BATCH,
@@ -28,8 +32,10 @@ import {
 
 const Body = z.object({
   planId: z.string().uuid(),
+  batchName: z.string().trim().min(1).max(80).optional(),
+  nasDeviceId: z.string().uuid().optional(),
   quantity: z.number().int().min(1).max(MAX_VOUCHER_BATCH),
-  priceMinor: z.string().optional(),
+  priceMinor: z.string().regex(/^\d{1,18}$/, "enter a valid non-negative price in minor units").optional(),
   validityDays: z.union([z.literal(1), z.literal(7), z.literal(30)]), // code expiry, not service duration
   accessType: z.enum(["hotspot", "pppoe"]).default("hotspot"),
 });
@@ -49,6 +55,25 @@ export async function POST(req: Request) {
   }
   const input = parsed.data;
 
+  if (input.nasDeviceId) {
+    const router = await withTenant(tenantId, (tx) =>
+      tx.nasDevice.findFirst({
+        where: {
+          id: input.nasDeviceId,
+          tenantId,
+          isActive: true,
+        },
+        select: { id: true },
+      }),
+    );
+    if (!router) {
+      return json(
+        { error: "the selected router is not active for this operator" },
+        { status: 404 },
+      );
+    }
+  }
+
   const plan = await resolveVoucherPlan(tenantId, input.planId);
   if (!plan) {
     return json({ error: "that plan is not one of yours" }, { status: 404 });
@@ -56,6 +81,14 @@ export async function POST(req: Request) {
   if (!plan.isActive) {
     return json(
       { error: "that plan is switched off, so it cannot be sold" },
+      { status: 400 },
+    );
+  }
+
+  const expectedAccessType = plan.isHotspot ? "hotspot" : "pppoe";
+  if (input.accessType !== expectedAccessType) {
+    return json(
+      { error: `that plan can only be sold as ${expectedAccessType}` },
       { status: 400 },
     );
   }
@@ -69,17 +102,32 @@ export async function POST(req: Request) {
     priceMinor = parsedPrice;
   }
 
-  const expiresAt = voucherExpiry(new Date(), input.validityDays as VoucherValidityDays);
+  const now = new Date();
+  const expiresAt = voucherExpiry(now, input.validityDays as VoucherValidityDays);
+  const batchId = randomUUID();
+  const batchName =
+    input.batchName ||
+    `${plan.name} · ${now.toISOString().slice(0, 16).replace("T", " ")}`;
 
   const existing = await withTenant(tenantId, (tx) =>
     tx.voucher.findMany({
       where: { tenantId },
-      select: { code: true },
+      select: { id: true, code: true, codeEncrypted: true },
     }),
   );
-  const taken = new Set(existing.map((v) => v.code.replace(/[^A-Z0-9]/gi, "").toUpperCase()));
+  const taken = new Set(
+    existing.map((voucher) =>
+      voucher.codeEncrypted
+        ? voucher.code
+        : hashVoucherCode(tenantId, voucher.code),
+    ),
+  );
 
-  const codes = await makeUniqueCodes(taken, input.quantity);
+  const codes = await makeUniqueCodes(
+    taken,
+    input.quantity,
+    (code) => hashVoucherCode(tenantId, code),
+  );
   if (codes.length < input.quantity) {
     return json(
       { error: "could not make that many unique codes" },
@@ -87,21 +135,44 @@ export async function POST(req: Request) {
     );
   }
 
-  await withTenant(tenantId, (tx) =>
-    tx.voucher.createMany({
-      data: codes.map((code) => ({
+  // Allocate stable IDs before createMany so print/export can target this batch.
+  const vouchers = codes.map((plainCode) => {
+    const id = randomUUID();
+    return {
+    id,
+    tenantId,
+    batchId,
+    code: hashVoucherCode(tenantId, plainCode),
+    codeEncrypted: encryptSecret(plainCode, {
+      context: secretContext(`${tenantId}:${id}`, "voucher_code"),
+    }),
+    planId: plan.id,
+    radiusUsername: voucherRadiusUsername(plainCode),
+    priceMinor,
+    currency: "KES",
+    status: "unused",
+    expiresAt,
+    accessType: input.accessType,
+  };
+  });
+
+  await withTenant(tenantId, async (tx) => {
+    await tx.voucherBatch.create({
+      data: {
+        id: batchId,
         tenantId,
-        code,
         planId: plan.id,
-        radiusUsername: `v${code.replace(/[^A-Z0-9]/gi, "").toLowerCase()}`,
+        nasDeviceId: input.nasDeviceId ?? null,
+        name: batchName,
+        quantity: input.quantity,
         priceMinor,
         currency: "KES",
-        status: "unused",
-        expiresAt,
         accessType: input.accessType,
-      })),
-    }),
-  );
+        redeemByExpiresAt: expiresAt,
+      },
+    });
+    await tx.voucher.createMany({ data: vouchers });
+  });
 
   // A batch of codes is money on a shelf. The log says how much was made,
   // for what plan, at what price — so the counter can be reconciled with
@@ -113,6 +184,9 @@ export async function POST(req: Request) {
     plan.id,
     {
       after: {
+        batchId,
+        batchName,
+        nasDeviceId: input.nasDeviceId ?? null,
         quantity: input.quantity,
         planId: plan.id,
         planName: plan.name,
@@ -126,10 +200,15 @@ export async function POST(req: Request) {
 
   return json({
     ok: true,
+    batchId,
+    batchName,
+    nasDeviceId: input.nasDeviceId ?? null,
     plan: { id: plan.id, name: plan.name },
     priceMinor: priceMinor.toString(),
     expiresAt: expiresAt.toISOString(),
-    // The codes are the product. They are handed back once, here.
+    // Return codes to the authorized operator; the tenant-scoped batch
+    // record also makes later print/export possible.
     codes,
+    voucherIds: vouchers.map((voucher) => voucher.id),
   });
 }

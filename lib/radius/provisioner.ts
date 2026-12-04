@@ -17,6 +17,7 @@
  */
 
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
+import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 
 export type RadiusVendor = "mikrotik" | "wISPr" | "cisco";
 
@@ -24,11 +25,53 @@ export interface PlanAttributes {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes?: bigint | null;
+  /** Hard cumulative HotSpot traffic limit; distinct from fair-use dataCapBytes. */
+  hotspotDataLimitBytes?: bigint | null;
+  accessType?: "hotspot" | "pppoe";
+  /** RouterOS HotSpot/PPP profile name to apply through Mikrotik-Group. */
+  mikrotikProfile?: string | null;
+  maxDevices?: number;
 }
 
 export interface RadiusAttribute {
   attribute: string;
   value: string;
+}
+
+/**
+ * The one authoritative projection of a subscription's plan into a NAS reply.
+ * Keep the live writer, provisioning record and read-back verifier on this
+ * same projection so a policy cannot be recorded as applied without being sent.
+ */
+export function projectSubscriptionPlanToAttributes(plan: {
+  downloadKbps: number;
+  uploadKbps: number;
+  dataCapBytes: bigint;
+  hotspotDataLimitBytes: bigint;
+  radiusVendor: string;
+  radiusGroup: string | null;
+  slug: string;
+  maxDevices: number;
+}, accessType: "hotspot" | "pppoe"): RadiusAttribute[] {
+  const vendor =
+    plan.radiusVendor === "cisco"
+      ? "cisco"
+      : plan.radiusVendor === "wISPr"
+        ? "wISPr"
+        : "mikrotik";
+
+  return projectPlanToAttributes(
+    {
+      downloadKbps: plan.downloadKbps,
+      uploadKbps: plan.uploadKbps,
+      dataCapBytes: plan.dataCapBytes,
+      hotspotDataLimitBytes: plan.hotspotDataLimitBytes,
+      accessType,
+      mikrotikProfile: profileNameFor(plan),
+      maxDevices: plan.maxDevices,
+    },
+    vendor,
+  );
 }
 
 /**
@@ -64,10 +107,35 @@ export function projectPlanToAttributes(
     case "mikrotik":
     default:
       return [
+        ...(plan.mikrotikProfile
+          ? [{ attribute: "Mikrotik-Group", value: plan.mikrotikProfile }]
+          : []),
         {
           attribute: "Mikrotik-Rate-Limit",
           value: toMikrotikRateLimit(down, up),
         },
+        ...(plan.accessType === "hotspot" && (plan.maxDevices ?? 0) > 0
+          ? [{ attribute: "Port-Limit", value: String(Math.floor(plan.maxDevices!)) }]
+          : []),
+        ...(plan.accessType === "hotspot" &&
+        (plan.hotspotDataLimitBytes ?? 0n) > 0n
+          ? [
+              {
+                attribute: "Mikrotik-Total-Limit",
+                value: (
+                  (plan.hotspotDataLimitBytes ?? 0n) % 4_294_967_296n
+                ).toString(),
+              },
+              ...((plan.hotspotDataLimitBytes ?? 0n) >= 4_294_967_296n
+                ? [{
+                    attribute: "Mikrotik-Total-Limit-Gigawords",
+                    value: (
+                      (plan.hotspotDataLimitBytes ?? 0n) / 4_294_967_296n
+                    ).toString(),
+                  }]
+                : []),
+            ]
+          : []),
       ];
   }
 }

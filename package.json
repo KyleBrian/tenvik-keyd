@@ -52,6 +52,7 @@
     "db:audit-duplicate-plans": "tsx scripts/audit-duplicate-plans.ts",
     "db:check": "node scripts/check-schema.mjs",
     "db:encrypt-secrets": "tsx scripts/encrypt-legacy-secrets.ts",
+    "db:encrypt-vouchers": "tsx scripts/encrypt-voucher-codes.ts",
     "verify:routeros": "tsx scripts/verify-routeros-live.ts",
     "verify:radius": "tsx scripts/verify-radius-live.ts",
     "discover:mndp": "node scripts/mndp-listen.mjs",

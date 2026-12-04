@@ -35,6 +35,10 @@ interface PlanRow {
   downloadKbps: number;
   uploadKbps: number;
   dataCapBytes: string;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: string;
   validityDays: number;
   isActive: boolean;
   isHotspot: boolean;
@@ -284,6 +288,10 @@ export function HotspotSettings({
                 uploadKbps: plan.uploadKbps,
                 dataCapBytes: plan.dataCapBytes,
                 validityDays: plan.validityDays,
+                sessionTimeoutSeconds: plan.sessionTimeoutSeconds,
+                onlineTimeLimitSeconds: plan.onlineTimeLimitSeconds,
+                maxDevices: plan.maxDevices,
+                hotspotDataLimitBytes: plan.hotspotDataLimitBytes.toString(),
               }))}
           />
         </div>

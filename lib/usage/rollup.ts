@@ -504,7 +504,9 @@ export interface LiveSession {
 export interface AccountingSource {
   /** Every accounting row that started inside the window. */
   readRows(window: { from: Date; to: Date }): Promise<AccountingRow[]>;
-  /** The open session for a username, if there is one. */
+  /** The open sessions for a username; a subscriber may have more than one. */
+  findLiveSessions(username: string): Promise<LiveSession[]>;
+  /** The most recent open session for a username, if there is one. */
   findLiveSession(username: string): Promise<LiveSession | null>;
 }
 
@@ -679,20 +681,22 @@ export class RadiusAccountingSource implements AccountingSource {
     return out;
   }
 
-  /** The open session for a username, if the accounting table has one. */
-  async findLiveSession(username: string): Promise<LiveSession | null> {
+  /** Every open session for a username, if the accounting table has any. */
+  async findLiveSessions(username: string): Promise<LiveSession[]> {
     const rows = await this.readOpenSessionRows(username);
 
-    const raw = rows[0];
-    if (!raw) return null;
-
-    const startTime = toDate(raw.starttime);
-    return {
+    return rows.map((raw) => ({
       username: raw.username ?? username,
       sessionId: raw.acctsessionid ?? "",
       nasIpAddress: raw.nasipaddress ?? null,
-      startTime: startTime ?? new Date(0),
-    };
+      startTime: toDate(raw.starttime) ?? new Date(0),
+    }));
+  }
+
+  /** The most recent open session for a username, if there is one. */
+  async findLiveSession(username: string): Promise<LiveSession | null> {
+    const sessions = await this.findLiveSessions(username);
+    return sessions[0] ?? null;
   }
 
   /**
@@ -836,18 +840,17 @@ export class RadiusAccountingSource implements AccountingSource {
           FROM radacct
          WHERE username = ${username} AND stoptime IS NULL
          ORDER BY starttime DESC
-         LIMIT 1
       `;
     } catch (error) {
       if (!isMissingColumnError(error)) throw error;
 
       return this.client.$queryRaw<RawAccountingRow[]>`
-        SELECT acctsessionid, username, nasipaddress, acctstarttime, acctstoptime,
+        SELECT acctsessionid, username, nasipaddress,
+               acctstarttime AS starttime, acctstoptime AS stoptime,
                acctinputoctets, acctoutputoctets, acctsessiontime, acctterminatecause
           FROM radacct
          WHERE username = ${username} AND acctstoptime IS NULL
          ORDER BY acctstarttime DESC
-         LIMIT 1
       `;
     }
   }

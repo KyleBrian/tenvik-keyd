@@ -34,7 +34,7 @@
 import type { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
-import { projectPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
+import { projectSubscriptionPlanToAttributes, radiusGroupFor, type RadiusAttribute } from "@/lib/radius/provisioner";
 import {
   radiusUsernameFor,
   tenantPrefix,
@@ -49,7 +49,7 @@ import {
 import { setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { resolveRouter } from "@/lib/network/router-target";
-import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
 
 export {
@@ -131,17 +131,9 @@ async function recordProvisioningOutcome(
   const inService =
     subscription.status === "active" || subscription.status === "grace";
   const attributes: RadiusAttribute[] = inService
-    ? projectPlanToAttributes(
-        {
-          downloadKbps: subscription.plan.downloadKbps,
-          uploadKbps: subscription.plan.uploadKbps,
-          dataCapBytes: subscription.plan.dataCapBytes,
-        },
-        subscription.plan.radiusVendor === "cisco"
-          ? "cisco"
-          : subscription.plan.radiusVendor === "wISPr"
-            ? "wISPr"
-            : "mikrotik",
+    ? projectSubscriptionPlanToAttributes(
+        subscription.plan,
+        subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
       )
     : [];
 
@@ -175,7 +167,36 @@ export async function syncSubscriptionToRadius(
   subscriptionId: string,
   routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId, routerId);
+  const policy = await withTenant(tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: { id: subscriptionId, tenantId },
+      select: {
+        accessType: true,
+        nasDeviceId: true,
+        plan: { select: { onlineTimeLimitSeconds: true } },
+      },
+    }),
+  );
+  if (!policy) {
+    return {
+      ok: false,
+      username: null,
+      reason: `Subscription ${subscriptionId} was not found for this operator.`,
+    };
+  }
+
+  // RouterOS local HotSpot users maintain cumulative limit-uptime counters
+  // across sessions. Prefer the router for this policy even if a shared
+  // FreeRADIUS database is configured; local HotSpot users take precedence
+  // over RADIUS on RouterOS. Other plans retain the configured target order.
+  const preferRouter =
+    policy.accessType === "hotspot" &&
+    (policy.plan.onlineTimeLimitSeconds > 0 || Boolean(policy.nasDeviceId));
+  const target = await resolveProvisioningTarget(
+    tenantId,
+    routerId ?? policy.nasDeviceId,
+    preferRouter,
+  );
 
   if (target.kind === "none") {
     return { ok: false, username: null, reason: target.reason };
@@ -249,17 +270,9 @@ export async function syncSubscriptionToRadius(
     return result;
   }
 
-  const attributes: RadiusAttribute[] = projectPlanToAttributes(
-    {
-      downloadKbps: subscription.plan.downloadKbps,
-      uploadKbps: subscription.plan.uploadKbps,
-      dataCapBytes: subscription.plan.dataCapBytes,
-    },
-    subscription.plan.radiusVendor === "cisco"
-      ? "cisco"
-      : subscription.plan.radiusVendor === "wISPr"
-        ? "wISPr"
-        : "mikrotik",
+  const attributes: RadiusAttribute[] = projectSubscriptionPlanToAttributes(
+    subscription.plan,
+    subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
   );
 
   const groupName = scopedGroupName(
@@ -360,6 +373,25 @@ async function syncSubscriptionToRouter(
       subscription.plan.uploadKbps,
     );
 
+    const profileResult = await writeProfile(client, {
+      name: profileNameFor(subscription.plan),
+      downloadKbps: subscription.plan.downloadKbps,
+      uploadKbps: subscription.plan.uploadKbps,
+      sessionTimeoutMinutes: Math.round(
+        subscription.plan.sessionTimeoutSeconds / 60,
+      ),
+      sharedUsers: subscription.plan.maxDevices,
+      hotspot: kind === "hotspot",
+      pppoe: kind === "pppoe",
+    });
+    if (!profileResult.ok) {
+      return {
+        ok: false,
+        username,
+        reason: profileResult.reason ?? "The plan profile could not be applied.",
+      };
+    }
+
     const result = await writeAccount(client, {
       username,
       password,
@@ -367,7 +399,20 @@ async function syncSubscriptionToRouter(
       profile: profileNameFor(subscription.plan),
       rateLimit: `${rateLimit}`,
       enabled: true,
+      limitUptimeSeconds:
+        kind === "hotspot" ? subscription.plan.onlineTimeLimitSeconds : undefined,
+      limitBytesTotal:
+        kind === "hotspot" ? subscription.plan.hotspotDataLimitBytes : undefined,
     });
+
+    if (result.ok) {
+      await withTenant(tenantId, (tx) =>
+        tx.subscription.updateMany({
+          where: { id: subscriptionId, tenantId, nasDeviceId: null },
+          data: { nasDeviceId: target.routerId },
+        }),
+      );
+    }
 
     return {
       ok: result.ok,
@@ -401,16 +446,15 @@ export async function suspendSubscriptionInRadius(
   subscriptionId: string,
   routerId?: string | null,
 ): Promise<RadiusSyncResult> {
-  const target = await resolveProvisioningTarget(tenantId, routerId);
-
-  if (target.kind === "none") {
-    return { ok: false, username: null, reason: target.reason };
-  }
-
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
-      select: { radiusUsername: true, accessType: true },
+      select: {
+        radiusUsername: true,
+        accessType: true,
+        nasDeviceId: true,
+        plan: { select: { onlineTimeLimitSeconds: true } },
+      },
     }),
   );
 
@@ -422,18 +466,28 @@ export async function suspendSubscriptionInRadius(
     };
   }
 
+  const preferRouter =
+    subscription.accessType === "hotspot" &&
+    (subscription.plan.onlineTimeLimitSeconds > 0 ||
+      Boolean(subscription.nasDeviceId));
+  const target = await resolveProvisioningTarget(
+    tenantId,
+    routerId ?? subscription.nasDeviceId,
+    preferRouter,
+  );
+
+  if (target.kind === "none") {
+    return { ok: false, username: null, reason: target.reason };
+  }
+
   if (target.kind === "router") {
     const kind =
       subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
-    const routers = routerId
-      ? [{ id: target.routerId, name: target.routerName }]
-      : await withTenant(tenantId, (tx) =>
-          tx.nasDevice.findMany({
-            where: { tenantId, isActive: true },
-            select: { id: true, name: true },
-            orderBy: { name: "asc" },
-          }),
-        );
+    const selectedRouterId =
+      routerId ?? subscription.nasDeviceId ?? target.routerId;
+    const routers = [
+      { id: selectedRouterId, name: target.routerName },
+    ];
     const failures: string[] = [];
 
     for (const row of routers) {

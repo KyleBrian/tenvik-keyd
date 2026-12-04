@@ -29,6 +29,10 @@ export interface PlanFormValues {
   fairUseAccess: string;
   fairUseAction: string;
   fairUseThrottleKbps: number | null;
+  sessionTimeoutMinutes: number;
+  onlineTimeLimitHours: number;
+  maxDevices: number;
+  hotspotDataLimitGb: number;
   validityDays: number;
   radiusGroup: string;
   isHotspot: boolean;
@@ -175,6 +179,38 @@ function PlanFields({
         defaultValue={plan?.fairUseThrottleKbps ?? ""}
         placeholder="Automatic (25% of package speed)"
         hint="Optional package-specific speed. Leave empty to use the proportional default."
+      />
+      <Input
+        label="Session timeout (minutes)"
+        name="sessionTimeoutMinutes"
+        type="number"
+        defaultValue={plan?.sessionTimeoutMinutes ?? 60}
+        placeholder="60"
+        hint="Maximum length of one login. Use 0 for no per-session timeout."
+      />
+      <Input
+        label="Total online time (hours)"
+        name="onlineTimeLimitHours"
+        type="number"
+        defaultValue={plan?.onlineTimeLimitHours ?? 0}
+        placeholder="Unlimited"
+        hint="Cumulative connected time across sessions on local MikroTik HotSpot authentication. FreeRADIUS requires its own cumulative-session counter policy. Use 0 for unlimited."
+      />
+      <Input
+        label="Maximum simultaneous devices"
+        name="maxDevices"
+        type="number"
+        defaultValue={plan?.maxDevices ?? 1}
+        placeholder="1"
+        hint="Maximum devices logged in with the same HotSpot voucher/account."
+      />
+      <Input
+        label="Hard HotSpot data limit (GB)"
+        name="hotspotDataLimitGb"
+        type="number"
+        defaultValue={plan?.hotspotDataLimitGb ?? 0}
+        placeholder="Unlimited"
+        hint="Disconnects at this total traffic limit. Separate from the fair-use speed reduction above."
       />
       <Input
         label="Hotspot access (days)"

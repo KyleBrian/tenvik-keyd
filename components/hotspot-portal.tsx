@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatPortalRate } from "@/lib/hotspot/presentation";
 
 /**
  * The hotspot portal.
@@ -36,6 +37,10 @@ export interface PortalPackage {
   uploadKbps: number;
   dataCapBytes: string;
   validityDays: number;
+  sessionTimeoutSeconds: number;
+  onlineTimeLimitSeconds: number;
+  maxDevices: number;
+  hotspotDataLimitBytes: string;
 }
 
 export interface PortalBranding {
@@ -51,6 +56,8 @@ export interface PortalBranding {
 export interface PortalGrant {
   username: string;
   password: string;
+  /** RouterOS HTTP-CHAP response for the current router challenge. */
+  chapResponse: string | null;
   planName: string;
   expiresAt: string;
   /** The router's own login endpoint, when the customer arrived from one. */
@@ -69,6 +76,8 @@ export function HotspotPortal({
   routerId,
   routerLoginUrl,
   destination,
+  chapId,
+  chapChallenge,
 }: {
   tenant: string;
   branding: PortalBranding;
@@ -77,6 +86,8 @@ export function HotspotPortal({
   routerId: string | null;
   routerLoginUrl: string | null;
   destination: string | null;
+  chapId: string | null;
+  chapChallenge: string | null;
 }) {
   const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
   const [input, setInput] = useState("");
@@ -143,6 +154,8 @@ export function HotspotPortal({
     const next: PortalGrant = {
       username: String(payload.username ?? ""),
       password: String(payload.password ?? ""),
+      chapResponse:
+        typeof payload.chapResponse === "string" ? payload.chapResponse : null,
       planName: String(payload.planName ?? ""),
       expiresAt: String(payload.expiresAt ?? ""),
       routerLoginUrl,
@@ -166,7 +179,13 @@ export function HotspotPortal({
     setNotice(null);
 
     try {
-      const payload = await post("/connect", { input, fullName: name, routerId });
+      const payload = await post("/connect", {
+        input,
+        fullName: name,
+        routerId,
+        chapId,
+        chapChallenge,
+      });
       if (payload.status === "provisioning" && payload.subscriptionId) {
         const subscriptionId = String(payload.subscriptionId);
         setPendingSubscriptionId(subscriptionId);
@@ -278,6 +297,8 @@ export function HotspotPortal({
     while (Date.now() < deadline) {
       const query = new URLSearchParams({ subscription: subscriptionId });
       if (routerId) query.set("routerId", routerId);
+      if (chapId) query.set("chap-id", chapId);
+      if (chapChallenge) query.set("chap-challenge", chapChallenge);
       if (shouldRetry) query.set("retry", "1");
       shouldRetry = false;
       const response = await fetch(
@@ -331,8 +352,11 @@ export function HotspotPortal({
       } & Record<string, unknown>;
 
       try {
+        const query = new URLSearchParams({ intent: intentId });
+        if (chapId) query.set("chap-id", chapId);
+        if (chapChallenge) query.set("chap-challenge", chapChallenge);
         const response = await fetch(
-          `/api/hotspot/${tenant}/status?intent=${encodeURIComponent(intentId)}`,
+          `/api/hotspot/${tenant}/status?${query.toString()}`,
           { cache: "no-store" },
         );
         payload = (await response.json().catch(() => ({}))) as typeof payload;
@@ -398,7 +422,7 @@ export function HotspotPortal({
       // well as in the browser. Left to the machine, the server writes the
       // expiry in the server's timezone and the browser rewrites it in the
       // reader's — and the two disagree, and React rebuilds the tree.
-      timeZone: "UTC",
+      timeZone: "Africa/Nairobi",
     });
   }, [access]);
 
@@ -677,6 +701,7 @@ export function HotspotPortal({
         {/* ---- Online ---- */}
         {step === "connected" && access && (
           <Connected
+            tenant={tenant}
             accent={accent}
             access={access}
             expiry={expiry}
@@ -885,12 +910,22 @@ function PortalPackageCardContent({
         </p>
       )}
       <p className="mt-2 text-[12px]" style={{ color: detailColor }}>
-        {Math.round(pack.downloadKbps / 1000)} Mbps down ·{" "}
-        {Math.round(pack.uploadKbps / 1000)} Mbps up ·{" "}
+        {formatPortalRate(pack.downloadKbps)} down ·{" "}
+        {formatPortalRate(pack.uploadKbps)} up ·{" "}
         {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
         {Number(pack.dataCapBytes) > 0
-          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use allowance`
-          : "unlimited data"}
+          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use`
+          : "no fair-use cap"} ·{" "}
+        {pack.sessionTimeoutSeconds > 0
+          ? `${Math.round(pack.sessionTimeoutSeconds / 60)}m session`
+          : "no session timeout"} ·{" "}
+        {pack.onlineTimeLimitSeconds > 0
+          ? `${(pack.onlineTimeLimitSeconds / 3600).toFixed(1)}h total online`
+          : "unlimited online time"} ·{" "}
+        {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
+        {Number(pack.hotspotDataLimitBytes) > 0
+          ? ` · ${(Number(pack.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB hard cap`
+          : ""}
       </p>
     </>
   );
@@ -901,7 +936,20 @@ function formatPortalMoney(minor: string): string {
   return `KES ${value.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
 }
 
+interface HotspotUsage {
+  usageBytes: string | null;
+  dataCapBytes: string;
+  hotspotDataLimitBytes: string;
+  fairUseEnabled: boolean;
+  fairUseAction: string;
+  usageUpdatedAt: string | null;
+  usageEstimated: boolean;
+  currentPeriodEnd: string;
+  status: string;
+}
+
 function Connected({
+  tenant,
   access,
   expiry,
   accent,
@@ -909,6 +957,7 @@ function Connected({
   supportEmail,
   onRestart,
 }: {
+  tenant: string;
   access: PortalGrant;
   expiry: string | null;
   accent: string;
@@ -916,7 +965,51 @@ function Connected({
   supportEmail: string | null;
   onRestart: () => void;
 }) {
-  const signIn = access.routerLoginUrl;
+  const signIn = access.routerLoginUrl && access.chapResponse
+    ? access.routerLoginUrl
+    : null;
+  const [usage, setUsage] = useState<HotspotUsage | null>(null);
+  const [usageLoading, setUsageLoading] = useState(true);
+  const [usageError, setUsageError] = useState<string | null>(null);
+
+  const loadUsage = useCallback(async () => {
+    setUsageLoading(true);
+    setUsageError(null);
+    try {
+      const response = await fetch(`/api/hotspot/${tenant}/usage`, {
+        cache: "no-store",
+      });
+      const payload = (await response.json().catch(() => ({}))) as HotspotUsage & {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Usage could not be loaded.");
+      }
+      setUsage(payload);
+    } catch (error) {
+      setUsageError(
+        error instanceof Error ? error.message : "Usage could not be loaded.",
+      );
+    } finally {
+      setUsageLoading(false);
+    }
+  }, [tenant]);
+
+  useEffect(() => {
+    void loadUsage();
+  }, [loadUsage]);
+
+  const usedBytes = usage?.usageBytes ? BigInt(usage.usageBytes) : 0n;
+  const fairUseCapBytes = usage ? BigInt(usage.dataCapBytes) : 0n;
+  const hardQuotaBytes = usage ? BigInt(usage.hotspotDataLimitBytes) : 0n;
+  const percentage = (cap: bigint) =>
+    usage && usage.usageBytes !== null && cap > 0n
+      ? usedBytes >= cap
+        ? 100
+        : Number((usedBytes * 10000n) / cap) / 100
+      : null;
+  const fairUsePercent = percentage(fairUseCapBytes);
+  const hardQuotaPercent = percentage(hardQuotaBytes);
 
   return (
     <div>
@@ -934,6 +1027,97 @@ function Connected({
         Finish the router sign-in below to join the WiFi network.
       </p>
 
+      <section className="mt-6 rounded-xl border border-site-rule bg-site-panel p-4" aria-label="Package usage">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[12px] font-medium uppercase tracking-wide text-site-faint">
+              Data usage
+            </p>
+            <p className="mt-1 text-[14px] text-site-ink">
+              {usageLoading && !usage
+                ? "Checking usage…"
+                : usage?.usageBytes === null
+                  ? "Usage not measured yet"
+                  : usage
+                    ? formatPortalBytes(usage.usageBytes ?? "0")
+                    : "Usage unavailable"}
+
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadUsage()}
+            disabled={usageLoading}
+            className="rounded-lg border border-site-rule px-3 py-2 text-[12px] text-site-muted disabled:opacity-50"
+          >
+            {usageLoading ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+
+        {usage && fairUseCapBytes > 0n && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3 text-[12px]">
+              <span className="text-site-faint">Fair-use allowance</span>
+              <span className="text-site-ink">
+                {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.dataCapBytes)}`}
+              </span>
+            </div>
+            {fairUsePercent !== null && (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Fair-use allowance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fairUsePercent)}>
+                <div className="h-full rounded-full" style={{ width: `${fairUsePercent}%`, background: accent }} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {usage && hardQuotaBytes > 0n && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-3 text-[12px]">
+              <span className="text-site-faint">Hard HotSpot data limit</span>
+              <span className="text-site-ink">
+                {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.hotspotDataLimitBytes)}`}
+              </span>
+            </div>
+            {hardQuotaPercent !== null && (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Hard HotSpot data limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hardQuotaPercent)}>
+                <div className="h-full rounded-full" style={{ width: `${hardQuotaPercent}%`, background: accent }} />
+              </div>
+            )}
+            <p className="mt-2 text-[11px] text-site-faint">Access is stopped when this hard quota is reached.</p>
+          </div>
+        )}
+
+        {usage && usage.usageBytes === null && (fairUseCapBytes > 0n || hardQuotaBytes > 0n) && (
+          <p className="mt-2 text-[12px] text-site-faint">
+            Configured limits are shown above. Usage will appear after the next successful network sample.
+          </p>
+        )}
+        {usageError && (
+          <p className="mt-2 text-[12px] text-site-faint">
+            {usageError}
+          </p>
+        )}
+        {usage && (
+          <div className="mt-3 space-y-1 text-[11px] text-site-faint">
+            <p>
+              {fairUseCapBytes === 0n
+                ? "No fair-use allowance is configured."
+                : usage.fairUseEnabled && usage.fairUseAction === "throttle"
+                  ? "Fair-use speed reduction applies when its allowance is reached."
+                  : usage.fairUseEnabled
+                    ? "Fair use is monitored without automatic speed reduction."
+                    : "A fair-use allowance is configured, but fair-use enforcement is disabled."}
+            </p>
+            {usage.usageUpdatedAt && (
+              <p>
+                Last usage update: {new Date(usage.usageUpdatedAt).toLocaleString()}
+                {usage.usageEstimated ? " · estimated" : ""}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
       {signIn ? (
         <form
           method="post"
@@ -942,7 +1126,7 @@ function Connected({
           autoComplete="off"
         >
           <input type="hidden" name="username" value={access.username} />
-          <input type="hidden" name="password" value={access.password} />
+          <input type="hidden" name="password" value={access.chapResponse ?? access.password} />
           {access.destination && (
             <input type="hidden" name="dst" value={access.destination} />
           )}
@@ -957,12 +1141,25 @@ function Connected({
       ) : (
         <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
           <p className="text-[14px] leading-relaxed text-site-muted">
-            Open the wifi network on your phone and sign in with these:
+            {access.routerLoginUrl
+              ? "The router did not provide a usable CHAP challenge. Open the router login page again to request a fresh challenge, then return here:"
+              : "Use these credentials on the router login page if your phone does not connect automatically:"}
           </p>
           <dl className="mt-4 space-y-3">
             <Row label="Username" value={access.username} />
             <Row label="Password" value={access.password} />
           </dl>
+          {access.routerLoginUrl && (
+            <a
+              href={access.routerLoginUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex text-[13px] underline underline-offset-4"
+              style={{ color: accent }}
+            >
+              Refresh router login challenge
+            </a>
+          )}
           <p className="mt-4 text-[13px] text-site-faint">
             Keep this page open until the phone says it is connected.
           </p>
@@ -1003,6 +1200,23 @@ function Connected({
       )}
     </div>
   );
+}
+
+function formatPortalBytes(value: string): string {
+  const bytes = BigInt(value);
+  const units = [
+    { label: "TB", factor: 1024n ** 4n },
+    { label: "GB", factor: 1024n ** 3n },
+    { label: "MB", factor: 1024n ** 2n },
+    { label: "KB", factor: 1024n },
+  ];
+  for (const unit of units) {
+    if (bytes >= unit.factor) {
+      const amount = Number((bytes * 100n) / unit.factor) / 100;
+      return `${amount.toLocaleString("en-KE", { maximumFractionDigits: 2 })} ${unit.label}`;
+    }
+  }
+  return `${bytes.toString()} B`;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
