@@ -101,7 +101,7 @@ export async function readMpesaSettings(
     hasConsumerSecret: Boolean(tenant?.mpesaConsumerSecret),
     hasPasskey: Boolean(tenant?.mpesaPasskey),
     initiatorUsername: String(doc.initiatorUsername ?? ""),
-    hasInitiatorPassword: stored.length > 0,
+    hasInitiatorPassword: stored.trim().length > 0,
     initiatorPasswordInTheClear: isLegacyPlaintext(stored),
     nominatedPhoneNumber: String(doc.nominatedPhoneNumber ?? ""),
     apiVersion: String(doc.apiVersion ?? "v2"),
