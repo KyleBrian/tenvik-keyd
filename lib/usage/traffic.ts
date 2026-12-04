@@ -61,6 +61,8 @@ export interface TrafficBoard {
   measured: boolean;
   /** Number of days with at least one estimated contribution. */
   estimatedDays: number;
+  /** Newest actual counter observation represented in the chart. */
+  lastObservedAt: Date | null;
   windowDays: number;
 }
 
@@ -129,6 +131,7 @@ export async function loadTraffic(
         bytes_out: bigint;
         seconds: bigint;
         estimated: boolean;
+        last_observed_at: Date;
       }>
     >`
       WITH bounds AS (
@@ -331,7 +334,8 @@ export async function loadTraffic(
         sum(bytes_in)::bigint AS bytes_in,
         sum(bytes_out)::bigint AS bytes_out,
         sum(seconds)::bigint AS seconds,
-        bool_or(estimated) AS estimated
+        bool_or(estimated) AS estimated,
+        max(sampled_at) AS last_observed_at
       FROM classified
       GROUP BY bucket, access_type
       ORDER BY bucket, access_type
@@ -436,6 +440,10 @@ export async function loadTraffic(
       recorded: usageRows.length > 0 || sessionRows.length > 0,
       measured: usageRows.length > 0,
       estimatedDays: series.filter((day) => day.estimated).length,
+      lastObservedAt: usageRows.reduce<Date | null>(
+        (latest, row) => !latest || row.last_observed_at > latest ? row.last_observed_at : latest,
+        null,
+      ),
       windowDays: span,
     };
   });
