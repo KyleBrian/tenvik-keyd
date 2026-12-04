@@ -881,6 +881,7 @@ model JobQueue {
   attempts    Int       @default(0)
   runAt       DateTime  @default(now()) @map("run_at")
   lockedUntil DateTime? @map("locked_until")
+  lockToken   String?   @map("lock_token") @db.Uuid
   lastError   String?   @map("last_error")
 
   createdAt DateTime @default(now()) @map("created_at")
