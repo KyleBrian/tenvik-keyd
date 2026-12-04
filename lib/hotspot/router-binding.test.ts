@@ -124,3 +124,19 @@ test("portal readiness requires login.html in every active profile directory", (
   assert.equal(hotspotPortalLoginPagesReady(profiles, ["flash/tenvik-portal/login.html"]), false);
   assert.equal(hotspotPortalLoginPagesReady([], []), false);
 });
+
+test("URL-escapes all RouterOS variables before embedding them in HTML attributes", () => {
+  const html = buildRouterOsLoginHtml("https://tenvik.co.ke/hotspot/demo", "router-id");
+  for (const variable of [
+    "link-login-only",
+    "link-orig",
+    "chap-id",
+    "chap-challenge",
+    "mac",
+    "ip",
+    "username",
+  ]) {
+    assert.ok(html.includes(`$(${variable}-esc)`));
+    assert.ok(!html.includes(`$(${variable})`));
+  }
+});
