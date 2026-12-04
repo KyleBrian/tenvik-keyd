@@ -127,6 +127,7 @@ model Tenant {
   portalSessions        PortalSession[]
   portalOtps            PortalOtp[]
   radiusProvisions      RadiusProvision[]
+  fairUseEnforcementStates FairUseEnforcementState[]
   dunningActions        DunningAction[]
   auditLogs             AuditLog[]
   loginAttempts         LoginAttempt[]
@@ -500,6 +501,7 @@ model Subscription {
   paymentIntents  PaymentIntent[]
   usageRollups    UsageRollup[]
   radiusProvision RadiusProvision?
+  fairUseEnforcementState FairUseEnforcementState?
   ipAllocations   IpAllocation[]
   usageAlerts     UsageAlert[]
   technicianJobs  TechnicianJob[]
@@ -531,6 +533,7 @@ model Subscription {
 
   networkSessionLogs NetworkSessionLog[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, radiusUsername])
   @@index([tenantId, status])
   @@index([currentPeriodEnd])
@@ -1701,6 +1704,24 @@ model RadiusProvision {
 // say what is owed; this says what was sent, when, and whether it landed.
 // "We sent a notice" is not something an operator can otherwise evidence.
 // ---------------------------------------------------------------------------
+
+model FairUseEnforcementState {
+  tenantId       String       @map("tenant_id") @db.Uuid
+  subscriptionId String       @map("subscription_id") @db.Uuid
+  attributes     Json         @default("[]")
+  appliedAt      DateTime?    @map("applied_at")
+  state          String       @default("pending")
+  lastError      String?      @map("last_error")
+  attempts       Int          @default(0)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription   Subscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, subscriptionId])
+  @@index([tenantId, state])
+  @@map("fair_use_enforcement_states")
+}
 
 model DunningAction {
   id         String  @id @default(uuid()) @db.Uuid
