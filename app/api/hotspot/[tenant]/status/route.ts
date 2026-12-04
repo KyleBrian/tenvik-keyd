@@ -10,6 +10,7 @@ import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/vali
 import { setHotspotGrant } from "@/lib/hotspot/session";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import { radiusUsernameFor } from "@/lib/radius/username";
+import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 
 export const dynamic = "force-dynamic";
 
@@ -244,9 +245,7 @@ async function pollHotspotSubscription(
     return json({ error: "that voucher service could not be found" }, { status: 404 });
   }
 
-  const requestedScope = subscription.nasDeviceId && requestedRouterId && subscription.nasDeviceId !== requestedRouterId
-    ? { ok: false as const, error: "this voucher is assigned to a different access point" }
-    : { ok: true as const, routerId: subscription.nasDeviceId ?? requestedRouterId };
+  const requestedScope = selectVoucherRouterId(requestedRouterId, subscription.nasDeviceId);
   if (!requestedScope.ok) {
     return json({
       ok: false,
