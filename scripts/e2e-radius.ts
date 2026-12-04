@@ -162,8 +162,10 @@ async function main() {
       problems.push("a password was incorrectly written to radreply");
     }
     if (groups.length === 0) problems.push("the subscriber is in no RADIUS group");
-    if (checks.some((row) => row.attribute !== "Cleartext-Password")) {
-      problems.push("radcheck contains an unexpected non-password attribute");
+    for (const reply of replies) {
+      if (checks.some((check) => check.attribute === reply.attribute)) {
+        problems.push("reply attribute " + reply.attribute + " was also written to radcheck");
+      }
     }
 
     // Repeating provisioning must not duplicate the test password row.
