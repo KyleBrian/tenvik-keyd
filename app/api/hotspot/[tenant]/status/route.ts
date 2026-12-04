@@ -223,27 +223,13 @@ async function pollHotspotSubscription(
   requestedRouterId: string | null,
   retry: boolean,
 ) {
-  const routerSelection = await resolveHotspotRouterSelection(
-    tenantId,
-    requestedRouterId,
-  );
-  if (routerSelection.error) {
-    return json(
-      {
-        ok: false,
-        status: "provisioning",
-        message: "Your voucher is saved. Your provider needs to check the access point before it can connect.",
-      },
-      { status: 202 },
-    );
-  }
-
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId, accessType: "hotspot" },
       select: {
         id: true,
         customerId: true,
+        nasDeviceId: true,
         status: true,
         suspendReason: true,
         radiusUsername: true,
@@ -257,6 +243,26 @@ async function pollHotspotSubscription(
   if (!subscription) {
     return json({ error: "that voucher service could not be found" }, { status: 404 });
   }
+
+  const requestedScope = subscription.nasDeviceId && requestedRouterId && subscription.nasDeviceId !== requestedRouterId
+    ? { ok: false as const, error: "this voucher is assigned to a different access point" }
+    : { ok: true as const, routerId: subscription.nasDeviceId ?? requestedRouterId };
+  if (!requestedScope.ok) {
+    return json({
+      ok: false,
+      status: "wrong_router",
+      message: "This voucher is assigned to a different access point. Connect to the Wi-Fi network for the assigned router, then check again.",
+    }, { status: 409 });
+  }
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, requestedScope.routerId ?? undefined);
+  if (routerSelection.error) {
+    return json({
+      ok: false,
+      status: "provisioning",
+      message: "Your voucher is saved. Your provider needs to check the access point before it can connect.",
+    }, { status: 202 });
+  }
+  const selectedRouterId = routerSelection.routerId;
 
   if (subscription.currentPeriodEnd.getTime() <= Date.now()) {
     return json({
@@ -291,7 +297,7 @@ async function pollHotspotSubscription(
   );
 
   const targetMatches =
-    provisioning?.nasDeviceId === routerSelection.routerId;
+    provisioning?.nasDeviceId === selectedRouterId;
   if (provisioning?.state !== "applied" || !targetMatches) {
     if (!retry) {
       return json({
@@ -304,7 +310,7 @@ async function pollHotspotSubscription(
     const synced = await syncSubscriptionToRadius(
       tenantId,
       subscription.id,
-      routerSelection.routerId,
+      selectedRouterId,
     );
     if (!synced.ok) {
       return json({
@@ -322,7 +328,7 @@ async function pollHotspotSubscription(
     );
     if (
       provisioning?.state !== "applied" ||
-      provisioning.nasDeviceId !== routerSelection.routerId
+      provisioning.nasDeviceId !== selectedRouterId
     ) {
       return json({
         ok: false,
