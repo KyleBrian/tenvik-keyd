@@ -6,10 +6,9 @@
  * tenant is known. The customer-facing sign-in therefore resolves the
  * operator first, and everything after that happens inside withTenant().
  *
- * The operator is identified by its slug — "demo-isp" in the seeded build.
- * The sign-in form asks for it only when there is more than one operator,
- * because a customer should not have to know which company they are signing
- * in to when there is only one.
+ * The operator is identified by its tenant slug. The sign-in form asks for it
+ * only when there is more than one operator, because a customer should not
+ * have to choose a provider when there is only one.
  */
 
 import { getPrisma } from "@/lib/db";
