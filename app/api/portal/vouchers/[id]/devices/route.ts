@@ -73,6 +73,91 @@ export async function POST(
     return json({ error: "That MAC address is not valid. Use AA:BB:CC:DD:EE:FF format." }, { status: 400 });
   }
 
+  // A customer may only register a station that is currently connected
+  // under this voucher's exact RouterOS username. A syntactically valid
+  // MAC, or a MAC seen under somebody else's account, proves no ownership.
+  const voucherForVerification = await ownedVoucher(
+    session.tenantId,
+    session.customerId,
+    id,
+  );
+  if (!voucherForVerification) {
+    return json({ error: "That active voucher is not on this account." }, { status: 404 });
+  }
+
+  const assignedRouterId = voucherForVerification.batch?.nasDeviceId ??
+    await withTenant(session.tenantId, async (tx) =>
+      (await tx.subscription.findFirst({
+        where: {
+          tenantId: session.tenantId,
+          radiusUsername: voucherForVerification.radiusUsername,
+        },
+        select: { nasDeviceId: true },
+      }))?.nasDeviceId ?? null,
+    );
+  const routers = await withTenant(session.tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: {
+        tenantId: session.tenantId,
+        isActive: true,
+        ...(assignedRouterId ? { id: assignedRouterId } : {}),
+      },
+      select: { id: true, name: true },
+    }),
+  );
+  if (routers.length === 0) {
+    return json(
+      { error: "No active assigned MikroTik router is available to verify this device." },
+      { status: 503 },
+    );
+  }
+
+  let liveSessionVerified = false;
+  let routerCheckFailed = false;
+  for (const router of routers) {
+    const resolved = await resolveRouter(session.tenantId, router.id);
+    if (!resolved.ok) {
+      routerCheckFailed = true;
+      continue;
+    }
+
+    const client = new RouterOsClient({
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+      timeoutMs: 8000,
+    });
+    try {
+      await client.login();
+      const active = await client.activeHotspotUsers();
+      if (
+        hotspotEntryIdsForDevice(
+          active,
+          voucherForVerification.radiusUsername,
+          macAddress,
+        ).length > 0
+      ) {
+        liveSessionVerified = true;
+        break;
+      }
+    } catch {
+      routerCheckFailed = true;
+    } finally {
+      client.close();
+    }
+  }
+
+  if (!liveSessionVerified) {
+    return json(
+      {
+        error: routerCheckFailed
+          ? "The router could not be checked; the device was not registered."
+          : "Connect this device with the voucher first, then register it from the customer portal.",
+      },
+      { status: routerCheckFailed ? 503 : 409 },
+    );
+  }
+
   const result = await withTenant(session.tenantId, async (tx) => {
     // Serialise slot allocation for this voucher. Without the row lock,
     // two simultaneous requests could both observe the same free slot.
