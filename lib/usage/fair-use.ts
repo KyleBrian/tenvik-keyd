@@ -61,6 +61,7 @@ import {
   type RadiusAttribute,
 } from "@/lib/radius/provisioner";
 import { Prisma } from "@prisma/client";
+import { loadUsageMeasurementState } from "./measurement";
 
 // ---------------------------------------------------------------------------
 // The shapes
@@ -343,8 +344,11 @@ function parseMikrotikRate(value: string): number | null {
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
   let accountingSource: "radius" | "routeros" | null = null;
+  let sharedRadius = false;
   try {
-    accountingSource = (await resolveRadiusTarget(tenantId)).url ? "radius" : "routeros";
+    const radiusTarget = await resolveRadiusTarget(tenantId);
+    accountingSource = radiusTarget.url ? "radius" : "routeros";
+    sharedRadius = radiusTarget.shared;
   } catch {
     // A source that cannot be resolved is not safe to describe as fresh.
     accountingSource = null;
@@ -393,20 +397,19 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             },
           });
 
-    const [latestSamples, activeSessions] = await Promise.all([
+    const [measurementByUsername, activeSessions] = await Promise.all([
       ids.length > 0 && accountingSource
-        ? tx.usageCounterSample.findMany({
-            where: {
-              tenantId,
-              source: accountingSource,
-              username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
-            },
-            orderBy: { sampledAt: "desc" },
-            take: 20000,
-            select: { username: true, sampledAt: true },
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: accountingSource,
+            sharedRadius,
+            requests: subscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
           })
-        : Promise.resolve([]),
-      ids.length > 0
+        : Promise.resolve(new Map()),
+      ids.length > 0 && accountingSource === "routeros"
         ? tx.networkSessionLog.findMany({
             where: {
               tenantId,
@@ -427,13 +430,13 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-    const latestSampleByUsername = new Map<string, Date>();
-    for (const sample of latestSamples) {
-      if (!latestSampleByUsername.has(sample.username)) {
-        latestSampleByUsername.set(sample.username, sample.sampledAt);
-      }
-    }
-    const liveUsernames = new Set(activeSessions.map((session) => session.username));
+    const liveUsernames = accountingSource === "radius"
+      ? new Set(
+          [...measurementByUsername]
+            .filter(([, measurement]) => measurement.hasLiveSession)
+            .map(([username]) => username),
+        )
+      : new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, typeof rollups>();
@@ -470,18 +473,22 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           r.periodStart < subscription.currentPeriodEnd,
       );
 
-      // A current-period sample with zero counters is still a measurement;
-      // a failed poll is not. Keep those states distinct in the operator view.
-      const latestSampleAt = latestSampleByUsername.get(subscription.radiusUsername) ?? null;
-      const measured =
-        periodRollups.length > 0 ||
-        Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+      // A synthetic zero baseline is not a measurement. The shared lookup
+      // returns only real counter updates for the current period, plus the
+      // latest recent update belonging to a still-open session.
+      const measurement = measurementByUsername.get(subscription.radiusUsername);
+      const latestSampleAt = measurement?.latestSampleAt ?? null;
+      const hasLiveSession = liveUsernames.has(subscription.radiusUsername);
+      const latestSampleForFreshness = hasLiveSession
+        ? measurement?.latestLiveSampleAt ?? null
+        : latestSampleAt;
+      const measured = periodRollups.length > 0 || latestSampleAt !== null;
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
-      const measurementFresh = isUsageMeasurementFresh({
-        hasLiveSession: liveUsernames.has(subscription.radiusUsername),
-        latestSampleAt,
+      const measurementFresh = accountingSource !== null && isUsageMeasurementFresh({
+        hasLiveSession,
+        latestSampleAt: latestSampleForFreshness,
         now: new Date(),
         maxAgeMs: 45 * 60 * 1000,
         routerPollsHealthy: accountingSource !== "routeros" || liveSessionsForUser.every((session) => {
