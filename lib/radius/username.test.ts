@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   hotspotPurchaseRadiusUsername,
+  hotspotProvisioningUsername,
   platformUsernameFor,
   radiusUsernameFor,
   tenantPrefix,
@@ -43,4 +44,30 @@ test("repeat hotspot purchases by one phone receive distinct stable RADIUS usern
   assert.equal(first, "hs712345678-11111111111141118111111111111111");
   assert.equal(second, "hs712345678-22222222222242228222222222222222");
   assert.notEqual(first, second);
+});
+
+test("HotSpot retry keeps local RouterOS usernames plain even when shared RADIUS is configured", () => {
+  const username = "hs712345678-subscription";
+  assert.equal(
+    hotspotProvisioningUsername("tenant-alpha", username, { kind: "router" }),
+    username,
+  );
+});
+
+test("HotSpot retry prefixes only when the selected provisioning target is shared RADIUS", () => {
+  const username = "hs712345678-subscription";
+  assert.equal(
+    hotspotProvisioningUsername("tenant-alpha", username, {
+      kind: "freeradius",
+      shared: true,
+    }),
+    radiusUsernameFor("tenant-alpha", username, true),
+  );
+  assert.equal(
+    hotspotProvisioningUsername("tenant-alpha", username, {
+      kind: "freeradius",
+      shared: false,
+    }),
+    username,
+  );
 });
