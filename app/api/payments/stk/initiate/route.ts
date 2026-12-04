@@ -3,22 +3,20 @@ import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import { stkPush, type DarajaCredentials } from "@/lib/payments/daraja";
+import {
+  DarajaStkPushError,
+  stkPush,
+  type DarajaCredentials,
+} from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { appUrlFor } from "@/lib/app-url";
 
 const Body = z.object({
   subscriptionId: z.string().uuid(),
-  amountMinor: z.string().optional(),
+  amountMinor: z.string().regex(/^\d{1,18}$/).optional(),
 });
 
-/**
- * Initiate an STK push.
- *
- * The checkout request id is persisted BEFORE the browser sees a response, so
- * a callback that arrives while the request is still in flight still finds its
- * row. Losing that race means an unmatchable payment.
- */
+/** Initiate an operator-triggered STK push without losing callback races. */
 export async function POST(req: Request) {
   const session = await apiStaff();
   if (!session) {
@@ -36,16 +34,6 @@ export async function POST(req: Request) {
   }
 
   const { subscriptionId } = parsed.data;
-
-  // AN STK PUSH COSTS THE OPERATOR MONEY. Every push is a billed message
-  // to Safaricom's API. So this endpoint is limited per subscription and
-  // per address: five a minute per subscription is generous for a
-  // customer retrying a push that failed to connect, and thirty a minute
-  // per address stops a spray.
-  //
-  // Without this, a single authenticated staff account — or a leaked
-  // session cookie — becomes a way to spend the operator's money one push
-  // at a time.
   const limited = await limit(req, BUDGETS.stkInitiate, {
     tenantId: session.tenantId,
     account: subscriptionId,
@@ -60,9 +48,11 @@ export async function POST(req: Request) {
     if (!sub) return null;
     if (!sub.customer.phone) return { error: "Customer has no phone number" };
 
-    const amountMinor = parsed.data.amountMinor
-      ? BigInt(parsed.data.amountMinor)
-      : sub.plan.priceMinor;
+    const amountMinor =
+      parsed.data.amountMinor === undefined
+        ? sub.plan.priceMinor
+        : BigInt(parsed.data.amountMinor);
+    if (amountMinor <= 0n) return { error: "Payment amount must be greater than zero" };
 
     const intent = await tx.paymentIntent.create({
       data: {
@@ -73,10 +63,12 @@ export async function POST(req: Request) {
         phone: sub.customer.phone,
         status: "initiated",
         metadata: {
+          source: "staff_console",
           subscriptionId: sub.id,
           accountNumber: sub.customer.accountNumber,
         },
       },
+      select: { id: true },
     });
 
     return { sub, intent, amountMinor };
@@ -92,29 +84,60 @@ export async function POST(req: Request) {
   const { sub, intent, amountMinor } = context;
   const tenant = sub.tenant;
 
-  if (!tenant.mpesaConsumerKey || !tenant.mpesaShortCode) {
+  // Configuration/decryption failures happen before a provider request.
+  // Record them as definitive failures instead of leaving an initiated intent
+  // that looks like a payment prompt may still be outstanding.
+  let creds: DarajaCredentials;
+  let callbackUrl: string;
+  try {
+    if (
+      !tenant.mpesaConsumerKey ||
+      !tenant.mpesaConsumerSecret ||
+      !tenant.mpesaShortCode ||
+      !tenant.mpesaPasskey
+    ) {
+      throw new Error("M-Pesa credentials are incomplete for this operator");
+    }
+
+    const environment = tenant.mpesaEnvironment ?? "sandbox";
+    if (environment !== "sandbox" && environment !== "production") {
+      throw new Error("M-Pesa environment is not configured correctly");
+    }
+
+    creds = {
+      consumerKey: tenant.mpesaConsumerKey,
+      consumerSecret: readCredential(
+        tenant.id,
+        "mpesa_consumer_secret",
+        tenant.mpesaConsumerSecret,
+      )!,
+      shortCode: tenant.mpesaShortCode,
+      passkey:
+        readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
+        undefined,
+      env: environment,
+    };
+    if (!creds.consumerSecret || !creds.passkey) {
+      throw new Error("M-Pesa credentials could not be decrypted");
+    }
+    callbackUrl = appUrlFor("/api/payments/stk/callback");
+  } catch (error) {
+    await withTenant(session.tenantId, (tx) =>
+      tx.paymentIntent.updateMany({
+        where: { id: intent.id, status: "initiated" },
+        data: { status: "failed" },
+      }),
+    );
     return NextResponse.json(
-      { error: "M-Pesa is not configured for this operator" },
-      { status: 400 },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "M-Pesa configuration needs attention",
+      },
+      { status: 503 },
     );
   }
-
-  // The secret and the passkey are decrypted on the way out. They are
-  // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
-  // column, so a value copied into another operator's row cannot be read.
-  const creds: DarajaCredentials = {
-    consumerKey: tenant.mpesaConsumerKey,
-    consumerSecret: readCredential(
-      tenant.id,
-      "mpesa_consumer_secret",
-      tenant.mpesaConsumerSecret,
-    )!,
-    shortCode: tenant.mpesaShortCode,
-    passkey:
-      readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
-      undefined,
-    env: (tenant.mpesaEnvironment as "sandbox" | "production") ?? "sandbox",
-  };
 
   try {
     const { checkoutRequestId, merchantRequestId } = await stkPush(creds, {
@@ -122,12 +145,18 @@ export async function POST(req: Request) {
       amountMinor,
       accountReference: sub.customer.accountNumber,
       transactionDesc: `${sub.plan.name} — ${sub.customer.accountNumber}`,
-      callbackUrl: appUrlFor("/api/payments/stk/callback"),
+      callbackUrl,
     });
 
-    await withTenant(session.tenantId, (tx) =>
-      tx.paymentIntent.update({
-        where: { id: intent.id },
+    // A fast callback may already have linked and settled this intent.
+    // Only an open intent may be moved to pending; never overwrite success
+    // or failure with the later HTTP response from Daraja.
+    const linked = await withTenant(session.tenantId, (tx) =>
+      tx.paymentIntent.updateMany({
+        where: {
+          id: intent.id,
+          status: { in: ["initiated", "unknown"] },
+        },
         data: {
           checkoutRequestId,
           merchantRequestId,
@@ -136,21 +165,89 @@ export async function POST(req: Request) {
       }),
     );
 
+    const current = linked.count === 1
+      ? { status: "pending", checkoutRequestId }
+      : await withTenant(session.tenantId, (tx) =>
+          tx.paymentIntent.findFirst({
+            where: { id: intent.id, tenantId: session.tenantId },
+            select: { status: true, checkoutRequestId: true },
+          }),
+        );
+
     return NextResponse.json({
       intentId: intent.id,
-      checkoutRequestId,
-      status: "pending",
+      checkoutRequestId: current?.checkoutRequestId ?? checkoutRequestId,
+      status: current?.status ?? "unknown",
     });
   } catch (err) {
+    const outcome =
+      err instanceof DarajaStkPushError ? err.outcome : "unknown";
+
+    if (outcome === "unknown") {
+      // A timeout or server error may happen after Daraja accepted the
+      // request. Keep the intent reconcilable and do not invite a second push.
+      await withTenant(session.tenantId, (tx) =>
+        tx.paymentIntent.updateMany({
+          where: {
+            id: intent.id,
+            status: { in: ["initiated", "pending"] },
+          },
+          data: { status: "unknown" },
+        }),
+      );
+
+      const current = await withTenant(session.tenantId, (tx) =>
+        tx.paymentIntent.findFirst({
+          where: { id: intent.id, tenantId: session.tenantId },
+          select: { status: true },
+        }),
+      );
+      return NextResponse.json(
+        {
+          ok: true,
+          status: current?.status ?? "unknown",
+          intentId: intent.id,
+          message:
+            "We could not confirm whether M-Pesa accepted the request. Check the customer's phone and reconcile this payment before trying again.",
+        },
+        { status: 202 },
+      );
+    }
+
+    // Only a definitive provider rejection closes the intent. A callback
+    // that already settled it wins because this update is conditional.
     await withTenant(session.tenantId, (tx) =>
-      tx.paymentIntent.update({
-        where: { id: intent.id },
+      tx.paymentIntent.updateMany({
+        where: {
+          id: intent.id,
+          status: { in: ["initiated", "pending", "unknown"] },
+        },
         data: { status: "failed" },
       }),
     );
+
+    const current = await withTenant(session.tenantId, (tx) =>
+      tx.paymentIntent.findFirst({
+        where: { id: intent.id, tenantId: session.tenantId },
+        select: { status: true },
+      }),
+    );
+
+    if (current?.status === "success") {
+      return NextResponse.json({
+        ok: true,
+        intentId: intent.id,
+        status: "success",
+      });
+    }
+
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "STK push failed" },
-      { status: 502 },
+      {
+        error: err instanceof Error ? err.message : "STK push was rejected",
+        intentId: intent.id,
+        status: current?.status ?? "failed",
+      },
+      { status: 409 },
     );
   }
 }
