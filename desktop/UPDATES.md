@@ -21,4 +21,4 @@ The update alias is intentionally prerelease and is not the repository's latest 
 
 macOS automatic updates remain disabled until Developer ID signing and notarization are configured.
 
-The coordinated release branch runs the complete integration checks before the desktop v1.0.4 workflow is allowed to publish from `main`.
+The Desktop Release workflow runs from `main` after a reviewed `.github/desktop-release.json` version change. CI must pass before the merge; the release workflow then validates and builds the new version.
