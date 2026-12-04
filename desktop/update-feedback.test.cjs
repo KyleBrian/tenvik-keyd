@@ -9,7 +9,7 @@ test("missing latest.yml metadata gets release-channel guidance", () => {
     "fallback",
   );
   assert.match(message, /desktop update metadata was not found/i);
-  assert.match(message, /Android release/i);
+  assert.match(message, /desktop-latest/i);
 });
 
 test("authorization errors take precedence over metadata URL text", () => {
