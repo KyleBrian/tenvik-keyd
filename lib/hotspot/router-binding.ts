@@ -194,3 +194,49 @@ export function buildRouterOsLoginHtml(
 </body>
 </html>`;
 }
+
+/**
+ * Require every active HotSpot server profile to be present and configured.
+ * Checking only the profiles returned by RouterOS can otherwise pass when
+ * one active server references a missing or unconfigured profile.
+ */
+export function hotspotPortalProfilesReady(
+  servers: Array<{ profile: string | null }>,
+  profiles: Array<{
+    name: string;
+    loginBy: string | null;
+    htmlDirectoryOverride: string | null;
+    addMacCookie: string | null;
+    macCookieTimeout: string | null;
+    httpCookieLifetime: string | null;
+  }>,
+): boolean {
+  const expectedNames = [...new Set(
+    servers.map((server) => server.profile?.trim() ?? "").filter(Boolean),
+  )];
+  if (expectedNames.length === 0) return false;
+  const byName = new Map(profiles.map((profile) => [profile.name, profile]));
+  return expectedNames.every((name) => {
+    const profile = byName.get(name);
+    if (!profile?.htmlDirectoryOverride?.endsWith("tenvik-portal")) return false;
+    const methods = new Set(
+      (profile.loginBy ?? "").split(",").map((method) => method.trim()).filter(Boolean),
+    );
+    return ["mac-cookie", "cookie", "http-chap"].every((method) => methods.has(method)) &&
+      profile.addMacCookie === "yes" &&
+      Boolean(profile.macCookieTimeout) &&
+      Boolean(profile.httpCookieLifetime);
+  });
+}
+
+/** Require a login.html file for every active profile directory. */
+export function hotspotPortalLoginPagesReady(
+  profiles: Array<{ htmlDirectoryOverride: string | null }>,
+  filePaths: readonly string[],
+): boolean {
+  const available = new Set(filePaths);
+  return profiles.length > 0 && profiles.every((profile) =>
+    Boolean(profile.htmlDirectoryOverride) &&
+    available.has(`${profile.htmlDirectoryOverride}/login.html`),
+  );
+}
