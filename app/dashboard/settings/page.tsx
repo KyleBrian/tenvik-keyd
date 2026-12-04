@@ -68,20 +68,12 @@ export default async function SettingsPage() {
 
   const mpesaConfigured = Boolean(mpesa.consumerKey && mpesa.paybill);
 
-  // Whether a credential is still stored in the clear.
-  //
-  // The page used to claim, in a green tick's worth of prose, that the
-  // credentials "are encrypted at rest with APP_ENCRYPTION_KEY". They were
-  // not: nothing wrote them, so an operator had to type them into the
-  // database by hand, in the clear. The public security page said so
-  // honestly, and the operator console contradicted it. The console was
-  // the one that was wrong.
-  //
-  // Now there is a writer, the writer encrypts, and this flag tells the
-  // operator the truth about a credential that was set before the writer
-  // existed and has not been re-saved since.
+  // Report legacy plaintext values without ever returning the secret itself.
   const secretInTheClear = isLegacyPlaintext(tenant?.mpesaConsumerSecret);
   const passkeyInTheClear = isLegacyPlaintext(tenant?.mpesaPasskey);
+  const initiatorPasswordInTheClear = mpesa.initiatorPasswordInTheClear;
+  const airtelClientSecretInTheClear = isLegacyPlaintext(tenant?.airtelClientSecret);
+  const airtelCallbackSecretInTheClear = isLegacyPlaintext(tenant?.airtelCallbackSecret);
 
   return (
     <>
@@ -123,6 +115,7 @@ export default async function SettingsPage() {
           autoRegisterCallback={mpesa.autoRegisterCallback}
           consumerSecretInTheClear={secretInTheClear}
           passkeyInTheClear={passkeyInTheClear}
+          initiatorPasswordInTheClear={initiatorPasswordInTheClear}
         />
         <p className="mt-3 text-xs text-zinc-500">
           Hotspot and fixed products pay into this one number. The consumer
@@ -181,6 +174,8 @@ export default async function SettingsPage() {
             clientId={tenant?.airtelClientId ?? null}
             hasClientSecret={Boolean(tenant?.airtelClientSecret)}
             hasCallbackSecret={Boolean(tenant?.airtelCallbackSecret)}
+            clientSecretInTheClear={airtelClientSecretInTheClear}
+            callbackSecretInTheClear={airtelCallbackSecretInTheClear}
           />
         </Card>
 
