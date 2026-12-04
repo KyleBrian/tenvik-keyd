@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { radiusUsernameFor } from "@/lib/radius/username";
-import { sessionSubscriberIdMap } from "./session-log";
+import {
+  normaliseRouterOsSessions,
+  parseRouterOsBytes,
+  parseRouterOsUptime,
+  sessionSubscriberIdMap,
+} from "./session-log";
 
 test("RouterOS sessions using shared RADIUS usernames resolve to their tenant subscription", () => {
   const tenantId = "tenant-alpha";
