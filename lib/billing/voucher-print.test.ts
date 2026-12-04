@@ -6,7 +6,7 @@ import { csvCell } from "./voucher-print";
 test("neutralizes spreadsheet formulas after leading whitespace and controls", () => {
   for (const value of ["=1+1", " +SUM(A1:A2)", "\t@SUM(1,1)", "\r-1+2", "\n+cmd"]) {
     const cell = csvCell(value);
-    assert.ok(cell.startsWith('"'), `expected quoted CSV cell for ${JSON.stringify(value)}`);
+    assert.ok(cell.startsWith("\'") || cell.startsWith('"\''), `expected formula text marker for ${JSON.stringify(value)}`);
     assert.ok(cell.includes("'"), `expected text marker for ${JSON.stringify(value)}`);
     assert.ok(!/^[\s\uFEFF\u200B]*[=+\-@]/u.test(cell.slice(1)));
   }
