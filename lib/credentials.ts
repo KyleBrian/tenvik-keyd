@@ -32,14 +32,16 @@ import {
 /**
  * The credential fields this module knows how to handle.
  *
- * These are column names, and they are part of the binding: the ciphertext
- * is authenticated against `<tenant>:<field>`, so a value moved from one
- * column to another, or from one tenant's row to another's, fails to
- * decrypt instead of returning the wrong secret.
+ * These are credential field names and are part of the binding: the
+ * ciphertext is authenticated against `<tenant>:<field>`, so a value moved
+ * between fields or tenants fails to decrypt instead of returning the wrong
+ * secret. Most fields map to columns; the M-Pesa initiator password lives in
+ * the tenant's settings JSON document.
  */
 export type CredentialField =
   | "mpesa_consumer_secret"
   | "mpesa_passkey"
+  | "mpesa_initiator_password"
   | "airtel_client_secret"
   | "airtel_callback_secret"
   | "router_password"
