@@ -1404,12 +1404,13 @@ async function recordThrottleFailure(
         attempts: 1,
       },
       update: {
-        attributes: [],
+        // This reports a queue-enforcement limitation, not a RADIUS change.
+        // Preserve the last known provisioning attributes.
         state,
         appliedAt: null,
-        lastError: existing?.lastError
-          ? existing.lastError + "\n" + detail
-          : detail,
+        lastError: existing?.lastError?.includes(detail)
+          ? existing.lastError
+          : [existing?.lastError, detail].filter(Boolean).join("\n").slice(-2000),
         attempts: { increment: 1 },
       },
     });
