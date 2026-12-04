@@ -63,7 +63,10 @@ async function findIntentForCallback(
       phone,
       status: { in: ["initiated", "pending", "unknown"] },
       checkoutRequestId: null,
-      metadata: { path: ["source"], equals: "hotspot_portal" },
+      OR: [
+        { metadata: { path: ["source"], equals: "hotspot_portal" } },
+        { metadata: { path: ["source"], equals: "staff_console" } },
+      ],
       createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
     },
     select: {
