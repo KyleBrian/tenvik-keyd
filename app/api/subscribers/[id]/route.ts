@@ -83,6 +83,7 @@ const EditBody = z.object({
     .optional()
     .or(z.literal("")),
   radiusUsername: z.string().trim().min(1).max(64).optional(),
+  authAuthority: z.enum(["automatic", "freeradius", "router_local"]).optional(),
 });
 
 export async function POST(
@@ -495,6 +496,7 @@ async function editSubscription(
     siteId: optionalText(form, "siteId"),
     connectionType: optionalText(form, "connectionType"),
     radiusUsername: optionalText(form, "radiusUsername"),
+    authAuthority: optionalText(form, "authAuthority"),
   };
 
   const parsed = EditBody.safeParse(raw);
@@ -575,11 +577,26 @@ async function editSubscription(
     if (radiusUsername) {
       subscriptionData.radiusUsername = radiusUsername;
     }
+    if (input.authAuthority !== undefined) {
+      subscriptionData.authAuthority = input.authAuthority;
+    }
 
     if (Object.keys(subscriptionData).length > 0) {
       await tx.subscription.update({
         where: { id: subscription.id },
         data: subscriptionData,
+      });
+      // A change to site, access method, username or authentication
+      // authority changes the network target. Queue the same idempotent
+      // provisioning handler used by normal subscription creation.
+      await tx.jobQueue.create({
+        data: {
+          id: crypto.randomUUID(),
+          kind: "provision_subscription",
+          payload: { subscriptionId: subscription.id },
+          idempotencyKey: `provision:subscriber-edit:${subscription.id}:${crypto.randomUUID()}`,
+          tenantId,
+        },
       });
     }
 

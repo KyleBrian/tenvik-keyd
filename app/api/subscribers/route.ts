@@ -11,11 +11,9 @@ import {
   isAcceptableRadiusPassword,
 } from "@/lib/radius/password";
 import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
-import { resolveRouter } from "@/lib/network/router-target";
-import { RouterOsClient } from "@/lib/network/routeros";
 import { emitEventInTx } from "@/lib/webhooks";
-import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
+import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 
 const Body = z.object({
   fullName: z.string().min(1),
@@ -58,6 +56,7 @@ const Body = z.object({
     .optional(),
   // Which kind of account they get: a PPPoE secret or a hotspot user.
   accessType: z.enum(["pppoe", "hotspot"]).optional(),
+  authAuthority: z.enum(["automatic", "freeradius", "router_local"]).default("automatic"),
   // Put the account on this router before the form comes back.
   nasDeviceId: z.string().uuid().optional(),
 });
@@ -112,6 +111,7 @@ export async function POST(req: Request) {
     siteId: (form.get("siteId") as string) || undefined,
     connectionType: (form.get("connectionType") as string) || undefined,
     accessType: (form.get("accessType") as string) || undefined,
+    authAuthority: (form.get("authAuthority") as string) || "automatic",
     nasDeviceId: (form.get("nasDeviceId") as string) || undefined,
   });
 
@@ -259,6 +259,7 @@ export async function POST(req: Request) {
         currentPeriodEnd: end,
         radiusUsername,
         accessType: input.accessType ?? "pppoe",
+        authAuthority: input.authAuthority,
         connectionType: input.connectionType ?? null,
         siteId: input.siteId ?? null,
         radiusPassword: encryptCredential(
@@ -316,74 +317,26 @@ export async function POST(req: Request) {
   }
 
   /**
-   * Put the account on the router now.
-   *
-   * The operator asked for it, so it happens before the form comes back —
-   * a subscriber who cannot dial in yet is a subscriber who is not on
-   * service. A router that cannot be reached is reported and does not
-   * undo the sale: the subscription is written either way, and the
-   * provisioning job will catch up.
+   * Provision through the resolved access policy, not by writing to a
+   * router merely because one was selected in the form. The same path
+   * chooses local RouterOS or central FreeRADIUS and records the outcome.
    */
   let router: { ok: boolean; error?: string } | null = null;
-
-  if (input.nasDeviceId) {
-    const resolved = await resolveRouter(session.tenantId, input.nasDeviceId);
-    if (!resolved.ok) {
-      router = { ok: false, error: resolved.error };
-    } else {
-      const client = new RouterOsClient({
-        host: resolved.router.host,
-        username: resolved.router.username,
-        password: resolved.router.password,
-        timeoutMs: 10000,
-      });
-      try {
-        await client.login();
-        const kind = input.accessType === "hotspot" ? "hotspot" : "pppoe";
-        const profileResult = await writeProfile(client, {
-          name: profileNameFor(result.plan!),
-          downloadKbps: result.plan!.downloadKbps,
-          uploadKbps: result.plan!.uploadKbps,
-          sessionTimeoutMinutes: Math.round(result.plan!.sessionTimeoutSeconds / 60),
-          sharedUsers: result.plan!.maxDevices,
-          hotspot: kind === "hotspot",
-          pppoe: kind === "pppoe",
-        });
-        if (!profileResult.ok) {
-          throw new Error(profileResult.reason ?? "The package profile could not be applied.");
-        }
-        const existing = await client.command(
-          kind === "hotspot"
-            ? ["/ip/hotspot/user/print"]
-            : ["/ppp/secret/print"],
-        );
-        if (!existing.some((row) => row["name"] === result.subscription!.radiusUsername)) {
-          if (kind === "hotspot") {
-            await client.addHotspotUser({
-              name: result.subscription!.radiusUsername,
-              password,
-              profile: profileNameFor(result.plan!),
-              limitUptimeSeconds: result.plan!.onlineTimeLimitSeconds,
-              limitBytesTotal: result.plan!.hotspotDataLimitBytes,
-            });
-          } else {
-            await client.addPppSecret({
-              name: result.subscription!.radiusUsername,
-              password,
-              profile: profileNameFor(result.plan!),
-            });
-          }
-        }
-        router = { ok: true };
-      } catch (err) {
-        router = {
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      } finally {
-        client.close();
-      }
-    }
+  try {
+    const provisioned = await syncSubscriptionToRadius(
+      session.tenantId,
+      result.subscription!.id,
+      input.nasDeviceId ?? null,
+    );
+    router = {
+      ok: provisioned.ok,
+      ...(provisioned.reason ? { error: provisioned.reason } : {}),
+    };
+  } catch (error) {
+    router = {
+      ok: false,
+      error: error instanceof Error ? error.message : "Network provisioning failed.",
+    };
   }
 
   // The record of what was done.
@@ -421,6 +374,7 @@ export async function POST(req: Request) {
       // operator has to write it down or send it to the subscriber now.
       radiusPassword: password,
       router,
+      authAuthority: input.authAuthority,
       // How long it took. An operator adding fifty subscribers in an
       // afternoon should be able to see that the platform is not the slow
       // part of their day.

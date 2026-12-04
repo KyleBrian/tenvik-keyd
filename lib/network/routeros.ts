@@ -101,6 +101,8 @@ export interface RouterOsReply {
 }
 
 /** What the router should be pointed at, and with which secret. */
+export type RadiusService = "ppp" | "hotspot";
+
 export interface RadiusWiringOptions {
   /** The FreeRADIUS server the router authenticates against. */
   serverIp: string;
@@ -108,6 +110,10 @@ export interface RadiusWiringOptions {
   secret: string;
   /** The port the platform sends CoA and Disconnect-Requests to. */
   coaPort?: number;
+  /** Subscriber services that are expected to use this RADIUS server. */
+  services?: RadiusService[];
+  /** Fallback interim-accounting interval, in seconds. */
+  interimUpdateSeconds?: number;
 }
 
 /** What one step of the wiring did. */
@@ -155,6 +161,18 @@ const MAX_REPLY_SENTENCES = 10000;
  * a writer that reported "unchanged" while a reader reported "not wired"
  * would be a contradiction the operator could never resolve.
  */
+/** Parse RouterOS time values used by PPP AAA interim-update. */
+function parseRouterOsTimeSeconds(value: string): number {
+  const trimmed = value.trim();
+  const unit = trimmed.slice(-1);
+  const amount = Number(trimmed.slice(0, -1));
+  if (!["s", "m", "h", "d", "w"].includes(unit) || !Number.isFinite(amount) || amount < 0) {
+    return 0;
+  }
+  const multiplier = unit === "s" ? 1 : unit === "m" ? 60 : unit === "h" ? 3600 : unit === "d" ? 86400 : 604800;
+  return amount * multiplier;
+}
+
 function isEnabled(value: string | undefined): boolean {
   return value === "yes" || value === "true";
 }
@@ -641,6 +659,11 @@ export class RouterOsClient {
   ): Promise<RadiusWiringChange[]> {
     const changes: RadiusWiringChange[] = [];
     const coaPort = options.coaPort ?? 3799;
+    const services = [...new Set(options.services ?? ["ppp", "hotspot"])];
+    const interimSeconds = Math.max(
+      60,
+      Math.min(3600, Math.floor(options.interimUpdateSeconds ?? 300)),
+    );
 
     const step = async (
       name: string,
@@ -657,138 +680,155 @@ export class RouterOsClient {
       }
     };
 
-    await step("radius client", async () => {
-      const clients = await this.command(["/radius/print"]);
-      const existing = clients.find((c) => c["address"] === options.serverIp);
+    if (services.length === 0) {
+      changes.push({
+        step: "radius services",
+        action: "failed",
+        detail: "No subscriber access services were selected for central RADIUS.",
+      });
+    } else {
+      await step("radius client", async () => {
+        const clients = await this.readMenu("/radius");
+        const existing = clients.find((client) => client["address"] === options.serverIp);
+        const existingServices = String(existing?.["service"] ?? "")
+          .split(",")
+          .map((service) => service.trim())
+          .filter(Boolean);
+        // Preserve services the operator already configured, while adding
+        // only the subscriber services Tenvik is asked to support.
+        const configuredServices = [...new Set([...existingServices, ...services])];
+        const serviceValue = configuredServices.join(",");
 
-      /*
-       * ONLY `address` AND `secret`. NOTHING ELSE.
-       *
-       * This used to send `=use-radius=yes` and `=radius-version=2` as well,
-       * and a RouterOS 6.47 router answered
-       *
-       *     !trap =message=unknown parameter
-       *
-       * so the RADIUS client was never created at all. The platform reported
-       * the step as failed, `/radius/print` stayed empty, and every later
-       * check said "no /radius entry for that server" — on a router the
-       * platform was supposed to have just wired.
-       *
-       * Both of those parameters were wrong, and neither of them is a
-       * `/radius` parameter on any version:
-       *
-       *   `use-radius`     belongs to `/ppp/aaa` and to a hotspot profile.
-       *                    It is what turns RADIUS authentication ON. It is
-       *                    not a property of a RADIUS server entry.
-       *   `radius-version` exists on RouterOS 7 only, and a v6 router rejects
-       *                    the whole sentence rather than ignoring it.
-       *
-       * `address` and `secret` are the two parameters every version accepts,
-       * and the router fills in the rest — `authentication-port=1812`,
-       * `accounting-port=1813`, `protocol=udp`, `disabled=false` — which is
-       * exactly what the platform wants and what it was never getting.
-       */
-      if (existing?.[".id"]) {
+        if (existing?.[".id"]) {
+          await this.command([
+            "/radius/set",
+            `=.id=${existing[".id"]}`,
+            `=secret=${options.secret}`,
+            `=service=${serviceValue}`,
+            "=disabled=no",
+          ]);
+          return {
+            step: "radius client",
+            action: "updated",
+            detail: `${options.serverIp} services=${serviceValue}`,
+          };
+        }
+
         await this.command([
-          "/radius/set",
-          `=.id=${existing[".id"]}`,
+          "/radius/add",
+          `=address=${options.serverIp}`,
           `=secret=${options.secret}`,
+          `=service=${serviceValue}`,
         ]);
         return {
           step: "radius client",
-          action: "updated",
-          detail: options.serverIp,
+          action: "created",
+          detail: `${options.serverIp} services=${serviceValue}`,
         };
-      }
+      });
+    }
 
-      await this.command([
-        "/radius/add",
-        `=address=${options.serverIp}`,
-        `=secret=${options.secret}`,
-      ]);
-      return {
-        step: "radius client",
-        action: "created",
-        detail: options.serverIp,
-      };
-    });
-
-    await step("ppp use-radius", async () => {
-      const before = await this.readMenu("/ppp/aaa");
-      const already = isEnabled(before[0]?.["use-radius"]);
-      await this.command(["/ppp/aaa/set", "=use-radius=yes"]);
-      return {
-        step: "ppp use-radius",
-        action: already ? "unchanged" : "updated",
-        detail: already ? "already yes" : "set to yes",
-      };
-    });
-
-    await step("hotspot use-radius", async () => {
-      const profiles = await this.command(["/ip/hotspot/profile/print"]);
-      const def = profiles.find((p) => p["name"] === "default");
-
-      if (def?.[".id"]) {
-        const already = isEnabled(def["use-radius"]);
+    if (services.includes("ppp")) {
+      await step("ppp authentication and accounting", async () => {
+        const before = (await this.readMenu("/ppp/aaa"))[0];
+        const already =
+          isEnabled(before?.["use-radius"]) &&
+          isEnabled(before?.["accounting"]) &&
+          parseRouterOsTimeSeconds(String(before?.["interim-update"] ?? "0s")) >= interimSeconds;
         await this.command([
-          "/ip/hotspot/profile/set",
-          `=.id=${def[".id"]}`,
+          "/ppp/aaa/set",
           "=use-radius=yes",
+          "=accounting=yes",
+          `=interim-update=${interimSeconds}s`,
         ]);
         return {
-          step: "hotspot use-radius",
+          step: "ppp authentication and accounting",
           action: already ? "unchanged" : "updated",
-          detail: already ? "already yes" : "set to yes",
+          detail: `use-radius=yes accounting=yes interim-update=${interimSeconds}s`,
         };
-      }
+      });
+    }
 
-      await this.command([
-        "/ip/hotspot/profile/add",
-        "=name=default",
-        "=use-radius=yes",
-      ]);
-      return {
-        step: "hotspot use-radius",
-        action: "created",
-        detail: "default profile",
-      };
-    });
+    if (services.includes("hotspot")) {
+      await step("hotspot authentication and accounting", async () => {
+        const servers = await this.readMenu("/ip/hotspot/server");
+        const profileNames = [...new Set(
+          servers.map((server) => server["profile"]).filter((name): name is string => Boolean(name)),
+        )];
+        if (profileNames.length === 0) {
+          throw new Error("No HotSpot server profiles are referenced by configured HotSpot servers.");
+        }
 
-    await step("coa incoming", async () => {
-      const before = await this.readMenu("/radius/incoming");
-      const row = before[0];
-      const already =
-        isEnabled(row?.["accept"]) &&
-        String(row?.["port"] ?? "") === String(coaPort);
-      await this.command([
-        "/radius/incoming/set",
-        "=accept=yes",
-        `=port=${coaPort}`,
-      ]);
-      return {
-        step: "coa incoming",
-        action: already ? "unchanged" : "updated",
-        detail: already
-          ? `already accepting on ${coaPort}`
-          : `accept=yes port=${coaPort}`,
-      };
-    });
+        const profiles = await this.readMenu("/ip/hotspot/profile");
+        const configured: string[] = [];
+        let changed = false;
+        for (const name of profileNames) {
+          const profile = profiles.find((candidate) => candidate["name"] === name);
+          if (!profile?.[".id"]) {
+            throw new Error(`HotSpot server references missing profile "${name}".`);
+          }
+          const already =
+            isEnabled(profile["use-radius"]) &&
+            isEnabled(profile["radius-accounting"]) &&
+            String(profile["radius-interim-update"] ?? "") === "received";
+          if (!already) {
+            await this.command([
+              "/ip/hotspot/profile/set",
+              `=.id=${profile[".id"]}`,
+              "=use-radius=yes",
+              "=radius-accounting=yes",
+              "=radius-interim-update=received",
+            ]);
+            changed = true;
+          }
+          configured.push(name);
+        }
+
+        return {
+          step: "hotspot authentication and accounting",
+          action: changed ? "updated" : "unchanged",
+          detail: `RADIUS auth/accounting and received interim interval verified on: ${configured.join(", ")}`,
+        };
+      });
+    }
+
+    if (services.length > 0) {
+      await step("coa incoming", async () => {
+        const before = await this.readMenu("/radius/incoming");
+        const row = before[0];
+        const already =
+          isEnabled(row?.["accept"]) &&
+          String(row?.["port"] ?? "") === String(coaPort);
+        await this.command([
+          "/radius/incoming/set",
+          "=accept=yes",
+          `=port=${coaPort}`,
+        ]);
+        return {
+          step: "coa incoming",
+          action: already ? "unchanged" : "updated",
+          detail: already
+            ? `already accepting on ${coaPort}`
+            : `accept=yes port=${coaPort}`,
+        };
+      });
+    }
 
     return changes;
   }
 
-  /**
-   * Check the RADIUS wiring and report it line by line.
-   *
-   * The report is a list rather than a single boolean because an operator
-   * who is told "the router is not wired" cannot act on it. Told that PPPoE
-   * is set but the hotspot profile is not, they can.
-   */
   async verifyRadiusWiring(options: {
     serverIp: string;
     coaPort?: number;
+    services?: RadiusService[];
+    interimUpdateSeconds?: number;
   }): Promise<RadiusWiringCheck[]> {
     const coaPort = options.coaPort ?? 3799;
+    const services = [...new Set(options.services ?? ["ppp", "hotspot"])];
+    const interimSeconds = Math.max(
+      60,
+      Math.min(3600, Math.floor(options.interimUpdateSeconds ?? 300)),
+    );
     const checks: RadiusWiringCheck[] = [];
 
     const check = async (
@@ -807,69 +847,67 @@ export class RouterOsClient {
       }
     };
 
-    await check("radius client points at the RADIUS server", async () => {
-      const clients = await this.command(["/radius/print"]);
-      const client = clients.find((c) => c["address"] === options.serverIp);
-      if (!client) {
+    await check("radius client services", async () => {
+      const clients = await this.readMenu("/radius");
+      const client = clients.find((row) => row["address"] === options.serverIp);
+      if (!client) return { ok: false, detail: `no /radius entry for ${options.serverIp}` };
+      const configured = new Set(String(client["service"] ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+      const missing = services.filter((service) => !configured.has(service));
+      const enabled = !isEnabled(client["disabled"]);
+      return {
+        ok: enabled && missing.length === 0,
+        detail: !enabled
+          ? `${options.serverIp} exists but is disabled`
+          : missing.length
+            ? `missing services: ${missing.join(", ")}`
+            : `${options.serverIp} services=${services.join(",")}`,
+      };
+    });
+
+    if (services.includes("ppp")) {
+      await check("ppp RADIUS authentication and interim accounting", async () => {
+        const row = (await this.readMenu("/ppp/aaa"))[0];
+        const interval = String(row?.["interim-update"] ?? "0s");
+        const seconds = parseRouterOsTimeSeconds(interval);
+        const ok =
+          isEnabled(row?.["use-radius"]) &&
+          isEnabled(row?.["accounting"]) &&
+          seconds >= interimSeconds;
         return {
-          ok: false,
-          detail: `no /radius entry for ${options.serverIp}`,
+          ok,
+          detail: `use-radius=${row?.["use-radius"] ?? "no"} accounting=${row?.["accounting"] ?? "no"} interim-update=${interval} (expected at least ${interimSeconds}s)`,
         };
-      }
-      /*
-       * A /radius ENTRY HAS NO `use-radius` FIELD.
-       *
-       * This used to require one, and the check could therefore never pass
-       * on real hardware — the platform wired the router correctly, read the
-       * entry back, found no `use-radius` key on it, and reported the wiring
-       * as broken. Confirmed on RouterOS 6.47: a /radius row is
-       * `.id, service, called-id, domain, address, secret,
-       * authentication-port, accounting-port, timeout, protocol, ...` and
-       * there is no `use-radius` anywhere in it, because that is not a
-       * property a RADIUS server has. `use-radius` lives on `/ppp/aaa` and on
-       * a hotspot profile, and those are checked by the two checks below.
-       *
-       * What is actually being asked here is "is this router configured to
-       * talk to that RADIUS server", and on a /radius row the answer is:
-       * the entry exists and it is not disabled.
-       */
-      const disabled = isEnabled(client["disabled"]);
-      return {
-        ok: !disabled,
-        detail: disabled
-          ? `${options.serverIp} exists but the entry is disabled`
-          : options.serverIp,
-      };
-    });
+      });
+    }
 
-    await check("ppp authenticates against RADIUS", async () => {
-      const res = await this.readMenu("/ppp/aaa");
-      const ok = isEnabled(res[0]?.["use-radius"]);
-      return {
-        ok,
-        detail: ok
-          ? "yes"
-          : "no — the router authenticates subscribers locally, so the platform's users are ignored",
-      };
-    });
-
-    await check("hotspot authenticates against RADIUS", async () => {
-      const res = await this.command(["/ip/hotspot/profile/print"]);
-      const def = res.find((p) => p["name"] === "default");
-      const ok = isEnabled(def?.["use-radius"]);
-      return {
-        ok,
-        detail: def
-          ? ok
-            ? "yes"
-            : "no — the default hotspot profile does not use RADIUS"
-          : "no — there is no default hotspot profile",
-      };
-    });
+    if (services.includes("hotspot")) {
+      await check("HotSpot RADIUS authentication and interim accounting", async () => {
+        const servers = await this.readMenu("/ip/hotspot/server");
+        const profileNames = [...new Set(
+          servers.map((server) => server["profile"]).filter((name): name is string => Boolean(name)),
+        )];
+        if (profileNames.length === 0) {
+          return { ok: false, detail: "no HotSpot server profile is referenced by a configured HotSpot server" };
+        }
+        const profiles = await this.readMenu("/ip/hotspot/profile");
+        const invalid = profileNames.filter((name) => {
+          const profile = profiles.find((candidate) => candidate["name"] === name);
+          return !profile ||
+            !isEnabled(profile["use-radius"]) ||
+            !isEnabled(profile["radius-accounting"]) ||
+            String(profile["radius-interim-update"] ?? "") !== "received";
+        });
+        return {
+          ok: invalid.length === 0,
+          detail: invalid.length
+            ? `RADIUS auth/accounting/interim not enabled on profiles: ${invalid.join(", ")}`
+            : `verified profiles: ${profileNames.join(", ")}`,
+        };
+      });
+    }
 
     await check("the router accepts CoA from the platform", async () => {
-      const res = await this.readMenu("/radius/incoming");
-      const row = res[0];
+      const row = (await this.readMenu("/radius/incoming"))[0];
       const accept = isEnabled(row?.["accept"]);
       const port = String(row?.["port"] ?? "");
       return {

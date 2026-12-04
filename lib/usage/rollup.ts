@@ -97,6 +97,8 @@ export interface SubscriptionWindow {
   subscriptionId: string;
   username: string;
   periods: UsagePeriod[];
+  /** The source selected by this subscription's resolved auth authority. */
+  accountingSource?: "radius" | "routeros";
 }
 
 /**
@@ -364,7 +366,7 @@ export function planCounterSampleRollups(
   const grouped = new Map<string, CounterSample[]>();
 
   for (const sample of samples) {
-    const key = sample.sourceKey;
+    const key = `${sample.source ?? "unknown"}:${sample.sourceKey}`;
     const bucket = grouped.get(key) ?? [];
     bucket.push(sample);
     grouped.set(key, bucket);
@@ -383,6 +385,10 @@ export function planCounterSampleRollups(
       unmatchedRows += history.length;
       continue;
     }
+    // A tenant may deliberately mix central RADIUS and local RouterOS
+    // authentication. Never combine both sources for the same subscriber.
+    const source = history[0]?.source;
+    if (window.accountingSource && source && source !== window.accountingSource) continue;
     matchedUsernames.add(username);
 
     for (const delta of allocateCounterHistory(history, window.periods)) {

@@ -43,10 +43,10 @@ import {
   PostgresRadiusSubscriberWriter,
 } from "@/lib/radius/radcheck";
 import {
-  resolveProvisioningTarget,
+  resolveSubscriptionProvisioningTarget,
   type ProvisioningTarget,
 } from "@/lib/radius/target";
-import { setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
+import { removeAccount, setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { resolveRouter } from "@/lib/network/router-target";
 import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
@@ -114,6 +114,67 @@ export function scopedGroupName(
  * That is where a router running its own RADIUS server looks for its
  * users, and it is the only place the account can be for that operator.
  */
+
+/**
+ * Remove a stale local RouterOS account before a subscriber is moved to
+ * central FreeRADIUS. RouterOS checks local users before RADIUS; leaving a
+ * local record behind would silently shadow the newly selected authority.
+ */
+async function removeLocalRouterAccount(
+  tenantId: string,
+  nasDeviceId: string | null,
+  username: string,
+  accessType: string,
+): Promise<{ ok: boolean; reason: string | null }> {
+  if (!nasDeviceId) {
+    return { ok: false, reason: "The central-RADIUS subscriber has no assigned NAS for local-account cleanup." };
+  }
+  const resolved = await resolveRouter(tenantId, nasDeviceId);
+  if (!resolved.ok) return { ok: false, reason: resolved.error };
+
+  const client = new RouterOsClient({
+    host: resolved.router.host,
+    username: resolved.router.username,
+    password: resolved.router.password,
+    timeoutMs: 10_000,
+  });
+  try {
+    await client.login();
+    const result = await removeAccount(
+      client,
+      username,
+      accessType === "hotspot" ? "hotspot" : "pppoe",
+    );
+    return { ok: result.ok, reason: result.ok ? null : result.reason ?? "The stale local account could not be removed." };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : "The assigned NAS could not be reached to remove its local account.",
+    };
+  } finally {
+    client.close();
+  }
+}
+
+/** Remove the credential row so a local-authority account cannot fall back to RADIUS. */
+async function suspendFreeRadiusCredential(
+  tenantId: string,
+  radiusUsername: string,
+): Promise<{ ok: boolean; reason: string | null }> {
+  try {
+    const radius = await resolveRadiusTargetFromDatabase(tenantId);
+    if (!radius.url) return { ok: true, reason: null };
+    const username = radiusUsernameFor(tenantId, radiusUsername, radius.shared);
+    await PostgresRadiusSubscriberWriter.forUrl(radius.url).suspendSubscriber(username);
+    return { ok: true, reason: null };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : "The FreeRADIUS credential could not be suspended.",
+    };
+  }
+}
+
 async function recordProvisioningOutcome(
   tenantId: string,
   subscriptionId: string,
@@ -137,8 +198,18 @@ async function recordProvisioningOutcome(
       )
     : [];
 
-  await withTenant(tenantId, (tx) =>
-    tx.radiusProvision.upsert({
+  await withTenant(tenantId, async (tx) => {
+    // Persist a uniquely resolved NAS once it has been proven. This makes
+    // later accounting, disconnect and reprovision operations follow the
+    // same NAS even if another router is added to the site afterwards.
+    if (nasDeviceId && result.ok) {
+      await tx.subscription.updateMany({
+        where: { id: subscriptionId, tenantId },
+        data: { nasDeviceId },
+      });
+    }
+
+    await tx.radiusProvision.upsert({
       where: { subscriptionId },
       create: {
         tenantId,
@@ -158,8 +229,8 @@ async function recordProvisioningOutcome(
         lastError: result.ok ? null : result.reason,
         attempts: { increment: 1 },
       },
-    }),
-  );
+    });
+  });
 }
 
 export async function syncSubscriptionToRadius(
@@ -171,7 +242,10 @@ export async function syncSubscriptionToRadius(
     tx.subscription.findFirst({
       where: { id: subscriptionId, tenantId },
       select: {
+        radiusUsername: true,
         accessType: true,
+        authAuthority: true,
+        siteId: true,
         nasDeviceId: true,
         plan: { select: { onlineTimeLimitSeconds: true } },
       },
@@ -185,24 +259,39 @@ export async function syncSubscriptionToRadius(
     };
   }
 
-  // RouterOS local HotSpot users maintain cumulative limit-uptime counters
-  // across sessions. Prefer the router for this policy even if a shared
-  // FreeRADIUS database is configured; local HotSpot users take precedence
-  // over RADIUS on RouterOS. Other plans retain the configured target order.
-  const preferRouter =
-    policy.accessType === "hotspot" &&
-    (policy.plan.onlineTimeLimitSeconds > 0 || Boolean(policy.nasDeviceId));
-  const target = await resolveProvisioningTarget(
-    tenantId,
-    routerId ?? policy.nasDeviceId,
-    preferRouter,
-  );
+  const accessTarget = await resolveSubscriptionProvisioningTarget(tenantId, {
+    accessType: policy.accessType === "hotspot" ? "hotspot" : "pppoe",
+    authAuthority: policy.authAuthority as "automatic" | "freeradius" | "router_local",
+    siteId: policy.siteId,
+    nasDeviceId: routerId ?? policy.nasDeviceId,
+    onlineTimeLimitSeconds: policy.plan.onlineTimeLimitSeconds,
+  });
+  const target = accessTarget.target;
 
   if (target.kind === "none") {
-    return { ok: false, username: null, reason: target.reason };
+    const result = { ok: false, username: null, reason: target.reason };
+    await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result);
+    return result;
   }
 
   if (target.kind === "router") {
+    if (policy.nasDeviceId && policy.nasDeviceId !== target.routerId) {
+      const oldNasCleanup = await removeLocalRouterAccount(
+        tenantId,
+        policy.nasDeviceId,
+        policy.radiusUsername,
+        policy.accessType,
+      );
+      if (!oldNasCleanup.ok) {
+        const result = {
+          ok: false,
+          username: null,
+          reason: `The previous NAS account could not be removed before moving the subscriber: ${oldNasCleanup.reason}`,
+        };
+        await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result);
+        return result;
+      }
+    }
     const result = await syncSubscriptionToRouter(tenantId, subscriptionId, target);
     await recordProvisioningOutcome(tenantId, subscriptionId, target.routerId, result);
     return result;
@@ -235,24 +324,59 @@ export async function syncSubscriptionToRadius(
     target.shared,
   );
 
-  // A subscriber who is not in service must not be written into
-  // FreeRADIUS.
-  //
-  // The writer replaces the password row, so writing a suspended
-  // subscriber RESTORES their access: the update matches no row, the
-  // insert puts the password back, and they can dial in again. Any
-  // provisioning job that ran after a suspension would quietly undo it.
-  //
-  // So a subscription that is not in service is suspended in FreeRADIUS
-  // rather than written — the password row is removed and they cannot
-  // authenticate.
+  const writer = PostgresRadiusSubscriberWriter.forUrl(target.url);
   const inService = subscription.status === "active" || subscription.status === "grace";
+
+  // A suspended subscriber must lose the central credential first. We then
+  // remove any local RouterOS copy so neither authority can still admit them.
   if (!inService) {
-    const writer = PostgresRadiusSubscriberWriter.forUrl(target.url);
     await writer.suspendSubscriber(username);
-    const result = { ok: true, username, reason: null };
+    const cleanupNasIds = [...new Set(
+      [policy.nasDeviceId, target.nasDeviceId].filter((id): id is string => Boolean(id)),
+    )];
+    const cleanupFailures: string[] = [];
+    for (const cleanupNasId of cleanupNasIds) {
+      const localCleanup = await removeLocalRouterAccount(
+        tenantId,
+        cleanupNasId,
+        subscription.radiusUsername,
+        subscription.accessType,
+      );
+      if (!localCleanup.ok) cleanupFailures.push(`NAS ${cleanupNasId}: ${localCleanup.reason}`);
+    }
+    const result = cleanupFailures.length === 0
+      ? { ok: true, username, reason: null }
+      : {
+          ok: false,
+          username,
+          reason: `FreeRADIUS was suspended, but local RouterOS cleanup failed: ${cleanupFailures.join("; ")}`,
+        };
     await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
     return result;
+  }
+
+  // RouterOS checks local users before consulting RADIUS. Remove a stale
+  // local account before enabling the central identity or it may shadow the
+  // selected authority.
+  const cleanupNasIds = [...new Set(
+    [policy.nasDeviceId, target.nasDeviceId].filter((id): id is string => Boolean(id)),
+  )];
+  for (const cleanupNasId of cleanupNasIds) {
+    const localCleanup = await removeLocalRouterAccount(
+      tenantId,
+      cleanupNasId,
+      subscription.radiusUsername,
+      subscription.accessType,
+    );
+    if (!localCleanup.ok) {
+      const result = {
+        ok: false,
+        username,
+        reason: `The selected authority is FreeRADIUS, but local RouterOS account cleanup failed on NAS ${cleanupNasId}: ${localCleanup.reason}`,
+      };
+      await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+      return result;
+    }
   }
 
   if (!password) {
@@ -281,7 +405,6 @@ export async function syncSubscriptionToRadius(
     target.shared,
   );
 
-  const writer = PostgresRadiusSubscriberWriter.forUrl(target.url);
   await writer.writeSubscriber({
     username,
     password,
@@ -329,6 +452,15 @@ async function syncSubscriptionToRouter(
   const username = subscription.radiusUsername;
   const kind =
     subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
+
+  const radiusCleanup = await suspendFreeRadiusCredential(tenantId, username);
+  if (!radiusCleanup.ok) {
+    return {
+      ok: false,
+      username,
+      reason: `The selected authority is local RouterOS, but the previous FreeRADIUS credential could not be suspended: ${radiusCleanup.reason}`,
+    };
+  }
 
   const client = new RouterOsClient({
     host: target.host,
@@ -408,7 +540,7 @@ async function syncSubscriptionToRouter(
     if (result.ok) {
       await withTenant(tenantId, (tx) =>
         tx.subscription.updateMany({
-          where: { id: subscriptionId, tenantId, nasDeviceId: null },
+          where: { id: subscriptionId, tenantId },
           data: { nasDeviceId: target.routerId },
         }),
       );
@@ -452,6 +584,8 @@ export async function suspendSubscriptionInRadius(
       select: {
         radiusUsername: true,
         accessType: true,
+        authAuthority: true,
+        siteId: true,
         nasDeviceId: true,
         plan: { select: { onlineTimeLimitSeconds: true } },
       },
@@ -466,29 +600,39 @@ export async function suspendSubscriptionInRadius(
     };
   }
 
-  const preferRouter =
-    subscription.accessType === "hotspot" &&
-    (subscription.plan.onlineTimeLimitSeconds > 0 ||
-      Boolean(subscription.nasDeviceId));
-  const target = await resolveProvisioningTarget(
+  const radiusCleanup = await suspendFreeRadiusCredential(
     tenantId,
-    routerId ?? subscription.nasDeviceId,
-    preferRouter,
+    subscription.radiusUsername,
   );
+  const failures: string[] = radiusCleanup.ok
+    ? []
+    : [`FreeRADIUS: ${radiusCleanup.reason ?? "the credential could not be suspended"}`];
+
+  const accessTarget = await resolveSubscriptionProvisioningTarget(tenantId, {
+    accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+    authAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+    siteId: subscription.siteId,
+    nasDeviceId: routerId ?? subscription.nasDeviceId,
+    onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+  });
+  const target = accessTarget.target;
 
   if (target.kind === "none") {
-    return { ok: false, username: null, reason: target.reason };
+    return {
+      ok: false,
+      username: subscription.radiusUsername,
+      reason: [target.reason, ...failures].filter(Boolean).join("; "),
+    };
   }
 
   if (target.kind === "router") {
     const kind =
       subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
-    const selectedRouterId =
-      routerId ?? subscription.nasDeviceId ?? target.routerId;
-    const routers = [
-      { id: selectedRouterId, name: target.routerName },
-    ];
-    const failures: string[] = [];
+    const routerIds = [...new Set(
+      [subscription.nasDeviceId, routerId, target.routerId].filter((id): id is string => Boolean(id)),
+    )];
+    const routers = routerIds.map((id) => ({ id, name: id }));
+
 
     for (const row of routers) {
       const resolved = await resolveRouter(tenantId, row.id);
@@ -536,8 +680,23 @@ export async function suspendSubscriptionInRadius(
     target.shared,
   );
 
-  const writer = PostgresRadiusSubscriberWriter.forUrl(target.url);
-  await writer.suspendSubscriber(username);
-
-  return { ok: true, username, reason: null };
+  const cleanupNasIds = [...new Set(
+    [subscription.nasDeviceId, target.nasDeviceId].filter((id): id is string => Boolean(id)),
+  )];
+  for (const cleanupNasId of cleanupNasIds) {
+    const localCleanup = await removeLocalRouterAccount(
+      tenantId,
+      cleanupNasId,
+      subscription.radiusUsername,
+      subscription.accessType,
+    );
+    if (!localCleanup.ok) {
+      failures.push(`NAS ${cleanupNasId}: ${localCleanup.reason ?? "the local account could not be removed"}`);
+    }
+  }
+  return {
+    ok: failures.length === 0,
+    username,
+    reason: failures.length ? failures.join("; ") : null,
+  };
 }

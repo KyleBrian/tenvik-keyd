@@ -18,8 +18,10 @@ function sample(
   inputOctets: bigint,
   outputOctets: bigint,
   isBaseline = false,
+  source?: "radius" | "routeros",
 ): CounterSample {
   return {
+    source,
     username: "acct-1001",
     sourceKey,
     sessionKey: sourceKey,
@@ -37,6 +39,42 @@ const windows = [{
   username: "acct-1001",
   periods: [{ periodStart, periodEnd }],
 }];
+
+
+test("mixed-authority rollups only consume the selected source for each subscriber", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-session", "2026-01-02T00:00:00Z", 0n, 0n, true, "routeros"),
+      sample("router-session", "2026-01-03T00:00:00Z", 900n, 1200n, false, "routeros"),
+      sample("radius-session", "2026-01-02T00:00:00Z", 0n, 0n, true, "radius"),
+      sample("radius-session", "2026-01-03T00:00:00Z", 100n, 200n, false, "radius"),
+    ],
+    [{ ...windows[0]!, accountingSource: "radius" }],
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 100n);
+  assert.equal(plan.writes[0]!.outputOctets, 200n);
+  assert.equal(plan.writes[0]!.sessions, 1);
+});
+
+
+test("local RouterOS subscribers ignore FreeRADIUS samples when sources are mixed", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-session", "2026-01-02T00:00:00Z", 0n, 0n, true, "routeros"),
+      sample("router-session", "2026-01-03T00:00:00Z", 900n, 1200n, false, "routeros"),
+      sample("radius-session", "2026-01-02T00:00:00Z", 0n, 0n, true, "radius"),
+      sample("radius-session", "2026-01-03T00:00:00Z", 100n, 200n, false, "radius"),
+    ],
+    [{ ...windows[0]!, accountingSource: "routeros" }],
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 900n);
+  assert.equal(plan.writes[0]!.outputOctets, 1200n);
+  assert.equal(plan.writes[0]!.sessions, 1);
+});
 
 test("sample rollups calculate deltas rather than summing cumulative readings", () => {
   const plan = planCounterSampleRollups(

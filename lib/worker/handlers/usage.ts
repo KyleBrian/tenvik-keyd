@@ -115,9 +115,20 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   const lookbackDays = envInt("USAGE_LOOKBACK_DAYS", DEFAULT_LOOKBACK_DAYS);
   const windowFrom = new Date(now.getTime() - lookbackDays * DAY_MS);
 
+  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
+  try {
+    radiusTarget = await resolveRadiusTarget(ctx.tenantId);
+  } catch (error) {
+    return degrade(
+      ctx,
+      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
+    );
+  }
+  const url = radiusTarget.url;
+
   let windows: SubscriptionWindow[];
   try {
-    windows = await loadSubscriptionWindows(ctx.tenantId, windowFrom, now);
+    windows = await loadSubscriptionWindows(ctx.tenantId, windowFrom, now, Boolean(url));
   } catch (error) {
     return degrade(
       ctx,
@@ -148,17 +159,12 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     };
   }
 
-  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
-  try {
-    radiusTarget = await resolveRadiusTarget(ctx.tenantId);
-  } catch (error) {
-    return degrade(
-      ctx,
-      `ingest_usage: could not resolve the tenant's accounting source: ${message(error)}`,
-    );
-  }
-  const url = radiusTarget.url;
-  const sourceName = url ? "FreeRADIUS accounting" : "RouterOS session snapshots";
+  const radiusRequired = windows.some((window) => window.accountingSource === "radius");
+  const routerOsRequired = windows.some((window) => window.accountingSource === "routeros");
+  const sourceName = [
+    ...(radiusRequired ? ["FreeRADIUS accounting"] : []),
+    ...(routerOsRequired ? ["RouterOS session snapshots"] : []),
+  ].join(" and ") || "no accounting source";
 
   const from = windows.reduce(
     (earliest, w) =>
@@ -169,7 +175,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   let sourceRowsRead = 0;
   let radiusRowsWithoutInterim = 0;
   try {
-    if (url) {
+    if (radiusRequired && url) {
       const rows = await RadiusAccountingSource.forUrl(url).readRows({ from, to: now });
       sourceRowsRead = rows.length;
       radiusRowsWithoutInterim = await persistRadiusCounterSamples(
@@ -178,6 +184,8 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
         now,
         radiusTarget.shared,
       );
+    } else if (radiusRequired && !url) {
+      return degrade(ctx, "ingest_usage: a subscription explicitly requires FreeRADIUS accounting, but no RADIUS database is configured.");
     }
   } catch (error) {
     return degrade(
@@ -188,15 +196,14 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
 
   let samples: CounterSample[];
   try {
-    // A tenant's configured provisioning target determines the authoritative
-    // accounting source. RouterOS session discovery still runs for RADIUS
-    // NAS devices, but those samples must not be added on top of radacct.
-    samples = await loadCounterSamples(
-      ctx.tenantId,
-      from,
-      now,
-      url ? "radius" : "routeros",
+    const sources: Array<"radius" | "routeros"> = [
+      ...(radiusRequired ? ["radius" as const] : []),
+      ...(routerOsRequired ? ["routeros" as const] : []),
+    ];
+    const sourceSamples = await Promise.all(
+      sources.map((source) => loadCounterSamples(ctx.tenantId, from, now, source)),
     );
+    samples = sourceSamples.flat();
   } catch (error) {
     return degrade(
       ctx,
@@ -228,7 +235,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   return {
     ok: true,
     detail:
-      `ingest_usage: ${sourceRowsRead} ${sourceName} rows sampled, ${samples.length} counter observations read, ${writes.length} rollups written ` +
+      `ingest_usage: ${sourceRowsRead} FreeRADIUS radacct rows sampled, ${samples.length} source-specific counter observations read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage), ` +
       `${radiusRowsWithoutInterim} active RADIUS rows without a reliable interim timestamp.`,
@@ -293,6 +300,7 @@ async function loadCounterSamples(
     `;
 
     return rows.map((row) => ({
+      source,
       sourceKey: row.source_key,
       username: row.username,
       sessionKey: row.session_key,
@@ -458,6 +466,7 @@ async function loadSubscriptionWindows(
   tenantId: string,
   windowFrom: Date,
   now: Date,
+  radiusAvailable: boolean,
 ): Promise<SubscriptionWindow[]> {
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
@@ -468,7 +477,9 @@ async function loadSubscriptionWindows(
         currentPeriodEnd: true,
         cycleAnchor: true,
         accessType: true,
-        plan: { select: { validityDays: true } },
+        nasDeviceId: true,
+        authAuthority: true,
+        plan: { select: { validityDays: true, onlineTimeLimitSeconds: true } },
       },
     });
 
@@ -507,6 +518,13 @@ async function loadSubscriptionWindows(
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
         periods,
+        accountingSource:
+          subscription.authAuthority === "freeradius" ||
+          (subscription.authAuthority === "automatic" &&
+            radiusAvailable &&
+            !(subscription.accessType === "hotspot" && (subscription.plan.onlineTimeLimitSeconds > 0 || Boolean(subscription.nasDeviceId))))
+            ? "radius"
+            : "routeros",
       });
     }
 
