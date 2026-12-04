@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Android version (for example, 1.0.0)"
+        description: "Android version (MAJOR.MINOR.PATCH)"
         required: true
+        default: "1.0.4"
         type: string
 
   pull_request:
