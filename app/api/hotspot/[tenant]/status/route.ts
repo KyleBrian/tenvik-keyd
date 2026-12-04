@@ -6,7 +6,7 @@ import {
 } from "@/lib/hotspot/portal";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { resolveRadiusTarget } from "@/lib/radius/database";
-import { radiusUsernameFor } from "@/lib/radius/username";
+import { hotspotProvisioningUsername } from "@/lib/radius/username";
 import { readCredential } from "@/lib/credentials";
 import { canDeliverHotspotAccess, hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { setHotspotGrant } from "@/lib/hotspot/session";
@@ -355,9 +355,13 @@ async function pollHotspotSubscription(
   const radiusTarget = await resolveRadiusTarget(tenantId);
   const usesRouterLocal =
     Boolean(subscription.nasDeviceId) || !radiusTarget.url;
-  const username = usesRouterLocal
-    ? subscription.radiusUsername
-    : radiusUsernameFor(tenantId, subscription.radiusUsername, radiusTarget.shared);
+  const username = hotspotProvisioningUsername(
+    tenantId,
+    subscription.radiusUsername,
+    usesRouterLocal
+      ? { kind: "router" }
+      : { kind: "freeradius", shared: radiusTarget.shared },
+  );
   await setHotspotGrant({
     tenantId,
     customerId: subscription.customerId,
