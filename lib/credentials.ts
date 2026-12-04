@@ -3,9 +3,9 @@
  *
  * WHY THIS MODULE EXISTS
  *
- * Two separate pieces of work needed the same thing and neither had it: a
- * writer for the M-Pesa Daraja credentials, and a writer for the subscriber
- * credentials that FreeRADIUS needs. Both are "take a secret an operator
+ * Several parts of the platform need the same thing: writers for M-Pesa and
+ * Airtel payment credentials, and writers for the subscriber/network
+ * credentials that FreeRADIUS and RouterOS need. They are all "take a secret an operator
  * typed, encrypt it with APP_ENCRYPTION_KEY, bind it to the tenant and the
  * column, and store it" — and both were blocked on the same missing
  * primitive.
@@ -32,14 +32,16 @@ import {
 /**
  * The credential fields this module knows how to handle.
  *
- * These are column names, and they are part of the binding: the ciphertext
- * is authenticated against `<tenant>:<field>`, so a value moved from one
- * column to another, or from one tenant's row to another's, fails to
- * decrypt instead of returning the wrong secret.
+ * These are credential field names and are part of the binding: the
+ * ciphertext is authenticated against `<tenant>:<field>`, so a value moved
+ * between fields or tenants fails to decrypt instead of returning the wrong
+ * secret. Most fields map to columns; the M-Pesa initiator password lives in
+ * the tenant's settings JSON document.
  */
 export type CredentialField =
   | "mpesa_consumer_secret"
   | "mpesa_passkey"
+  | "mpesa_initiator_password"
   | "airtel_client_secret"
   | "airtel_callback_secret"
   | "router_password"

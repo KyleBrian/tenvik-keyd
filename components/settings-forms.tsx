@@ -103,6 +103,7 @@ export function MpesaTillSettings({
   autoRegisterCallback,
   consumerSecretInTheClear,
   passkeyInTheClear,
+  initiatorPasswordInTheClear,
 }: {
   environment: string;
   accountType: "paybill" | "till";
@@ -120,9 +121,13 @@ export function MpesaTillSettings({
   autoRegisterCallback: boolean;
   consumerSecretInTheClear: boolean;
   passkeyInTheClear: boolean;
+  initiatorPasswordInTheClear: boolean;
 }) {
   const { state, onSubmit } = useSettingsForm("/api/settings/mpesa");
-  const legacy = consumerSecretInTheClear || passkeyInTheClear;
+  const legacy =
+    consumerSecretInTheClear ||
+    passkeyInTheClear ||
+    initiatorPasswordInTheClear;
 
   return (
     <form onSubmit={onSubmit}>
@@ -681,11 +686,15 @@ export function AirtelSettings({
   clientId,
   hasClientSecret,
   hasCallbackSecret,
+  clientSecretInTheClear,
+  callbackSecretInTheClear,
 }: {
   environment: string;
   clientId: string | null;
   hasClientSecret: boolean;
   hasCallbackSecret: boolean;
+  clientSecretInTheClear: boolean;
+  callbackSecretInTheClear: boolean;
 }) {
   const router = useRouter();
   const [state, setState] = useState<
@@ -763,6 +772,14 @@ export function AirtelSettings({
           hint="Optional. When set, a callback without a matching signature is refused."
         />
       </div>
+
+      {(clientSecretInTheClear || callbackSecretInTheClear) && (
+        <p className="mt-3 rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+          An Airtel credential is still stored in the clear. Run{" "}
+          <code className="font-mono">npm run db:encrypt-secrets</code> to move
+          it, then re-save it here.
+        </p>
+      )}
 
       {state.kind === "error" && (
         <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
