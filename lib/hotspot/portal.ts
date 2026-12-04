@@ -42,6 +42,7 @@
 import { randomBytes } from "node:crypto";
 import { withTenant } from "@/lib/db";
 import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
+import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 import { normalisePhone, samePhone } from "@/lib/phone";
 import { encryptCredential, readCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
@@ -771,11 +772,6 @@ export async function redeemVoucherAccess(options: {
   | { ok: false; error: string; reason: string }
 > {
   const { tenantId, code } = options;
-  const routerSelection = await resolveHotspotRouterSelection(tenantId, options.routerId);
-  if (routerSelection.error) {
-    return { ok: false, error: routerSelection.error, reason: "router_required" };
-  }
-  const routerId = routerSelection.routerId;
   const normalised = normaliseVoucherCode(code);
 
   const phone = options.phone ? normalisePhone(options.phone) : "";
@@ -784,7 +780,7 @@ export async function redeemVoucherAccess(options: {
   const found = await withTenant(tenantId, async (tx) => {
     const protectedVoucher = await tx.voucher.findFirst({
       where: { tenantId, code: codeHash, codeEncrypted: { not: null } },
-      include: { plan: true },
+      include: { plan: true, batch: { select: { nasDeviceId: true } } },
     });
     if (protectedVoucher) return protectedVoucher;
 
@@ -825,6 +821,16 @@ export async function redeemVoucherAccess(options: {
       reason: "expired_code",
     };
   }
+
+  const routerScope = selectVoucherRouterId(options.routerId, found.batch?.nasDeviceId);
+  if (!routerScope.ok) {
+    return { ok: false, error: routerScope.error, reason: "router_mismatch" };
+  }
+  const routerSelection = await resolveHotspotRouterSelection(tenantId, routerScope.routerId ?? undefined);
+  if (routerSelection.error) {
+    return { ok: false, error: routerSelection.error, reason: "router_required" };
+  }
+  const routerId = routerSelection.routerId;
 
   const username = found.radiusUsername;
   const password = generateRadiusPassword();
@@ -906,6 +912,7 @@ export async function redeemVoucherAccess(options: {
           tenantId,
           customerId: customer.id,
           planId: found.planId,
+          nasDeviceId: routerId,
           status: "active",
           cycleAnchor: now,
           currentPeriodStart: start,
