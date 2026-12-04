@@ -1618,12 +1618,14 @@ async function degrade(ctx: JobContext, reason: string): Promise<JobResult> {
 async function markJobFailed(ctx: JobContext, reason: string): Promise<void> {
   try {
     await withTenant(ctx.tenantId, (tx) =>
-      tx.jobQueue.update({
-        where: { id: ctx.jobId },
+      tx.jobQueue.updateMany({
+        where: {
+          id: ctx.jobId,
+          status: "running",
+          ...(ctx.lockToken ? { lockToken: ctx.lockToken } : {}),
+        },
         data: {
-          status: "failed",
           lastError: reason.slice(0, 2000),
-          lockedUntil: null,
         },
       }),
     );
