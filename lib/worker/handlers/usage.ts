@@ -1100,7 +1100,7 @@ async function enforceLocalAuthFairUse(
           { attribute: "Tenvik-Local-Queue", value: String(decision.throttleKbps) },
         ];
         const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
-        if (!recordedAttributes || !sameAttributes(recordedAttributes, localAttributes)) {
+        if (!recordedAttributes || !sameAttributes(recordedAttributes.attributes, localAttributes)) {
           await recordThrottle(
             ctx.tenantId,
             subscription.id,
@@ -1117,7 +1117,7 @@ async function enforceLocalAuthFairUse(
     } else if ((!exceeded || liveSessions.length === 0) && writesSucceeded && routersChecked > 0) {
       try {
         const recordedAttributes = await readAppliedAttributes(ctx.tenantId, subscription.id);
-        if (recordedAttributes?.some((item) => item.attribute === "Tenvik-Local-Queue")) {
+        if (recordedAttributes?.attributes.some((item) => item.attribute === "Tenvik-Local-Queue")) {
           await recordThrottle(
             ctx.tenantId,
             subscription.id,
