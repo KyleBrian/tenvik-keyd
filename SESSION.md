@@ -2,7 +2,7 @@
 
 **Last reconciled:** 2026-12-04  
 **Repository:** `KyleBrian/tenvik-keyd`  
-**Main commit:** `b8a741da71780892979ff38f2e40897d749db4f8`  
+**Source of truth:** the live `main` branch and its current commit; do not rely on a hard-coded SHA in this handover.  
 **Production target:** `https://tenvik.co.ke`
 
 This file is the engineering handover. Verify live GitHub state before relying on release versions, workflow results, PR heads, or deployment status.
