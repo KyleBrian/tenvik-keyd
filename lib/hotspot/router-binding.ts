@@ -181,13 +181,13 @@ export function buildRouterOsLoginHtml(
   <p>Connecting to your WiFi provider…</p>
   <form name="redirect" action="${action}" method="get">
     <input type="hidden" name="routerId" value="${safeRouterId}">
-    <input type="hidden" name="link-login" value="$(link-login-only)">
-    <input type="hidden" name="link-orig" value="$(link-orig)">
-    <input type="hidden" name="chap-id" value="$(chap-id)">
-    <input type="hidden" name="chap-challenge" value="$(chap-challenge)">
-    <input type="hidden" name="mac" value="$(mac)">
-    <input type="hidden" name="ip" value="$(ip)">
-    <input type="hidden" name="username" value="$(username)">
+    <input type="hidden" name="link-login" value="$(link-login-only-esc)">
+    <input type="hidden" name="link-orig" value="$(link-orig-esc)">
+    <input type="hidden" name="chap-id" value="$(chap-id-esc)">
+    <input type="hidden" name="chap-challenge" value="$(chap-challenge-esc)">
+    <input type="hidden" name="mac" value="$(mac-esc)">
+    <input type="hidden" name="ip" value="$(ip-esc)">
+    <input type="hidden" name="username" value="$(username-esc)">
   </form>
   <noscript><p>Enable JavaScript and reload to continue.</p></noscript>
   <script>document.forms.redirect.submit();</script>
