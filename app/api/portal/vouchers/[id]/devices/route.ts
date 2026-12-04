@@ -74,6 +74,99 @@ export async function POST(
     return json({ error: "That MAC address is not valid. Use AA:BB:CC:DD:EE:FF format." }, { status: 400 });
   }
 
+  const existingDevice = await withTenant(session.tenantId, (tx) =>
+    tx.customerDevice.findFirst({
+      where: { tenantId: session.tenantId, macAddress },
+      select: { id: true, customerId: true, voucherId: true, macAddress: true },
+    }),
+  );
+  if (existingDevice?.customerId !== undefined) {
+    if (existingDevice.customerId !== session.customerId) {
+      return json({ error: "That device is already registered to another account." }, { status: 409 });
+    }
+    if (existingDevice.voucherId === id) {
+      return json({ ok: true, device: { id: existingDevice.id, macAddress: existingDevice.macAddress } });
+    }
+    if (existingDevice.voucherId) {
+      return json({ error: "Remove this device from its current voucher before linking it here." }, { status: 409 });
+    }
+  }
+
+  // A customer-entered MAC is not proof of ownership. Require RouterOS to
+  // show this exact voucher username and station MAC in an active session.
+  const voucherScope = await withTenant(session.tenantId, (tx) =>
+    tx.voucher.findFirst({
+      where: {
+        id,
+        tenantId: session.tenantId,
+        usedById: session.customerId,
+        status: "active",
+        accessType: "hotspot",
+        expiresAt: { gt: new Date() },
+      },
+      select: {
+        radiusUsername: true,
+        batch: { select: { nasDeviceId: true } },
+      },
+    }),
+  );
+  if (!voucherScope) return json({ error: "That active voucher is not on this account." }, { status: 404 });
+
+  const subscriptionRouterId = await withTenant(session.tenantId, async (tx) =>
+    (await tx.subscription.findFirst({
+      where: { tenantId: session.tenantId, radiusUsername: voucherScope.radiusUsername },
+      select: { nasDeviceId: true },
+    }))?.nasDeviceId ?? null,
+  );
+  const targetRouterId = voucherScope.batch?.nasDeviceId ?? subscriptionRouterId;
+  const routers = await withTenant(session.tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: {
+        tenantId: session.tenantId,
+        isActive: true,
+        ...(targetRouterId ? { id: targetRouterId } : {}),
+      },
+      select: { id: true, name: true },
+    }),
+  );
+  if (routers.length === 0) {
+    return json({ error: "The assigned access point could not be verified. Connect through your voucher router and try again." }, { status: 503 });
+  }
+
+  let verifiedOnRouter = false;
+  let routerUnavailable = false;
+  for (const router of routers) {
+    const resolved = await resolveRouter(session.tenantId, router.id);
+    if (!resolved.ok) {
+      routerUnavailable = true;
+      continue;
+    }
+    const client = new RouterOsClient({
+      host: resolved.router.host,
+      username: resolved.router.username,
+      password: resolved.router.password,
+      timeoutMs: 8000,
+    });
+    try {
+      await client.login();
+      const active = await client.activeHotspotUsers();
+      if (hotspotEntryIdsForDevice(active, voucherScope.radiusUsername, macAddress).length > 0) {
+        verifiedOnRouter = true;
+        break;
+      }
+    } catch {
+      routerUnavailable = true;
+    } finally {
+      client.close();
+    }
+  }
+  if (!verifiedOnRouter) {
+    if (routerUnavailable) {
+      return json({ error: "The access point could not be checked. The device was not registered." }, { status: 503 });
+    }
+    return json({ error: "Connect this device with the voucher first. Tenvik could not find its active router session." }, { status: 409 });
+  }
+
   const result = await withTenant(session.tenantId, async (tx) => {
     // Serialise slot allocation for this voucher. Without the row lock,
     // two simultaneous requests could both observe the same free slot.
