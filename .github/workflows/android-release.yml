@@ -6,7 +6,6 @@ on:
       version:
         description: "Android version (MAJOR.MINOR.PATCH)"
         required: true
-        default: "1.0.4"
         type: string
 
   pull_request:
