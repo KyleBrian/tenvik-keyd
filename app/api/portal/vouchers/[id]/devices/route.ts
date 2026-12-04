@@ -4,6 +4,7 @@ import { audit, type AuditContext } from "@/lib/audit";
 import { getPortalSession } from "@/lib/portal/session";
 import { hotspotEntryIdsForDevice, normaliseMacAddress } from "@/lib/portal/devices";
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 
@@ -218,8 +219,18 @@ export async function POST(
         });
 
     return { kind: "linked" as const, device };
+  }).catch((error: unknown) => {
+    // The tenant/MAC unique key arbitrates registrations racing across
+    // different vouchers, whose voucher-row locks do not overlap.
+    if (isPrismaUniqueConstraintError(error)) {
+      return { kind: "registration-race" as const };
+    }
+    throw error;
   });
 
+  if (result.kind === "registration-race") {
+    return json({ error: "That device was registered by another request. Refresh the device list and try again." }, { status: 409 });
+  }
   if (result.kind === "missing") return json({ error: "That active voucher is not on this account." }, { status: 404 });
   if (result.kind === "owned-elsewhere") return json({ error: "That device is already registered to another account." }, { status: 409 });
   if (result.kind === "linked-elsewhere") return json({ error: "Remove this device from its current voucher before linking it here." }, { status: 409 });
