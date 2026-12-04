@@ -299,6 +299,14 @@ export function HotspotPortal({
         setNotice("Your voucher is active. Finish connecting below.");
         return;
       }
+      if (payload.status === "wrong_router") {
+        setError(
+          typeof payload.message === "string"
+            ? payload.message
+            : "This voucher is assigned to a different access point. Connect to the assigned Wi-Fi network.",
+        );
+        return;
+      }
       if (payload.status === "expired" || payload.status === "suspended") {
         setError(
           typeof payload.message === "string"
