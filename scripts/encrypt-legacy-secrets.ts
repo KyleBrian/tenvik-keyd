@@ -411,9 +411,9 @@ async function main() {
   if (left > 0) {
     console.log("");
     console.log(
-      `${left} credential(s) are still in the clear. Migration 0008 drops the ` +
-        "old RADIUS column, so those values would be lost. Fix the failures " +
-        "below and run this again before migrating.",
+      `${left} credential(s) were left unmigrated or could not be verified. ` +
+        "Fix the failures below and run this again. Do not apply the legacy " +
+        "RADIUS-column removal until every remaining router secret has been moved.",
     );
     if (failures.length > 0) {
       console.error("");
