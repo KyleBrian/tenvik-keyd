@@ -1,8 +1,7 @@
 "use client";
 
-import { formatPortalRate } from "@/lib/hotspot/presentation";
-
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatPortalRate } from "@/lib/hotspot/presentation";
 
 /**
  * The hotspot portal.
