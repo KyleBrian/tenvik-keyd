@@ -3,6 +3,7 @@ import { json } from "@/lib/http";
 import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { advancePeriod } from "@/lib/billing/proration";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
@@ -116,6 +117,26 @@ export async function POST(req: Request) {
   const now = new Date();
 
   const result = await withTenant(tenantId, async (tx) => {
+    // Serialize staff redemptions against public captive-portal requests.
+    // Both paths must re-check the voucher after acquiring the same row lock.
+    await tx.$queryRaw`SELECT id FROM public.vouchers
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${found.id}::uuid
+      FOR UPDATE`;
+
+    const currentVoucher = await tx.voucher.findFirst({
+      where: { id: found.id, tenantId },
+      select: { status: true, expiresAt: true },
+    });
+    if (!currentVoucher) {
+      return { error: "that voucher is no longer available" };
+    }
+    if (currentVoucher.status !== "unused") {
+      return { error: `that voucher has already been ${currentVoucher.status}` };
+    }
+    if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+      return { error: "that voucher has expired" };
+    }
+
     const existing = await tx.customer.findFirst({
       where: {
         tenantId,
@@ -185,6 +206,11 @@ export async function POST(req: Request) {
     });
 
     return { subscription, customer };
+  }).catch((error: unknown) => {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { error: "this voucher was redeemed concurrently; refresh its status before retrying" };
+    }
+    throw error;
   });
 
   if ("error" in result && result.error) {
