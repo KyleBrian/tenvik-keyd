@@ -208,11 +208,11 @@ export interface VoucherTemplate {
 export async function resolveVoucherPlan(
   tenantId: string,
   planId: string,
-): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean } | null> {
+): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean; isHotspot: boolean } | null> {
   return withTenant(tenantId, (tx) =>
     tx.plan.findFirst({
       where: { id: planId, tenantId },
-      select: { id: true, name: true, priceMinor: true, isActive: true },
+      select: { id: true, name: true, priceMinor: true, isActive: true, isHotspot: true },
     }),
   );
 }
