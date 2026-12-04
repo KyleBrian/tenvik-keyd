@@ -4,7 +4,7 @@
 -- that the plan belongs to the same tenant as the voucher or batch. The
 -- API checks this before writes, but the database must preserve the invariant
 -- for every writer as well.
-CREATE UNIQUE INDEX plans_tenant_id_id_key
+CREATE UNIQUE INDEX IF NOT EXISTS plans_tenant_id_id_key
   ON public.plans (tenant_id, id);
 
 DO $voucher_plan_scope_preflight$
@@ -57,14 +57,32 @@ BEGIN
 END
 $voucher_plan_fk_cleanup$;
 
-ALTER TABLE public.vouchers
-  ADD CONSTRAINT vouchers_plan_tenant_fkey
-  FOREIGN KEY (tenant_id, plan_id)
-  REFERENCES public.plans (tenant_id, id)
-  ON DELETE RESTRICT;
+DO $voucher_plan_constraints$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'public.vouchers'::regclass
+       AND conname = 'vouchers_plan_tenant_fkey'
+  ) THEN
+    ALTER TABLE public.vouchers
+      ADD CONSTRAINT vouchers_plan_tenant_fkey
+      FOREIGN KEY (tenant_id, plan_id)
+      REFERENCES public.plans (tenant_id, id)
+      ON DELETE RESTRICT;
+  END IF;
 
-ALTER TABLE public.voucher_batches
-  ADD CONSTRAINT voucher_batches_plan_tenant_fkey
-  FOREIGN KEY (tenant_id, plan_id)
-  REFERENCES public.plans (tenant_id, id)
-  ON DELETE RESTRICT;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'public.voucher_batches'::regclass
+       AND conname = 'voucher_batches_plan_tenant_fkey'
+  ) THEN
+    ALTER TABLE public.voucher_batches
+      ADD CONSTRAINT voucher_batches_plan_tenant_fkey
+      FOREIGN KEY (tenant_id, plan_id)
+      REFERENCES public.plans (tenant_id, id)
+      ON DELETE RESTRICT;
+  END IF;
+END
+$voucher_plan_constraints$;
