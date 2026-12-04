@@ -172,14 +172,18 @@ The customer portal exposes voucher history and device associations. A new
 device registration must prove that the submitted MAC address belongs to
 the customer's voucher username in a live RouterOS active session. Removing
 a device revokes matching hotspot cookies before disconnecting the active
-router session. The plan's device limit is projected to the network's shared-user/session
-controls. The registered-device list is a separate customer-facing
-association and revocation feature.
+router session. At present, `maxDevices` is checked when customers register
+voucher devices and is also projected to RouterOS shared-user / RADIUS
+Port-Limit controls for concurrent sessions. Those controls constrain
+counts, not device identity; the exact product meaning across registered
+devices and simultaneous sessions still needs final reconciliation.
 
-**Boundary:** device registration and removal are not yet a universal
-RouterOS MAC-authentication allowlist. A device association does not mean
-every subsequent authentication is rejected unless its MAC is registered;
-that remaining enforcement work is tracked separately in
+**Boundary:** the customer MAC registry is not a RouterOS or FreeRADIUS
+authentication allowlist. An unregistered MAC can still authenticate if it
+has valid voucher credentials and a session slot is available. Enforcing
+registered MAC identity in both local RouterOS and RADIUS authentication,
+including safe behaviour for MAC randomisation and removed devices, is
+tracked separately in
 [issue #110](https://github.com/KyleBrian/tenvik-keyd/issues/110).
 
 #### Usage and fair-use processing
