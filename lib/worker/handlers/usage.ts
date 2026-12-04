@@ -33,6 +33,11 @@ import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radi
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import {
+  clearFastTrackDegradation,
+  hasFastTrackDegradation,
+  mergeFastTrackDegradation,
+} from "@/lib/worker/fair-use-state";
 import { hasActiveFastTrackRule, maxLimitString } from "@/lib/network/queues";
 import {
   collectLocalFupTargets,
@@ -1356,7 +1361,10 @@ async function recordThrottle(
     });
     const recoveredFastTrack =
       existing?.state === "degraded" &&
-      existing.lastError?.startsWith("Fair-use degraded: FastTrack") === true;
+      hasFastTrackDegradation(existing.lastError);
+    const remainingError = recoveredFastTrack
+      ? clearFastTrackDegradation(existing?.lastError)
+      : existing?.lastError ?? null;
 
     await tx.radiusProvision.upsert({
       where: { subscriptionId },
@@ -1371,7 +1379,10 @@ async function recordThrottle(
         attributes,
         appliedAt,
         ...(recoveredFastTrack
-          ? { state: "applied", lastError: null }
+          ? {
+              state: remainingError ? "degraded" : "applied",
+              lastError: remainingError,
+            }
           : {}),
       },
     });
@@ -1404,12 +1415,12 @@ async function recordThrottleFailure(
         attempts: 1,
       },
       update: {
-        attributes: [],
+        // This reports a queue-enforcement limitation, not a RADIUS change.
+        // Preserve the last known provisioning attributes.
         state,
-        appliedAt: null,
-        lastError: existing?.lastError
-          ? existing.lastError + "\n" + detail
-          : detail,
+        // Keep the timestamp of the last successful enforcement attempt.
+        // The degraded state separately communicates that FastTrack bypasses it.
+        lastError: mergeFastTrackDegradation(existing?.lastError, detail),
         attempts: { increment: 1 },
       },
     });
