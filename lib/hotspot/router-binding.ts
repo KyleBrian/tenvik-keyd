@@ -211,9 +211,10 @@ export function hotspotPortalProfilesReady(
     httpCookieLifetime: string | null;
   }>,
 ): boolean {
-  const expectedNames = [...new Set(
-    servers.map((server) => server.profile?.trim() ?? "").filter(Boolean),
-  )];
+  if (servers.length === 0 || servers.some((server) => !server.profile?.trim())) {
+    return false;
+  }
+  const expectedNames = [...new Set(servers.map((server) => server.profile!.trim()))];
   if (expectedNames.length === 0) return false;
   const byName = new Map(profiles.map((profile) => [profile.name, profile]));
   return expectedNames.every((name) => {
@@ -222,10 +223,12 @@ export function hotspotPortalProfilesReady(
     const methods = new Set(
       (profile.loginBy ?? "").split(",").map((method) => method.trim()).filter(Boolean),
     );
+    const macCookieTimeout = profile.macCookieTimeout?.trim();
+    const httpCookieLifetime = profile.httpCookieLifetime?.trim();
     return ["mac-cookie", "cookie", "http-chap"].every((method) => methods.has(method)) &&
       profile.addMacCookie === "yes" &&
-      Boolean(profile.macCookieTimeout) &&
-      Boolean(profile.httpCookieLifetime);
+      Boolean(macCookieTimeout) && macCookieTimeout !== "0s" && macCookieTimeout !== "0" &&
+      Boolean(httpCookieLifetime) && httpCookieLifetime !== "0s" && httpCookieLifetime !== "0";
   });
 }
 
