@@ -379,7 +379,7 @@ async function encryptRadiusSecrets(): Promise<{ moved: number; left: number }> 
        AND (radius_secret IS NULL OR radius_secret = '')`,
   );
   const stillPlain = Number(remaining[0]?.count ?? 0n);
-  left += stillPlain;
+  left = Math.max(left, stillPlain);
 
   return { moved, left };
 }
