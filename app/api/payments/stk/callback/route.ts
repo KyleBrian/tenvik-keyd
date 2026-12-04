@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
  * Acknowledge only after the callback event, payment transition and follow-up
  * jobs have committed together. If processing fails, return a retryable
  * response; the transaction rolls back so a provider retry can safely run it.
+ */
 export async function POST(req: Request) {
   let body: StkCallbackBody;
   try {
