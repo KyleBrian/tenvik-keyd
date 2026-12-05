@@ -8,6 +8,27 @@ export interface AccessPolicyNas {
   isActive: boolean;
 }
 
+/**
+ * Resolve the accounting source using the same authority rules as provisioning.
+ * Explicit central authority remains a RADIUS requirement even when its
+ * database is unavailable; callers must fail closed rather than fall back.
+ */
+export function accountingSourceForSubscription(input: {
+  requestedAuthority: AuthenticationAuthority;
+  accessType: AccessType;
+  onlineTimeLimitSeconds: number;
+  radiusAvailable: boolean;
+  assignedNasDeviceId: string | null;
+}): "radius" | "routeros" {
+  if (input.requestedAuthority === "freeradius") return "radius";
+  if (input.requestedAuthority === "router_local") return "routeros";
+  if (input.accessType === "hotspot" &&
+      (input.onlineTimeLimitSeconds > 0 || Boolean(input.assignedNasDeviceId))) {
+    return "routeros";
+  }
+  return input.radiusAvailable ? "radius" : "routeros";
+}
+
 export interface AccessPolicyInput {
   requestedAuthority: AuthenticationAuthority;
   accessType: AccessType;
@@ -105,10 +126,14 @@ export function resolveAccessPolicy(input: AccessPolicyInput): AccessPolicyResol
     authority = "freeradius";
   } else if (input.requestedAuthority === "router_local") {
     authority = "router_local";
-  } else if (input.accessType === "hotspot" && (input.onlineTimeLimitSeconds > 0 || Boolean(input.assignedNasDeviceId))) {
-    authority = "router_local";
   } else {
-    authority = input.radiusAvailable ? "freeradius" : "router_local";
+    authority = accountingSourceForSubscription({
+      requestedAuthority: input.requestedAuthority,
+      accessType: input.accessType,
+      onlineTimeLimitSeconds: input.onlineTimeLimitSeconds,
+      radiusAvailable: input.radiusAvailable,
+      assignedNasDeviceId: input.assignedNasDeviceId,
+    }) === "radius" ? "freeradius" : "router_local";
   }
 
   if (nas.vendor.toLowerCase() !== "mikrotik") {
