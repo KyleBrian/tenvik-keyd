@@ -76,6 +76,17 @@ public static class StoragePermissions
         VerifyRules(security.GetAccessRules(true, true, typeof(SecurityIdentifier)), serviceSid, allowInherited: false);
     }
 
+    public static void SetProvisionedFileOwnerToAdministrators(string filePath)
+    {
+        EnsureWindows();
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("Provisioned connector file does not exist.", filePath);
+
+        FileSecurity security = new FileInfo(filePath).GetAccessControl(AccessControlSections.Owner);
+        security.SetOwner(AdministratorsSid);
+        new FileInfo(filePath).SetAccessControl(security);
+    }
+
     public static void VerifyFile(string filePath, SecurityIdentifier serviceSid)
     {
         EnsureWindows();

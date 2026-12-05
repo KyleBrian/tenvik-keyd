@@ -73,6 +73,7 @@ public sealed class ConnectorStorage : IConnectorStorage
             throw new IOException("Initial connector settings already exist and will not be overwritten by provisioning.");
 
         WriteAtomic(path, JsonSerializer.Serialize(settings, ConnectorSettings.JsonOptions));
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(path);
         StoragePermissions.VerifyFile(path, _serviceSid);
     }
 
