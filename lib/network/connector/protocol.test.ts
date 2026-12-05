@@ -147,3 +147,52 @@ test("rejects poll responses containing an unrecognized operation envelope", () 
     false,
   );
 });
+
+test("rejects unapproved RouterOS resource attributes and oversized values", () => {
+  const unknownAttribute = successfulResult({
+    data: {
+      kind: "system_resource",
+      attributes: { password: "must-not-be-accepted" },
+    },
+  });
+  const oversizedValue = successfulResult({
+    data: {
+      kind: "system_resource",
+      attributes: { version: "v".repeat(513) },
+    },
+  });
+
+  assert.equal(ConnectorOperationResultSchema.safeParse(unknownAttribute).success, false);
+  assert.equal(ConnectorOperationResultSchema.safeParse(oversizedValue).success, false);
+});
+
+test("rejects fencing generations outside JavaScript's safe integer range", () => {
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(
+      envelope({ fencingGeneration: Number.MAX_SAFE_INTEGER + 1 }),
+    ).success,
+    false,
+  );
+  assert.equal(
+    ConnectorOperationResultSchema.safeParse(
+      successfulResult({ fencingGeneration: Number.MAX_SAFE_INTEGER + 1 }),
+    ).success,
+    false,
+  );
+});
+
+test("accepts a typed connector failure result", () => {
+  const result = {
+    ok: false,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    leaseToken: "l".repeat(64),
+    fencingGeneration: 1,
+    operation: "router.system.identity.read",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    error: "router_unavailable",
+  };
+
+  assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+});

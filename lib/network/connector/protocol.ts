@@ -27,7 +27,7 @@ export const ConnectorOperationEnvelopeSchema = z
     operationId: z.string().uuid(),
     leaseId: z.string().uuid(),
     leaseToken: z.string().min(32).max(256),
-    fencingGeneration: z.number().int().positive(),
+    fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     routerId: z.string().uuid(),
     operation: RouterOsReadOperationSchema,
     issuedAt: z.string().datetime({ offset: true }),
@@ -49,12 +49,30 @@ export const ConnectorOperationErrorSchema = z.enum([
   "internal_error",
 ]);
 
+const RouterOsResourceAttributeSchema = z.enum([
+  "uptime",
+  "version",
+  "build-time",
+  "factory-software",
+  "free-memory",
+  "total-memory",
+  "cpu",
+  "cpu-count",
+  "cpu-frequency",
+  "cpu-load",
+  "free-hdd-space",
+  "total-hdd-space",
+  "architecture-name",
+  "board-name",
+  "platform",
+]);
+
 const SystemResourceDataSchema = z
   .object({
     kind: z.literal("system_resource"),
     attributes: z
-      .record(z.string())
-      .refine((attributes) => Object.keys(attributes).length <= 128),
+      .record(RouterOsResourceAttributeSchema, z.string().max(512))
+      .refine((attributes) => Object.keys(attributes).length <= 32),
   })
   .strict();
 
@@ -74,7 +92,7 @@ export const ConnectorOperationResultSchema = z
         operationId: z.string().uuid(),
         leaseId: z.string().uuid(),
         leaseToken: z.string().min(32).max(256),
-        fencingGeneration: z.number().int().positive(),
+        fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
         operation: RouterOsReadOperationSchema,
         completedAt: z.string().datetime({ offset: true }),
         data: z.discriminatedUnion("kind", [
@@ -90,7 +108,7 @@ export const ConnectorOperationResultSchema = z
         operationId: z.string().uuid(),
         leaseId: z.string().uuid(),
         leaseToken: z.string().min(32).max(256),
-        fencingGeneration: z.number().int().positive(),
+        fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
         operation: RouterOsReadOperationSchema,
         completedAt: z.string().datetime({ offset: true }),
         error: ConnectorOperationErrorSchema,
