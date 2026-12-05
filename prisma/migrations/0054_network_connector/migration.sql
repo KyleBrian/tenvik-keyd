@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.network_connectors (
   updated_at timestamptz(6) NOT NULL DEFAULT now(),
   CONSTRAINT network_connectors_status_check
     CHECK (status IN ('pending', 'online', 'offline', 'revoked')),
-  CONSTRAINT network_connectors_tenant_name_key UNIQUE (tenant_id, name),
+  CONSTRAINT network_connectors_tenant_id_name_key UNIQUE (tenant_id, name),
   CONSTRAINT network_connectors_tenant_id_id_key UNIQUE (tenant_id, id),
   CONSTRAINT network_connectors_token_hash_key UNIQUE (token_hash)
 );
@@ -38,13 +38,13 @@ CREATE TABLE IF NOT EXISTS public.router_connector_bindings (
   nas_device_id uuid NOT NULL,
   connector_id uuid NOT NULL,
   created_at timestamptz(6) NOT NULL DEFAULT now(),
-  CONSTRAINT router_connector_bindings_nas_tenant_fkey
+  CONSTRAINT router_connector_bindings_tenant_id_nas_device_id_fkey
     FOREIGN KEY (tenant_id, nas_device_id)
     REFERENCES public.nas_devices (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT router_connector_bindings_connector_tenant_fkey
+  CONSTRAINT router_connector_bindings_tenant_id_connector_id_fkey
     FOREIGN KEY (tenant_id, connector_id)
     REFERENCES public.network_connectors (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT router_connector_bindings_one_connector_per_router_key
+  CONSTRAINT router_connector_bindings_tenant_id_nas_device_id_key
     UNIQUE (tenant_id, nas_device_id)
 );
 
@@ -80,21 +80,21 @@ CREATE TABLE IF NOT EXISTS public.network_connector_operations (
     CHECK (fencing_generation >= 0),
   CONSTRAINT network_connector_operations_idempotency_key_check
     CHECK (length(idempotency_key) > 0),
-  CONSTRAINT network_connector_operations_idempotency_key_key
+  CONSTRAINT network_connector_operations_tenant_id_idempotency_key_key
     UNIQUE (tenant_id, idempotency_key),
-  CONSTRAINT network_connector_operations_connector_tenant_fkey
+  CONSTRAINT network_connector_operations_tenant_id_connector_id_fkey
     FOREIGN KEY (tenant_id, connector_id)
     REFERENCES public.network_connectors (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT network_connector_operations_nas_tenant_fkey
+  CONSTRAINT network_connector_operations_tenant_id_nas_device_id_fkey
     FOREIGN KEY (tenant_id, nas_device_id)
     REFERENCES public.nas_devices (tenant_id, id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS network_connector_operations_claim_idx
+CREATE INDEX IF NOT EXISTS network_connector_operations_connector_id_status_available_at_idx
   ON public.network_connector_operations (connector_id, status, available_at);
-CREATE INDEX IF NOT EXISTS network_connector_operations_lease_expiry_idx
+CREATE INDEX IF NOT EXISTS network_connector_operations_status_lease_expires_at_idx
   ON public.network_connector_operations (status, lease_expires_at);
-CREATE INDEX IF NOT EXISTS network_connector_operations_router_created_idx
+CREATE INDEX IF NOT EXISTS network_connector_operations_tenant_id_nas_device_id_created_at_idx
   ON public.network_connector_operations (tenant_id, nas_device_id, created_at);
 
 -- Connector identity lookup is allowed only for the presented token hash.
