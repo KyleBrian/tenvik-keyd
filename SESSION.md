@@ -28,7 +28,7 @@ Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native 
 - PR #172 (local Tenvik sign-out) merged on 2026-12-05 as `ebc70181862dbfe0250fa7546d8e21cd48bc8fa9`. Its CI and Android verification passed; its Android publish job was skipped.
 - PR #173 (native origin and Android update safety) merged as `963eb538fbb56daf416fa88391806613294f05df`.
 - PR #174 (cross-platform session continuity, local logout, account switching and native signup handoff) merged as `295b3639642db22b648f2fce00507f8e4bd318a3`. CI run `47556483543` and Android verification run `47556483444` passed; the Android publish job was skipped.
-- The merged main commit's Vercel deployment status is still pending. Do not publish Android or desktop updates until the exact main deployment is ready and smoke-tested.
+- Both Vercel status contexts are successful for merged main commit `295b3639642db22b648f2fce00507f8e4bd318a3`. Read-only production smoke passed in CI run `47557549955`. Real authenticated dashboard/core ISP acceptance and app restart/session restoration remain manual; do not publish native updates until those checks pass.
 
 ## Current workstream: coordinated native release preparation
 
