@@ -283,6 +283,15 @@ export async function getSubscriber(session: StaffSession, id: string) {
       include: {
         customer: true,
         plan: true,
+        radiusProvision: {
+          select: {
+            resolvedAuthAuthority: true,
+            accountingSource: true,
+            state: true,
+            appliedAt: true,
+            lastError: true,
+          },
+        },
       },
     }),
   );
