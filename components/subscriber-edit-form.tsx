@@ -224,10 +224,18 @@ export function SubscriberEditForm({
 
       <div className="rounded-md border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-400">
         <div>
-          Last applied authority: <span className="text-zinc-200">{subscription.resolvedAuthAuthority ?? "Not yet verified"}</span>
+          Last applied authority: <span className="text-zinc-200">{subscription.resolvedAuthAuthority === "freeradius"
+            ? "Central FreeRADIUS"
+            : subscription.resolvedAuthAuthority === "router_local"
+              ? "Local MikroTik"
+              : "Not yet verified"}</span>
         </div>
         <div>
-          Accounting source: <span className="text-zinc-200">{subscription.accountingSource ?? "Not yet recorded"}</span>
+          Accounting source: <span className="text-zinc-200">{subscription.accountingSource === "radius"
+            ? "FreeRADIUS accounting"
+            : subscription.accountingSource === "routeros"
+              ? "RouterOS session counters"
+              : "Not yet recorded"}</span>
           {subscription.provisionAppliedAt ? ` · ${new Date(subscription.provisionAppliedAt).toLocaleString()}` : ""}
         </div>
         {subscription.provisionState === "failed" && (
