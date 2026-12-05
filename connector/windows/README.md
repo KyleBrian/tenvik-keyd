@@ -10,7 +10,7 @@ Extract the Windows x64 installer artifact. Open PowerShell as Administrator in 
 .\install.ps1
 ```
 
-For an existing verified installation, use `upgrade.ps1 -PackagePath .\payload`. To enroll, create a connector in Tenvik's Network Connectors screen, copy its one-time bearer token, then run the packaged `enroll.ps1` from elevated PowerShell. The token is read without echo, is never accepted as a command-line argument, and is stored using DPAPI. Restarting the service starts authenticated heartbeats.
+For an existing verified installation, use `upgrade.ps1 -PackagePath .\payload`. To enroll, create a connector in Tenvik's Network Connectors screen, copy its management bearer token (shown once), then run the packaged `enroll.ps1` from elevated PowerShell. The token is read without echo, is never accepted as a command-line argument, and is stored using DPAPI. Restarting the service starts authenticated heartbeats.
 
 To remove the service and application binaries while retaining settings and secrets:
 
