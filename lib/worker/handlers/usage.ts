@@ -583,8 +583,6 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
   const url = radiusTarget.url;
-
-  const url = radiusTarget.url;
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
 
