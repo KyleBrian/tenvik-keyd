@@ -86,7 +86,6 @@ export type FupState =
 export interface ThrottleRecord {
   subscriptionId: string;
   username: string;
-  accountingSource: "radius" | "routeros" | "unknown";
   customerName: string;
   accountNumber: string;
   planName: string;
@@ -114,6 +113,7 @@ export interface ThrottleRecord {
 export interface FairUseRow {
   subscriptionId: string;
   username: string;
+  accountingSource: "radius" | "routeros" | "unknown";
   customerName: string;
   accountNumber: string;
   planId: string;
