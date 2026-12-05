@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.network_connectors (
   token_hash text NOT NULL,
   token_prefix text NOT NULL,
   status text NOT NULL DEFAULT 'pending',
-  token_expires_at timestamptz(6),
+  token_expires_at timestamptz(6) NOT NULL,
   last_seen_at timestamptz(6),
   version text,
   last_error text,
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS public.router_connector_bindings (
     UNIQUE (tenant_id, nas_device_id)
 );
 
-CREATE INDEX IF NOT EXISTS router_connector_bindings_tenant_connector_idx
+CREATE INDEX IF NOT EXISTS router_connector_bindings_tenant_id_connector_id_idx
   ON public.router_connector_bindings (tenant_id, connector_id);
 
 CREATE TABLE IF NOT EXISTS public.network_connector_operations (
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS public.network_connector_operations (
   attempts integer NOT NULL DEFAULT 0,
   max_attempts integer NOT NULL DEFAULT 3,
   available_at timestamptz(6) NOT NULL DEFAULT now(),
-  expires_at timestamptz(6),
+  expires_at timestamptz(6) NOT NULL,
   lease_token_hash text,
   lease_expires_at timestamptz(6),
   fencing_generation bigint NOT NULL DEFAULT 0,
