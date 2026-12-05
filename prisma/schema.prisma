@@ -153,6 +153,7 @@ model Tenant {
   discoveredDevices     DiscoveredDevice[]
   discoveryJobs         DiscoveryJob[]
   siteCollectors        SiteCollector[]
+  networkConnectors NetworkConnector[]
   // An Identity is NOT owned by a tenant — a person is not a property of
   // an organisation. The link between the two is the membership.
   memberships           TenantMembership[]
@@ -849,6 +850,8 @@ model NasDevice {
   radiusProvisions  RadiusProvision[]
   voucherBatches   VoucherBatch[]
   subscriptions    Subscription[]
+  connectorBinding RouterConnectorBinding?
+  connectorOperations NetworkConnectorOperation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, nasName])
@@ -2628,6 +2631,103 @@ model SiteCollector {
   @@index([tenantId, status])
   @@index([tenantId, lastSeenAt])
   @@map("site_collectors")
+}
+
+
+// ---------------------------------------------------------------------------
+// Local network management connector.
+//
+// This identity is separate from SiteCollector. Site collectors can report
+// discovery results only; these records authorize a narrowly typed RouterOS
+// management channel with atomic operation leases.
+// ---------------------------------------------------------------------------
+
+model NetworkConnector {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+
+  name       String
+  tokenHash  String   @unique @map("token_hash")
+  tokenPrefix String  @map("token_prefix")
+
+  // pending | online | offline | revoked
+  status String @default("pending")
+
+  tokenExpiresAt DateTime  @map("token_expires_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  version        String?
+  lastError      String?  @map("last_error")
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bindings   RouterConnectorBinding[]
+  operations NetworkConnectorOperation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId, status])
+  @@index([tenantId, lastSeenAt])
+  @@map("network_connectors")
+}
+
+model RouterConnectorBinding {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  nasDeviceId  String   @map("nas_device_id") @db.Uuid
+  connectorId  String   @map("connector_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  nasDevice NasDevice      @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Cascade)
+  connector NetworkConnector @relation(fields: [tenantId, connectorId], references: [tenantId, id], onDelete: Cascade)
+
+  // One active management connector owns a router in the initial release.
+  @@unique([tenantId, nasDeviceId])
+  @@index([tenantId, connectorId])
+  @@map("router_connector_bindings")
+}
+
+model NetworkConnectorOperation {
+  id          String @id @default(uuid()) @db.Uuid
+  tenantId    String @map("tenant_id") @db.Uuid
+  connectorId String @map("connector_id") @db.Uuid
+  nasDeviceId String @map("nas_device_id") @db.Uuid
+
+  // Closed operation registry; never an arbitrary RouterOS command.
+  operation String
+  input     Json @default("{}") @db.JsonB
+
+  // pending | leased | succeeded | failed | cancelled
+  status String @default("pending")
+
+  idempotencyKey String @map("idempotency_key")
+  attempts       Int      @default(0)
+  maxAttempts    Int      @default(3) @map("max_attempts")
+  availableAt    DateTime @default(now()) @map("available_at") @db.Timestamptz(6)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+
+  // The raw lease token is returned only to the connector; only its hash is stored.
+  leaseId           String?   @map("lease_id") @db.Uuid
+  leaseTokenHash    String?   @map("lease_token_hash")
+  leaseExpiresAt    DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  fencingGeneration BigInt    @default(0) @map("fencing_generation")
+
+  result      Json?     @db.JsonB
+  errorCode   String?   @map("error_code")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt   DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  connector NetworkConnector @relation(fields: [tenantId, connectorId], references: [tenantId, id], onDelete: Cascade)
+  nasDevice NasDevice        @relation(fields: [tenantId, nasDeviceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([connectorId, status, availableAt])
+  @@index([status, leaseExpiresAt])
+  @@index([tenantId, nasDeviceId, createdAt])
+  @@map("network_connector_operations")
 }
 
 model Agent {
