@@ -1,0 +1,114 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace Tenvik.RouterConnector.Worker.Storage;
+
+/// <summary>
+/// Provisions and verifies a narrow DACL. Provisioning must be performed by an
+/// elevated installer; the service itself only verifies and fails closed.
+/// </summary>
+public static class StoragePermissions
+{
+    private static readonly SecurityIdentifier SystemSid = new(WellKnownSidType.LocalSystemSid, null);
+    private static readonly SecurityIdentifier AdministratorsSid = new(WellKnownSidType.BuiltinAdministratorsSid, null);
+
+    public static SecurityIdentifier ResolveServiceSid()
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Windows service SID resolution is Windows-only.");
+
+        return (SecurityIdentifier)new NTAccount(@"NT SERVICE\Tenvik RouterOS Connector")
+            .Translate(typeof(SecurityIdentifier));
+    }
+
+    /// <summary>Called by a future elevated installer after registering the service with an unrestricted service SID.</summary>
+    public static void ProvisionDirectory(string directoryPath, SecurityIdentifier serviceSid)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
+        ArgumentNullException.ThrowIfNull(serviceSid);
+        EnsureWindows();
+
+        Directory.CreateDirectory(directoryPath);
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.SetOwner(AdministratorsSid);
+        AddFullControl(security, serviceSid);
+        AddFullControl(security, SystemSid);
+        AddFullControl(security, AdministratorsSid);
+        new DirectoryInfo(directoryPath).SetAccessControl(security);
+        VerifyDirectory(directoryPath, serviceSid);
+    }
+
+    public static void VerifyDirectory(string directoryPath, SecurityIdentifier serviceSid)
+    {
+        EnsureWindows();
+        if (!Directory.Exists(directoryPath))
+            throw new DirectoryNotFoundException("Protected connector storage has not been provisioned.");
+
+        DirectorySecurity security = new DirectoryInfo(directoryPath).GetAccessControl(AccessControlSections.Access);
+        if (!security.AreAccessRulesProtected)
+            throw new UnauthorizedAccessException("Connector storage DACL must disable inheritance.");
+
+        VerifyRules(security.GetAccessRules(true, true, typeof(SecurityIdentifier)), serviceSid, allowInherited: false);
+    }
+
+    public static void VerifyFile(string filePath, SecurityIdentifier serviceSid)
+    {
+        EnsureWindows();
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("Protected connector file does not exist.", filePath);
+
+        FileSecurity security = new FileInfo(filePath).GetAccessControl(AccessControlSections.Access);
+        VerifyRules(security.GetAccessRules(true, true, typeof(SecurityIdentifier)), serviceSid, allowInherited: true);
+    }
+
+    public static void VerifyCurrentProcessIsService(SecurityIdentifier serviceSid)
+    {
+        EnsureWindows();
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        bool isServiceIdentity = identity.User?.Equals(serviceSid) == true ||
+            identity.Groups?.OfType<SecurityIdentifier>().Any(group => group.Equals(serviceSid)) == true;
+
+        if (!isServiceIdentity)
+            throw new UnauthorizedAccessException("Connector storage may only be opened by the registered Tenvik service identity.");
+    }
+
+    private static void VerifyRules(AuthorizationRuleCollection rules, SecurityIdentifier serviceSid, bool allowInherited)
+    {
+        var expected = new HashSet<SecurityIdentifier> { serviceSid, SystemSid, AdministratorsSid };
+        var found = new HashSet<SecurityIdentifier>();
+
+        foreach (FileSystemAccessRule rule in rules)
+        {
+            if (rule.IdentityReference is not SecurityIdentifier sid ||
+                !expected.Contains(sid) ||
+                rule.AccessControlType != AccessControlType.Allow ||
+                (!allowInherited && rule.IsInherited))
+                throw new UnauthorizedAccessException("Connector storage contains an unexpected or unsafe ACL entry.");
+
+            if ((rule.FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
+                throw new UnauthorizedAccessException("Connector storage principals must have full control.");
+
+            found.Add(sid);
+        }
+
+        if (!expected.SetEquals(found))
+            throw new UnauthorizedAccessException("Connector storage ACL is missing a required service, SYSTEM, or Administrators entry.");
+    }
+
+    private static void AddFullControl(DirectorySecurity security, SecurityIdentifier sid)
+    {
+        security.AddAccessRule(new FileSystemAccessRule(
+            sid,
+            FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+    }
+
+    private static void EnsureWindows()
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Connector ACL operations are supported only on Windows.");
+    }
+}

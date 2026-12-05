@@ -1,0 +1,108 @@
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Tenvik.RouterConnector.Worker.Configuration;
+using Tenvik.RouterConnector.Worker.Security;
+
+namespace Tenvik.RouterConnector.Worker.Storage;
+
+/// <summary>Atomic, ACL-checked persistence for non-secret settings and DPAPI-protected secrets.</summary>
+public sealed class ConnectorStorage
+{
+    private readonly string _rootPath;
+    private readonly SecurityIdentifier _serviceSid;
+    private readonly ISecretProtector _protector;
+
+    public ConnectorStorage(string rootPath, SecurityIdentifier serviceSid, ISecretProtector protector)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
+        _rootPath = Path.GetFullPath(rootPath);
+        _serviceSid = serviceSid ?? throw new ArgumentNullException(nameof(serviceSid));
+        _protector = protector ?? throw new ArgumentNullException(nameof(protector));
+    }
+
+    public static ConnectorStorage CreateDefault(ISecretProtector protector)
+    {
+        string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (string.IsNullOrWhiteSpace(programData))
+            throw new InvalidOperationException("Windows ProgramData directory could not be resolved.");
+
+        return new ConnectorStorage(
+            Path.Combine(programData, "Tenvik", "RouterConnector"),
+            StoragePermissions.ResolveServiceSid(),
+            protector);
+    }
+
+    public string RootPath => _rootPath;
+
+    public ConnectorSettings LoadSettings()
+    {
+        VerifyRuntimeAndDirectory();
+        string path = Path.Combine(_rootPath, "settings.json");
+        StoragePermissions.VerifyFile(path, _serviceSid);
+
+        ConnectorSettings settings;
+        try
+        {
+            settings = JsonSerializer.Deserialize<ConnectorSettings>(
+                File.ReadAllText(path, Encoding.UTF8),
+                ConnectorSettings.JsonOptions) ?? throw new InvalidDataException("Connector settings file is empty.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Connector settings file is invalid.", ex);
+        }
+
+        settings.Validate();
+        return settings;
+    }
+
+    public void SaveSettings(ConnectorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.Validate();
+        VerifyRuntimeAndDirectory();
+        WriteAtomic(Path.Combine(_rootPath, "settings.json"),
+            JsonSerializer.Serialize(settings, ConnectorSettings.JsonOptions));
+    }
+
+    public SecretStore OpenSecrets()
+    {
+        VerifyRuntimeAndDirectory();
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        if (!Directory.Exists(secretDirectory))
+            throw new DirectoryNotFoundException("Protected connector secret directory has not been provisioned.");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        return new SecretStore(secretDirectory, _serviceSid, _protector, WriteAtomic);
+    }
+
+    private void VerifyRuntimeAndDirectory()
+    {
+        StoragePermissions.VerifyCurrentProcessIsService(_serviceSid);
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+    }
+
+    private static void WriteAtomic(string path, string content)
+    {
+        string directory = Path.GetDirectoryName(path)!;
+        string temporaryPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                       4096, FileOptions.WriteThrough))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+            {
+                writer.Write(content);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
+}
