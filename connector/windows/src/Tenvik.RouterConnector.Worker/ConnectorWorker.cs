@@ -1,18 +1,24 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Tenvik.RouterConnector.Worker.Storage;
 
 namespace Tenvik.RouterConnector.Worker;
 
 /// <summary>
-/// Establishes the Windows Service lifecycle. Network communication and
-/// RouterOS execution are intentionally not enabled in this foundation phase.
+/// Validates provisioned local settings before entering the idle service lifecycle.
+/// Network communication and RouterOS execution remain disabled in this phase.
 /// </summary>
-public sealed class ConnectorWorker(ILogger<ConnectorWorker> logger) : BackgroundService
+public sealed class ConnectorWorker(
+    ILogger<ConnectorWorker> logger,
+    IConnectorStorage storage) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var settings = storage.LoadSettings();
         logger.LogInformation(
-            "Tenvik RouterOS Connector service started. Connector runtime is not enabled in this foundation build.");
+            "Tenvik RouterOS Connector started with settings schema {SchemaVersion}; router concurrency limit {ConcurrencyLimit}.",
+            settings.SchemaVersion,
+            settings.MaxConcurrentRouters);
 
         try
         {
