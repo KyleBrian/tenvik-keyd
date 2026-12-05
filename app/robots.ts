@@ -8,7 +8,7 @@ import type { MetadataRoute } from "next";
  * a search engine indexing them buys nothing.
  */
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik-keyd.vercel.app";
 
   return {
     rules: [
