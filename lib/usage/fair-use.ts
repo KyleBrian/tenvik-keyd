@@ -416,7 +416,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             onlineTimeLimitSeconds: true,
           },
         },
-        radiusProvision: { select: { attributes: true, appliedAt: true } },
+        fairUseEnforcementState: {
+          select: { attributes: true, appliedAt: true, state: true, lastError: true },
+        },
         authAuthority: true,
         accessType: true,
         nasDeviceId: true,
@@ -577,8 +579,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           )
         : null;
 
-      const attributes = asAttributes(subscription.radiusProvision?.attributes ?? null);
-      const appliedAt = subscription.radiusProvision?.appliedAt ?? null;
+      const attributes = asAttributes(subscription.fairUseEnforcementState?.attributes ?? null);
+      const appliedAt = subscription.fairUseEnforcementState?.appliedAt ?? null;
       const throttled =
         appliedAt !== null && isThrottleRecord(attributes, plan);
 
@@ -917,7 +919,7 @@ export async function loadThrottleLog(
     // how many it looked at.
     const scan = Math.max(limit * 4, 200);
 
-    const provisions = await tx.radiusProvision.findMany({
+    const provisions = await tx.fairUseEnforcementState.findMany({
       where: { appliedAt: { not: null } },
       orderBy: { appliedAt: "desc" },
       take: scan,
@@ -925,6 +927,7 @@ export async function loadThrottleLog(
         subscriptionId: true,
         attributes: true,
         appliedAt: true,
+        state: true,
         subscription: {
           select: {
             radiusUsername: true,
