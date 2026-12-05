@@ -53,7 +53,7 @@ import {
   capBytesForPlan,
   evaluateFup,
   isUsageMeasurementFresh,
-  throttleKbpsFor,
+  throttleRatesFor,
   usedBytesForPeriod,
   vendorOf,
 } from "@/lib/usage/fup";
@@ -130,8 +130,10 @@ export interface FairUseRow {
   overBytes: bigint | null;
   /** Percentage of the cap used. Null when there is no cap. */
   percent: number | null;
-  /** The speed the policy throttles to. */
+  /** The policy's download throttle, bounded by the purchased download rate. */
   throttleKbps: number;
+  throttleDownloadKbps: number;
+  throttleUploadKbps: number;
   /** The effective action after package and access-type policy are applied. */
   policyAction: "none" | "throttle" | "monitor_only";
   state: FupState;
@@ -290,7 +292,8 @@ export function throttleKbpsFromAttributes(
 ): number | null {
   for (const item of attributes) {
     if (item.attribute === "Tenvik-Local-Queue") {
-      const kbps = Number.parseInt(item.value, 10);
+      const rawDownload = item.value.split("/")[0] ?? item.value;
+      const kbps = Number.parseInt(rawDownload, 10);
       if (Number.isFinite(kbps) && kbps > 0) return kbps;
       continue;
     }
@@ -487,7 +490,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
     for (const subscription of subscriptions) {
       const plan = subscription.plan;
       const capBytes = capBytesForPlan(plan);
-      const throttleKbps = throttleKbpsFor(plan, override);
+      const throttleRates = throttleRatesFor(plan, override);
+      const throttleKbps = throttleRates.downloadKbps;
       const vendor = vendorOf(plan);
 
       const subscriptionRollups = bySubscription.get(subscription.id) ?? [];
@@ -575,6 +579,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           usedBytes,
           capBytes,
           throttleKbps,
+          throttleDownloadKbps: throttleRates.downloadKbps,
+          throttleUploadKbps: throttleRates.uploadKbps,
           vendor,
           accessType: subscription.accessType,
           fairUseEnabled: plan.fairUseEnabled,
@@ -627,6 +633,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         overBytes,
         percent,
         throttleKbps,
+        throttleDownloadKbps: throttleRates.downloadKbps,
+        throttleUploadKbps: throttleRates.uploadKbps,
         policyAction,
         state,
         reason,
