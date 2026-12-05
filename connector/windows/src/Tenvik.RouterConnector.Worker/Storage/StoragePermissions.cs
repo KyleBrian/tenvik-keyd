@@ -28,6 +28,9 @@ public static class StoragePermissions
 
         if (Directory.Exists(directoryPath))
         {
+            if ((new DirectoryInfo(directoryPath).Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new UnauthorizedAccessException("Connector storage cannot be provisioned through a reparse point.");
+
             try
             {
                 VerifyDirectory(directoryPath, serviceSid);
