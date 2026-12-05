@@ -52,7 +52,11 @@ public class NativeAuthPlugin extends Plugin {
     @PluginMethod
     public void startLogin(PluginCall call) {
         try {
+            String mode = call.getString("mode", "login");
             boolean selectAccount = call.getBoolean("selectAccount", false);
+            if ((! "login".equals(mode) && ! "signup".equals(mode)) || (selectAccount && ! "login".equals(mode))) {
+                throw new IllegalArgumentException("Unsupported native authentication request.");
+            }
             String verifier = randomToken(32);
             String challenge = base64Url(
                 MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII))
@@ -66,6 +70,9 @@ public class NativeAuthPlugin extends Plugin {
                 .appendQueryParameter("platform", "android")
                 .appendQueryParameter("challenge", challenge)
                 .appendQueryParameter("state", state);
+            if ("signup".equals(mode)) {
+                loginBuilder.appendQueryParameter("screen_hint", "signup");
+            }
             if (selectAccount) {
                 loginBuilder.appendQueryParameter("prompt", "login");
             }
