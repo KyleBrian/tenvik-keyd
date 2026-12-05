@@ -89,11 +89,9 @@ export interface RouterOsOptions {
    * when the operator disables the plain service — cannot be reached any
    * other way.
    *
-   * The certificate on a router is self-signed, so it is not verified
-   * against a public trust store: the connection is encrypted, but the
-   * router's identity is not checked. The RouterOS credentials are
-   * already sent in the clear on the plain service, so this is not a new
-   * exposure — it is the same one, closed.
+   * TLS is accepted only when a CA certificate is configured. This may
+   * be a private CA exported by the operator; Node verifies the certificate
+   * chain and hostname before any RouterOS credentials are sent.
    */
   tls?: boolean;
 }
@@ -362,15 +360,6 @@ export class RouterOsClient {
 
   private connect(): Promise<Socket> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        socket.destroy();
-        reject(
-          new RouterOsError(
-            `Connection to ${this.opts.host} timed out after ${this.timeoutMs}ms`,
-          ),
-        );
-      }, this.timeoutMs);
-
       const configuredPort = Number(process.env.ROUTEROS_API_PORT);
       const port = Number.isInteger(configuredPort) && configuredPort > 0
         ? configuredPort
@@ -384,14 +373,12 @@ export class RouterOsClient {
       // TLS therefore requires an explicitly trusted CA, and plaintext
       // requires a separate, explicit opt-in for isolated legacy networks.
       if (useTls && !ca) {
-        clearTimeout(timer);
         reject(new RouterOsError(
           "RouterOS API-SSL is enabled but ROUTEROS_API_CA is not configured; refusing an unauthenticated TLS connection.",
         ));
         return;
       }
       if (!useTls && process.env.ROUTEROS_API_ALLOW_PLAINTEXT !== "true") {
-        clearTimeout(timer);
         reject(new RouterOsError(
           "Plaintext RouterOS API is disabled. Configure API-SSL with ROUTEROS_API_CA, or explicitly set ROUTEROS_API_ALLOW_PLAINTEXT=true for an isolated legacy network.",
         ));
@@ -407,6 +394,15 @@ export class RouterOsClient {
             servername: this.opts.host,
           })
         : connect({ host: this.opts.host, port });
+
+      const timer = setTimeout(() => {
+        socket.destroy();
+        reject(
+          new RouterOsError(
+            `Connection to ${this.opts.host} timed out after ${this.timeoutMs}ms`,
+          ),
+        );
+      }, this.timeoutMs);
 
       socket.once("error", (err: Error) => {
         clearTimeout(timer);
