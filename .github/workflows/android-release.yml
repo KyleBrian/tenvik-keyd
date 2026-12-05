@@ -82,6 +82,60 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify published Android release compatibility baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASELINE_DIR="$RUNNER_TEMP/android-published-baselines"
+          mkdir -p "$BASELINE_DIR"
+          gh release download android-v1.0.5 --repo "$GITHUB_REPOSITORY" --pattern "Tenvik-Android-v1.0.5.apk" --dir "$BASELINE_DIR"
+          gh release download android-v1.0.7 --repo "$GITHUB_REPOSITORY" --pattern "Tenvik-Android-v1.0.7.apk" --dir "$BASELINE_DIR"
+
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APK_105="$BASELINE_DIR/Tenvik-Android-v1.0.5.apk"
+          APK_107="$BASELINE_DIR/Tenvik-Android-v1.0.7.apk"
+          fingerprint() {
+            "$APKSIGNER" verify --print-certs "$1" |
+              awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }'
+          }
+          package_name() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1
+          }
+          version_code() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1
+          }
+
+          FINGERPRINT_105="$(fingerprint "$APK_105")"
+          FINGERPRINT_107="$(fingerprint "$APK_107")"
+          PACKAGE_105="$(package_name "$APK_105")"
+          PACKAGE_107="$(package_name "$APK_107")"
+          VERSION_105="$(version_code "$APK_105")"
+          VERSION_107="$(version_code "$APK_107")"
+
+          if [[ -z "$FINGERPRINT_105" || "$FINGERPRINT_105" != "$FINGERPRINT_107" ]]; then
+            echo "Published Android v1.0.5 and v1.0.7 signing certificates do not match." >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_105" != "ke.co.tenvik.app" || "$PACKAGE_107" != "$PACKAGE_105" ]]; then
+            echo "Published Android package IDs do not match." >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_105" =~ ^[0-9]+$ || ! "$VERSION_107" =~ ^[0-9]+$ || "$VERSION_107" -le "$VERSION_105" ]]; then
+            echo "Published Android version codes are not monotonically increasing." >&2
+            exit 1
+          fi
+
+          echo "Published Android baseline is update-compatible."
+          echo "Application ID: $PACKAGE_107"
+          echo "Version code: $VERSION_105 -> $VERSION_107"
+          echo "Signing certificate SHA-256: $FINGERPRINT_107"
+
       - name: Create an ephemeral CI signing key
         shell: bash
         run: |
