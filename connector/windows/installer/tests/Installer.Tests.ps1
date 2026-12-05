@@ -9,6 +9,6 @@ Assert-True ($script:ServiceName -eq 'Tenvik RouterOS Connector') 'Stable servic
 Assert-True ($script:ServiceAccount -eq 'NT AUTHORITY\LocalService') 'Least-privilege service account'
 Assert-True ((Get-ServiceExecutable).EndsWith('Tenvik.RouterConnector.Worker.exe')) 'Executable path'
 $rejected = $false
-try { Assert-SafeDirectory ([IO.Path]::GetPathRoot($env:SystemDrive)) } catch { $rejected = $true }
+try { Assert-SafeDirectory ($env:SystemDrive + '\') } catch { $rejected = $true }
 Assert-True $rejected 'Filesystem root rejected'
 Write-Output "Installer tests passed: $script:passed"

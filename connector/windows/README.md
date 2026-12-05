@@ -4,13 +4,13 @@ This project contains the Windows Service host, protected local storage, and the
 
 ## Install
 
-Extract the Windows x64 installer artifact to a local directory. Open PowerShell as Administrator and run:
+Extract the Windows x64 installer artifact. Open PowerShell as Administrator in the extracted directory and run:
 
 ```powershell
-.\install.ps1 -PackagePath .\win-x64
+.\install.ps1
 ```
 
-For an existing verified installation, use `upgrade.ps1 -PackagePath .\win-x64`. The installer stops the service, replaces only application binaries, preserves ProgramData, validates the registered executable and account, then starts the service.
+For an existing verified installation, use `upgrade.ps1 -PackagePath .\payload`. The installer stops the service, replaces only application binaries, preserves ProgramData, validates the registered executable and account, then starts the service.
 
 To remove the service and application binaries while retaining settings and secrets:
 
@@ -30,7 +30,7 @@ The default root is:
 
 DPAPI uses LocalMachine scope. The protected DACL grants full control only to the service SID, SYSTEM, and local Administrators. The service runs as NT AUTHORITY\LocalService with its unrestricted service SID enabled. Runtime checks fail closed if the service identity, ACL, settings, or secret envelopes are invalid.
 
-Initial settings are provisioned by an elevated, one-time command after the service is registered. The command does not accept or log secrets and refuses to overwrite an existing settings file. Upgrades do not invoke provisioning over existing settings.
+Initial settings are provisioned by an elevated, one-time command after the service is registered. The command does not accept or log secrets and verifies rather than overwrites existing settings during upgrades.
 
 Uninstall preserves protected data. Protected-data purge is intentionally unsupported by this installer. A machine reimage or loss of DPAPI machine keys can make secrets unrecoverable; re-enrollment or credential replacement is then required.
 
