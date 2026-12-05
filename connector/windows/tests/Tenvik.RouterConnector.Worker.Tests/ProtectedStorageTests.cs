@@ -2,6 +2,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
 using Xunit;
@@ -48,6 +49,39 @@ public sealed class ProtectedStorageTests
         string modified = JsonSerializer.Serialize(new { Version = 1, Ciphertext = ciphertext[..^4] + "AAAA" });
 
         Assert.ThrowsAny<CryptographicException>(() => protector.Unprotect(modified));
+    }
+
+    [Fact]
+    public void Elevated_provisioning_creates_initial_settings_once()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            return;
+
+        string path = Path.Combine(Path.GetTempPath(), $"tenvik-settings-{Guid.NewGuid():N}");
+        var serviceSid = new SecurityIdentifier("S-1-5-80-123456789-123456789-123456789-123456789-123456789");
+        try
+        {
+            StoragePermissions.ProvisionDirectory(path, serviceSid);
+            var storage = new ConnectorStorage(path, serviceSid, new DpapiSecretProtector());
+            var settings = new ConnectorSettings { PollIntervalSeconds = 20 };
+
+            storage.ProvisionInitialSettings(settings);
+
+            Assert.True(File.Exists(Path.Combine(path, "settings.json")));
+            Assert.Throws<IOException>(() => storage.ProvisionInitialSettings(settings));
+        }
+        finally
+        {
+            if (Directory.Exists(path))
+            {
+                try { Directory.Delete(path, recursive: true); }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
     }
 
     [Fact]
