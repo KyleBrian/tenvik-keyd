@@ -86,6 +86,7 @@ test("rejects a result with an unrecognized field", () => {
     protocolVersion: 1,
     operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
     leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    leaseToken: "l".repeat(64),
     fencingGeneration: 1,
     operation: "router.system.resource.read",
     completedAt: "2026-12-05T14:00:02.000Z",
