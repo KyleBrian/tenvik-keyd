@@ -11,6 +11,7 @@ import {
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   throttleKbpsFor,
+  throttleRatesFor,
 } from "./fup";
 
 const base = {
@@ -194,4 +195,27 @@ test("new RADIUS sessions receive CoA even when subscription attributes were alr
     sessionsNeedingCoa(sessions, { alreadyApplied: false, appliedAt }).map((s) => s.sessionId),
     ["old-1", "same-time", "new-1"],
   );
+});
+
+
+test("fair-use throttle rates are calculated independently and never exceed the purchased rates", () => {
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 10_000,
+    uploadKbps: 1_000,
+    fairUseThrottleKbps: null,
+  }), { downloadKbps: 2_500, uploadKbps: 250 });
+
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 1_000,
+    uploadKbps: 256,
+    fairUseThrottleKbps: 700,
+  }, 1_200), { downloadKbps: 700, uploadKbps: 256 });
+});
+
+test("the minimum fair-use floor never raises a low-speed plan", () => {
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 32,
+    uploadKbps: 16,
+    fairUseThrottleKbps: null,
+  }), { downloadKbps: 32, uploadKbps: 16 });
 });
