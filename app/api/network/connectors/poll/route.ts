@@ -1,0 +1,162 @@
+import { createHash, randomBytes } from "node:crypto";
+import { json } from "@/lib/http";
+import { limit, BUDGETS } from "@/lib/rate-limit";
+import {
+  readNetworkConnectorBearer,
+  withNetworkConnector,
+} from "@/lib/network/connector/auth";
+import { CONNECTOR_PROTOCOL_VERSION } from "@/lib/network/connector/protocol";
+
+export const dynamic = "force-dynamic";
+
+const LEASE_SECONDS = 30;
+
+interface ClaimedOperation {
+  id: string;
+  nas_device_id: string;
+  operation: "router.system.resource.read" | "router.system.identity.read";
+  lease_id: string;
+  fencing_generation: bigint;
+  lease_expires_at: Date;
+}
+
+function hashLeaseToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Return at most one short-lived, fenced, read-only RouterOS operation.
+ * Claiming is atomic: concurrent polls use FOR UPDATE SKIP LOCKED, and a
+ * lease token hash is persisted instead of the bearer value returned here.
+ */
+export async function POST(request: Request) {
+  const limited = await limit(request, BUDGETS.general, {});
+  if (limited) return limited;
+
+  const token = readNetworkConnectorBearer(request);
+  if (!token) return json({ error: "unauthorised" }, { status: 401 });
+
+  const response = await withNetworkConnector(token, async (tx, connector) => {
+    const now = new Date();
+    const heartbeat = await tx.networkConnector.updateMany({
+      where: {
+        id: connector.id,
+        tenantId: connector.tenantId,
+        status: { not: "revoked" },
+        revokedAt: null,
+        tokenExpiresAt: { gt: now },
+      },
+      data: { status: "online", lastSeenAt: now, lastError: null },
+    });
+    if (heartbeat.count !== 1) return null;
+
+    // Expired leases are made available for retry with a new fencing
+    // generation. Exhausted or expired operations become terminal.
+    await tx.$executeRaw`
+      UPDATE public.network_connector_operations
+         SET status = 'failed',
+             error_code = CASE
+               WHEN expires_at <= NOW() THEN 'operation_expired'
+               ELSE 'attempts_exhausted'
+             END,
+             completed_at = NOW(),
+             lease_id = NULL,
+             lease_token_hash = NULL,
+             lease_expires_at = NULL
+       WHERE tenant_id = ${connector.tenantId}::uuid
+         AND connector_id = ${connector.id}::uuid
+         AND (
+           (status = 'pending' AND (expires_at <= NOW() OR attempts >= max_attempts))
+           OR
+           (status = 'leased' AND lease_expires_at <= NOW() AND attempts >= max_attempts)
+         )
+    `;
+
+    await tx.$executeRaw`
+      UPDATE public.network_connector_operations
+         SET status = 'pending',
+             available_at = NOW(),
+             lease_id = NULL,
+             lease_token_hash = NULL,
+             lease_expires_at = NULL
+       WHERE tenant_id = ${connector.tenantId}::uuid
+         AND connector_id = ${connector.id}::uuid
+         AND status = 'leased'
+         AND lease_expires_at <= NOW()
+         AND attempts < max_attempts
+         AND expires_at > NOW()
+    `;
+
+    const issuedAt = new Date().toISOString();
+    const leaseToken = randomBytes(32).toString("base64url");
+    const leaseTokenHash = hashLeaseToken(leaseToken);
+
+    const claimed = await tx.$queryRaw<ClaimedOperation[]>`
+      UPDATE public.network_connector_operations
+         SET status = 'leased',
+             attempts = attempts + 1,
+             lease_id = gen_random_uuid(),
+             lease_token_hash = ${leaseTokenHash},
+             lease_expires_at = LEAST(expires_at, NOW() + (${LEASE_SECONDS} * INTERVAL '1 second')),
+             fencing_generation = fencing_generation + 1,
+             started_at = COALESCE(started_at, NOW())
+       WHERE id = (
+         SELECT operation_row.id
+           FROM public.network_connector_operations AS operation_row
+           JOIN public.router_connector_bindings AS binding
+             ON binding.tenant_id = operation_row.tenant_id
+            AND binding.connector_id = operation_row.connector_id
+            AND binding.nas_device_id = operation_row.nas_device_id
+          WHERE operation_row.tenant_id = ${connector.tenantId}::uuid
+            AND operation_row.connector_id = ${connector.id}::uuid
+            AND operation_row.status = 'pending'
+            AND operation_row.available_at <= NOW()
+            AND operation_row.expires_at > NOW() + INTERVAL '1 second'
+            AND operation_row.attempts < operation_row.max_attempts
+            AND operation_row.operation IN (
+              'router.system.resource.read',
+              'router.system.identity.read'
+            )
+            AND operation_row.input = '{}'::jsonb
+          ORDER BY operation_row.available_at, operation_row.created_at
+          FOR UPDATE OF operation_row SKIP LOCKED
+          LIMIT 1
+       )
+      RETURNING id, nas_device_id, operation, lease_id,
+                fencing_generation, lease_expires_at
+    `;
+
+    const operation = claimed[0];
+    if (!operation) {
+      return {
+        operation: null,
+        serverTime: now.toISOString(),
+        pollAfterSeconds: 5,
+      };
+    }
+
+    const fencingGeneration = Number(operation.fencing_generation);
+    if (!Number.isSafeInteger(fencingGeneration) || fencingGeneration <= 0) {
+      throw new Error("connector_fencing_generation_out_of_range");
+    }
+
+    return {
+      operation: {
+        protocolVersion: CONNECTOR_PROTOCOL_VERSION,
+        operationId: operation.id,
+        leaseId: operation.lease_id,
+        leaseToken,
+        fencingGeneration,
+        routerId: operation.nas_device_id,
+        operation: operation.operation,
+        issuedAt,
+        expiresAt: operation.lease_expires_at.toISOString(),
+      },
+      serverTime: issuedAt,
+      pollAfterSeconds: 1,
+    };
+  });
+
+  if (!response) return json({ error: "unauthorised" }, { status: 401 });
+  return json(response);
+}

@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   ConnectorOperationEnvelopeSchema,
+  ConnectorHeartbeatResponseSchema,
+  ConnectorPollResponseSchema,
   ConnectorOperationResultSchema,
   isConnectorOperationFresh,
 } from "./protocol";
@@ -112,4 +114,36 @@ test("rejects expired and overlong operations", () => {
 
   assert.equal(isConnectorOperationFresh(expired, now), false);
   assert.equal(isConnectorOperationFresh(overlong, now), false);
+});
+
+test("accepts heartbeat and idle-poll responses", () => {
+  const timestamp = "2026-12-05T14:00:00.000Z";
+  assert.equal(
+    ConnectorHeartbeatResponseSchema.safeParse({
+      connectorId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+      status: "online",
+      serverTime: timestamp,
+      pollAfterSeconds: 5,
+    }).success,
+    true,
+  );
+  assert.equal(
+    ConnectorPollResponseSchema.safeParse({
+      operation: null,
+      serverTime: timestamp,
+      pollAfterSeconds: 5,
+    }).success,
+    true,
+  );
+});
+
+test("rejects poll responses containing an unrecognized operation envelope", () => {
+  assert.equal(
+    ConnectorPollResponseSchema.safeParse({
+      operation: { ...envelope(), host: "192.168.50.1" },
+      serverTime: "2026-12-05T14:00:00.000Z",
+      pollAfterSeconds: 1,
+    }).success,
+    false,
+  );
 });
