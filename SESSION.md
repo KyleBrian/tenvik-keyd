@@ -21,25 +21,25 @@ Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native 
 
 ## Verified release and merge state
 
-- Android **v1.0.5** is the published baseline, with APK, AAB and SHA-256 checksums. Issue #76 tracks verification of the established signing identity and device upgrade behaviour.
-- Android **v1.0.6** is the next planned native release. It must preserve package ID `ke.co.tenvik.app`, use the configured Vercel origin, increase `versionCode`, and match the v1.0.5 signing certificate before publication.
-- Desktop package metadata is currently **v1.0.6**. Do not assume that version is published; verify the actual versioned release and the `desktop-latest` update feed before dispatching another release.
+- Android **v1.0.5** and **v1.0.7** are published with APK, AAB and SHA-256 checksums. Android v1.0.7 is the latest published native baseline (release workflow run `47549301730`). Issue #76 tracks signing identity continuity and real-device upgrade acceptance.
+- Android **v1.0.8** is the next planned native release. It must preserve package ID `ke.co.tenvik.app`, use the configured Vercel origin, increase `versionCode`, and match the published v1.0.5 and v1.0.7 signing certificates before publication.
+- Desktop **v1.0.6** is published. Windows, Linux and macOS package jobs and the dedicated `desktop-latest` update-feed job succeeded in release run `47549266210`.
 - Windows and Linux desktop updates use the dedicated Electron update feed. macOS automatic updates remain disabled until signing and notarization are configured.
-- PR #172 (local Tenvik sign-out) merged on 2026-12-05 as `ebc70181862dbfe0250fa7546d8e21cd48bc8fa9`. Its CI and Android verification passed. Its Android publish job was skipped; no APK was published by that run.
-- At the time of the merge check, there were no other open pull requests. Always recheck the repository before merging.
+- PR #172 (local Tenvik sign-out) merged on 2026-12-05 as `ebc70181862dbfe0250fa7546d8e21cd48bc8fa9`. Its CI and Android verification passed; its Android publish job was skipped.
+- PR #173 is open for native origin consistency and Android in-place update safety. Always recheck the repository and workflow state before merging.
 
 ## Current workstream: safe native release and authentication continuity
 
 - Audit Auth0, Tenvik session lifecycle, Android native PKCE handoff, Electron session restoration, account switching and recovery callbacks.
 - Correct all application-origin defaults to `https://tenvik-keyd.vercel.app/`; native Android login and exchange must use the same configured origin as Capacitor.
-- Prepare one coordinated Android update only after native changes are complete. Do not make users download repeated APKs for web-only changes; the web application is served remotely.
+- Prepare one coordinated Android v1.0.8 update only after the native origin correction and the server-side authentication continuity milestone are complete. Do not make users download repeated APKs for web-only changes; the web application is served remotely.
 - Desktop installers should only be rebuilt when desktop-native code or packaging changes. Web application changes deploy through Vercel and do not require a new desktop installer.
 
 ## Active acceptance records
 
 - Issue #75: verify the live Vercel deployment and smoke-test landing, authentication, sign-out, dashboard and core ISP workflows.
-- Issue #76: verify Android signing certificate continuity and in-place upgrade behaviour against the published v1.0.5 package.
-- Issue #115: prepare and validate Android v1.0.6 after the origin correction is merged.
+- Issue #76: verify Android signing certificate continuity and in-place upgrade behaviour against the published v1.0.5 and v1.0.7 packages.
+- Issue #115: prepare and validate Android v1.0.8 after the origin correction is merged.
 - Issue #98: complete the Auth0-to-Supabase-Auth migration only through a staged, identity-preserving migration.
 - Issue #110: enforce registered HotSpot devices at authentication time; a MAC registry alone is not an authentication allowlist.
 
