@@ -5,7 +5,7 @@
 **Programme:** Production-to-RouterOS acceptance  
 **Status:** Execution plan — architecture and algorithm audit precede hardware connection  
 **Production application:** `https://tenvik-keyd.vercel.app/`  
-**Production domain:** `tenvik.co.ke` is not yet confirmed active  
+**Production origin:** `https://tenvik-keyd.vercel.app/` (Vercel deployment)  
 **Android release baseline:** 1.0.6
 
 ---
