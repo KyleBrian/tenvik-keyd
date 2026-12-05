@@ -108,6 +108,12 @@ export async function writeProfile(
         });
         notes.push("ppp profile created");
       }
+
+      const verified = await client.listPppProfiles();
+      const applied = verified.find((row) => row["name"] === profile.name);
+      if (!applied || applied["rate-limit"] !== rate) {
+        throw new Error("RouterOS acknowledged the PPP profile write but read-back did not match the requested rate.");
+      }
     }
 
     if (profile.hotspot !== false) {
@@ -132,6 +138,12 @@ export async function writeProfile(
           comment: "Tenvik plan profile",
         });
         notes.push("hotspot profile created");
+      }
+
+      const verified = await client.listHotspotProfiles();
+      const applied = verified.find((row) => row["name"] === profile.name);
+      if (!applied || applied["rate-limit"] !== rate) {
+        throw new Error("RouterOS acknowledged the HotSpot profile write but read-back did not match the requested rate.");
       }
     }
   } catch (error) {
