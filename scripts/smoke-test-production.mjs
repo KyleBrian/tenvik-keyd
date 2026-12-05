@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 
 const base = new URL(process.env.TENVIK_SMOKE_URL ?? "https://tenvik-keyd.vercel.app");
-const timeout = AbortSignal.timeout(20_000);
-
 async function request(path, init = {}) {
   return fetch(new URL(path, base), {
     redirect: "manual",
     cache: "no-store",
-    signal: timeout,
+    signal: AbortSignal.timeout(20_000),
     ...init,
   });
 }
