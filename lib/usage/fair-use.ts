@@ -39,11 +39,10 @@
  *
  * WHAT A THROTTLE RECORD IS
  *
- * `radius_provisions.attributes` holds the attribute list that was last
- * applied to the subscriber's NAS, and the platform writes exactly two rate
- * sets into it: the plan's own projection, when the service is provisioned
- * or released, and the fair-use throttle, when the cap is enforced. A rate
- * that is neither is the throttle.
+ * `fair_use_enforcement_states.attributes` holds the last attribute set
+ * successfully applied by the fair-use worker. The subscriber's
+ * `radius_provisions` row remains the next-login Access-Accept projection;
+ * a live-session CoA must not overwrite that profile.
  */
 
 import { withTenant } from "@/lib/db";
