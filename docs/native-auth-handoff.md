@@ -10,6 +10,9 @@ Auth0 cookies or place a Tenvik session token in a URL.
    random state value.
 2. It computes the SHA-256 PKCE challenge and opens the fixed
    `/api/auth/native/start` endpoint in the system browser.
+   The same handoff supports sign-up with Auth0's `screen_hint=signup`, so
+   Android and Electron return to the app after account creation and any
+   required phone-onboarding step.
 3. The start endpoint validates the platform, challenge and state, then stores
    a short-lived HTTP-only intent cookie. The caller cannot supply a callback
    URL.
