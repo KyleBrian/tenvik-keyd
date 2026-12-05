@@ -146,3 +146,19 @@ export function isConnectorOperationFresh(
     expiresAt - issuedAt <= CONNECTOR_MAX_OPERATION_LIFETIME_MS
   );
 }
+
+export const ConnectorHeartbeatResponseSchema = z.object({
+  connectorId: z.string().uuid(),
+  status: z.literal("online"),
+  serverTime: z.string().datetime({ offset: true }),
+  pollAfterSeconds: z.number().int().min(1).max(30),
+}).strict();
+
+export const ConnectorPollResponseSchema = z.object({
+  operation: ConnectorOperationEnvelopeSchema.nullable(),
+  serverTime: z.string().datetime({ offset: true }),
+  pollAfterSeconds: z.number().int().min(1).max(30),
+}).strict();
+
+export type ConnectorHeartbeatResponse = z.infer<typeof ConnectorHeartbeatResponseSchema>;
+export type ConnectorPollResponse = z.infer<typeof ConnectorPollResponseSchema>;
