@@ -86,6 +86,8 @@ export interface FupDecision {
   overBytes: bigint;
   /** The reduced speed, in kilobits per second. */
   throttleKbps: number;
+  throttleDownloadKbps?: number;
+  throttleUploadKbps?: number;
   /** The rate attributes for the throttle. Empty when not exceeded. */
   attributes: RadiusAttribute[];
   /** A human-readable explanation, for the job log and the dashboard. */
@@ -104,6 +106,8 @@ export interface CoaThrottle {
   attributes: RadiusAttribute[];
   /** The reduced speed, in kilobits per second. */
   throttleKbps: number;
+  throttleDownloadKbps?: number;
+  throttleUploadKbps?: number;
   /** Why the throttle was applied. */
   reason: string;
 }
@@ -214,25 +218,54 @@ export function capExceeded(usedBytes: bigint, capBytes: bigint): boolean {
  * without a code change. Otherwise the throttle is a fraction of the plan's
  * speed, with a floor so the connection stays usable.
  */
+export interface FupThrottleRates {
+  downloadKbps: number;
+  uploadKbps: number;
+}
+
+/**
+ * Calculate each direction independently and cap it at the purchased plan
+ * rate. A configured override is a requested ceiling, never permission to
+ * increase a subscriber's contracted speed.
+ */
+export function throttleRatesFor(
+  plan: { downloadKbps: number; uploadKbps: number; fairUseThrottleKbps?: number | null },
+  overrideKbps?: number | null,
+): FupThrottleRates {
+  const packageRate = plan.fairUseThrottleKbps;
+  const override =
+    typeof packageRate === "number" && Number.isFinite(packageRate) && packageRate > 0
+      ? Math.floor(packageRate)
+      : typeof overrideKbps === "number" && Number.isFinite(overrideKbps) && overrideKbps > 0
+        ? Math.floor(overrideKbps)
+        : null;
+
+  const boundedRate = (planRate: number): number => {
+    if (!Number.isFinite(planRate) || planRate <= 0) return 0;
+    const purchased = Math.floor(planRate);
+    const requested = override ?? Math.max(
+      MIN_FUP_THROTTLE_KBPS,
+      Math.floor(purchased * DEFAULT_FUP_THROTTLE_RATIO),
+    );
+    return Math.min(purchased, Math.max(1, requested));
+  };
+
+  return {
+    downloadKbps: boundedRate(plan.downloadKbps),
+    uploadKbps: boundedRate(plan.uploadKbps),
+  };
+}
+
+/** Backwards-compatible download-rate projection for existing summaries. */
 export function throttleKbpsFor(
-  plan: { downloadKbps: number; fairUseThrottleKbps?: number | null },
+  plan: { downloadKbps: number; uploadKbps?: number; fairUseThrottleKbps?: number | null },
   overrideKbps?: number | null,
 ): number {
-  const packageRate = plan.fairUseThrottleKbps;
-  if (typeof packageRate === "number" && Number.isFinite(packageRate) && packageRate > 0) {
-    return Math.floor(packageRate);
-  }
-  if (typeof overrideKbps === "number" && Number.isFinite(overrideKbps) && overrideKbps > 0) {
-    return Math.floor(overrideKbps);
-  }
-
-  const planKbps =
-    Number.isFinite(plan.downloadKbps) && plan.downloadKbps > 0
-      ? plan.downloadKbps
-      : 0;
-
-  const proportional = Math.floor(planKbps * DEFAULT_FUP_THROTTLE_RATIO);
-  return Math.max(MIN_FUP_THROTTLE_KBPS, proportional);
+  return throttleRatesFor({
+    downloadKbps: plan.downloadKbps,
+    uploadKbps: plan.uploadKbps ?? plan.downloadKbps,
+    fairUseThrottleKbps: plan.fairUseThrottleKbps,
+  }, overrideKbps).downloadKbps;
 }
 
 /**
@@ -259,16 +292,11 @@ export function vendorOf(plan: {
  * rx/tx order, which is the classic "my speeds are backwards" bug.
  */
 export function throttleAttributes(
-  throttleKbps: number,
+  downloadKbps: number,
+  uploadKbps: number,
   vendor: RadiusVendor,
 ): RadiusAttribute[] {
-  return projectPlanToAttributes(
-    {
-      downloadKbps: throttleKbps,
-      uploadKbps: throttleKbps,
-    },
-    vendor,
-  );
+  return projectPlanToAttributes({ downloadKbps, uploadKbps }, vendor);
 }
 
 /**
@@ -282,6 +310,8 @@ export function evaluateFup(input: {
   usedBytes: bigint;
   capBytes: bigint;
   throttleKbps: number;
+  throttleDownloadKbps?: number;
+  throttleUploadKbps?: number;
   vendor?: RadiusVendor;
   accessType?: string;
   fairUseEnabled?: boolean;
@@ -290,7 +320,9 @@ export function evaluateFup(input: {
 }): FupDecision {
   const { usedBytes, capBytes } = input;
   const vendor = input.vendor ?? "mikrotik";
-  const throttleKbps = Math.max(0, Math.floor(input.throttleKbps));
+  const throttleDownloadKbps = Math.max(0, Math.floor(input.throttleDownloadKbps ?? input.throttleKbps));
+  const throttleUploadKbps = Math.max(0, Math.floor(input.throttleUploadKbps ?? input.throttleKbps));
+  const throttleKbps = throttleDownloadKbps;
 
   if (capBytes <= 0n) {
     return {
@@ -342,6 +374,21 @@ export function evaluateFup(input: {
     };
   }
 
+  if (throttleDownloadKbps <= 0 || throttleUploadKbps <= 0) {
+    return {
+      exceeded: true,
+      action: "none",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      throttleDownloadKbps,
+      throttleUploadKbps,
+      attributes: [],
+      reason: "Over the cap, but the package does not have valid positive upload and download rates; no throttle was sent.",
+    };
+  }
+
   if (input.fairUseAction === "monitor_only") {
     return {
       exceeded: true,
@@ -362,8 +409,10 @@ export function evaluateFup(input: {
     capBytes,
     overBytes,
     throttleKbps,
-    attributes: throttleAttributes(throttleKbps, vendor),
-    reason: `Over the cap by ${overBytes} bytes — throttling to ${throttleKbps} kbps.`,
+    throttleDownloadKbps,
+    throttleUploadKbps,
+    attributes: throttleAttributes(throttleDownloadKbps, throttleUploadKbps, vendor),
+    reason: `Over the cap by ${overBytes} bytes — throttling to ${throttleDownloadKbps} kbps down / ${throttleUploadKbps} kbps up.`,
   };
 }
 
@@ -518,6 +567,8 @@ export function coaThrottleFromDecision(params: {
       ...params.decision.attributes,
     ],
     throttleKbps: params.decision.throttleKbps,
+    throttleDownloadKbps: params.decision.throttleDownloadKbps,
+    throttleUploadKbps: params.decision.throttleUploadKbps,
     reason: params.decision.reason,
   };
 }

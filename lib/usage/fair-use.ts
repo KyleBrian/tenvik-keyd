@@ -39,20 +39,20 @@
  *
  * WHAT A THROTTLE RECORD IS
  *
- * `radius_provisions.attributes` holds the attribute list that was last
- * applied to the subscriber's NAS, and the platform writes exactly two rate
- * sets into it: the plan's own projection, when the service is provisioned
- * or released, and the fair-use throttle, when the cap is enforced. A rate
- * that is neither is the throttle.
+ * `fair_use_enforcement_states.attributes` holds the last attribute set
+ * successfully applied by the fair-use worker. The subscriber's
+ * `radius_provisions` row remains the next-login Access-Accept projection;
+ * a live-session CoA must not overwrite that profile.
  */
 
 import { withTenant } from "@/lib/db";
+import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
   capBytesForPlan,
   evaluateFup,
   isUsageMeasurementFresh,
-  throttleKbpsFor,
+  throttleRatesFor,
   usedBytesForPeriod,
   vendorOf,
 } from "@/lib/usage/fup";
@@ -99,8 +99,10 @@ export interface ThrottleRecord {
   sessionKey: string | null;
   accessType: string | null;
   ipAddress: string | null;
-  /** The speed the session was cut to. Null when the record does not say. */
+  /** Download rate applied, in kbps. Null when the record does not say. */
   kbps: number | null;
+  /** Upload rate applied, in kbps. Null when the record does not say. */
+  uploadKbps: number | null;
   /** The attribute list as it was recorded. */
   attributes: RadiusAttribute[];
   /** When it was applied. */
@@ -111,6 +113,7 @@ export interface ThrottleRecord {
 export interface FairUseRow {
   subscriptionId: string;
   username: string;
+  accountingSource: "radius" | "routeros" | "unknown";
   customerName: string;
   accountNumber: string;
   planId: string;
@@ -129,8 +132,10 @@ export interface FairUseRow {
   overBytes: bigint | null;
   /** Percentage of the cap used. Null when there is no cap. */
   percent: number | null;
-  /** The speed the policy throttles to. */
+  /** The policy's download throttle, bounded by the purchased download rate. */
   throttleKbps: number;
+  throttleDownloadKbps: number;
+  throttleUploadKbps: number;
   /** The effective action after package and access-type policy are applied. */
   policyAction: "none" | "throttle" | "monitor_only";
   state: FupState;
@@ -259,8 +264,8 @@ function isThrottleRecord(
 ): boolean {
   if (attributes.length === 0) return false;
   // Local-auth MikroTik enforcement uses a managed RouterOS simple queue,
-  // not a RADIUS rate attribute. The marker is written to the same applied
-  // projection record so the fair-use board and throttle log show it too.
+  // not a RADIUS rate attribute. The marker is written to enforcement state
+  // so the fair-use board and throttle log can report the actual queue rates.
   if (attributes.some((item) => item.attribute === "Tenvik-Local-Queue")) {
     return true;
   }
@@ -279,9 +284,8 @@ function isThrottleRecord(
 /**
  * The speed a recorded attribute list says.
  *
- * The three dialects say it in three ways, and the fair-use throttle sets
- * both directions to the same number, so the download is the speed the
- * customer feels. Null when the list does not carry a rate at all — which
+ * The three dialects say it in three ways. This helper reads the download
+ * direction; the upload direction is parsed separately. Null when the list does not carry a rate at all — which
  * is not the same as a speed of zero.
  */
 export function throttleKbpsFromAttributes(
@@ -289,7 +293,8 @@ export function throttleKbpsFromAttributes(
 ): number | null {
   for (const item of attributes) {
     if (item.attribute === "Tenvik-Local-Queue") {
-      const kbps = Number.parseInt(item.value, 10);
+      const rawDownload = item.value.split("/")[0] ?? item.value;
+      const kbps = Number.parseInt(rawDownload, 10);
       if (Number.isFinite(kbps) && kbps > 0) return kbps;
       continue;
     }
@@ -322,6 +327,39 @@ export function throttleKbpsFromAttributes(
   return null;
 }
 
+/** Read the upload direction from the last applied vendor or local queue attributes. */
+export function throttleUploadKbpsFromAttributes(
+  attributes: readonly RadiusAttribute[],
+): number | null {
+  for (const item of attributes) {
+    if (item.attribute === "Tenvik-Local-Queue") {
+      const rawUpload = item.value.split("/")[1] ?? item.value;
+      const kbps = Number.parseInt(rawUpload, 10);
+      if (Number.isFinite(kbps) && kbps > 0) return kbps;
+      continue;
+    }
+    if (item.attribute === "Mikrotik-Rate-Limit") {
+      const rawUpload = item.value.split("/")[0];
+      if (!rawUpload) continue;
+      const kbps = parseMikrotikRate(rawUpload);
+      if (kbps !== null) return kbps;
+      continue;
+    }
+    if (item.attribute === "WISPr-Bandwidth-Max-Up") {
+      const bps = Number.parseInt(item.value, 10);
+      if (Number.isFinite(bps) && bps > 0) return Math.floor(bps / 1000);
+      continue;
+    }
+    if (item.attribute === "Cisco-AVPair-Attribute-Desc") {
+      const match = /ISP-DOWN-(\d+)-ISP-UP-(\d+)/.exec(item.value);
+      if (!match) continue;
+      const bps = Number.parseInt(match[2] ?? "", 10);
+      if (Number.isFinite(bps) && bps > 0) return Math.floor(bps / 1000);
+    }
+  }
+  return null;
+}
+
 /** "2M" is 2048 kilobits, "512k" is 512. */
 function parseMikrotikRate(value: string): number | null {
   const match = /^(\d+)([kKmM]?)$/.exec(value.trim());
@@ -343,15 +381,16 @@ function parseMikrotikRate(value: string): number | null {
  */
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
-  let accountingSource: "radius" | "routeros" | null = null;
+  let radiusAvailable = false;
+  let sourceResolutionAvailable = false;
   let sharedRadius = false;
   try {
     const radiusTarget = await resolveRadiusTarget(tenantId);
-    accountingSource = radiusTarget.url ? "radius" : "routeros";
+    radiusAvailable = Boolean(radiusTarget.url);
+    sourceResolutionAvailable = true;
     sharedRadius = radiusTarget.shared;
   } catch {
     // A source that cannot be resolved is not safe to describe as fresh.
-    accountingSource = null;
   }
 
   return withTenant(tenantId, async (tx) => {
@@ -373,9 +412,12 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             fairUseAccess: true,
             fairUseAction: true,
             fairUseThrottleKbps: true,
+            onlineTimeLimitSeconds: true,
           },
         },
-        radiusProvision: { select: { attributes: true, appliedAt: true } },
+        fairUseEnforcementState: {
+          select: { attributes: true, appliedAt: true, state: true, lastError: true },
+        },
       },
     });
 
@@ -397,46 +439,64 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             },
           });
 
-    const [measurementByUsername, activeSessions] = await Promise.all([
-      ids.length > 0 && accountingSource
+    const sourceFor = (subscription: (typeof subscriptions)[number]) =>
+      accountingSourceForSubscription({
+        requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+        accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+        onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+        radiusAvailable,
+        assignedNasDeviceId: subscription.nasDeviceId,
+      });
+    const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
+    const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
+    const localUsernames = localSubscriptions.map((subscription) => subscription.radiusUsername);
+
+    const [radiusMeasurements, localMeasurements, activeSessions] = await Promise.all([
+      radiusSubscriptions.length > 0
         ? loadUsageMeasurementState(tx, {
             tenantId,
-            source: accountingSource,
+            source: "radius",
             sharedRadius,
-            requests: subscriptions.map((subscription) => ({
+            requests: radiusSubscriptions.map((subscription) => ({
               username: subscription.radiusUsername,
               periodStart: subscription.currentPeriodStart,
             })),
           })
         : Promise.resolve(new Map()),
-      ids.length > 0 && accountingSource === "routeros"
+      localSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "routeros",
+            sharedRadius: false,
+            requests: localSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localUsernames.length > 0
         ? tx.networkSessionLog.findMany({
             where: {
               tenantId,
-              username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
+              username: { in: localUsernames },
               endedAt: null,
             },
             select: { username: true, nasDeviceId: true },
           })
         : Promise.resolve([]),
     ]);
+    const measurementByUsername = new Map([...radiusMeasurements, ...localMeasurements]);
     const liveRouterIds = [...new Set(
       activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
     )];
-    const routerPolls = accountingSource === "routeros" && liveRouterIds.length > 0
+    const routerPolls = liveRouterIds.length > 0
       ? await tx.nasDevice.findMany({
           where: { tenantId, id: { in: liveRouterIds } },
           select: { id: true, usagePolledAt: true, usagePollError: true },
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-    const liveUsernames = accountingSource === "radius"
-      ? new Set(
-          [...measurementByUsername]
-            .filter(([, measurement]) => measurement.hasLiveSession)
-            .map(([username]) => username),
-        )
-      : new Set(activeSessions.map((session) => session.username));
+    const localLiveUsernames = new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, typeof rollups>();
@@ -463,7 +523,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
     for (const subscription of subscriptions) {
       const plan = subscription.plan;
       const capBytes = capBytesForPlan(plan);
-      const throttleKbps = throttleKbpsFor(plan, override);
+      const throttleRates = throttleRatesFor(plan, override);
+      const throttleKbps = throttleRates.downloadKbps;
       const vendor = vendorOf(plan);
 
       const subscriptionRollups = bySubscription.get(subscription.id) ?? [];
@@ -478,7 +539,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       // latest recent update belonging to a still-open session.
       const measurement = measurementByUsername.get(subscription.radiusUsername);
       const latestSampleAt = measurement?.latestSampleAt ?? null;
-      const hasLiveSession = liveUsernames.has(subscription.radiusUsername);
+      const accountingSource = sourceFor(subscription);
+      const hasLiveSession = accountingSource === "radius"
+        ? Boolean(measurement?.hasLiveSession)
+        : localLiveUsernames.has(subscription.radiusUsername);
       const latestSampleForFreshness = hasLiveSession
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
@@ -486,7 +550,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
-      const measurementFresh = accountingSource !== null && isUsageMeasurementFresh({
+      const measurementFresh = sourceResolutionAvailable &&
+        (accountingSource !== "radius" || radiusAvailable) &&
+        isUsageMeasurementFresh({
         hasLiveSession,
         latestSampleAt: latestSampleForFreshness,
         now: new Date(),
@@ -509,8 +575,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           )
         : null;
 
-      const attributes = asAttributes(subscription.radiusProvision?.attributes ?? null);
-      const appliedAt = subscription.radiusProvision?.appliedAt ?? null;
+      const attributes = asAttributes(subscription.fairUseEnforcementState?.attributes ?? null);
+      const appliedAt = subscription.fairUseEnforcementState?.appliedAt ?? null;
       const throttled =
         appliedAt !== null && isThrottleRecord(attributes, plan);
 
@@ -525,6 +591,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             accessType: null,
             ipAddress: null,
             kbps: throttleKbpsFromAttributes(attributes),
+            uploadKbps: throttleUploadKbpsFromAttributes(attributes),
             attributes,
             appliedAt,
           }
@@ -546,6 +613,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           usedBytes,
           capBytes,
           throttleKbps,
+          throttleDownloadKbps: throttleRates.downloadKbps,
+          throttleUploadKbps: throttleRates.uploadKbps,
           vendor,
           accessType: subscription.accessType,
           fairUseEnabled: plan.fairUseEnabled,
@@ -584,6 +653,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       rows.push({
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
+        accountingSource: sourceResolutionAvailable ? accountingSource : "unknown",
         customerName: subscription.customer.fullName,
         accountNumber: subscription.customer.accountNumber,
         planId: plan.id,
@@ -598,6 +668,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         overBytes,
         percent,
         throttleKbps,
+        throttleDownloadKbps: throttleRates.downloadKbps,
+        throttleUploadKbps: throttleRates.uploadKbps,
         policyAction,
         state,
         reason,
@@ -819,17 +891,11 @@ export interface ThrottleLog {
 /**
  * The throttles that were pushed, most recent first.
  *
- * The log is read from the provisioning record rather than from a table of
- * its own, because the provisioning record is where the platform already
- * writes what it sent to the router. There is no second place that knows
- * about a CoA, and a second place would be a second thing to keep honest.
- *
- * WHAT IT IS NOT
- *
- * It is not a history. The platform writes the rate it applied into the
- * subscriber's own projection row, so a throttle that was later replaced by
- * a fresh provisioning is gone from here — the column holds what was sent
- * last, not everything that was ever sent.
+ * The log is read from `fair_use_enforcement_states`, which records the
+ * latest attribute set successfully applied by the fair-use worker. It is
+ * not a historical event log: a later restoration or throttle replaces the
+ * previous applied state. The RADIUS provisioning row remains the profile
+ * returned on the subscriber's next login.
  */
 export async function loadThrottleLog(
   tenantId: string,
@@ -844,7 +910,7 @@ export async function loadThrottleLog(
     // how many it looked at.
     const scan = Math.max(limit * 4, 200);
 
-    const provisions = await tx.radiusProvision.findMany({
+    const provisions = await tx.fairUseEnforcementState.findMany({
       where: { appliedAt: { not: null } },
       orderBy: { appliedAt: "desc" },
       take: scan,
@@ -852,6 +918,7 @@ export async function loadThrottleLog(
         subscriptionId: true,
         attributes: true,
         appliedAt: true,
+        state: true,
         subscription: {
           select: {
             radiusUsername: true,
@@ -888,6 +955,7 @@ export async function loadThrottleLog(
         accessType: null,
         ipAddress: null,
         kbps: throttleKbpsFromAttributes(attributes),
+        uploadKbps: throttleUploadKbpsFromAttributes(attributes),
         attributes,
         appliedAt: provision.appliedAt,
       });

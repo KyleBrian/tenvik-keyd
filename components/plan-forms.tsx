@@ -173,12 +173,12 @@ function PlanFields({
         </select>
       </label>
       <Input
-        label="Reduced speed (kbps)"
+        label="Reduced speed ceiling (kbps)"
         name="fairUseThrottleKbps"
         type="number"
         defaultValue={plan?.fairUseThrottleKbps ?? ""}
         placeholder="Automatic (25% of package speed)"
-        hint="Optional package-specific speed. Leave empty to use the proportional default."
+        hint="Applied independently to upload and download, never above the package speed in either direction. Leave empty to use the proportional default."
       />
       <Input
         label="Session timeout (minutes)"

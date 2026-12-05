@@ -24,6 +24,7 @@
 
 import { createHash } from "node:crypto";
 import { withTenant, type TenantClient } from "@/lib/db";
+import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import {
   buildDynamicAuthorizationRequest,
@@ -40,7 +41,6 @@ import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import {
-  clearFastTrackDegradation,
   hasFastTrackDegradation,
   mergeFastTrackDegradation,
 } from "@/lib/worker/fair-use-state";
@@ -75,7 +75,7 @@ import {
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   sessionsNeedingCoa,
-  throttleKbpsFor,
+  throttleRatesFor,
   usedBytesForPeriod,
   vendorOf,
   type CoaThrottle,
@@ -518,13 +518,13 @@ async function loadSubscriptionWindows(
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
         periods,
-        accountingSource:
-          subscription.authAuthority === "freeradius" ||
-          (subscription.authAuthority === "automatic" &&
-            radiusAvailable &&
-            !(subscription.accessType === "hotspot" && (subscription.plan.onlineTimeLimitSeconds > 0 || Boolean(subscription.nasDeviceId))))
-            ? "radius"
-            : "routeros",
+        accountingSource: accountingSourceForSubscription({
+          requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+          accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+          onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+          radiusAvailable,
+          assignedNasDeviceId: subscription.nasDeviceId,
+        }),
       });
     }
 
@@ -572,52 +572,37 @@ async function enqueueFupEnforcement(
  * throttle; that is reported rather than passed over.
  */
 export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
-  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
+  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>> = {
+    url: null,
+    shared: false,
+  };
+  let radiusResolutionError: string | null = null;
+  let radiusAvailableForPolicy = false;
   try {
     radiusTarget = await resolveRadiusTarget(ctx.tenantId);
+    radiusAvailableForPolicy = Boolean(radiusTarget.url);
   } catch (error) {
-    return degrade(
-      ctx,
-      `fup_enforce: could not resolve the tenant's accounting source: ${message(error)}`,
-    );
+    // Preserve a conservative central-RADIUS policy for automatic PPPoE
+    // subscribers when the target cannot be resolved. Do not silently fall
+    // back to RouterOS-local enforcement; explicit local-auth cohorts can
+    // still be processed independently below.
+    radiusResolutionError = message(error);
+    radiusAvailableForPolicy = true;
   }
   const url = radiusTarget.url;
-
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
-  let liveRadiusUsernames: Set<string> | null = null;
-  if (url) {
-    try {
-      const accountingRows = await RadiusAccountingSource.forUrl(url).readRows({
-        from: new Date(now.getTime() - 60_000),
-        to: now,
-      });
-      liveRadiusUsernames = new Set(
-        accountingRows.flatMap((row) => {
-          if (row.stoptime || !row.username) return [];
-          const username = platformUsernameFor(
-            ctx.tenantId,
-            row.username,
-            radiusTarget.shared,
-          );
-          return username ? [username] : [];
-        }),
-      );
-    } catch (error) {
-      return degrade(
-        ctx,
-        `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}`,
-      );
-    }
-  }
 
-  let state;
+  let state: FupSubscription[];
   try {
+    // Load source-specific state before touching the RADIUS database. A tenant
+    // with only RouterOS-local subscribers must not depend on an unused RADIUS
+    // database being reachable.
     state = await loadFupState(
       ctx.tenantId,
-      url ? "radius" : "routeros",
+      radiusAvailableForPolicy,
       radiusTarget.shared,
-      liveRadiusUsernames,
+      null,
     );
   } catch (error) {
     return degrade(
@@ -626,8 +611,62 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
+  const radiusState = state.filter((subscription) => subscription.accountingSource === "radius");
+  const localState = state.filter((subscription) => subscription.accountingSource === "routeros");
+
+  if (radiusState.length === 0) {
+    return enforceLocalAuthFairUse(ctx, localState);
+  }
+
   if (!url) {
-    return enforceLocalAuthFairUse(ctx, state);
+    const localResult = await enforceLocalAuthFairUse(
+      ctx,
+      localState,
+      new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+    );
+    return degrade(
+      ctx,
+      `fup_enforce: ${radiusState.length} subscription(s) require FreeRADIUS, but ${radiusResolutionError ? `the RADIUS target could not be resolved: ${radiusResolutionError}` : "no RADIUS database is configured"}. Local enforcement result: ${localResult.detail}`,
+    );
+  }
+
+  let liveRadiusUsernames: Set<string>;
+  try {
+    const accountingRows = await RadiusAccountingSource.forUrl(url).readRows({
+      from: new Date(now.getTime() - 60_000),
+      to: now,
+    });
+    liveRadiusUsernames = new Set(
+      accountingRows.flatMap((row) => {
+        if (row.stoptime || !row.username) return [];
+        const username = platformUsernameFor(
+          ctx.tenantId,
+          row.username,
+          radiusTarget.shared,
+        );
+        return username ? [username] : [];
+      }),
+    );
+    for (const subscription of radiusState) {
+      if (!liveRadiusUsernames.has(subscription.radiusUsername)) continue;
+      subscription.hasLiveSession = true;
+      subscription.measurementFresh = isUsageMeasurementFresh({
+        hasLiveSession: true,
+        latestSampleAt: subscription.latestLiveSampleAt,
+        now,
+        maxAgeMs: 45 * 60 * 1000,
+      });
+    }
+  } catch (error) {
+    const localResult = await enforceLocalAuthFairUse(
+      ctx,
+      localState,
+      new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+    );
+    return degrade(
+      ctx,
+      `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}. Local enforcement result: ${localResult.detail}`,
+    );
   }
 
   const source = RadiusAccountingSource.forUrl(url);
@@ -644,8 +683,9 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   let noLiveSession = 0;
   let failed = 0;
   const problems: string[] = [];
+  const unconfirmedRadiusUsernames = new Set<string>();
 
-  for (const subscription of state) {
+  for (const subscription of radiusState) {
     const radiusUsername = radiusUsernameFor(
       ctx.tenantId,
       subscription.radiusUsername,
@@ -659,6 +699,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       measured: subscription.measured,
       measurementFresh: subscription.measurementFresh,
     })) {
+      unconfirmedRadiusUsernames.add(subscription.radiusUsername);
       continue;
     }
 
@@ -669,10 +710,13 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       subscription.currentPeriodEnd,
     );
 
+    const throttleRates = throttleRatesFor(subscription.plan, throttleOverride);
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
-      throttleKbps: throttleKbpsFor(subscription.plan, throttleOverride),
+      throttleKbps: throttleRates.downloadKbps,
+      throttleDownloadKbps: throttleRates.downloadKbps,
+      throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
       fairUseEnabled: subscription.plan.fairUseEnabled,
@@ -887,9 +931,27 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     }
   }
 
+  // Local-auth subscribers must use RouterOS queues even when this tenant
+  // also has a configured FreeRADIUS database. Reconcile this cohort separately;
+  // the local pass also removes orphaned Tenvik queues after authority changes.
+  // If any central-RADIUS decision is unconfirmed, preserve the last
+  // verified local queue for every RADIUS-owned subscriber. A failed CoA
+  // must never restore full speed by deleting a previously applied queue.
+  const preserveQueueOwners = new Set(unconfirmedRadiusUsernames);
+  if (problems.length > 0) {
+    for (const subscription of radiusState) {
+      preserveQueueOwners.add(subscription.radiusUsername);
+    }
+  }
+  const localResult = await enforceLocalAuthFairUse(ctx, localState, preserveQueueOwners);
+  if (!localResult.ok) {
+    failed++;
+    problems.push(localResult.detail ?? "local RouterOS enforcement failed");
+  }
+
   const summary =
-    `fup_enforce: ${throttled} sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
-    `${noLiveSession} with no live session, ${failed} failed.`;
+    `fup_enforce: ${throttled} RADIUS sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
+    `${noLiveSession} with no live session, ${failed} failed; ${localResult.detail}`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
@@ -910,6 +972,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 async function enforceLocalAuthFairUse(
   ctx: JobContext,
   state: FupSubscription[],
+  preserveQueueOwners: ReadonlySet<string> = new Set(),
 ): Promise<JobResult> {
   const routerIds = await withTenant(ctx.tenantId, async (tx) =>
     tx.nasDevice.findMany({
@@ -940,13 +1003,16 @@ async function enforceLocalAuthFairUse(
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
     );
+    const throttleRates = throttleRatesFor(
+      subscription.plan,
+      envInt("FUP_THROTTLE_KBPS", 0) || null,
+    );
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
-      throttleKbps: throttleKbpsFor(
-        subscription.plan,
-        envInt("FUP_THROTTLE_KBPS", 0) || null,
-      ),
+      throttleKbps: throttleRates.downloadKbps,
+      throttleDownloadKbps: throttleRates.downloadKbps,
+      throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
       fairUseEnabled: subscription.plan.fairUseEnabled,
@@ -1066,8 +1132,8 @@ async function enforceLocalAuthFairUse(
           }
 
           const maxLimit = maxLimitString(
-            decision.throttleKbps,
-            decision.throttleKbps,
+            decision.throttleDownloadKbps ?? decision.throttleKbps,
+            decision.throttleUploadKbps ?? decision.throttleKbps,
           );
           for (const item of planned) {
             const existing = queues.find((queue) => queue.name === item.name);
@@ -1126,7 +1192,10 @@ async function enforceLocalAuthFairUse(
     if (exceeded && liveSessions.length > 0 && appliedToLiveSession && writesSucceeded) {
       try {
         const localAttributes = [
-          { attribute: "Tenvik-Local-Queue", value: String(decision.throttleKbps) },
+          {
+            attribute: "Tenvik-Local-Queue",
+            value: `${decision.throttleDownloadKbps ?? decision.throttleKbps}/${decision.throttleUploadKbps ?? decision.throttleKbps}`,
+          },
         ];
         // Record every successful pass so a previous FastTrack degradation
         // is cleared as soon as the queue is enforceable again.
@@ -1179,7 +1248,10 @@ async function enforceLocalAuthFairUse(
   // Suspended or deleted subscriptions are absent from the enforcement
   // state. Sweep only queues carrying this tenant's explicit ownership
   // marker so a stale fair-use queue cannot survive account suspension.
-  const activeUsernames = new Set(state.map((subscription) => subscription.radiusUsername));
+  const activeUsernames = new Set([
+    ...state.map((subscription) => subscription.radiusUsername),
+    ...preserveQueueOwners,
+  ]);
   const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
   for (const router of routerIds) {
     const resolved = await resolveRouter(ctx.tenantId, router.id);
@@ -1231,9 +1303,11 @@ interface FupSubscription {
   id: string;
   radiusUsername: string;
   accessType: string;
+  accountingSource: "radius" | "routeros";
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   hasLiveSession: boolean;
+  latestLiveSampleAt: Date | null;
   measured: boolean;
   measurementFresh: boolean;
   plan: {
@@ -1255,7 +1329,7 @@ interface FupSubscription {
 
 async function loadFupState(
   tenantId: string,
-  source: "radius" | "routeros",
+  radiusAvailable: boolean,
   sharedRadius: boolean,
   liveRadiusUsernames: Set<string> | null,
 ): Promise<FupSubscription[]> {
@@ -1267,18 +1341,28 @@ async function loadFupState(
 
     if (subscriptions.length === 0) return [];
 
+    const sourceFor = (subscription: (typeof subscriptions)[number]) =>
+      accountingSourceForSubscription({
+        requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+        accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+        onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+        radiusAvailable,
+        assignedNasDeviceId: subscription.nasDeviceId,
+      });
+    const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
+    const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
+    const localUsernames = localSubscriptions.map((subscription) => subscription.radiusUsername);
+
     const earliest = subscriptions.reduce(
-      (min, s) =>
-        s.currentPeriodStart < min ? s.currentPeriodStart : min,
+      (min, subscription) => subscription.currentPeriodStart < min ? subscription.currentPeriodStart : min,
       subscriptions[0]!.currentPeriodStart,
     );
     const latest = subscriptions.reduce(
-      (max, s) => (s.currentPeriodEnd > max ? s.currentPeriodEnd : max),
+      (max, subscription) => subscription.currentPeriodEnd > max ? subscription.currentPeriodEnd : max,
       subscriptions[0]!.currentPeriodEnd,
     );
 
-    const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
-    const [rollups, measurementByUsername, activeSessions] = await Promise.all([
+    const [rollups, radiusMeasurements, localMeasurements, activeSessions] = await Promise.all([
       tx.usageRollup.findMany({
         where: { periodStart: { gte: earliest, lt: latest } },
         select: {
@@ -1288,48 +1372,48 @@ async function loadFupState(
           periodStart: true,
         },
       }),
-      loadUsageMeasurementState(tx, {
-        tenantId,
-        source,
-        sharedRadius,
-        requests: subscriptions.map((subscription) => ({
-          username: subscription.radiusUsername,
-          periodStart: subscription.currentPeriodStart,
-        })),
-      }),
-      source === "routeros"
+      radiusSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "radius",
+            sharedRadius,
+            requests: radiusSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "routeros",
+            sharedRadius: false,
+            requests: localSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localUsernames.length > 0
         ? tx.networkSessionLog.findMany({
-            where: { tenantId, username: { in: usernames }, endedAt: null },
+            where: { tenantId, username: { in: localUsernames }, endedAt: null },
             select: { username: true, nasDeviceId: true },
           })
         : Promise.resolve([]),
     ]);
 
-    const liveRouterIds = source === "routeros"
-      ? [...new Set(
-          activeSessions
-            .map((session) => session.nasDeviceId)
-            .filter((id): id is string => Boolean(id)),
-        )]
-      : [];
-    const routerPolls = source === "routeros" && liveRouterIds.length > 0
+    const measurementByUsername = new Map([...radiusMeasurements, ...localMeasurements]);
+    const liveRouterIds = [...new Set(
+      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
+    )];
+    const routerPolls = liveRouterIds.length > 0
       ? await tx.nasDevice.findMany({
           where: { tenantId, id: { in: liveRouterIds } },
           select: { id: true, usagePolledAt: true, usagePollError: true },
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-    const liveUsernames = source === "radius"
-      ? new Set(
-          subscriptions
-            .filter((subscription) =>
-              liveRadiusUsernames?.has(subscription.radiusUsername) ??
-              measurementByUsername.get(subscription.radiusUsername)?.hasLiveSession ??
-              false,
-            )
-            .map((subscription) => subscription.radiusUsername),
-        )
-      : new Set(activeSessions.map((session) => session.username));
+    const localLiveUsernames = new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, FupSubscription["rollups"]>();
@@ -1345,44 +1429,50 @@ async function loadFupState(
 
     return subscriptions.map((subscription) => {
       const username = subscription.radiusUsername;
-      const userRollups = bySubscription.get(subscription.id) ?? [];
+      const accountingSource = sourceFor(subscription);
       const measurement = measurementByUsername.get(username);
       const latestSampleAt = measurement?.latestSampleAt ?? null;
-      const hasLiveSession = liveUsernames.has(username);
+      const hasLiveSession = accountingSource === "radius"
+        ? Boolean(liveRadiusUsernames?.has(username) || measurement?.hasLiveSession)
+        : localLiveUsernames.has(username);
       const latestSampleForFreshness = hasLiveSession
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
+      const userRollups = bySubscription.get(subscription.id) ?? [];
       const measured =
         userRollups.some((rollup) =>
           rollup.periodStart >= subscription.currentPeriodStart &&
           rollup.periodStart < subscription.currentPeriodEnd
         ) ||
         Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+      const routerPollsHealthy = accountingSource !== "routeros" || activeSessions
+        .filter((session) => session.username === username)
+        .every((session) => {
+          if (!session.nasDeviceId) return false;
+          const poll = routerPollById.get(session.nasDeviceId);
+          return Boolean(
+            poll?.usagePolledAt &&
+            poll.usagePolledAt.getTime() >= staleBefore &&
+            !poll.usagePollError
+          );
+        });
 
       return {
         id: subscription.id,
         radiusUsername: username,
         accessType: subscription.accessType,
+        accountingSource,
         currentPeriodStart: subscription.currentPeriodStart,
         currentPeriodEnd: subscription.currentPeriodEnd,
         hasLiveSession,
+        latestLiveSampleAt: measurement?.latestLiveSampleAt ?? null,
         measured,
         measurementFresh: isUsageMeasurementFresh({
           hasLiveSession,
           latestSampleAt: latestSampleForFreshness,
           now: new Date(),
           maxAgeMs: 45 * 60 * 1000,
-          routerPollsHealthy: source !== "routeros" || activeSessions
-            .filter((session) => session.username === username)
-            .every((session) => {
-              if (!("nasDeviceId" in session) || !session.nasDeviceId) return false;
-              const poll = routerPollById.get(session.nasDeviceId);
-              return Boolean(
-                poll?.usagePolledAt &&
-                poll.usagePolledAt.getTime() >= staleBefore &&
-                !poll.usagePollError
-              );
-            }),
+          routerPollsHealthy,
         }),
         plan: {
           slug: subscription.plan.slug,
@@ -1439,39 +1529,25 @@ async function recordThrottle(
   attributes: Array<{ attribute: string; value: string }>,
   appliedAt: Date,
 ): Promise<void> {
+  // This function is called only after the adapter has successfully applied
+  // or restored the requested state. A verified success clears prior failed
+  // or degraded state instead of leaving a permanent failure marker behind.
   await withTenant(tenantId, async (tx) => {
-    const existing = await tx.fairUseEnforcementState.findUnique({
-      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
-      select: { state: true, lastError: true },
-    });
-    const recoveredFastTrack =
-      existing?.state === "degraded" &&
-      hasFastTrackDegradation(existing.lastError);
-    const remainingError = recoveredFastTrack
-      ? clearFastTrackDegradation(existing?.lastError)
-      : existing?.lastError ?? null;
-    const nextState =
-      existing?.state === "failed"
-        ? "failed"
-        : remainingError
-          ? "degraded"
-          : "applied";
-
     await tx.fairUseEnforcementState.upsert({
       where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       create: {
         tenantId,
         subscriptionId,
         attributes,
-        state: nextState,
+        state: "applied",
         appliedAt,
-        lastError: remainingError,
+        lastError: null,
       },
       update: {
         attributes,
         appliedAt,
-        state: nextState,
-        lastError: remainingError,
+        state: "applied",
+        lastError: null,
       },
     });
   });

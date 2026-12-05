@@ -282,6 +282,13 @@ export default async function UsagePage({
                   <div className="font-mono text-[10px] text-zinc-500">
                     {row.username} · {row.accountNumber}
                   </div>
+                  <div className="text-[10px] text-zinc-600">
+                    {row.accountingSource === "radius"
+                      ? "FreeRADIUS accounting"
+                      : row.accountingSource === "routeros"
+                        ? "RouterOS local accounting"
+                        : "Accounting source unresolved"}
+                  </div>
                 </td>
 
                 <td className="px-3 py-2 text-zinc-400">{row.planName}</td>
@@ -718,15 +725,16 @@ export default async function UsagePage({
 function decisionDetail(row: FairUseRow): string {
   if (row.state === "over") {
     const action = row.policyAction === "throttle"
-      ? `the policy throttles to ${row.throttleKbps} kbps`
+      ? `the policy throttles to ${row.throttleDownloadKbps} kbps down / ${row.throttleUploadKbps} kbps up`
       : row.policyAction === "monitor_only"
         ? "monitor-only policy · speed unchanged"
         : "no enforcement configured for this package/access type";
     return `Over by ${formatBytes(row.overBytes ?? 0n)} · ${action}`;
   }
   if (row.state === "throttled") {
-    const kbps = row.throttle?.kbps ?? row.throttleKbps;
-    return `Throttled to ${kbps} kbps`;
+    const download = row.throttle?.kbps ?? row.throttleDownloadKbps;
+    const upload = row.throttle?.uploadKbps ?? row.throttleUploadKbps;
+    return `Throttled to ${download} kbps down / ${upload} kbps up`;
   }
   if (row.state === "unlimited") {
     return "No cap on this plan";

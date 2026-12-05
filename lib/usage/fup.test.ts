@@ -11,6 +11,7 @@ import {
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   throttleKbpsFor,
+  throttleRatesFor,
 } from "./fup";
 
 const base = {
@@ -194,4 +195,61 @@ test("new RADIUS sessions receive CoA even when subscription attributes were alr
     sessionsNeedingCoa(sessions, { alreadyApplied: false, appliedAt }).map((s) => s.sessionId),
     ["old-1", "same-time", "new-1"],
   );
+});
+
+
+test("fair-use throttle rates are calculated independently and never exceed the purchased rates", () => {
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 10_000,
+    uploadKbps: 1_000,
+    fairUseThrottleKbps: null,
+  }), { downloadKbps: 2_500, uploadKbps: 250 });
+
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 1_000,
+    uploadKbps: 256,
+    fairUseThrottleKbps: 700,
+  }, 1_200), { downloadKbps: 700, uploadKbps: 256 });
+});
+
+test("the minimum fair-use floor never raises a low-speed plan", () => {
+  assert.deepEqual(throttleRatesFor({
+    downloadKbps: 32,
+    uploadKbps: 16,
+    fairUseThrottleKbps: null,
+  }), { downloadKbps: 32, uploadKbps: 16 });
+});
+
+
+test("fair-use decisions preserve asymmetric upload and download rates", () => {
+  const decision = evaluateFup({
+    usedBytes: 11n,
+    capBytes: 10n,
+    throttleKbps: 2_500,
+    throttleDownloadKbps: 2_500,
+    throttleUploadKbps: 250,
+    vendor: "mikrotik",
+    fairUseEnabled: true,
+    fairUseAction: "throttle",
+  });
+  assert.equal(decision.action, "throttle");
+  assert.equal(decision.throttleDownloadKbps, 2_500);
+  assert.equal(decision.throttleUploadKbps, 250);
+  assert.match(decision.reason, /2500 kbps down \/ 250 kbps up/);
+});
+
+
+test("fair-use refuses to apply a zero-rate direction from an invalid legacy plan", () => {
+  const decision = evaluateFup({
+    usedBytes: 11n,
+    capBytes: 10n,
+    throttleKbps: 250,
+    throttleDownloadKbps: 250,
+    throttleUploadKbps: 0,
+    fairUseEnabled: true,
+    fairUseAction: "throttle",
+  });
+  assert.equal(decision.action, "none");
+  assert.match(decision.reason, /does not have valid positive upload and download rates/);
+  assert.deepEqual(decision.attributes, []);
 });
