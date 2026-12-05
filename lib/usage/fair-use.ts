@@ -661,7 +661,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       rows.push({
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
-        accountingSource: persistedSource ?? (sourceResolutionAvailable ? accountingSource : "unknown"),
+        accountingSource: sourceResolutionAvailable ? accountingSource : "unknown",
         customerName: subscription.customer.fullName,
         accountNumber: subscription.customer.accountNumber,
         planId: plan.id,
