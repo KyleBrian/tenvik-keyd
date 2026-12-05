@@ -25,14 +25,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_origin" }, { status: 403 });
   }
 
-  const session = await getSession();
-  if (!session) {
-    return new NextResponse(null, {
-      status: 204,
-      headers: { "cache-control": "no-store" },
-    });
-  }
-
   const store = await cookies();
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   if (!token) {
@@ -40,6 +32,16 @@ export async function POST(request: Request) {
       status: 204,
       headers: { "cache-control": "no-store" },
     });
+  }
+
+  const session = await getSession();
+  if (!session) {
+    const response = new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+    response.cookies.delete(SESSION_COOKIE_NAME);
+    return response;
   }
 
   const expiresAt = await renewSession(session.sessionId, token);
