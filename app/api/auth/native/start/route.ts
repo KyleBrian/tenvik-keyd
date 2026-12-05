@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     !validPkceChallenge(challenge) ||
     !validNativeState(state) ||
     (screenHint !== null && screenHint !== "signup") ||
-    (prompt !== null && prompt !== "login"),
+    (prompt !== null && prompt !== "login") ||
     (screenHint === "signup" && prompt === "login")
   ) {
     return NextResponse.json({ error: "invalid_native_login_request" }, { status: 400 });
