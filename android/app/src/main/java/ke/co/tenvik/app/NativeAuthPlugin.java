@@ -61,18 +61,15 @@ public class NativeAuthPlugin extends Plugin {
 
             savePending(getContext(), verifier, state, System.currentTimeMillis());
 
-            Uri login = Uri.parse(APP_URL + "/api/auth/native/start")
+            android.net.Uri.Builder loginBuilder = Uri.parse(APP_URL + "/api/auth/native/start")
                 .buildUpon()
                 .appendQueryParameter("platform", "android")
                 .appendQueryParameter("challenge", challenge)
                 .appendQueryParameter("state", state);
             if (selectAccount) {
-                login = login.buildUpon()
-                    .appendQueryParameter("prompt", "login")
-                    .build();
-            } else {
-                login = login.build();
+                loginBuilder.appendQueryParameter("prompt", "login");
             }
+            Uri login = loginBuilder.build();
 
             new CustomTabsIntent.Builder().build().launchUrl(getActivity(), login);
             call.resolve();
