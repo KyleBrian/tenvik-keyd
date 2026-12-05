@@ -247,6 +247,17 @@ else
   bad "unauthenticated session renewal answered $code instead of 204"
 fi
 
+code=$(curl -s -D /tmp/gate-refresh.headers -o /tmp/gate-probe.body -w "%{http_code}" --max-time 45 \
+  -H "Origin: http://localhost:$GOOD" \
+  -H "Sec-Fetch-Site: same-origin" \
+  -H "Cookie: isp_session=invalid-session-token" \
+  -X POST "http://localhost:$GOOD/api/auth/session/refresh")
+if [ "$code" = "401" ] && grep -iq '^set-cookie: isp_session=;' /tmp/gate-refresh.headers; then
+  ok "an invalid or revoked session is rejected and its stale cookie is cleared"
+else
+  bad "an invalid session renewal answered $code or did not clear its cookie"
+fi
+
 loc=$(location_of "http://localhost:$GOOD/api/auth/account-switch")
 case "$loc" in
   "https://$AUTH0_HOST/authorize"*"prompt=login"*) ok "account switching requests a fresh Auth0 login" ;;
