@@ -6,7 +6,9 @@ import type { RouterOsClient } from "@/lib/network/routeros";
 
 function mockRouter(initial: Record<string, string> | null = null) {
   const commands: string[][] = [];
-  let row = initial ? { ".id": "*7", disabled: "no", ...initial } : null;
+  let row: Record<string, string> | null = initial
+    ? { ".id": "*7", disabled: "no", ...initial }
+    : null;
   const client = {
     command: async (words: string[]) => {
       commands.push(words);
