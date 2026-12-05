@@ -97,6 +97,12 @@ export async function POST(
       { status: 400 },
     );
   }
+  if (!Number.isFinite(uploadKbps) || uploadKbps <= 0) {
+    return json(
+      { error: "The upload speed has to be a positive number of kilobits per second." },
+      { status: 400 },
+    );
+  }
 
   const uploadKbps = Number(text("uploadKbps"));
   const dataCapGb = Number(text("dataCapGb"));
