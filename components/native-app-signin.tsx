@@ -6,7 +6,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 declare global {
   interface Window {
     tenvikDesktop?: {
-      startNativeLogin: () => void;
+      startNativeLogin: (mode?: "login" | "signup") => void;
       onNativeLoginError: (callback: (message: string) => void) => () => void;
     };
   }
@@ -19,7 +19,7 @@ const NativeAuth = registerPlugin<{ startLogin: () => Promise<void> }>("NativeAu
  * system browser; a short-lived PKCE handoff returns the session to the
  * desktop cookie store or Android WebView.
  */
-export function NativeAppSignIn() {
+export function NativeAppSignIn({ mode = "login" }: { mode?: "login" | "signup" }) {
   const [platform, setPlatform] = useState<"desktop" | "android" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,13 +34,13 @@ export function NativeAppSignIn() {
     }
   }, []);
 
-  if (!platform) return null;
+  if (!platform || (mode === "signup" && platform !== "desktop")) return null;
 
   async function startLogin() {
     setError(null);
     try {
       if (platform === "desktop") {
-        window.tenvikDesktop?.startNativeLogin();
+        window.tenvikDesktop?.startNativeLogin(mode);
       } else {
         await NativeAuth.startLogin();
       }
@@ -56,9 +56,11 @@ export function NativeAppSignIn() {
         onClick={() => void startLogin()}
         className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-site-panel px-4 text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-panel/70 [@media(pointer:coarse)]:min-h-control-touch"
       >
-        {platform === "desktop"
-          ? "Continue securely in Tenvik desktop"
-          : "Continue securely in Tenvik app"}
+        {mode === "signup"
+          ? "Create account securely in Tenvik"
+          : platform === "desktop"
+            ? "Continue securely in Tenvik desktop"
+            : "Continue securely in Tenvik app"}
       </button>
       {error ? (
         <p role="alert" className="text-center text-xs text-site-copper">
