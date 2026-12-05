@@ -483,7 +483,6 @@ export default async function SubscriberDetailPage({
                 accountingSource: sub.radiusProvision?.accountingSource ?? null,
                 provisionState: sub.radiusProvision?.state ?? null,
                 provisionAppliedAt: sub.radiusProvision?.appliedAt ?? null,
-                provisionError: sub.radiusProvision?.lastError ?? null,
                 siteId: sub.siteId,
                 connectionType: sub.connectionType,
               }}
