@@ -42,7 +42,7 @@ import javax.crypto.spec.GCMParameterSpec;
 @CapacitorPlugin(name = "NativeAuth")
 public class NativeAuthPlugin extends Plugin {
     private static final String TAG = "TenvikNativeAuth";
-    private static final String APP_URL = "https://tenvik.co.ke";
+    private static final String APP_URL = BuildConfig.TENVIK_APP_URL;
     private static final String PREFS = "tenvik_native_auth";
     private static final String PREF_PENDING = "pending_login";
     private static final String KEY_ALIAS = "tenvik_native_auth_v1";
