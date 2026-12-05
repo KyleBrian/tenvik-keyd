@@ -219,3 +219,21 @@ test("the minimum fair-use floor never raises a low-speed plan", () => {
     fairUseThrottleKbps: null,
   }), { downloadKbps: 32, uploadKbps: 16 });
 });
+
+
+test("fair-use decisions preserve asymmetric upload and download rates", () => {
+  const decision = evaluateFup({
+    usedBytes: 11n,
+    capBytes: 10n,
+    throttleKbps: 2_500,
+    throttleDownloadKbps: 2_500,
+    throttleUploadKbps: 250,
+    vendor: "mikrotik",
+    fairUseEnabled: true,
+    fairUseAction: "throttle",
+  });
+  assert.equal(decision.action, "throttle");
+  assert.equal(decision.throttleDownloadKbps, 2_500);
+  assert.equal(decision.throttleUploadKbps, 250);
+  assert.match(decision.reason, /2500 kbps down \/ 250 kbps up/);
+});
