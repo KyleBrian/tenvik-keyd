@@ -893,17 +893,11 @@ export interface ThrottleLog {
 /**
  * The throttles that were pushed, most recent first.
  *
- * The log is read from the provisioning record rather than from a table of
- * its own, because the provisioning record is where the platform already
- * writes what it sent to the router. There is no second place that knows
- * about a CoA, and a second place would be a second thing to keep honest.
- *
- * WHAT IT IS NOT
- *
- * It is not a history. The platform writes the rate it applied into the
- * subscriber's own projection row, so a throttle that was later replaced by
- * a fresh provisioning is gone from here — the column holds what was sent
- * last, not everything that was ever sent.
+ * The log is read from `fair_use_enforcement_states`, which records the
+ * latest attribute set successfully applied by the fair-use worker. It is
+ * not a historical event log: a later restoration or throttle replaces the
+ * previous applied state. The RADIUS provisioning row remains the profile
+ * returned on the subscriber's next login.
  */
 export async function loadThrottleLog(
   tenantId: string,
