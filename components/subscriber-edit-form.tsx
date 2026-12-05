@@ -42,7 +42,6 @@ export function SubscriberEditForm({
     accountingSource: string | null;
     provisionState: string | null;
     provisionAppliedAt: Date | null;
-    provisionError: string | null;
     siteId: string | null;
     connectionType: string | null;
   };
@@ -234,7 +233,6 @@ export function SubscriberEditForm({
         {subscription.provisionState === "failed" && (
           <p className="mt-1 text-amber-400">
             Latest provisioning attempt failed. The previous applied authority remains in effect.
-            {subscription.provisionError ? ` ${subscription.provisionError}` : ""}
           </p>
         )}
       </div>
