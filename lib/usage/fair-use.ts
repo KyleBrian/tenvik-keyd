@@ -263,8 +263,8 @@ function isThrottleRecord(
 ): boolean {
   if (attributes.length === 0) return false;
   // Local-auth MikroTik enforcement uses a managed RouterOS simple queue,
-  // not a RADIUS rate attribute. The marker is written to the same applied
-  // projection record so the fair-use board and throttle log show it too.
+  // not a RADIUS rate attribute. The marker is written to enforcement state
+  // so the fair-use board and throttle log can report the actual queue rates.
   if (attributes.some((item) => item.attribute === "Tenvik-Local-Queue")) {
     return true;
   }
@@ -283,9 +283,8 @@ function isThrottleRecord(
 /**
  * The speed a recorded attribute list says.
  *
- * The three dialects say it in three ways, and the fair-use throttle sets
- * both directions to the same number, so the download is the speed the
- * customer feels. Null when the list does not carry a rate at all — which
+ * The three dialects say it in three ways. This helper reads the download
+ * direction; the upload direction is parsed separately. Null when the list does not carry a rate at all — which
  * is not the same as a speed of zero.
  */
 export function throttleKbpsFromAttributes(
