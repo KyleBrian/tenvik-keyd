@@ -41,7 +41,6 @@ import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import {
-  clearFastTrackDegradation,
   hasFastTrackDegradation,
   mergeFastTrackDegradation,
 } from "@/lib/worker/fair-use-state";
