@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 const CreateConnector = z.object({
   name: z.string().trim().min(1).max(80),
-  routerIds: z.array(z.string().uuid()).min(1).max(25),
+  routerIds: z.array(z.string().uuid()).min(1).max(25).refine((ids) => new Set(ids).size === ids.length, "routerIds must be unique"),
   expiresInDays: z.number().int().min(1).max(90).default(30),
 }).strict();
 
