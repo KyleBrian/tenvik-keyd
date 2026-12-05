@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Tenvik.RouterConnector.Worker;
+using Xunit;
 
 namespace Tenvik.RouterConnector.Worker.Tests;
 
