@@ -1,8 +1,8 @@
 # Local RouterOS Connector — Read-Only Design
 
-**Status:** Proposed implementation contract for issue #160  
-**Baseline:** `main` at `54ed96077979adeac26061032dce8c9f7647f83c`  
-**Initial target:** Windows connector + hosted Tenvik on Vercel + physical hAP lite running RouterOS 6.47.9
+**Status:** Security and acceptance contract; management schema, enrollment, heartbeat, polling and result APIs are implemented, while the Windows local execution loop and end-to-end router transport remain incomplete.  
+**Current repository baseline:** See [the cloud-managed network architecture and delivery programme](../tenvik-cloud-network-architecture-roadmap.md).  
+**Initial physical target:** Windows connector + hosted Tenvik on Vercel + physical hAP lite running RouterOS 6.47.9.
 
 ## 1. Objective and non-goals
 
