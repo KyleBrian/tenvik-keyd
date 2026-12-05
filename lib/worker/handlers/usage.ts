@@ -573,14 +573,22 @@ async function enqueueFupEnforcement(
  * throttle; that is reported rather than passed over.
  */
 export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
-  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>>;
+  let radiusTarget: Awaited<ReturnType<typeof resolveRadiusTarget>> = {
+    url: null,
+    shared: false,
+  };
+  let radiusResolutionError: string | null = null;
+  let radiusAvailableForPolicy = false;
   try {
     radiusTarget = await resolveRadiusTarget(ctx.tenantId);
+    radiusAvailableForPolicy = Boolean(radiusTarget.url);
   } catch (error) {
-    return degrade(
-      ctx,
-      `fup_enforce: could not resolve the tenant's accounting source: ${message(error)}`,
-    );
+    // Preserve a conservative central-RADIUS policy for automatic PPPoE
+    // subscribers when the target cannot be resolved. Do not silently fall
+    // back to RouterOS-local enforcement; explicit local-auth cohorts can
+    // still be processed independently below.
+    radiusResolutionError = message(error);
+    radiusAvailableForPolicy = true;
   }
   const url = radiusTarget.url;
   const now = new Date();
@@ -593,7 +601,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     // database being reachable.
     state = await loadFupState(
       ctx.tenantId,
-      Boolean(url),
+      radiusAvailableForPolicy,
       radiusTarget.shared,
       null,
     );
@@ -615,7 +623,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     const localResult = await enforceLocalAuthFairUse(ctx, localState);
     return degrade(
       ctx,
-      `fup_enforce: ${radiusState.length} subscription(s) explicitly require FreeRADIUS, but no RADIUS database is configured. Local enforcement result: ${localResult.detail}`,
+      `fup_enforce: ${radiusState.length} subscription(s) require FreeRADIUS, but ${radiusResolutionError ? `the RADIUS target could not be resolved: ${radiusResolutionError}` : "no RADIUS database is configured"}. Local enforcement result: ${localResult.detail}`,
     );
   }
 
