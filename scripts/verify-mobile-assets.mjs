@@ -74,6 +74,7 @@ assert.match(nativeSignIn, /NativeAuth\.startLogin\(\{[\s\S]*mode,[\s\S]*selectA
 assert.match(androidNativeAuth, /call\.getBoolean\("selectAccount", false\)/, "Android native auth must accept only an explicit account-switch intent.");
 assert.match(androidNativeAuth, /appendQueryParameter\("prompt", "login"\)/, "Android account switching must request fresh Auth0 authentication.");
 assert.match(androidNativeAuth, /appendQueryParameter\("screen_hint", "signup"\)/, "Android signup must open the Auth0 signup screen through the native handoff.");
+assert.match(androidNativeAuth, /call\.getString\("mode", "login"\)/, "Android must validate the requested native login or signup mode.");
 
 const consumeStart = androidNativeAuth.indexOf("private static Pending consumePending");
 const stateGuard = androidNativeAuth.indexOf("if (!expectedState.equals", consumeStart);
