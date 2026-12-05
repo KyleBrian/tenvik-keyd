@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const fetchSite = request.headers.get("sec-fetch-site");
 
   if (
-    (origin && origin !== requestUrl.origin) ||
+    origin !== requestUrl.origin ||
     fetchSite === "cross-site"
   ) {
     return NextResponse.json({ error: "invalid_origin" }, { status: 403 });
