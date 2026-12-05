@@ -14,21 +14,15 @@ function mockRouter(initial: Record<string, string> | null = null) {
       if (words[0]?.endsWith("/add")) {
         row = { ".id": "*8", disabled: "no" };
         for (const word of words.slice(1)) {
-          const split = word.indexOf("=");
-          if (split > 0) {
-            const value = word.slice(split + 1);
-            const separator = value.indexOf("=");
-            if (separator >= 0) row[value.slice(0, separator)] = value.slice(separator + 1);
-          }
+          const assignment = word.slice(1);
+          const separator = assignment.indexOf("=");
+          if (separator >= 0) row[assignment.slice(0, separator)] = assignment.slice(separator + 1);
         }
       } else if (words[0]?.endsWith("/set")) {
         for (const word of words.slice(2)) {
-          const split = word.indexOf("=");
-          if (split > 0) {
-            const value = word.slice(split + 1);
-            const separator = value.indexOf("=");
-            if (separator >= 0) row![value.slice(0, separator)] = value.slice(separator + 1);
-          }
+          const assignment = word.slice(1);
+          const separator = assignment.indexOf("=");
+          if (separator >= 0) row![assignment.slice(0, separator)] = assignment.slice(separator + 1);
         }
       }
       return [];
