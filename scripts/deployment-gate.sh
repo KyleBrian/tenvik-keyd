@@ -217,12 +217,12 @@ case "$loc" in
   *) bad "sign-up went to '$loc' instead of Auth0's sign-up screen" ;;
 esac
 
-# Sign-out ends the Auth0 session too, not only the platform cookie. Otherwise
-# the next sign-in silently reuses the previous account.
-loc=$(location_of "http://localhost:$GOOD/auth/logout")
+# Tenvik sign-out is local and must return to the app's own login screen.
+# Exercise the POST route used by the web, Android WebView and desktop shell.
+loc=$(location_of -X POST "http://localhost:$GOOD/api/auth/logout")
 case "$loc" in
-  "https://$AUTH0_HOST/v2/logout"*) ok "sign-out ends the Auth0 session as well" ;;
-  *) bad "sign-out went to '$loc' instead of Auth0's logout" ;;
+  "http://localhost:$GOOD/login?signed_out=1"*) ok "sign-out returns to Tenvik login without provider navigation" ;;
+  *) bad "sign-out went to '$loc' instead of Tenvik login" ;;
 esac
 
 # The password endpoints are gone. Their route files must not exist, and the
