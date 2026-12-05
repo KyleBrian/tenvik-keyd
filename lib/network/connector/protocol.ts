@@ -1,12 +1,11 @@
 /**
  * Wire contract for the private RouterOS management connector.
  *
- * This is deliberately narrower than RouterOsClient: a cloud job may name
- * one router and one fixed read operation, but it cannot supply a host,
- * port, username, password, CA, RouterOS path, or arbitrary command words.
- *
- * The connector resolves routerId against its locally provisioned router
- * bindings. Router credentials and LAN addresses therefore stay on-site.
+ * A cloud job may name one router and one fixed read operation, but it
+ * cannot supply a host, port, username, password, CA, RouterOS path, or
+ * arbitrary command words. The connector resolves routerId against its
+ * locally provisioned router bindings, keeping LAN addresses and router
+ * credentials on-site.
  */
 
 import { z } from "zod";
@@ -50,41 +49,68 @@ export const ConnectorOperationErrorSchema = z.enum([
   "internal_error",
 ]);
 
-export const ConnectorOperationResultSchema = z.discriminatedUnion("ok", [
-  z
-    .object({
-      ok: z.literal(true),
-      protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
-      operationId: z.string().uuid(),
-      leaseId: z.string().uuid(),
-      fencingGeneration: z.number().int().positive(),
-      operation: RouterOsReadOperationSchema,
-      completedAt: z.string().datetime({ offset: true }),
-      data: z.discriminatedUnion("kind", [
-        z.object({
-          kind: z.literal("system_resource"),
-          attributes: z.record(z.string()).max(128),
-        }).strict(),
-        z.object({
-          kind: z.literal("system_identity"),
-          name: z.string().min(1).max(255),
-        }).strict(),
-      ]),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(false),
-      protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
-      operationId: z.string().uuid(),
-      leaseId: z.string().uuid(),
-      fencingGeneration: z.number().int().positive(),
-      operation: RouterOsReadOperationSchema,
-      completedAt: z.string().datetime({ offset: true }),
-      error: ConnectorOperationErrorSchema,
-    })
-    .strict(),
-]);
+const SystemResourceDataSchema = z
+  .object({
+    kind: z.literal("system_resource"),
+    attributes: z
+      .record(z.string())
+      .refine((attributes) => Object.keys(attributes).length <= 128),
+  })
+  .strict();
+
+const SystemIdentityDataSchema = z
+  .object({
+    kind: z.literal("system_identity"),
+    name: z.string().min(1).max(255),
+  })
+  .strict();
+
+export const ConnectorOperationResultSchema = z
+  .discriminatedUnion("ok", [
+    z
+      .object({
+        ok: z.literal(true),
+        protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+        operationId: z.string().uuid(),
+        leaseId: z.string().uuid(),
+        fencingGeneration: z.number().int().positive(),
+        operation: RouterOsReadOperationSchema,
+        completedAt: z.string().datetime({ offset: true }),
+        data: z.discriminatedUnion("kind", [
+          SystemResourceDataSchema,
+          SystemIdentityDataSchema,
+        ]),
+      })
+      .strict(),
+    z
+      .object({
+        ok: z.literal(false),
+        protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+        operationId: z.string().uuid(),
+        leaseId: z.string().uuid(),
+        fencingGeneration: z.number().int().positive(),
+        operation: RouterOsReadOperationSchema,
+        completedAt: z.string().datetime({ offset: true }),
+        error: ConnectorOperationErrorSchema,
+      })
+      .strict(),
+  ])
+  .superRefine((result, context) => {
+    if (!result.ok) return;
+
+    const expectedKind =
+      result.operation === "router.system.resource.read"
+        ? "system_resource"
+        : "system_identity";
+
+    if (result.data.kind !== expectedKind) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["data", "kind"],
+        message: "The result data kind does not match the requested operation.",
+      });
+    }
+  });
 
 export type ConnectorOperationResult = z.infer<
   typeof ConnectorOperationResultSchema
