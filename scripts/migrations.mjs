@@ -96,12 +96,38 @@ export const LEDGER_STATEMENTS = [
  * keys on the full filename, so two files with the same number never collide.
  */
 export function migrationFiles() {
-  return readdirSync(MIGRATIONS_DIR)
-    .filter((name) => name.endsWith(".sql"))
-    .sort()
-    .map((name) => {
-      const path = join(MIGRATIONS_DIR, name);
-      return { name, path, checksum: checksumOf(readFileSync(path, "utf8")) };
+  const entries = readdirSync(MIGRATIONS_DIR, { withFileTypes: true });
+  const files = [];
+
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.endsWith(".sql")) {
+      // Keep the historical flat-file migration identity unchanged.
+      files.push({
+        name: entry.name,
+        path: join(MIGRATIONS_DIR, entry.name),
+      });
+      continue;
+    }
+
+    if (entry.isDirectory()) {
+      // Also support Prisma's standard <migration-name>/migration.sql layout.
+      // The directory name is the stable ledger identity, not "migration.sql",
+      // so every folder migration is independently tracked.
+      const path = join(MIGRATIONS_DIR, entry.name, "migration.sql");
+      try {
+        const stat = readFileSync(path, "utf8");
+        files.push({ name: entry.name, path, contents: stat });
+      } catch (error) {
+        if (error?.code !== "ENOENT" && error?.code !== "EISDIR") throw error;
+      }
+    }
+  }
+
+  return files
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ name, path, contents }) => {
+      const sql = contents ?? readFileSync(path, "utf8");
+      return { name, path, checksum: checksumOf(sql) };
     });
 }
 
