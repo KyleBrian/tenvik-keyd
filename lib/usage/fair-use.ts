@@ -418,6 +418,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         fairUseEnforcementState: {
           select: { attributes: true, appliedAt: true, state: true, lastError: true },
         },
+        radiusProvision: { select: { accountingSource: true } },
       },
     });
 
@@ -446,6 +447,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
         radiusAvailable,
         assignedNasDeviceId: subscription.nasDeviceId,
+        resolvedAccountingSource: subscription.radiusProvision?.accountingSource === "radius" || subscription.radiusProvision?.accountingSource === "routeros"
+          ? subscription.radiusProvision.accountingSource
+          : null,
       });
     const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
     const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
