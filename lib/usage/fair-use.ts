@@ -47,6 +47,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
   capBytesForPlan,
@@ -343,15 +344,16 @@ function parseMikrotikRate(value: string): number | null {
  */
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
-  let accountingSource: "radius" | "routeros" | null = null;
+  let radiusAvailable = false;
+  let sourceResolutionAvailable = false;
   let sharedRadius = false;
   try {
     const radiusTarget = await resolveRadiusTarget(tenantId);
-    accountingSource = radiusTarget.url ? "radius" : "routeros";
+    radiusAvailable = Boolean(radiusTarget.url);
+    sourceResolutionAvailable = true;
     sharedRadius = radiusTarget.shared;
   } catch {
     // A source that cannot be resolved is not safe to describe as fresh.
-    accountingSource = null;
   }
 
   return withTenant(tenantId, async (tx) => {
@@ -373,9 +375,13 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             fairUseAccess: true,
             fairUseAction: true,
             fairUseThrottleKbps: true,
+            onlineTimeLimitSeconds: true,
           },
         },
         radiusProvision: { select: { attributes: true, appliedAt: true } },
+        authAuthority: true,
+        accessType: true,
+        nasDeviceId: true,
       },
     });
 
@@ -397,46 +403,64 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             },
           });
 
-    const [measurementByUsername, activeSessions] = await Promise.all([
-      ids.length > 0 && accountingSource
+    const sourceFor = (subscription: (typeof subscriptions)[number]) =>
+      accountingSourceForSubscription({
+        requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+        accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+        onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+        radiusAvailable,
+        assignedNasDeviceId: subscription.nasDeviceId,
+      });
+    const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
+    const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
+    const localUsernames = localSubscriptions.map((subscription) => subscription.radiusUsername);
+
+    const [radiusMeasurements, localMeasurements, activeSessions] = await Promise.all([
+      radiusSubscriptions.length > 0
         ? loadUsageMeasurementState(tx, {
             tenantId,
-            source: accountingSource,
+            source: "radius",
             sharedRadius,
-            requests: subscriptions.map((subscription) => ({
+            requests: radiusSubscriptions.map((subscription) => ({
               username: subscription.radiusUsername,
               periodStart: subscription.currentPeriodStart,
             })),
           })
         : Promise.resolve(new Map()),
-      ids.length > 0 && accountingSource === "routeros"
+      localSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "routeros",
+            sharedRadius: false,
+            requests: localSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localUsernames.length > 0
         ? tx.networkSessionLog.findMany({
             where: {
               tenantId,
-              username: { in: subscriptions.map((subscription) => subscription.radiusUsername) },
+              username: { in: localUsernames },
               endedAt: null,
             },
             select: { username: true, nasDeviceId: true },
           })
         : Promise.resolve([]),
     ]);
+    const measurementByUsername = new Map([...radiusMeasurements, ...localMeasurements]);
     const liveRouterIds = [...new Set(
       activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
     )];
-    const routerPolls = accountingSource === "routeros" && liveRouterIds.length > 0
+    const routerPolls = liveRouterIds.length > 0
       ? await tx.nasDevice.findMany({
           where: { tenantId, id: { in: liveRouterIds } },
           select: { id: true, usagePolledAt: true, usagePollError: true },
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-    const liveUsernames = accountingSource === "radius"
-      ? new Set(
-          [...measurementByUsername]
-            .filter(([, measurement]) => measurement.hasLiveSession)
-            .map(([username]) => username),
-        )
-      : new Set(activeSessions.map((session) => session.username));
+    const localLiveUsernames = new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, typeof rollups>();
@@ -478,7 +502,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       // latest recent update belonging to a still-open session.
       const measurement = measurementByUsername.get(subscription.radiusUsername);
       const latestSampleAt = measurement?.latestSampleAt ?? null;
-      const hasLiveSession = liveUsernames.has(subscription.radiusUsername);
+      const accountingSource = sourceFor(subscription);
+      const hasLiveSession = accountingSource === "radius"
+        ? Boolean(measurement?.hasLiveSession)
+        : localLiveUsernames.has(subscription.radiusUsername);
       const latestSampleForFreshness = hasLiveSession
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
@@ -486,7 +513,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
-      const measurementFresh = accountingSource !== null && isUsageMeasurementFresh({
+      const measurementFresh = sourceResolutionAvailable &&
+        (accountingSource !== "radius" || radiusAvailable) &&
+        isUsageMeasurementFresh({
         hasLiveSession,
         latestSampleAt: latestSampleForFreshness,
         now: new Date(),
