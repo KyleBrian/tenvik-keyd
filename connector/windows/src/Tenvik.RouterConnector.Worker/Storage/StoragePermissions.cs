@@ -14,9 +14,7 @@ public static class StoragePermissions
 
     public static SecurityIdentifier ResolveServiceSid()
     {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Windows service SID resolution is Windows-only.");
-
+        EnsureWindows();
         return (SecurityIdentifier)new NTAccount(@"NT SERVICE\Tenvik RouterOS Connector")
             .Translate(typeof(SecurityIdentifier));
     }
@@ -45,7 +43,12 @@ public static class StoragePermissions
         if (!Directory.Exists(directoryPath))
             throw new DirectoryNotFoundException("Protected connector storage has not been provisioned.");
 
-        DirectorySecurity security = new DirectoryInfo(directoryPath).GetAccessControl(AccessControlSections.Access);
+        var directory = new DirectoryInfo(directoryPath);
+        if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("Connector storage cannot be a reparse point.");
+
+        DirectorySecurity security = directory.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+        VerifyOwner(security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier, serviceSid, allowServiceOwner: false);
         if (!security.AreAccessRulesProtected)
             throw new UnauthorizedAccessException("Connector storage DACL must disable inheritance.");
 
@@ -58,7 +61,12 @@ public static class StoragePermissions
         if (!File.Exists(filePath))
             throw new FileNotFoundException("Protected connector file does not exist.", filePath);
 
-        FileSecurity security = new FileInfo(filePath).GetAccessControl(AccessControlSections.Access);
+        var file = new FileInfo(filePath);
+        if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("Protected connector files cannot be reparse points.");
+
+        FileSecurity security = file.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+        VerifyOwner(security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier, serviceSid, allowServiceOwner: true);
         VerifyRules(security.GetAccessRules(true, true, typeof(SecurityIdentifier)), serviceSid, allowInherited: true);
     }
 
@@ -71,6 +79,16 @@ public static class StoragePermissions
 
         if (!isServiceIdentity)
             throw new UnauthorizedAccessException("Connector storage may only be opened by the registered Tenvik service identity.");
+    }
+
+    private static void VerifyOwner(SecurityIdentifier? owner, SecurityIdentifier serviceSid, bool allowServiceOwner)
+    {
+        bool allowed = owner?.Equals(SystemSid) == true ||
+            owner?.Equals(AdministratorsSid) == true ||
+            (allowServiceOwner && owner?.Equals(serviceSid) == true);
+
+        if (!allowed)
+            throw new UnauthorizedAccessException("Connector storage owner is not an approved service or recovery principal.");
     }
 
     private static void VerifyRules(AuthorizationRuleCollection rules, SecurityIdentifier serviceSid, bool allowInherited)

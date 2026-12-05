@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text.Json;
 using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
 using Xunit;
@@ -23,12 +24,14 @@ public sealed class ProtectedStorageTests
     }
 
     [Fact]
-    public void Dpapi_rejects_corrupt_envelope()
+    public void Dpapi_rejects_corrupt_and_unsupported_envelopes()
     {
         if (!OperatingSystem.IsWindows())
             return;
 
-        Assert.Throws<InvalidDataException>(() => new DpapiSecretProtector().Unprotect("{not-json"));
+        var protector = new DpapiSecretProtector();
+        Assert.Throws<InvalidDataException>(() => protector.Unprotect("{not-json"));
+        Assert.Throws<InvalidDataException>(() => protector.Unprotect("""{"Version":99,"Ciphertext":"AAAA"}"""));
     }
 
     [Fact]
@@ -39,13 +42,15 @@ public sealed class ProtectedStorageTests
 
         var protector = new DpapiSecretProtector();
         string encrypted = protector.Protect("secret");
-        string modified = encrypted.Replace("ciphertext", "ciphertext", StringComparison.Ordinal);
-        modified = modified[..^3] + "AAA";
+        using JsonDocument document = JsonDocument.Parse(encrypted);
+        string ciphertext = document.RootElement.GetProperty("Ciphertext").GetString()!;
+        string modified = JsonSerializer.Serialize(new { Version = 1, Ciphertext = ciphertext[..^4] + "AAAA" });
+
         Assert.ThrowsAny<CryptographicException>(() => protector.Unprotect(modified));
     }
 
     [Fact]
-    public void Directory_acl_is_protected_and_rejects_unexpected_access_entries()
+    public void Directory_acl_is_protected_and_contains_only_approved_principals()
     {
         if (!OperatingSystem.IsWindows())
             return;
