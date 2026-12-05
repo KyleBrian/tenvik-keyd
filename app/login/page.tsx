@@ -39,7 +39,7 @@ export default async function LoginPage({
           ) : null}
 
           <div className="mt-8 rounded-2xl border border-site-hair bg-site-panel p-5 shadow-site sm:p-7">
-            <OperatorSignIn error={params.error} next={next} />
+            <OperatorSignIn\n              error={params.error}\n              next={next}\n              selectAccount={params.signed_out === "1"}\n            />
           </div>
 
           <p className="mt-5 text-center text-[13px] text-site-faint">
