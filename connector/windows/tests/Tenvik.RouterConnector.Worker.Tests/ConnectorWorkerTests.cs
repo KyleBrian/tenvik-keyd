@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
 using Tenvik.RouterConnector.Worker;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Storage;
@@ -16,14 +15,22 @@ public sealed class ConnectorWorkerTests
         using IHost host = new HostBuilder()
             .ConfigureServices(services =>
             {
+                services.AddLogging();
                 services.AddSingleton<IConnectorStorage>(new StubStorage());
-                services.AddSingleton(_ => NullLogger<ConnectorWorker>.Instance);
                 services.AddHostedService<ConnectorWorker>();
             })
             .Build();
 
         await host.StartAsync();
         await host.StopAsync();
+    }
+
+    [Fact]
+    public void Settings_reject_unsupported_versions_and_unsafe_limits()
+    {
+        Assert.Throws<InvalidDataException>(() => new ConnectorSettings { SchemaVersion = 2 }.Validate());
+        Assert.Throws<InvalidDataException>(() => new ConnectorSettings { PollIntervalSeconds = 1 }.Validate());
+        Assert.Throws<InvalidDataException>(() => new ConnectorSettings { MaxConcurrentRouters = 3 }.Validate());
     }
 
     private sealed class StubStorage : IConnectorStorage
