@@ -1540,39 +1540,25 @@ async function recordThrottle(
   attributes: Array<{ attribute: string; value: string }>,
   appliedAt: Date,
 ): Promise<void> {
+  // This function is called only after the adapter has successfully applied
+  // or restored the requested state. A verified success clears prior failed
+  // or degraded state instead of leaving a permanent failure marker behind.
   await withTenant(tenantId, async (tx) => {
-    const existing = await tx.fairUseEnforcementState.findUnique({
-      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
-      select: { state: true, lastError: true },
-    });
-    const recoveredFastTrack =
-      existing?.state === "degraded" &&
-      hasFastTrackDegradation(existing.lastError);
-    const remainingError = recoveredFastTrack
-      ? clearFastTrackDegradation(existing?.lastError)
-      : existing?.lastError ?? null;
-    const nextState =
-      existing?.state === "failed"
-        ? "failed"
-        : remainingError
-          ? "degraded"
-          : "applied";
-
     await tx.fairUseEnforcementState.upsert({
       where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
       create: {
         tenantId,
         subscriptionId,
         attributes,
-        state: nextState,
+        state: "applied",
         appliedAt,
-        lastError: remainingError,
+        lastError: null,
       },
       update: {
         attributes,
         appliedAt,
-        state: nextState,
-        lastError: remainingError,
+        state: "applied",
+        lastError: null,
       },
     });
   });
