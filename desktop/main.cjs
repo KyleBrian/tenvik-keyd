@@ -59,6 +59,9 @@ async function startNativeLogin(mode = "login", selectAccount = false) {
   if (mode !== "login" && mode !== "signup") {
     throw new Error("Unsupported native authentication mode.");
   }
+  if (typeof selectAccount !== "boolean") {
+    throw new Error("Unsupported native account-selection request.");
+  }
   if (!hasSecureNativeStorage()) {
     throw new Error("Secure operating-system storage is unavailable. Use the browser sign-in instead.");
   }
@@ -77,7 +80,8 @@ async function startNativeLogin(mode = "login", selectAccount = false) {
   loginUrl.searchParams.set("platform", "desktop");
   loginUrl.searchParams.set("challenge", challenge);
   loginUrl.searchParams.set("state", state);
-  if (mode === "signup") loginUrl.searchParams.set("screen_hint", "signup");\n  if (selectAccount) loginUrl.searchParams.set("prompt", "login");
+  if (mode === "signup") loginUrl.searchParams.set("screen_hint", "signup");
+  if (selectAccount) loginUrl.searchParams.set("prompt", "login");
   await shell.openExternal(loginUrl.toString());
 }
 
