@@ -79,7 +79,7 @@ def parsedTenvikAppUrl = new java.net.URI(tenvikAppUrl)
 if (parsedTenvikAppUrl.host == null ||
     (parsedTenvikAppUrl.scheme != 'https' &&
         !(parsedTenvikAppUrl.scheme == 'http' && parsedTenvikAppUrl.host in ['localhost', '127.0.0.1'])) ||
-    parsedTenvikAppUrl.path not in ['', '/']) {
+    !(parsedTenvikAppUrl.path in ['', '/'])) {
     throw new GradleException('TENVIK_APP_URL must be an HTTPS origin outside localhost.')
 }
 
