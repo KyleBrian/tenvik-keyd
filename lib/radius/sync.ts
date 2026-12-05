@@ -420,7 +420,7 @@ export async function syncSubscriptionToRadius(
         `Subscriber ${subscription.radiusUsername} has no PPPoE password set. ` +
         "Set one before provisioning.",
     };
-    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
     return result;
   }
 
@@ -443,7 +443,7 @@ export async function syncSubscriptionToRadius(
   });
 
   const result = { ok: true, username, reason: null };
-  await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+  await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
   return result;
 }
 
