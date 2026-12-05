@@ -1,3 +1,9 @@
+-- The composite tenant-scoped FK below requires an explicit unique key.
+-- The global primary key on id does not satisfy PostgreSQL's requirement for
+-- a referenced (tenant_id, id) column pair.
+CREATE UNIQUE INDEX IF NOT EXISTS vouchers_tenant_id_id_key
+ ON public.vouchers(tenant_id,id);
+
 CREATE TABLE IF NOT EXISTS public.customer_devices (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, customer_id uuid NOT NULL, voucher_id uuid,
  mac_address text NOT NULL, name text, device_type text, first_seen_at timestamptz NOT NULL DEFAULT now(),
