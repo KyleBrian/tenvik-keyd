@@ -10,6 +10,13 @@ async function request(path, init = {}) {
   });
 }
 
+function setCookieHeaders(headers) {
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie().join("\n");
+  }
+  return headers.get("set-cookie") ?? "";
+}
+
 function assertRedirect(response, label) {
   assert.ok(
     [302, 303, 307, 308].includes(response.status),
@@ -52,7 +59,7 @@ const invalidSession = await request("/api/auth/session/refresh", {
 });
 assert.equal(invalidSession.status, 401, "An invalid session must be rejected");
 assert.match(
-  invalidSession.headers.get("set-cookie") ?? "",
+  setCookieHeaders(invalidSession.headers),
   /isp_session=;/,
   "An invalid session cookie must be cleared",
 );
@@ -73,7 +80,7 @@ const logout = await request("/api/auth/logout", { method: "POST" });
 const logoutLocation = assertRedirect(logout, "Local logout");
 assert.equal(logoutLocation.pathname, "/login");
 assert.equal(logoutLocation.searchParams.get("signed_out"), "1");
-assert.match(logout.headers.get("set-cookie") ?? "", /isp_session=;/);
+assert.match(setCookieHeaders(logout.headers), /isp_session=;/);
 assert.match(logout.headers.get("set-cookie") ?? "", /tenvik_org=;/);
 console.log("PASS local logout stays in Tenvik and clears both cookies");
 
