@@ -16,7 +16,7 @@ function mockRouter(initial: Record<string, string> | null = null) {
         for (const word of words.slice(1)) {
           const assignment = word.slice(1);
           const separator = assignment.indexOf("=");
-          if (separator >= 0) row[assignment.slice(0, separator)] = assignment.slice(separator + 1);
+          if (separator >= 0) row![assignment.slice(0, separator)] = assignment.slice(separator + 1);
         }
       } else if (words[0]?.endsWith("/set")) {
         for (const word of words.slice(2)) {
