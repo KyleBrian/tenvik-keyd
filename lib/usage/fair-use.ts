@@ -352,7 +352,7 @@ export function throttleUploadKbpsFromAttributes(
       continue;
     }
     if (item.attribute === "Cisco-AVPair-Attribute-Desc") {
-      const match = /ISP-DOWN-(\\d+)-ISP-UP-(\\d+)/.exec(item.value);
+      const match = /ISP-DOWN-(\d+)-ISP-UP-(\d+)/.exec(item.value);
       if (!match) continue;
       const bps = Number.parseInt(match[2] ?? "", 10);
       if (Number.isFinite(bps) && bps > 0) return Math.floor(bps / 1000);
