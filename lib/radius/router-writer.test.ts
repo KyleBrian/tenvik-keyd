@@ -4,17 +4,37 @@ import test from "node:test";
 import { writeAccount } from "./router-writer";
 import type { RouterOsClient } from "@/lib/network/routeros";
 
-test("writing an active account updates its profile and re-enables it", async () => {
+function mockRouter(initial: Record<string, string> | null = null) {
   const commands: string[][] = [];
+  let row: Record<string, string> | null = initial
+    ? { ".id": "*7", disabled: "no", ...initial }
+    : null;
   const client = {
     command: async (words: string[]) => {
       commands.push(words);
-      if (words[0] === "/ip/hotspot/user/print") {
-        return [{ name: "customer-104", ".id": "*7" }];
+      if (words[0]?.endsWith("/print")) return row ? [{ ...row }] : [];
+      if (words[0]?.endsWith("/add")) {
+        row = { ".id": "*8", disabled: "no" };
+        for (const word of words.slice(1)) {
+          const assignment = word.slice(1);
+          const separator = assignment.indexOf("=");
+          if (separator >= 0) row![assignment.slice(0, separator)] = assignment.slice(separator + 1);
+        }
+      } else if (words[0]?.endsWith("/set")) {
+        for (const word of words.slice(2)) {
+          const assignment = word.slice(1);
+          const separator = assignment.indexOf("=");
+          if (separator >= 0) row![assignment.slice(0, separator)] = assignment.slice(separator + 1);
+        }
       }
       return [];
     },
-  } as unknown as RouterOsClient;
+  };
+  return { client: client as unknown as RouterOsClient, commands };
+}
+
+test("writing an active account updates its profile and verifies the resulting row", async () => {
+  const { client, commands } = mockRouter({ name: "customer-104", profile: "old-profile" });
 
   const result = await writeAccount(client, {
     username: "customer-104",
@@ -34,18 +54,12 @@ test("writing an active account updates its profile and re-enables it", async ()
     "=limit-bytes-total=0",
     "=disabled=no",
   ]);
+  assert.equal(commands.at(-1)?.[0], "/ip/hotspot/user/print");
+  assert.match(result.detail, /verified/);
 });
 
-
-test("creating an account for a suspended subscription writes it disabled", async () => {
-  const commands: string[][] = [];
-  const client = {
-    command: async (words: string[]) => {
-      commands.push(words);
-      if (words[0] === "/ip/hotspot/user/print") return [];
-      return [];
-    },
-  } as unknown as RouterOsClient;
+test("creating an account for a suspended subscription writes it disabled and verifies it", async () => {
+  const { client, commands } = mockRouter();
 
   const result = await writeAccount(client, {
     username: "suspended-105",
@@ -66,18 +80,11 @@ test("creating an account for a suspended subscription writes it disabled", asyn
     "=limit-bytes-total=0",
     "=disabled=yes",
   ]);
+  assert.match(result.detail, /verified/);
 });
 
-
 test("HotSpot local accounts receive cumulative time and hard traffic limits", async () => {
-  const commands: string[][] = [];
-  const client = {
-    command: async (words: string[]) => {
-      commands.push(words);
-      if (words[0] === "/ip/hotspot/user/print") return [];
-      return [];
-    },
-  } as unknown as RouterOsClient;
+  const { client, commands } = mockRouter();
 
   const result = await writeAccount(client, {
     username: "voucher-106",
@@ -101,14 +108,7 @@ test("HotSpot local accounts receive cumulative time and hard traffic limits", a
 });
 
 test("PPPoE accounts are not sent HotSpot-only limits", async () => {
-  const commands: string[][] = [];
-  const client = {
-    command: async (words: string[]) => {
-      commands.push(words);
-      if (words[0] === "/ppp/secret/print") return [];
-      return [];
-    },
-  } as unknown as RouterOsClient;
+  const { client, commands } = mockRouter();
 
   const result = await writeAccount(client, {
     username: "fiber-107",
@@ -127,4 +127,28 @@ test("PPPoE accounts are not sent HotSpot-only limits", async () => {
     "=password=secret",
     "=profile=fiber-20m",
   ]);
+});
+
+test("a successful RouterOS write is not reported as applied when read-back disagrees", async () => {
+  let prints = 0;
+  const client = {
+    command: async (words: string[]) => {
+      if (words[0] === "/ppp/secret/print") {
+        prints++;
+        return prints === 1 ? [] : [{ ".id": "*9", name: "fiber-108", profile: "wrong-profile", disabled: "no" }];
+      }
+      return [];
+    },
+  } as unknown as RouterOsClient;
+
+  const result = await writeAccount(client, {
+    username: "fiber-108",
+    password: "secret",
+    kind: "pppoe",
+    profile: "fiber-20m",
+    rateLimit: null,
+  });
+
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /read-back/);
 });

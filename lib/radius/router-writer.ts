@@ -74,6 +74,32 @@ const PATHS: Record<AccountKind, string> = {
   hotspot: "/ip/hotspot/user",
 };
 
+/** Read back the visible account configuration after a successful write. */
+async function verifyAccount(
+  client: RouterOsClient,
+  account: RouterAccount,
+): Promise<boolean> {
+  const rows = await client.command([`${PATHS[account.kind]}/print`]);
+  const row = rows.find((candidate) => candidate.name === account.username);
+  if (!row?.[".id"]) return false;
+  if (account.profile && row.profile !== account.profile) return false;
+
+  const disabled = ["yes", "true"].includes(String(row.disabled ?? "no").toLowerCase());
+  if (disabled !== (account.enabled === false)) return false;
+
+  if (account.kind === "hotspot" && account.limitBytesTotal !== undefined) {
+    try {
+      if (BigInt(row["limit-bytes-total"] ?? "0") !== account.limitBytesTotal) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 /**
  * Create or update an account on the router.
  *
@@ -113,7 +139,15 @@ export async function writeAccount(
       if (account.enabled === false) words.push("=disabled=yes");
       await client.command(words);
 
-      return { ok: true, detail: "the account was created", reason: null };
+      if (!(await verifyAccount(client, account))) {
+        return {
+          ok: false,
+          detail: "the create command was acknowledged but read-back did not match",
+          reason: "RouterOS did not return the expected account configuration after creation.",
+        };
+      }
+
+      return { ok: true, detail: "the account was created and verified", reason: null };
     }
 
     const words = [`${path}/set`, `=.id=${existing[".id"]}`];
@@ -139,7 +173,15 @@ export async function writeAccount(
     words.push(account.enabled === false ? "=disabled=yes" : "=disabled=no");
     await client.command(words);
 
-    return { ok: true, detail: "the account was updated", reason: null };
+    if (!(await verifyAccount(client, account))) {
+      return {
+        ok: false,
+        detail: "the update command was acknowledged but read-back did not match",
+        reason: "RouterOS did not return the expected account configuration after update.",
+      };
+    }
+
+    return { ok: true, detail: "the account was updated and verified", reason: null };
   } catch (error) {
     return {
       ok: false,

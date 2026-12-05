@@ -483,13 +483,25 @@ async function syncSubscriptionToRouter(
   const kind =
     subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
 
-  const radiusCleanup = await suspendFreeRadiusCredential(tenantId, username);
-  if (!radiusCleanup.ok) {
-    return {
-      ok: false,
-      username,
-      reason: `The selected authority is local RouterOS, but the previous FreeRADIUS credential could not be suspended: ${radiusCleanup.reason}`,
-    };
+  // A brand-new local-auth subscriber has no central credential to
+  // withdraw. Only require FreeRADIUS when the last successfully applied
+  // authority was central RADIUS; this preserves safe authority migration
+  // without making local provisioning depend on unused RADIUS settings.
+  const previousProvision = await withTenant(tenantId, (tx) =>
+    tx.radiusProvision.findUnique({
+      where: { subscriptionId },
+      select: { resolvedAuthAuthority: true },
+    }),
+  );
+  if (previousProvision?.resolvedAuthAuthority === "freeradius") {
+    const radiusCleanup = await suspendFreeRadiusCredential(tenantId, username);
+    if (!radiusCleanup.ok) {
+      return {
+        ok: false,
+        username,
+        reason: `The previous FreeRADIUS credential could not be suspended before switching to local RouterOS: ${radiusCleanup.reason}`,
+      };
+    }
   }
 
   const client = new RouterOsClient({

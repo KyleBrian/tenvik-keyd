@@ -74,6 +74,8 @@ export interface RouterOsOptions {
   port?: number;
   username: string;
   password: string;
+  /** PEM-encoded CA certificate used to authenticate the RouterOS API-SSL peer. */
+  ca?: string;
   timeoutMs?: number;
   /**
    * Speak TLS rather than plain TCP.
@@ -87,11 +89,9 @@ export interface RouterOsOptions {
    * when the operator disables the plain service — cannot be reached any
    * other way.
    *
-   * The certificate on a router is self-signed, so it is not verified
-   * against a public trust store: the connection is encrypted, but the
-   * router's identity is not checked. The RouterOS credentials are
-   * already sent in the clear on the plain service, so this is not a new
-   * exposure — it is the same one, closed.
+   * TLS is accepted only when a CA certificate is configured. This may
+   * be a private CA exported by the operator; Node verifies the certificate
+   * chain and hostname before any RouterOS credentials are sent.
    */
   tls?: boolean;
 }
@@ -360,23 +360,37 @@ export class RouterOsClient {
 
   private connect(): Promise<Socket> {
     return new Promise((resolve, reject) => {
-      const port = this.opts.port ?? 8728;
-      const useTls = usesTls(this.opts);
+      const configuredPort = Number(process.env.ROUTEROS_API_PORT);
+      const port = Number.isInteger(configuredPort) && configuredPort > 0
+        ? configuredPort
+        : (this.opts.port ?? 8728);
+      const useTls =
+        process.env.ROUTEROS_API_TLS === "true" || usesTls({ ...this.opts, port });
+      const ca = this.opts.ca ?? process.env.ROUTEROS_API_CA;
 
-      // The two services are the same protocol. The only difference is
-      // whether the bytes are wrapped in TLS first.
-      //
-      // The api-ssl service presents a certificate the router generated
-      // for itself, so there is nothing to verify it against a public
-      // trust store. The handshake is therefore not verified, and the
-      // connection is encrypted rather than authenticated — which is
-      // what every RouterOS TLS client does, and is strictly better than
-      // the plain service, where the password crosses in the clear.
+      // RouterOS API credentials are sent during login. Never treat
+      // encryption without peer authentication as a secure connection.
+      // TLS therefore requires an explicitly trusted CA, and plaintext
+      // requires a separate, explicit opt-in for isolated legacy networks.
+      if (useTls && !ca) {
+        reject(new RouterOsError(
+          "RouterOS API-SSL is enabled but ROUTEROS_API_CA is not configured; refusing an unauthenticated TLS connection.",
+        ));
+        return;
+      }
+      if (!useTls && process.env.ROUTEROS_API_ALLOW_PLAINTEXT !== "true") {
+        reject(new RouterOsError(
+          "Plaintext RouterOS API is disabled. Configure API-SSL with ROUTEROS_API_CA, or explicitly set ROUTEROS_API_ALLOW_PLAINTEXT=true for an isolated legacy network.",
+        ));
+        return;
+      }
+
       const socket = useTls
         ? tlsConnect({
             host: this.opts.host,
             port,
-            rejectUnauthorized: false,
+            ca,
+            rejectUnauthorized: true,
             servername: this.opts.host,
           })
         : connect({ host: this.opts.host, port });

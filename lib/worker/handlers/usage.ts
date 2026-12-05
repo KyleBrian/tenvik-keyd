@@ -1164,8 +1164,25 @@ async function enforceLocalAuthFairUse(
             }
           }
 
+          // A successful API command is not the applied state. Read the
+          // queue table again and verify every current target before retiring
+          // any previous queue or recording the throttle as applied.
+          const verifiedQueues = await client.listSimpleQueues();
+          const unverified = planned.find((item) => {
+            const queue = verifiedQueues.find((candidate) => candidate.name === item.name);
+            return !queue ||
+              queue.comment !== item.comment ||
+              queue.target !== item.target ||
+              queue["max-limit"] !== maxLimit;
+          });
+          if (unverified) {
+            throw new Error(
+              `RouterOS acknowledged the fair-use queue write but read-back did not match for ${unverified.name}.`,
+            );
+          }
+
           // Do not remove old or stale queues until every current IP target
-          // on this router has been successfully written.
+          // on this router has been successfully written and read back.
           const expectedComments = new Set(planned.map((item) => item.comment));
           for (const queue of managed) {
             if (expectedComments.has(queue.comment ?? "") || !queue.name) continue;
@@ -1180,6 +1197,18 @@ async function enforceLocalAuthFairUse(
             if (!queue.name) continue;
             await client.removeSimpleQueue(queue.name);
             restored++;
+          }
+          const remainingManaged = (await client.listSimpleQueues()).filter((queue) =>
+            isLocalFupQueueForSubscription(
+              queue.comment,
+              ctx.tenantId,
+              subscription.radiusUsername,
+            ),
+          );
+          if (remainingManaged.length > 0) {
+            throw new Error(
+              `RouterOS acknowledged queue removal but ${remainingManaged.length} Tenvik fair-use queue(s) remain.`,
+            );
           }
         }
       } catch (error) {
