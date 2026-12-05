@@ -20,7 +20,7 @@ This file is the engineering handover. Verify live GitHub state before relying o
 
 ## Canonical origin
 
-Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native shells, offline retry links, scheduled worker calls, and release smoke-test configuration. Do not configure or refer to `tenvik.co.ke` as an active domain.
+Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native shells, offline retry links, scheduled worker calls, and release smoke-test configuration. No custom domain is configured.
 
 ## Verified release state
 
