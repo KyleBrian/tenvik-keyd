@@ -31,8 +31,14 @@ export function SessionContinuity() {
           cache: "no-store",
           headers: { "x-tenvik-session-refresh": "1" },
         });
-        // A 204 means there is no live session to renew. A successful JSON
-        // response means the server extended the database row and cookie.
+        // A 204 means there is no Tenvik session on this public page.
+        // A 401 means a formerly-present session expired or was revoked; the
+        // server has cleared its cookie, so reload to let protected layouts
+        // return the user to sign-in instead of leaving stale console UI open.
+        if (response.status === 401) {
+          window.location.reload();
+          return;
+        }
         if (response.ok) lastRenewedAt = Date.now();
       } catch {
         // Network interruptions are retried on a later focus/visibility event.
