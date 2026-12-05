@@ -240,7 +240,7 @@ else
   bad "sign-out did not clear both app cookies"
 fi
 
-code=$(status_of -X POST "http://localhost:$GOOD/api/auth/session/refresh")
+code=$(status_of -H "Origin: http://localhost:$GOOD" -H "Sec-Fetch-Site: same-origin" -X POST "http://localhost:$GOOD/api/auth/session/refresh")
 if [ "$code" = "204" ]; then
   ok "session renewal is a quiet no-op when no Tenvik session exists"
 else
