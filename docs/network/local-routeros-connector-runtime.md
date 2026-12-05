@@ -1,7 +1,7 @@
 # Private RouterOS Connector — Runtime API Contract
 
 **Protocol:** 1  
-**Status:** Heartbeat and read-only polling endpoints implemented; result submission and local runner are not yet enabled.
+**Status:** Heartbeat, read-only polling and fenced result submission are implemented; the local runner is not yet enabled.
 
 ## Authentication
 
@@ -47,8 +47,16 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 - Expired leases are returned to pending only while attempts remain and the operation itself has not expired.
 - Exhausted or expired operations are marked failed.
 - Every new claim increments `fencingGeneration`; a later result endpoint must verify operation, connector, lease ID, lease-token hash, generation and lease expiry before accepting a result.
-- This increment does not yet include result submission, so no connector should execute or acknowledge work based solely on this endpoint until the result path and local runner are delivered.
+- A result is accepted only once while the matching lease is still active. The operation ID, connector ID, tenant, operation type, lease ID, lease-token hash, fencing generation, operation expiry and connector revocation state must all match.
+- The server strips the lease token before storing the result. Duplicate submissions and stale generations receive a conflict response.
+- Result payloads are limited to 32 KiB. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
+
+## Result submission
+
+`POST /api/network/connectors/operations/{operationId}/result`
+
+The connector sends the strict protocol-v1 result envelope with the same lease token, lease ID and fencing generation it received from polling. The response body is size-limited and validated against the closed result schema. Successful results mark the operation `succeeded`; typed connector failures mark it `failed`. The raw lease token is removed before persistence. A repeated, expired, revoked or superseded lease is rejected with `409`.
 
 ## Current safety boundary
 
-These endpoints do not execute RouterOS commands. They do not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. No Windows service/package or local credential store is included in this increment.
+These endpoints do not execute RouterOS commands themselves. They do not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows service/package, local credential store and read-only RouterOS execution loop remain outstanding.
