@@ -84,7 +84,7 @@ test("builds a local RouterOS redirect page that forwards CHAP and router identi
   assert.match(html, /name="chap-challenge" value="\$\(chap-challenge-esc\)"/);
   assert.match(html, /name="link-login" value="\$\(link-login-only-esc\)"/);
   assert.match(html, /name="routerId" value="router-id"/);
-  assert.match(html, /action="https:\/\/tenvik\.co\.ke\/hotspot\/demo"/);
+  assert.match(html, /action="https:\/\/tenvik-keyd\.vercel\.app\/hotspot\/demo"/);
 });
 
 test("rejects non-HTTPS router portal targets", () => {
