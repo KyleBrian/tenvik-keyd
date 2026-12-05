@@ -46,7 +46,7 @@ Proposed `NetworkConnector` fields:
 - token expiry, last-seen timestamp, last version, last error, revoked timestamp
 - created/updated timestamps
 
-Token authentication follows the existing collector pattern only for the pre-tenant hash lookup. After lookup, every operation is tenant-scoped. Document the pre-tenant lookup exception in the RLS verifier; do not weaken tenant RLS globally.
+Token authentication must use the existing `withToken()` transaction context and the `app.token_hash` setting. The management connector table must have FORCE RLS with a narrowly scoped policy that permits either the presented token hash during pre-tenant authentication or the matching tenant after authentication. Do NOT copy the discovery collector's NO FORCE exception: that exception leaves the table owner outside policy enforcement. Add an explicit `app.token_hash` context assertion to the RLS verifier for this table.
 
 Enrollment returns a high-entropy token once. Store only its hash. Support explicit revocation and rotation; a revoked or expired token cannot heartbeat, poll, lease or submit results. Do not reuse a discovery collector token or silently upgrade its permissions.
 
@@ -106,7 +106,7 @@ Distinguish at least: connector offline, revoked/expired, router unreachable, Ro
 
 - Both new tables carry `tenant_id` and tenant foreign keys.
 - Enable and FORCE RLS with the standard tenant policy for tenant-scoped reads/writes.
-- If connector token lookup must happen before tenant context, make the narrow pre-tenant lookup exception explicit, matching the documented pattern for `site_collectors`; the token-hash lookup must return only the connector identity required to establish tenant context.
+- Connector token lookup happens before tenant context, but the new connector table remains FORCE RLS. Use `withToken()` and a policy that exposes only the row whose token hash is in `app.token_hash`; after authentication, tenant-scoped access uses `app.tenant_id`. Add the table to the RLS verifier's token-context checks. Do not copy the `site_collectors` NO FORCE exception.
 - Add tables to the RLS verification expectations and relevant backup/restore handling.
 - Grant only the required application-role privileges.
 - Add unique constraints and indexes for token hash, tenant/status, connector/status/available time, lease expiry and router binding.
