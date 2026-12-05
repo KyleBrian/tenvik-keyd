@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import { auth0 } from "@/lib/auth0";
 import {
   validNativeState,
   validPkceChallenge,
@@ -15,12 +16,14 @@ export async function GET(req: Request) {
   const challenge = url.searchParams.get("challenge") ?? "";
   const state = url.searchParams.get("state") ?? "";
   const screenHint = url.searchParams.get("screen_hint");
+  const prompt = url.searchParams.get("prompt");
 
   if (
     (platform !== "desktop" && platform !== "android") ||
     !validPkceChallenge(challenge) ||
     !validNativeState(state) ||
-    (screenHint !== null && screenHint !== "signup")
+    (screenHint !== null && screenHint !== "signup") ||
+    (prompt !== null && prompt !== "login")
   ) {
     return NextResponse.json({ error: "invalid_native_login_request" }, { status: 400 });
   }
@@ -34,11 +37,20 @@ export async function GET(req: Request) {
 
   const bridgeReturnTo = new URL("/api/auth/bridge", url);
   bridgeReturnTo.searchParams.set("native_intent", nonce);
-  const loginUrl = new URL("/auth/login", url);
-  loginUrl.searchParams.set("returnTo", `${bridgeReturnTo.pathname}${bridgeReturnTo.search}`);
-  if (screenHint === "signup") loginUrl.searchParams.set("screen_hint", "signup");
+  const authorizationParameters: Record<string, string | number> = {};
+  if (screenHint === "signup") authorizationParameters.screen_hint = "signup";
+  if (prompt === "login") {
+    authorizationParameters.prompt = "login";
+    authorizationParameters.max_age = 0;
+  }
 
-  const response = NextResponse.redirect(loginUrl, 303);
+  const response = await auth0.startInteractiveLogin(
+    {
+      returnTo: `${bridgeReturnTo.pathname}${bridgeReturnTo.search}`,
+      authorizationParameters,
+    },
+    req,
+  );
   response.cookies.set(INTENT_COOKIE, intent, {
     httpOnly: true,
     secure: url.protocol === "https:",
