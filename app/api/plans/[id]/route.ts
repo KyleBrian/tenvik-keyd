@@ -91,6 +91,7 @@ export async function POST(
   }
 
   const downloadKbps = Number(text("downloadKbps"));
+  const uploadKbps = Number(text("uploadKbps"));
   if (!Number.isFinite(downloadKbps) || downloadKbps <= 0) {
     return json(
       { error: "The download speed has to be a number of kilobits per second." },
@@ -104,7 +105,6 @@ export async function POST(
     );
   }
 
-  const uploadKbps = Number(text("uploadKbps"));
   const dataCapGb = Number(text("dataCapGb"));
   const dataCapBytes =
     Number.isFinite(dataCapGb) && dataCapGb > 0
