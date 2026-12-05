@@ -19,7 +19,10 @@ export function accountingSourceForSubscription(input: {
   onlineTimeLimitSeconds: number;
   radiusAvailable: boolean;
   assignedNasDeviceId: string | null;
+  /** Last successfully provisioned source; it outranks today's configuration. */
+  resolvedAccountingSource?: "radius" | "routeros" | null;
 }): "radius" | "routeros" {
+  if (input.resolvedAccountingSource) return input.resolvedAccountingSource;
   if (input.requestedAuthority === "freeradius") return "radius";
   if (input.requestedAuthority === "router_local") return "routeros";
   if (input.accessType === "hotspot" &&

@@ -10,6 +10,8 @@ Each subscription stores `authAuthority`:
 
 The authority is resolved for every provisioning and suspension operation. Merely assigning a NAS no longer changes a subscriber's authentication authority. When moving to FreeRADIUS, Tenvik removes a stale local RouterOS account first because RouterOS checks local users before RADIUS. When moving to local RouterOS, Tenvik suspends the previous FreeRADIUS password row before writing the local account. If either side cannot be reconciled, provisioning reports failure instead of claiming that the authority switch completed.
 
+The requested `authAuthority` is not the same as the authority currently applied to the network. After a successful provisioning operation, Tenvik records the resolved authority and accounting source on the provisioning state. Usage ingestion and fair-use enforcement prefer that last successfully applied source. A failed reprovision leaves the previous source, NAS and applied profile intact; it must not silently switch accounting because a deployment-wide RADIUS URL was added, removed or became temporarily unavailable. Existing provisioning rows without a recorded source are legacy/unverified and continue through the compatibility resolver until explicitly reconciled.
+
 ## NAS selection
 
 1. An explicit `nasDeviceId` is authoritative and must identify an active NAS owned by the tenant.

@@ -1677,6 +1677,11 @@ model RadiusProvision {
   tenantId       String @map("tenant_id") @db.Uuid
   subscriptionId String @map("subscription_id") @db.Uuid
 
+  // The requested authAuthority is policy; these fields record the last
+  // successfully applied network authority and its authoritative counters.
+  resolvedAuthAuthority String? @map("resolved_auth_authority")
+  accountingSource      String? @map("accounting_source")
+
   // The projected attribute list, as sent to the NAS.
   attributes Json
   appliedAt  DateTime? @map("applied_at")

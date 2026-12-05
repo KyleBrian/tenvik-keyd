@@ -38,6 +38,10 @@ export function SubscriberEditForm({
   subscription: {
     radiusUsername: string;
     authAuthority: string;
+    resolvedAuthAuthority: string | null;
+    accountingSource: string | null;
+    provisionState: string | null;
+    provisionAppliedAt: Date | null;
     siteId: string | null;
     connectionType: string | null;
   };
@@ -217,6 +221,29 @@ export function SubscriberEditForm({
         defaultValue={subscription.radiusUsername}
         hint="What they dial in with. Changing it means re-provisioning the account."
       />
+
+      <div className="rounded-md border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-400">
+        <div>
+          Last applied authority: <span className="text-zinc-200">{subscription.resolvedAuthAuthority === "freeradius"
+            ? "Central FreeRADIUS"
+            : subscription.resolvedAuthAuthority === "router_local"
+              ? "Local MikroTik"
+              : "Not yet verified"}</span>
+        </div>
+        <div>
+          Accounting source: <span className="text-zinc-200">{subscription.accountingSource === "radius"
+            ? "FreeRADIUS accounting"
+            : subscription.accountingSource === "routeros"
+              ? "RouterOS session counters"
+              : "Not yet recorded"}</span>
+          {subscription.provisionAppliedAt ? ` · ${new Date(subscription.provisionAppliedAt).toLocaleString()}` : ""}
+        </div>
+        {subscription.provisionState === "failed" && (
+          <p className="mt-1 text-amber-400">
+            Latest provisioning attempt failed. The previous applied authority remains in effect.
+          </p>
+        )}
+      </div>
 
       <Select
         label="Authentication authority"

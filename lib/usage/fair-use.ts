@@ -418,6 +418,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         fairUseEnforcementState: {
           select: { attributes: true, appliedAt: true, state: true, lastError: true },
         },
+        radiusProvision: { select: { accountingSource: true } },
       },
     });
 
@@ -446,6 +447,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
         radiusAvailable,
         assignedNasDeviceId: subscription.nasDeviceId,
+        resolvedAccountingSource: subscription.radiusProvision?.accountingSource === "radius" || subscription.radiusProvision?.accountingSource === "routeros"
+          ? subscription.radiusProvision.accountingSource
+          : null,
       });
     const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
     const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
@@ -540,6 +544,10 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const measurement = measurementByUsername.get(subscription.radiusUsername);
       const latestSampleAt = measurement?.latestSampleAt ?? null;
       const accountingSource = sourceFor(subscription);
+      const persistedSource = subscription.radiusProvision?.accountingSource === "radius" || subscription.radiusProvision?.accountingSource === "routeros"
+        ? subscription.radiusProvision.accountingSource
+        : null;
+      const sourceKnown = Boolean(persistedSource) || sourceResolutionAvailable;
       const hasLiveSession = accountingSource === "radius"
         ? Boolean(measurement?.hasLiveSession)
         : localLiveUsernames.has(subscription.radiusUsername);
@@ -550,7 +558,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
-      const measurementFresh = sourceResolutionAvailable &&
+      const measurementFresh = sourceKnown &&
         (accountingSource !== "radius" || radiusAvailable) &&
         isUsageMeasurementFresh({
         hasLiveSession,
