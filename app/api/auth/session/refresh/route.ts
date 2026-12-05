@@ -36,20 +36,22 @@ export async function POST(request: Request) {
 
   const session = await getSession();
   if (!session) {
-    const response = new NextResponse(null, {
-      status: 204,
-      headers: { "cache-control": "no-store" },
-    });
+    const response = NextResponse.json(
+      { authenticated: false },
+      { status: 401, headers: { "cache-control": "no-store" } },
+    );
     response.cookies.delete(SESSION_COOKIE_NAME);
     return response;
   }
 
   const expiresAt = await renewSession(session.sessionId, token);
   if (!expiresAt) {
-    return new NextResponse(null, {
-      status: 204,
-      headers: { "cache-control": "no-store" },
-    });
+    const response = NextResponse.json(
+      { authenticated: false },
+      { status: 401, headers: { "cache-control": "no-store" } },
+    );
+    response.cookies.delete(SESSION_COOKIE_NAME);
+    return response;
   }
 
   const response = NextResponse.json(
