@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; signed_out?: string }>;
 }) {
   const params = await searchParams;
   const next = safeReturnTo(params.next);
@@ -28,6 +28,15 @@ export default async function LoginPage({
             Use your Tenvik account to manage subscribers, billing and network
             operations. One account across every organisation you operate.
           </p>
+
+          {params.signed_out === "1" ? (
+            <p
+              role="status"
+              className="mt-6 rounded-xl border border-site-hair bg-site-panel px-4 py-3 text-[14px] text-site-ink"
+            >
+              You have been signed out of Tenvik.
+            </p>
+          ) : null}
 
           <div className="mt-8 rounded-2xl border border-site-hair bg-site-panel p-5 shadow-site sm:p-7">
             <OperatorSignIn error={params.error} next={next} />
