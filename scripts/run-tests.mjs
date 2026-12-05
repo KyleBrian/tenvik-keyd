@@ -51,3 +51,11 @@ if (desktopTests.length > 0) {
 if (scriptTests.length > 0) {
   run(process.execPath, ["--test", ...scriptTests], "script tests");
 }
+
+if (process.env.GITHUB_HEAD_REF?.startsWith("release/")) {
+  run(
+    process.execPath,
+    ["scripts/smoke-test-production.mjs"],
+    "read-only production smoke tests",
+  );
+}
