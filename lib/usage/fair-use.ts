@@ -86,6 +86,7 @@ export type FupState =
 export interface ThrottleRecord {
   subscriptionId: string;
   username: string;
+  accountingSource: "radius" | "routeros" | "unknown";
   customerName: string;
   accountNumber: string;
   planName: string;
@@ -652,6 +653,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       rows.push({
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
+        accountingSource: sourceResolutionAvailable ? accountingSource : "unknown",
         customerName: subscription.customer.fullName,
         accountNumber: subscription.customer.accountNumber,
         planId: plan.id,
