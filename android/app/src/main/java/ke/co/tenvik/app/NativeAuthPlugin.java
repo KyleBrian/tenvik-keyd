@@ -52,6 +52,7 @@ public class NativeAuthPlugin extends Plugin {
     @PluginMethod
     public void startLogin(PluginCall call) {
         try {
+            boolean selectAccount = call.getBoolean("selectAccount", false);
             String verifier = randomToken(32);
             String challenge = base64Url(
                 MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII))
@@ -64,8 +65,14 @@ public class NativeAuthPlugin extends Plugin {
                 .buildUpon()
                 .appendQueryParameter("platform", "android")
                 .appendQueryParameter("challenge", challenge)
-                .appendQueryParameter("state", state)
-                .build();
+                .appendQueryParameter("state", state);
+            if (selectAccount) {
+                login = login.buildUpon()
+                    .appendQueryParameter("prompt", "login")
+                    .build();
+            } else {
+                login = login.build();
+            }
 
             new CustomTabsIntent.Builder().build().launchUrl(getActivity(), login);
             call.resolve();
