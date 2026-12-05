@@ -6,13 +6,15 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 declare global {
   interface Window {
     tenvikDesktop?: {
-      startNativeLogin: (mode?: "login" | "signup") => void;
+      startNativeLogin: (mode?: "login" | "signup", selectAccount?: boolean) => void;
       onNativeLoginError: (callback: (message: string) => void) => () => void;
     };
   }
 }
 
-const NativeAuth = registerPlugin<{ startLogin: () => Promise<void> }>("NativeAuth");
+const NativeAuth = registerPlugin<{
+  startLogin: (options?: { selectAccount?: boolean }) => Promise<void>;
+}>("NativeAuth");
 
 /**
  * Visible only inside installed native clients. Auth0 always opens in the
@@ -40,9 +42,9 @@ export function NativeAppSignIn({ mode = "login" }: { mode?: "login" | "signup" 
     setError(null);
     try {
       if (platform === "desktop") {
-        window.tenvikDesktop?.startNativeLogin(mode);
+        window.tenvikDesktop?.startNativeLogin(mode, forceAccountSelection);
       } else {
-        await NativeAuth.startLogin();
+        await NativeAuth.startLogin({ selectAccount: forceAccountSelection });
       }
     } catch {
       setError("Secure app sign-in could not be started. Please try again.");
@@ -62,6 +64,15 @@ export function NativeAppSignIn({ mode = "login" }: { mode?: "login" | "signup" 
             ? "Continue securely in Tenvik desktop"
             : "Continue securely in Tenvik app"}
       </button>
+      {selectAccount && mode === "login" ? (
+        <button
+          type="button"
+          onClick={() => void startLogin(true)}
+          className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-transparent px-4 text-sm font-medium text-site-muted transition-colors duration-150 hover:bg-site-panel/70 hover:text-site-ink [@media(pointer:coarse)]:min-h-control-touch"
+        >
+          Use a different account
+        </button>
+      ) : null}
       {error ? (
         <p role="alert" className="text-center text-xs text-site-copper">
           {error}
