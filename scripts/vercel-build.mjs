@@ -60,6 +60,11 @@ function run(command, args, label) {
 if (isProduction) {
   run("node", ["scripts/apply-migrations.mjs"], "Applying the migrations");
   run("node", ["scripts/apply-migrations.mjs", "--status"], "The migration ledger");
+  // The migration runner may use POSTGRES_URL_NON_POOLING while the app's
+  // Prisma client uses POSTGRES_PRISMA_URL. Check the runtime connection too:
+  // a successful migration against one URL must not ship code against another
+  // database whose schema is still behind (for example, missing nas_device_id).
+  run("node", ["scripts/check-schema.mjs"], "Verifying the runtime database schema");
 } else {
   console.log(
     `\nA ${environment} build. The migrations are not applied from a build — only from a production one.`,
