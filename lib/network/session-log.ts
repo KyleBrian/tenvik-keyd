@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
-import { resolveRadiusTarget } from "@/lib/radius/database";
-import { radiusUsernameFor } from "@/lib/radius/username";
+import { isSharedRadiusDatabase, radiusUsernameFor } from "@/lib/radius/username";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
 
 /**
@@ -513,18 +512,26 @@ export async function collectRouterSessions(params: {
     ...normaliseRouterOsSessions(hotspotRows, "hotspot"),
   ];
 
-  const [subscriptions, radiusTarget] = await Promise.all([
+  const [subscriptions, tenant] = await Promise.all([
     withTenant(params.tenantId, (tx) =>
       tx.subscription.findMany({
         select: { id: true, radiusUsername: true },
       }),
     ),
-    resolveRadiusTarget(params.tenantId),
+    // Session collection needs only to know whether the tenant owns a
+    // private RADIUS database. Do not decrypt/connect to RADIUS here: a
+    // RouterOS-local usage poll must remain independent of that service.
+    withTenant(params.tenantId, (tx) =>
+      tx.tenant.findUnique({
+        where: { id: params.tenantId },
+        select: { radiusDatabaseUrl: true },
+      }),
+    ),
   ]);
   const subscriberIds = sessionSubscriberIdMap(
     params.tenantId,
     subscriptions,
-    radiusTarget.shared,
+    isSharedRadiusDatabase(tenant?.radiusDatabaseUrl ?? null),
   );
 
   const result = await recordSessions(params.tenantId, sessions, {
