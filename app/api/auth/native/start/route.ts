@@ -14,11 +14,13 @@ export async function GET(req: Request) {
   const platform = url.searchParams.get("platform");
   const challenge = url.searchParams.get("challenge") ?? "";
   const state = url.searchParams.get("state") ?? "";
+  const screenHint = url.searchParams.get("screen_hint");
 
   if (
     (platform !== "desktop" && platform !== "android") ||
     !validPkceChallenge(challenge) ||
-    !validNativeState(state)
+    !validNativeState(state) ||
+    (screenHint !== null && screenHint !== "signup")
   ) {
     return NextResponse.json({ error: "invalid_native_login_request" }, { status: 400 });
   }
@@ -34,6 +36,7 @@ export async function GET(req: Request) {
   bridgeReturnTo.searchParams.set("native_intent", nonce);
   const loginUrl = new URL("/auth/login", url);
   loginUrl.searchParams.set("returnTo", `${bridgeReturnTo.pathname}${bridgeReturnTo.search}`);
+  if (screenHint === "signup") loginUrl.searchParams.set("screen_hint", "signup");
 
   const response = NextResponse.redirect(loginUrl, 303);
   response.cookies.set(INTENT_COOKIE, intent, {
