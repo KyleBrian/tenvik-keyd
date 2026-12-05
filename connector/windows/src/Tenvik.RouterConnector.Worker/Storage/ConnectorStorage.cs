@@ -57,6 +57,37 @@ public sealed class ConnectorStorage : IConnectorStorage
         return settings;
     }
 
+    public string? LoadCloudConnectorSecret()
+    {
+        var secrets = OpenSecrets();
+        string path = Path.Combine(_rootPath, "secrets", "cloud-connector.dpapi.json");
+        return File.Exists(path) ? secrets.LoadCloudConnectorSecret() : null;
+    }
+
+    /// <summary>
+    /// Stores the administrator-supplied management token during explicit enrollment.
+    /// The elevated process can provision only this first cloud credential; it cannot
+    /// overwrite an existing identity or access router credentials.
+    /// </summary>
+    public void ProvisionCloudConnectorSecret(string token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^tnv_conn_[A-Za-z0-9_-]{43}$"))
+            throw new ArgumentException("The supplied connector token has an invalid format.", nameof(token));
+
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        string path = Path.Combine(secretDirectory, "cloud-connector.dpapi.json");
+        if (File.Exists(path))
+            throw new IOException("A cloud connector identity already exists. Re-enrollment requires explicit credential recovery.");
+
+        WriteAtomic(path, _protector.Protect(token));
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(path);
+        StoragePermissions.VerifyFile(path, _serviceSid);
+    }
+
     /// <summary>
     /// Creates the first settings file during elevated installation. This is
     /// deliberately one-time; normal updates require the registered service SID.

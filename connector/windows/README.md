@@ -1,6 +1,6 @@
 # Tenvik RouterOS Connector — Windows Service
 
-This project contains the Windows Service host, protected local storage, and the first PowerShell installation package for the private outbound-only connector.
+This project contains the Windows Service host, protected local storage, administrator-initiated cloud enrollment, and authenticated outbound heartbeat.
 
 ## Install
 
@@ -10,7 +10,7 @@ Extract the Windows x64 installer artifact. Open PowerShell as Administrator in 
 .\install.ps1
 ```
 
-For an existing verified installation, use `upgrade.ps1 -PackagePath .\payload`. The installer stops the service, replaces only application binaries, preserves ProgramData, validates the registered executable and account, then starts the service.
+For an existing verified installation, use `upgrade.ps1 -PackagePath .\payload`. The current repository exposes connector creation through the authenticated `POST /api/network/connectors` management API; a dedicated frontend screen is not yet present. An administrator with `manageNetwork` permission creates the connector with its name and bound router IDs, then copies the returned management bearer token (shown once). Run the packaged `enroll.ps1` from elevated PowerShell. The token is read without echo, is never accepted as a command-line argument, and is stored using DPAPI. Restarting the service starts authenticated heartbeats.
 
 To remove the service and application binaries while retaining settings and secrets:
 
@@ -24,19 +24,19 @@ The default root is:
 
 `%ProgramData%\Tenvik\RouterConnector\`
 
-- `settings.json` — versioned non-secret settings.
-- `secrets\cloud-connector.dpapi.json` — independently encrypted cloud connector identity.
+- `settings.json` — versioned non-secret settings, including the HTTPS cloud base URL and heartbeat interval.
+- `secrets\cloud-connector.dpapi.json` — independently encrypted cloud connector bearer token.
 - `secrets\router-credentials.dpapi.json` — independently encrypted RouterOS credentials.
 
 DPAPI uses LocalMachine scope. The protected DACL grants full control only to the service SID, SYSTEM, and local Administrators. The service runs as NT AUTHORITY\LocalService with its unrestricted service SID enabled. Runtime checks fail closed if the service identity, ACL, settings, or secret envelopes are invalid.
 
-Initial settings are provisioned by an elevated, one-time command after the service is registered. The command does not accept or log secrets and verifies rather than overwrites existing settings during upgrades.
+The administrator enrollment command is explicit and one-time. It refuses to overwrite an existing cloud identity. To replace a revoked or compromised identity, revoke it in Tenvik and follow a separately documented credential recovery procedure; deleting secret files manually is not supported.
 
-Uninstall preserves protected data. Protected-data purge is intentionally unsupported by this installer. A machine reimage or loss of DPAPI machine keys can make secrets unrecoverable; re-enrollment or credential replacement is then required.
+## Cloud communication
 
-## Phase boundary
+The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` using the stored bearer token. Successful heartbeats update the connector's online status. Unauthorized credentials stop heartbeat attempts and require administrator action. Temporary network and server failures use bounded exponential backoff.
 
-The installer does not enroll with Tenvik cloud, make HTTP requests, contact routers, open RouterOS sockets, execute RouterOS commands, or change router configuration. It creates no production database objects.
+This phase does not poll queued operations, contact routers, open RouterOS sockets, execute RouterOS commands, or change router configuration. No production database migration is introduced.
 
 ## Build and test
 
