@@ -47,7 +47,6 @@ test("explicit authority overrides automatic selection", () => {
   }), "radius");
 });
 
-
 test("the last successfully provisioned source survives global RADIUS availability changes", () => {
   assert.equal(accountingSourceForSubscription({
     ...base,
