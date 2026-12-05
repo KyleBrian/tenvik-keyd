@@ -20,12 +20,28 @@ def androidKeyPassword = providers.gradleProperty('androidKeyPassword').orElse(p
 def hasAndroidSigningConfig = [androidKeystorePath, androidKeystorePassword, androidKeyAlias, androidKeyPassword].every { it }
 def androidVersionCode = providers.environmentVariable('ANDROID_VERSION_CODE').map { Integer.parseInt(it) }.getOrElse(1)
 def androidVersionName = providers.environmentVariable('ANDROID_VERSION_NAME').getOrElse('1.0')
+def tenvikAppUrl = providers.environmentVariable('TENVIK_APP_URL').getOrElse('https://tenvik-keyd.vercel.app')
+while (tenvikAppUrl.endsWith('/')) {
+    tenvikAppUrl = tenvikAppUrl.substring(0, tenvikAppUrl.length() - 1)
+}
+def parsedTenvikAppUrl = new java.net.URI(tenvikAppUrl)
+def tenvikAppUrlPath = parsedTenvikAppUrl.path ?: ''
+if (parsedTenvikAppUrl.host == null ||
+    (parsedTenvikAppUrl.scheme != 'https' &&
+        !(parsedTenvikAppUrl.scheme == 'http' && parsedTenvikAppUrl.host in ['localhost', '127.0.0.1'])) ||
+    !(tenvikAppUrlPath in ['', '/'])) {
+    throw new GradleException('TENVIK_APP_URL must be an HTTPS origin outside localhost.')
+}
 
 android {
     namespace = "ke.co.tenvik.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "ke.co.tenvik.app"
+        buildConfigField "String", "TENVIK_APP_URL", '"' + tenvikAppUrl + '"'
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode androidVersionCode
         versionName androidVersionName

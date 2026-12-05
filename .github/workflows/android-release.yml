@@ -9,7 +9,7 @@ on:
         type: string
 
   pull_request:
-    branches: [main]
+    branches: [main, fix/canonical-origin-and-android-update-safety]
     paths:
       - "app/**"
       - "components/**"
@@ -81,6 +81,60 @@ jobs:
           packages: platforms;android-36 platform-tools build-tools;36.0.0
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify published Android release compatibility baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASELINE_DIR="$RUNNER_TEMP/android-published-baselines"
+          mkdir -p "$BASELINE_DIR"
+          gh release download android-v1.0.5 --repo "$GITHUB_REPOSITORY" --pattern "Tenvik-Android-v1.0.5.apk" --dir "$BASELINE_DIR"
+          gh release download android-v1.0.7 --repo "$GITHUB_REPOSITORY" --pattern "Tenvik-Android-v1.0.7.apk" --dir "$BASELINE_DIR"
+
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APK_105="$BASELINE_DIR/Tenvik-Android-v1.0.5.apk"
+          APK_107="$BASELINE_DIR/Tenvik-Android-v1.0.7.apk"
+          fingerprint() {
+            "$APKSIGNER" verify --print-certs "$1" |
+              awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }'
+          }
+          package_name() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1
+          }
+          version_code() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1
+          }
+
+          FINGERPRINT_105="$(fingerprint "$APK_105")"
+          FINGERPRINT_107="$(fingerprint "$APK_107")"
+          PACKAGE_105="$(package_name "$APK_105")"
+          PACKAGE_107="$(package_name "$APK_107")"
+          VERSION_105="$(version_code "$APK_105")"
+          VERSION_107="$(version_code "$APK_107")"
+
+          if [[ -z "$FINGERPRINT_105" || "$FINGERPRINT_105" != "$FINGERPRINT_107" ]]; then
+            echo "Published Android v1.0.5 and v1.0.7 signing certificates do not match." >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_105" != "ke.co.tenvik.app" || "$PACKAGE_107" != "$PACKAGE_105" ]]; then
+            echo "Published Android package IDs do not match." >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_105" =~ ^[0-9]+$ || ! "$VERSION_107" =~ ^[0-9]+$ || "$VERSION_107" -le "$VERSION_105" ]]; then
+            echo "Published Android version codes are not monotonically increasing." >&2
+            exit 1
+          fi
+
+          echo "Published Android baseline is update-compatible."
+          echo "Application ID: $PACKAGE_107"
+          echo "Version code: $VERSION_105 -> $VERSION_107"
+          echo "Signing certificate SHA-256: $FINGERPRINT_107"
 
       - name: Create an ephemeral CI signing key
         shell: bash
@@ -285,6 +339,75 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
           jarsigner -verify -verbose -certs android/app/build/outputs/bundle/release/app-release.aab
 
+      - name: Verify signing identity continuity with published Android releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASELINE_DIR="$RUNNER_TEMP/android-baselines"
+          mkdir -p "$BASELINE_DIR"
+          gh release download android-v1.0.5 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Tenvik-Android-v1.0.5.apk" \
+            --dir "$BASELINE_DIR"
+          gh release download android-v1.0.7 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "Tenvik-Android-v1.0.7.apk" \
+            --dir "$BASELINE_DIR"
+
+          BASELINE_105="$BASELINE_DIR/Tenvik-Android-v1.0.5.apk"
+          BASELINE_107="$BASELINE_DIR/Tenvik-Android-v1.0.7.apk"
+          CURRENT_APK="android/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+
+          fingerprint() {
+            "$APKSIGNER" verify --print-certs "$1" |
+              awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }'
+          }
+          package_name() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1
+          }
+          version_code() {
+            "$AAPT" dump badging "$1" |
+              sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p" | head -n 1
+          }
+
+          FINGERPRINT_105="$(fingerprint "$BASELINE_105")"
+          FINGERPRINT_107="$(fingerprint "$BASELINE_107")"
+          CURRENT_FINGERPRINT="$(fingerprint "$CURRENT_APK")"
+          if [[ -z "$FINGERPRINT_105" || -z "$FINGERPRINT_107" || -z "$CURRENT_FINGERPRINT" ]]; then
+            echo "Could not read all published and candidate Android signing certificate fingerprints." >&2
+            exit 1
+          fi
+          if [[ "$FINGERPRINT_105" != "$FINGERPRINT_107" || "$FINGERPRINT_107" != "$CURRENT_FINGERPRINT" ]]; then
+            echo "Android signing identity differs across published v1.0.5, v1.0.7 and the candidate. Refusing to publish an update that could require uninstalling an existing installation." >&2
+            exit 1
+          fi
+
+          PACKAGE_105="$(package_name "$BASELINE_105")"
+          PACKAGE_107="$(package_name "$BASELINE_107")"
+          CURRENT_PACKAGE="$(package_name "$CURRENT_APK")"
+          if [[ "$PACKAGE_105" != "ke.co.tenvik.app" || "$PACKAGE_107" != "$PACKAGE_105" || "$CURRENT_PACKAGE" != "$PACKAGE_107" ]]; then
+            echo "Android applicationId differs across the published baseline and candidate. Refusing to publish." >&2
+            exit 1
+          fi
+
+          VERSION_107="$(version_code "$BASELINE_107")"
+          CURRENT_VERSION_CODE="$(version_code "$CURRENT_APK")"
+          if [[ ! "$VERSION_107" =~ ^[0-9]+$ || ! "$CURRENT_VERSION_CODE" =~ ^[0-9]+$ || "$CURRENT_VERSION_CODE" -le "$VERSION_107" ]]; then
+            echo "The new Android versionCode must be greater than the published v1.0.7 versionCode." >&2
+            exit 1
+          fi
+
+          echo "Android update compatibility verified against v1.0.5 and v1.0.7."
+          echo "Application ID: $CURRENT_PACKAGE"
+          echo "Version code: $VERSION_107 -> $CURRENT_VERSION_CODE"
+          echo "Signing certificate SHA-256: $CURRENT_FINGERPRINT"
+
       - name: Prepare clearly named release assets
         shell: bash
         run: |
@@ -316,9 +439,12 @@ jobs:
           ## Install on Android
 
           1. Download the APK asset below on your Android device.
-          2. Open the downloaded APK.
-          3. If Android asks, allow your browser or file manager to install unknown apps.
-          4. Continue with the Android installation prompt.
+          2. Open the downloaded APK and choose Update/Install over the existing Tenvik app.
+          3. Do not uninstall Tenvik or clear its app storage before updating.
+          4. If Android asks, allow your browser or file manager to install unknown apps.
+          5. Continue with the Android installation prompt.
+
+          This release is checked against the published v1.0.5 and v1.0.7 application IDs and signing certificates, and the v1.0.7 version code before publication. An in-place Android update preserves the installed app's private data when those compatibility checks pass. Your ISP records remain in Tenvik's hosted database; this release does not reset or migrate that database.
 
           Only install APKs published in this repository's official Releases.
 

@@ -294,7 +294,7 @@ Copy `.env.example` to `.env` and fill it in. The core runtime values are:
 | `AUTH0_DOMAIN` | your Auth0 tenant domain, without a protocol prefix |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | the credentials of the Auth0 Regular Web Application |
 | `AUTH0_SECRET` | a separate 32-byte hex secret used to encrypt Auth0 session cookies |
-| `APP_BASE_URL` | the canonical public origin; production uses `https://tenvik.co.ke`. Keep it aligned with the Auth0 application settings |
+| `APP_BASE_URL` | the canonical public origin; production uses `https://tenvik-keyd.vercel.app`. Keep it aligned with the Auth0 application settings |
 | `RESEND_API_KEY` / `MAIL_FROM` | Tenvik-managed transactional email, such as organisation invitations and account email-change confirmations; this is not Auth0's own identity-provider email delivery |
 | `SUPABASE_STORAGE_URL` / `SUPABASE_STORAGE_BUCKET` / `SUPABASE_SERVICE_KEY` | optional server-side object storage; keep the service key server-only |
 
@@ -447,7 +447,7 @@ the schema themselves.
 **Vercel is the production deployment path.** `vercel.json` builds with
 `scripts/vercel-build.mjs`, which applies the pending migrations before a
 production build and never touches the database on a preview build. The
-canonical production origin is `https://tenvik.co.ke`; preview deployments
+canonical production origin is `https://tenvik-keyd.vercel.app`; preview deployments
 remain separate.
 
 **Docker Compose is retained for self-hosted deployments and local

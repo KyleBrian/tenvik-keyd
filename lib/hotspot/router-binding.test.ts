@@ -79,17 +79,17 @@ test("accepts RouterOS link-orig as a normal URL and keeps legacy base64 URLs", 
 });
 
 test("builds a local RouterOS redirect page that forwards CHAP and router identity", () => {
-  const html = buildRouterOsLoginHtml("https://tenvik.co.ke/hotspot/demo", "router-id");
+  const html = buildRouterOsLoginHtml("https://tenvik-keyd.vercel.app/hotspot/demo", "router-id");
   assert.match(html, /name="chap-id" value="\$\(chap-id-esc\)"/);
   assert.match(html, /name="chap-challenge" value="\$\(chap-challenge-esc\)"/);
   assert.match(html, /name="link-login" value="\$\(link-login-only-esc\)"/);
   assert.match(html, /name="routerId" value="router-id"/);
-  assert.match(html, /action="https:\/\/tenvik\.co\.ke\/hotspot\/demo"/);
+  assert.match(html, /action="https:\/\/tenvik-keyd\.vercel\.app\/hotspot\/demo"/);
 });
 
 test("rejects non-HTTPS router portal targets", () => {
   assert.throws(
-    () => buildRouterOsLoginHtml("http://tenvik.co.ke/hotspot/demo", "router-id"),
+    () => buildRouterOsLoginHtml("http://tenvik-keyd.vercel.app/hotspot/demo", "router-id"),
     /HTTPS URL/,
   );
 });
@@ -131,7 +131,7 @@ test("portal readiness requires login.html in every active profile directory", (
 });
 
 test("URL-escapes all RouterOS variables before embedding them in HTML attributes", () => {
-  const html = buildRouterOsLoginHtml("https://tenvik.co.ke/hotspot/demo", "router-id");
+  const html = buildRouterOsLoginHtml("https://tenvik-keyd.vercel.app/hotspot/demo", "router-id");
   for (const variable of [
     "link-login-only",
     "link-orig",
