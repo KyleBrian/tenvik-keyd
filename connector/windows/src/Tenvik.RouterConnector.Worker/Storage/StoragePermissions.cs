@@ -25,6 +25,7 @@ public static class StoragePermissions
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
         ArgumentNullException.ThrowIfNull(serviceSid);
         EnsureWindows();
+        VerifyCurrentProcessIsProvisioner();
 
         if (Directory.Exists(directoryPath))
         {
@@ -76,7 +77,7 @@ public static class StoragePermissions
         VerifyRules(security.GetAccessRules(true, true, typeof(SecurityIdentifier)), serviceSid, allowInherited: false);
     }
 
-    public static void SetProvisionedFileOwnerToAdministrators(string filePath)
+    internal static void SetProvisionedFileOwnerToAdministrators(string filePath)
     {
         EnsureWindows();
         if (!File.Exists(filePath))
