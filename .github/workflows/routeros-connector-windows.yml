@@ -1,0 +1,54 @@
+name: RouterOS Connector — Windows
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "connector/windows/**"
+      - ".github/workflows/routeros-connector-windows.yml"
+  push:
+    branches: [main]
+    paths:
+      - "connector/windows/**"
+      - ".github/workflows/routeros-connector-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routeros-connector-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test:
+    name: Build and test (.NET 10 / Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore connector/windows/Tenvik.RouterConnector.sln
+
+      - name: Build
+        run: dotnet build connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-build --logger "trx;LogFileName=connector-tests.trx"
+
+      - name: Publish self-contained Windows x64
+        run: dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
+
+      - name: Upload Windows x64 build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenvik-routeros-connector-win-x64
+          path: connector/windows/artifacts/win-x64/**
+          if-no-files-found: error
+          retention-days: 14
