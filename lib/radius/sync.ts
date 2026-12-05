@@ -318,7 +318,7 @@ export async function syncSubscriptionToRadius(
           username: null,
           reason: `The previous NAS account could not be removed before moving the subscriber: ${oldNasCleanup.reason}`,
         };
-        await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result);
+        await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
         return result;
       }
     }
@@ -404,7 +404,7 @@ export async function syncSubscriptionToRadius(
         username,
         reason: `The selected authority is FreeRADIUS, but local RouterOS account cleanup failed on NAS ${cleanupNasId}: ${localCleanup.reason}`,
       };
-      await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+      await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
       return result;
     }
   }
