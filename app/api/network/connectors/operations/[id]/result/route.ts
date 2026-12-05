@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { limit, BUDGETS } from "@/lib/rate-limit";
@@ -71,7 +71,6 @@ export async function POST(
   // Never persist the lease credential alongside the operation result.
   const { leaseToken: _leaseToken, ...storedResult } = result;
   const now = new Date();
-  const completionTime = new Date(completedAt);
   const nextStatus = result.ok ? "succeeded" : "failed";
 
   const accepted = await withNetworkConnector(token, async (tx, connector) => {
