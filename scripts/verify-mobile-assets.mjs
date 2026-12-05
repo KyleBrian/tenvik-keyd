@@ -70,9 +70,10 @@ assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier mu
 assert.match(androidNativeAuth, /api\/auth\/native\/exchange/, "Android must exchange the one-time PKCE handoff.");
 assert.match(androidNativeAuth, /HttpOnly; SameSite=Lax/, "Android must install the Tenvik session as an HTTP-only cookie.");
 assert.match(nativeSignIn, /NativeAuth\.startLogin/, "The Android sign-in page must invoke the registered native plugin.");
-assert.match(nativeSignIn, /NativeAuth\.startLogin\(\{ selectAccount: forceAccountSelection \}\)/, "Android account switching must remain inside the PKCE system-browser handoff.");
+assert.match(nativeSignIn, /NativeAuth\.startLogin\(\{[\s\S]*mode,[\s\S]*selectAccount: forceAccountSelection[\s\S]*\}\)/, "Android login, signup and account switching must remain inside the PKCE system-browser handoff.");
 assert.match(androidNativeAuth, /call\.getBoolean\("selectAccount", false\)/, "Android native auth must accept only an explicit account-switch intent.");
 assert.match(androidNativeAuth, /appendQueryParameter\("prompt", "login"\)/, "Android account switching must request fresh Auth0 authentication.");
+assert.match(androidNativeAuth, /appendQueryParameter\("screen_hint", "signup"\)/, "Android signup must open the Auth0 signup screen through the native handoff.");
 
 const consumeStart = androidNativeAuth.indexOf("private static Pending consumePending");
 const stateGuard = androidNativeAuth.indexOf("if (!expectedState.equals", consumeStart);
