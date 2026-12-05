@@ -2653,7 +2653,7 @@ model NetworkConnector {
   // pending | online | offline | revoked
   status String @default("pending")
 
-  tokenExpiresAt DateTime? @map("token_expires_at") @db.Timestamptz(6)
+  tokenExpiresAt DateTime  @map("token_expires_at") @db.Timestamptz(6)
   lastSeenAt     DateTime? @map("last_seen_at") @db.Timestamptz(6)
   version        String?
   lastError      String?  @map("last_error")
@@ -2706,7 +2706,7 @@ model NetworkConnectorOperation {
   attempts       Int      @default(0)
   maxAttempts    Int      @default(3) @map("max_attempts")
   availableAt    DateTime @default(now()) @map("available_at") @db.Timestamptz(6)
-  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
 
   // The raw lease token is returned only to the connector; only its hash is stored.
   leaseTokenHash    String?   @map("lease_token_hash")
