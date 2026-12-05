@@ -95,42 +95,32 @@ export const LEDGER_STATEMENTS = [
  * different times. The sort is therefore by full filename, and the ledger
  * keys on the full filename, so two files with the same number never collide.
  */
-export function migrationFiles() {
-  const entries = readdirSync(MIGRATIONS_DIR, { withFileTypes: true });
+/** Build a sorted migration list from flat SQL files and Prisma migration folders. */
+export function migrationFilesFromEntries(entries, migrationsDir) {
   const files = [];
-
   for (const entry of entries) {
     if (entry.isFile() && entry.name.endsWith(".sql")) {
-      // Keep the historical flat-file migration identity unchanged.
-      files.push({
-        name: entry.name,
-        path: join(MIGRATIONS_DIR, entry.name),
-      });
+      files.push({ name: entry.name, path: join(migrationsDir, entry.name) });
       continue;
     }
-
     if (entry.isDirectory()) {
-      // Also support Prisma's standard <migration-name>/migration.sql layout.
-      // The directory name is the stable ledger identity, not "migration.sql",
-      // so every folder migration is independently tracked.
-      const path = join(MIGRATIONS_DIR, entry.name, "migration.sql");
+      const path = join(migrationsDir, entry.name, "migration.sql");
       try {
-        const stat = readFileSync(path, "utf8");
-        files.push({ name: entry.name, path, contents: stat });
+        files.push({ name: entry.name, path, contents: readFileSync(path, "utf8") });
       } catch (error) {
         if (error?.code !== "ENOENT" && error?.code !== "EISDIR") throw error;
       }
     }
   }
-
-  return files
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ name, path, contents }) => {
-      const sql = contents ?? readFileSync(path, "utf8");
-      return { name, path, checksum: checksumOf(sql) };
-    });
+  return files.sort((a, b) => a.name.localeCompare(b.name)).map(({ name, path, contents }) => ({
+    name, path, checksum: checksumOf(contents ?? readFileSync(path, "utf8")),
+  }));
 }
 
+/** All flat and directory-based migrations, in stable filename order. */
+export function migrationFiles() {
+  return migrationFilesFromEntries(readdirSync(MIGRATIONS_DIR, { withFileTypes: true }), MIGRATIONS_DIR);
+}
 function sqlLiteral(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
