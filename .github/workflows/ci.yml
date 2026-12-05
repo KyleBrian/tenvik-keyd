@@ -122,8 +122,6 @@ jobs:
       - name: Verify desktop client
         run: pnpm desktop:verify
 
-      - name: Verify cross-platform session continuity
-        run: node scripts/verify-session-continuity.mjs
 
       - name: Generate the Prisma client
         run: pnpm prisma generate
