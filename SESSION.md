@@ -22,24 +22,27 @@ Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native 
 ## Verified release and merge state
 
 - Android **v1.0.5** and **v1.0.7** are published with APK, AAB and SHA-256 checksums. Android v1.0.7 is the latest published native baseline (release workflow run `47549301730`). Issue #76 tracks signing identity continuity and real-device upgrade acceptance.
-- Android **v1.0.8** is the next planned native release. It must preserve package ID `ke.co.tenvik.app`, use the configured Vercel origin, increase `versionCode`, and match the published v1.0.5 and v1.0.7 signing certificates before publication.
-- Desktop **v1.0.6** is published. Windows, Linux and macOS package jobs and the dedicated `desktop-latest` update-feed job succeeded in release run `47549266210`.
+- Android **v1.0.8** is the next planned native release. It must preserve package ID `ke.co.tenvik.app`, use the configured Vercel origin, increase `versionCode` beyond the published v1.0.7 code (`810`), and match the published v1.0.5 and v1.0.7 signing certificates before publication.
+- Desktop **v1.0.6** is published. Windows, Linux and macOS package jobs and the dedicated `desktop-latest` update-feed job succeeded in release run `47549266210`. This release-preparation branch targets desktop **v1.0.7** to ship the native account-switch changes.
 - Windows and Linux desktop updates use the dedicated Electron update feed. macOS automatic updates remain disabled until signing and notarization are configured.
 - PR #172 (local Tenvik sign-out) merged on 2026-12-05 as `ebc70181862dbfe0250fa7546d8e21cd48bc8fa9`. Its CI and Android verification passed; its Android publish job was skipped.
-- PR #173 is open for native origin consistency and Android in-place update safety. Always recheck the repository and workflow state before merging.
+- PR #173 (native origin and Android update safety) merged as `963eb538fbb56daf416fa88391806613294f05df`.
+- PR #174 (cross-platform session continuity, local logout, account switching and native signup handoff) merged as `295b3639642db22b648f2fce00507f8e4bd318a3`. CI run `47556483543` and Android verification run `47556483444` passed; the Android publish job was skipped.
+- Both Vercel status contexts are successful for merged main commit `295b3639642db22b648f2fce00507f8e4bd318a3`. Read-only production smoke passed in CI run `47557549955`. Real authenticated dashboard/core ISP acceptance and app restart/session restoration remain manual; do not publish native updates until those checks pass.
 
-## Current workstream: safe native release and authentication continuity
+## Current workstream: coordinated native release preparation
 
-- Audit Auth0, Tenvik session lifecycle, Android native PKCE handoff, Electron session restoration, account switching and recovery callbacks.
-- Correct all application-origin defaults to `https://tenvik-keyd.vercel.app/`; native Android login and exchange must use the same configured origin as Capacitor.
-- Prepare one coordinated Android v1.0.8 update only after the native origin correction and the server-side authentication continuity milestone are complete. Do not make users download repeated APKs for web-only changes; the web application is served remotely.
-- Desktop installers should only be rebuilt when desktop-native code or packaging changes. Web application changes deploy through Vercel and do not require a new desktop installer.
+- The cross-platform authentication/session-continuity implementation is merged. Active sessions slide to a 14-day expiry, renew quietly every 12 hours while visible, and cannot revive revoked or expired database rows.
+- Local logout clears the Tenvik session and organisation preference in-app. Account switching and native Android/Electron signup use secure Auth0 PKCE handoffs.
+- Prepare one Android v1.0.8 release and one desktop v1.0.7 release only after the exact merged main commit is deployed on Vercel and production smoke tests pass.
+- Android release must pass signing-certificate continuity against v1.0.5 and v1.0.7, preserve `ke.co.tenvik.app`, and increase `versionCode` beyond 810. Desktop v1.0.7 must update both `desktop/package.json` and `.github/desktop-release.json` together.
+- Do not make users download repeated APKs for web-only changes; the web application is served remotely. Desktop installers should only be rebuilt when desktop-native code or packaging changes.
 
 ## Active acceptance records
 
 - Issue #75: verify the live Vercel deployment and smoke-test landing, authentication, sign-out, dashboard and core ISP workflows.
 - Issue #76: verify Android signing certificate continuity and in-place upgrade behaviour against the published v1.0.5 and v1.0.7 packages.
-- Issue #115: prepare and validate Android v1.0.8 after the origin correction is merged.
+- Issue #115: prepare and validate Android v1.0.8 after the origin and session-continuity changes are deployed.
 - Issue #98: complete the Auth0-to-Supabase-Auth migration only through a staged, identity-preserving migration.
 - Issue #110: enforce registered HotSpot devices at authentication time; a MAC registry alone is not an authentication allowlist.
 
@@ -73,7 +76,7 @@ Live RouterOS and FreeRADIUS verification requires explicitly configured test in
 ## Release acceptance checklist
 
 - [ ] All intended code is merged to `main` and the main CI workflow is green.
-- [ ] Vercel deployment is successful for the exact merged commit.
+- [ ] Vercel deployment is successful for the exact merged commit `295b3639642db22b648f2fce00507f8e4bd318a3`.
 - [ ] Production migration ledger and schema checks pass; no destructive database operation was introduced.
 - [ ] Android signing fingerprint, package ID and increasing version code match the installed baseline.
 - [ ] Android APK and AAB signatures verify; release assets and checksums are published.
