@@ -417,9 +417,6 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         fairUseEnforcementState: {
           select: { attributes: true, appliedAt: true, state: true, lastError: true },
         },
-        authAuthority: true,
-        accessType: true,
-        nasDeviceId: true,
       },
     });
 
