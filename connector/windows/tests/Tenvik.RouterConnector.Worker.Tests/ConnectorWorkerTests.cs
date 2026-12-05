@@ -19,6 +19,6 @@ public sealed class ConnectorWorkerTests
             .Build();
 
         await host.StartAsync();
-        await host.StopAsync(TimeSpan.FromSeconds(5));
+        await host.StopAsync();
     }
 }
