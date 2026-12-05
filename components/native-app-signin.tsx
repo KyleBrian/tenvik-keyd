@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { auth0BridgeReturnTo } from "@/lib/return-to";
 
 declare global {
   interface Window {
@@ -50,16 +51,28 @@ export function NativeAppSignIn({
   if (!platform || (mode === "signup" && platform !== "desktop")) return null;
 
   if (platform === "web") {
-    if (!selectAccount || mode !== "login") return null;
+    const auth0Url = new URL("/auth/login", window.location.origin);
+    auth0Url.searchParams.set("returnTo", auth0BridgeReturnTo(next ?? null));
     const accountSwitchUrl = new URL("/api/auth/account-switch", window.location.origin);
     if (next) accountSwitchUrl.searchParams.set("next", next);
+
     return (
-      <a
-        href={accountSwitchUrl.toString()}
-        className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-site-panel px-4 text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-panel/70 [@media(pointer:coarse)]:min-h-control-touch"
-      >
-        Use a different account
-      </a>
+      <div className="space-y-2">
+        <a
+          href={auth0Url.toString()}
+          className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl bg-site-accent px-4 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight [@media(pointer:coarse)]:min-h-control-touch"
+        >
+          Sign in to the console
+        </a>
+        {selectAccount && mode === "login" ? (
+          <a
+            href={accountSwitchUrl.toString()}
+            className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-site-panel px-4 text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-panel/70 [@media(pointer:coarse)]:min-h-control-touch"
+          >
+            Use a different account
+          </a>
+        ) : null}
+      </div>
     );
   }
 
