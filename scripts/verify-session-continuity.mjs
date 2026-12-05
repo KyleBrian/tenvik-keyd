@@ -35,6 +35,9 @@ assert.match(refreshRoute, /origin !== requestUrl\.origin|origin && origin !== r
 assert.match(refreshRoute, /getSession\(\)/, "Session renewal must revalidate the current identity and membership.");
 assert.match(refreshRoute, /renewSession\(session\.sessionId, token\)/, "Session renewal must extend only the resolved current session.");
 assert.match(refreshRoute, /sessionCookieOptions\(expiresAt\)/, "Session renewal must update the HTTP-only cookie expiry.");
+assert.match(refreshRoute, /status:\s*401/, "A stale or revoked session must be reported to the active client.");
+assert.match(continuity, /response\.status === 401/, "The client must recognize an expired or revoked session.");
+assert.match(continuity, /window\.location\.reload\(\)/, "The client must reload protected UI after session expiry or revocation.");
 assert.doesNotMatch(refreshRoute, /json\(\s*\{[^}]*token\s*:/, "The raw session token must never be returned in the renewal response.");
 assert.match(continuity, /document\.visibilityState !== "visible"/, "A backgrounded client must not keep extending its session.");
 assert.match(continuity, /credentials:\s*"same-origin"/, "Session renewal must use same-origin credentials.");
