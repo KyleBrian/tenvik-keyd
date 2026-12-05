@@ -43,7 +43,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/run-tests.mjs",
+    "test": "node scripts/run-tests.mjs && node scripts/verify-session-continuity.mjs",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "node scripts/apply-migrations.mjs",
