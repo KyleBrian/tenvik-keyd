@@ -73,6 +73,7 @@ export const ConnectorOperationResultSchema = z
         protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
         operationId: z.string().uuid(),
         leaseId: z.string().uuid(),
+        leaseToken: z.string().min(32).max(256),
         fencingGeneration: z.number().int().positive(),
         operation: RouterOsReadOperationSchema,
         completedAt: z.string().datetime({ offset: true }),
