@@ -2706,6 +2706,7 @@ model NetworkConnectorOperation {
   attempts       Int      @default(0)
   maxAttempts    Int      @default(3) @map("max_attempts")
   availableAt    DateTime @default(now()) @map("available_at") @db.Timestamptz(6)
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
 
   // The raw lease token is returned only to the connector; only its hash is stored.
   leaseTokenHash    String?   @map("lease_token_hash")
