@@ -961,6 +961,7 @@ export async function loadThrottleLog(
         accessType: null,
         ipAddress: null,
         kbps: throttleKbpsFromAttributes(attributes),
+        uploadKbps: throttleUploadKbpsFromAttributes(attributes),
         attributes,
         appliedAt: provision.appliedAt,
       });
