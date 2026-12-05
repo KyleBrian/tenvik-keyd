@@ -1,0 +1,63 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import {
+  getSession,
+  renewSession,
+  sessionCookieOptions,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Quietly slide the current Tenvik session's expiry while the application is
+ * active. The database row and its revocation state remain authoritative.
+ */
+export async function POST(request: Request) {
+  const requestUrl = new URL(request.url);
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+
+  if (
+    (origin && origin !== requestUrl.origin) ||
+    fetchSite === "cross-site"
+  ) {
+    return NextResponse.json({ error: "invalid_origin" }, { status: 403 });
+  }
+
+  const session = await getSession();
+  if (!session) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+  }
+
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+  }
+
+  const expiresAt = await renewSession(session.sessionId, token);
+  if (!expiresAt) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+  }
+
+  const response = NextResponse.json(
+    { authenticated: true, expiresAt: expiresAt.toISOString() },
+    { headers: { "cache-control": "no-store" } },
+  );
+  response.cookies.set(
+    SESSION_COOKIE_NAME,
+    token,
+    sessionCookieOptions(expiresAt),
+  );
+  return response;
+}
