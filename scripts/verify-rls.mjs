@@ -244,7 +244,7 @@ async function main() {
       SELECT tablename, policyname, cmd, qual, with_check, roles
         FROM pg_policies
        WHERE schemaname = 'public'
-         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts', 'staff_users', 'sessions')
+         AND tablename IN ('identity_tokens', 'invitations', 'identities', 'tenant_memberships', 'platform_admins', 'audit_logs', 'login_attempts', 'staff_users', 'sessions', 'network_connectors')
     `;
 
     const byTable = new Map();
