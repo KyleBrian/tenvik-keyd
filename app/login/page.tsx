@@ -15,6 +15,7 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = safeReturnTo(params.next);
+  const signedOut = params.signed_out === "1";
 
   return (
     <SiteShell>
@@ -29,7 +30,7 @@ export default async function LoginPage({
             operations. One account across every organisation you operate.
           </p>
 
-          {params.signed_out === "1" ? (
+          {signedOut ? (
             <p
               role="status"
               className="mt-6 rounded-xl border border-site-hair bg-site-panel px-4 py-3 text-[14px] text-site-ink"
@@ -39,7 +40,11 @@ export default async function LoginPage({
           ) : null}
 
           <div className="mt-8 rounded-2xl border border-site-hair bg-site-panel p-5 shadow-site sm:p-7">
-            <OperatorSignIn error={params.error} next={next} />
+            <OperatorSignIn
+              error={params.error}
+              next={next}
+              selectAccount={signedOut}
+            />
           </div>
 
           <p className="mt-5 text-center text-[13px] text-site-faint">

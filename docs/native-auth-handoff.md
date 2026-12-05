@@ -10,6 +10,9 @@ Auth0 cookies or place a Tenvik session token in a URL.
    random state value.
 2. It computes the SHA-256 PKCE challenge and opens the fixed
    `/api/auth/native/start` endpoint in the system browser.
+   The same handoff supports sign-up with Auth0's `screen_hint=signup`, so
+   Android and Electron return to the app after account creation and any
+   required phone-onboarding step.
 3. The start endpoint validates the platform, challenge and state, then stores
    a short-lived HTTP-only intent cookie. The caller cannot supply a callback
    URL.
@@ -32,7 +35,43 @@ Auth0 cookies or place a Tenvik session token in a URL.
 10. The native client installs the token as the `isp_session` HTTP-only,
     Secure, SameSite=Lax cookie for the canonical Tenvik origin.
 
-POST `/api/auth/logout` revokes the database session, clears the `isp_session` cookie and returns to `/login?signed_out=1` without redirecting to the identity provider. The next protected request therefore rejects a revoked session. Provider-wide logout is a separate explicit operation.
+## Session continuity
+
+- Operator sessions have a **sliding 14-day expiry**. The browser, Android
+  WebView and Electron shell mount the same lightweight session-continuity
+  client.
+- It renews on app entry and at most every 12 hours while the page is visible.
+  Backgrounded clients do not keep sessions alive.
+- `POST /api/auth/session/refresh` requires a same-origin request, resolves
+  the current identity and active organisation membership, and updates only
+  the database row matching the current session ID and SHA-256 token hash.
+  The row must still be unrevoked and unexpired. It then resets the
+  HTTP-only cookie expiry. The raw token is never returned to JavaScript.
+- A missing, expired or revoked session is not recreated. If a stale cookie
+  is present, the refresh endpoint clears it.
+- The browser cookie store, Android WebView cookie store and Electron
+  persistent cookie store retain the session across ordinary app restarts.
+  Android flushes its cookie store when the activity pauses. On restart the
+  server validates the existing database session and the client quietly
+  renews it if still valid.
+
+## Local sign-out and account switching
+
+POST `/api/auth/logout` revokes the current database session, clears both
+`isp_session` and the `tenvik_org` preference cookie, and returns to
+`/login?signed_out=1` inside Tenvik. It does not navigate to the provider or
+clear unrelated sessions on other devices.
+
+After local sign-out, the login screen offers **Use a different account**.
+In a browser it starts a fresh Auth0 login through the server SDK. Android and
+Electron use the existing system-mediated PKCE handoff and ask Auth0 for
+`prompt=login` with `max_age=0`. This forces a fresh authentication step;
+whether a social identity provider also displays its own account chooser
+depends on that provider's upstream session and connection configuration.
+The ordinary sign-in action remains available separately.
+
+Provider-wide logout remains a distinct operation and must never be implied
+by local sign-out.
 
 ## Client storage
 

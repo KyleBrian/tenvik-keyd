@@ -55,9 +55,12 @@ function hasSecureNativeStorage() {
   return true;
 }
 
-async function startNativeLogin(mode = "login") {
+async function startNativeLogin(mode = "login", selectAccount = false) {
   if (mode !== "login" && mode !== "signup") {
     throw new Error("Unsupported native authentication mode.");
+  }
+  if (typeof selectAccount !== "boolean") {
+    throw new Error("Unsupported native account-selection request.");
   }
   if (!hasSecureNativeStorage()) {
     throw new Error("Secure operating-system storage is unavailable. Use the browser sign-in instead.");
@@ -78,6 +81,7 @@ async function startNativeLogin(mode = "login") {
   loginUrl.searchParams.set("challenge", challenge);
   loginUrl.searchParams.set("state", state);
   if (mode === "signup") loginUrl.searchParams.set("screen_hint", "signup");
+  if (selectAccount) loginUrl.searchParams.set("prompt", "login");
   await shell.openExternal(loginUrl.toString());
 }
 
@@ -471,9 +475,9 @@ autoUpdater.on("error", (error) => {
   console.error("Tenvik desktop update error:", error);
 });
 
-ipcMain.on("tenvik:native-login", (event, mode) => {
+ipcMain.on("tenvik:native-login", (event, mode, selectAccount = false) => {
   if (isTrustedSender(event)) {
-    void startNativeLogin(mode).catch((error) => {
+    void startNativeLogin(mode, selectAccount).catch((error) => {
       console.error("Unable to start Tenvik native sign-in:", error);
       event.sender.send(
         "tenvik:native-login-error",

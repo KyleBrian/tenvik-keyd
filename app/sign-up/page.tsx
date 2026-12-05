@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TenvikMark } from "@/components/site";
 import { NativeAppSignIn } from "@/components/native-app-signin";
-import { auth0BridgeReturnTo, safeReturnTo } from "@/lib/return-to";
+import { safeReturnTo } from "@/lib/return-to";
 
 export const metadata: Metadata = {
   title: "Create your operator account — Tenvik",
@@ -16,10 +16,6 @@ export default async function SignUpPage({
 }) {
   const params = await searchParams;
   const next = safeReturnTo(params.next);
-  const auth0Url = new URL("/auth/login", "https://tenvik.invalid");
-  auth0Url.searchParams.set("screen_hint", "signup");
-  auth0Url.searchParams.set("returnTo", auth0BridgeReturnTo(next));
-
   return (
     <div className="grid min-h-screen place-items-center bg-site-raised px-gutter py-section">
       <div className="w-full max-w-md">
@@ -49,15 +45,8 @@ export default async function SignUpPage({
         ) : null}
 
         <div className="mb-3">
-          <NativeAppSignIn mode="signup" />
+          <NativeAppSignIn mode="signup" next={next} />
         </div>
-
-        <a
-          href={`${auth0Url.pathname}${auth0Url.search}`}
-          className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl bg-site-accent px-4 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight [@media(pointer:coarse)]:min-h-control-touch"
-        >
-          Create the account
-        </a>
 
         <p className="mt-8 text-center text-[14px] text-site-muted">
           Already have one?{" "}

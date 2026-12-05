@@ -45,9 +45,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "./db";
 import type { StaffRole } from "./routes";
+import { renewSessionRecord, sessionExpiryFrom } from "./session-policy";
 
 const SESSION_COOKIE = "isp_session";
-const SESSION_TTL_DAYS = 14;
 
 /**
  * A signed-in person.
@@ -111,9 +111,7 @@ export async function createSession(params: {
   ipAddress?: string | null;
 }): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(
-    Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
-  );
+  const expiresAt = sessionExpiryFrom();
 
   await getPrisma().session.create({
     data: {
@@ -387,6 +385,23 @@ export async function requirePermission(
     redirect("/dashboard?denied=1");
   }
   return session;
+}
+
+/**
+ * Extend a live session only when the caller still possesses its raw token.
+ *
+ * The database row remains authoritative: revoked or expired sessions cannot
+ * be resurrected, and the token is never returned to the client.
+ */
+export async function renewSession(
+  sessionId: string,
+  token: string,
+  now: Date = new Date(),
+): Promise<Date | null> {
+  return renewSessionRecord(
+    (args) => getPrisma().session.updateMany(args),
+    { sessionId, tokenHash: hashToken(token), now },
+  );
 }
 
 export async function revokeSession(sessionId: string): Promise<void> {

@@ -137,6 +137,13 @@ else
   grep -E "FAIL" /tmp/gate-artefact.log | head -10
 fi
 
+step "5. cross-platform session continuity"
+if node scripts/verify-session-continuity.mjs >/tmp/gate-session-continuity.log 2>&1; then
+  ok "sliding expiry, revocation-safe renewal, local logout and account switching"
+else
+  bad "cross-platform session continuity is incomplete"; tail -20 /tmp/gate-session-continuity.log
+fi
+
 step "5. the public pages publish nothing they should not"
 if [ ! -f lib/public-disclosure.test.ts ]; then
   skip "public disclosure (no test in this package)"
@@ -224,6 +231,39 @@ case "$loc" in
   "http://localhost:$GOOD/login?signed_out=1"*) ok "sign-out returns to Tenvik login without provider navigation" ;;
   *) bad "sign-out went to '$loc' instead of Tenvik login" ;;
 esac
+
+curl -s -D /tmp/gate-logout.headers -o /dev/null -X POST "http://localhost:$GOOD/api/auth/logout"
+if grep -iq '^set-cookie: isp_session=;' /tmp/gate-logout.headers &&
+   grep -iq '^set-cookie: tenvik_org=;' /tmp/gate-logout.headers; then
+  ok "sign-out clears both the session and previous organisation preference cookies"
+else
+  bad "sign-out did not clear both app cookies"
+fi
+
+code=$(status_of -H "Origin: http://localhost:$GOOD" -H "Sec-Fetch-Site: same-origin" -X POST "http://localhost:$GOOD/api/auth/session/refresh")
+if [ "$code" = "204" ]; then
+  ok "session renewal is a quiet no-op when no Tenvik session exists"
+else
+  bad "unauthenticated session renewal answered $code instead of 204"
+fi
+
+code=$(curl -s -D /tmp/gate-refresh.headers -o /tmp/gate-probe.body -w "%{http_code}" --max-time 45 \
+  -H "Origin: http://localhost:$GOOD" \
+  -H "Sec-Fetch-Site: same-origin" \
+  -H "Cookie: isp_session=invalid-session-token" \
+  -X POST "http://localhost:$GOOD/api/auth/session/refresh")
+if [ "$code" = "401" ] && grep -iq '^set-cookie: isp_session=;' /tmp/gate-refresh.headers; then
+  ok "an invalid or revoked session is rejected and its stale cookie is cleared"
+else
+  bad "an invalid session renewal answered $code or did not clear its cookie"
+fi
+
+loc=$(location_of "http://localhost:$GOOD/api/auth/account-switch")
+case "$loc" in
+  "https://$AUTH0_HOST/authorize"*"prompt=login"*) ok "account switching requests a fresh Auth0 login" ;;
+  *) bad "account switching went to '$loc' without a fresh login prompt" ;;
+esac
+
 
 # The password endpoints are gone. Their route files must not exist, and the
 # running server must not answer a password POST with anything that signs in.

@@ -1,5 +1,10 @@
 import { cookies } from "next/headers";
-import { revokeSession, SESSION_COOKIE_NAME, getSession } from "@/lib/auth";
+import {
+  revokeSession,
+  SESSION_COOKIE_NAME,
+  ORGANISATION_COOKIE_NAME,
+  getSession,
+} from "@/lib/auth";
 import { seeOther } from "@/lib/http";
 
 export async function POST(req: Request) {
@@ -12,6 +17,9 @@ export async function POST(req: Request) {
 
   const store = await cookies();
   store.delete(SESSION_COOKIE_NAME);
+  // The last organisation is a convenience, not an identity credential.
+  // Never carry the previous account’s tenant preference into the next login.
+  store.delete(ORGANISATION_COOKIE_NAME);
 
   const response = seeOther(new URL("/login?signed_out=1", req.url));
   response.headers.set("cache-control", "no-store");

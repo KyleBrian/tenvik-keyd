@@ -44,7 +44,7 @@ assert.ok(desktopEntry.includes("landingFor("), "Returning desktop users must be
 assert.ok(desktopEntry.includes("/organisations"), "New identities without an organisation must enter the organisation setup flow.");
 assert.ok(desktopWelcome.includes("/sign-up?next=%2Fdesktop"), "Desktop welcome must provide a create-account path.");
 assert.ok(desktopWelcome.includes("/login?next=%2Fdesktop"), "Desktop welcome must provide a sign-in path.");
-assert.ok(nativeSignIn.includes("startNativeLogin(mode)"), "Desktop signup must use the native PKCE handoff.");
+assert.ok(nativeSignIn.includes("startNativeLogin(mode, forceAccountSelection)"), "Desktop login and account switching must use the native PKCE handoff.");
 assert.match(
   offline,
   /https:\/\/tenvik-keyd\.vercel\.app\//,
@@ -147,6 +147,11 @@ assert.match(authBridge, /native_intent/, "The Auth0 bridge must require the cal
 assert.match(nativeStart, /native_intent/, "The native login start route must bind its Auth0 return destination to a unique intent nonce.");
 assert.match(nativeStart, /screen_hint/, "The native login start route must support the Auth0 signup screen hint.");
 assert.match(nativeStart, /screenHint === "signup"/, "Only the explicit signup intent may select the Auth0 signup screen.");
+assert.match(nativeStart, /prompt === "login"/, "Native account switching must request explicit Auth0 reauthentication.");
+assert.match(nativeStart, /auth0\.startInteractiveLogin/, "Native Auth0 login must use the supported server SDK flow.");
+assert.match(main, /typeof selectAccount !== "boolean"/, "Desktop must validate the account-switch IPC argument.");
+assert.match(main, /searchParams\.set\("prompt", "login"\)/, "Desktop account switching must request fresh Auth0 authentication.");
+assert.match(preload, /selectAccount = false/, "Desktop preload must pass account-switch intent through the restricted IPC bridge.");
 assert.match(preload, /startNativeLogin/, "The restricted preload bridge must expose the desktop sign-in action.");
 assert.match(nativeAuth, /withIdentity/, "Native handoff codes must be created under the owning identity's RLS context.");
 assert.match(nativeAuth, /withToken/, "Native handoff exchange must prove possession of the one-time code.");
