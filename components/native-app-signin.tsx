@@ -17,12 +17,20 @@ const NativeAuth = registerPlugin<{
 }>("NativeAuth");
 
 /**
- * Visible only inside installed native clients. Auth0 always opens in the
- * system browser; a short-lived PKCE handoff returns the session to the
- * desktop cookie store or Android WebView.
+ * Installed clients use the secure system-mediated Auth0 flow and PKCE
+ * handoff. Browser users use the same explicit account-switch action through
+ * the server-side Auth0 SDK route.
  */
-export function NativeAppSignIn({ mode = "login" }: { mode?: "login" | "signup" }) {
-  const [platform, setPlatform] = useState<"desktop" | "android" | null>(null);
+export function NativeAppSignIn({
+  mode = "login",
+  selectAccount = false,
+  next,
+}: {
+  mode?: "login" | "signup";
+  selectAccount?: boolean;
+  next?: string | null;
+}) {
+  const [platform, setPlatform] = useState<"desktop" | "android" | "web" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,12 +41,29 @@ export function NativeAppSignIn({ mode = "login" }: { mode?: "login" | "signup" 
 
     if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
       setPlatform("android");
+      return;
     }
+
+    setPlatform("web");
   }, []);
 
   if (!platform || (mode === "signup" && platform !== "desktop")) return null;
 
-  async function startLogin() {
+  if (platform === "web") {
+    if (!selectAccount || mode !== "login") return null;
+    const accountSwitchUrl = new URL("/api/auth/account-switch", window.location.origin);
+    if (next) accountSwitchUrl.searchParams.set("next", next);
+    return (
+      <a
+        href={accountSwitchUrl.toString()}
+        className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-site-panel px-4 text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-panel/70 [@media(pointer:coarse)]:min-h-control-touch"
+      >
+        Use a different account
+      </a>
+    );
+  }
+
+  async function startLogin(forceAccountSelection = false) {
     setError(null);
     try {
       if (platform === "desktop") {
