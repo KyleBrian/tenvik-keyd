@@ -100,8 +100,10 @@ export interface ThrottleRecord {
   sessionKey: string | null;
   accessType: string | null;
   ipAddress: string | null;
-  /** The speed the session was cut to. Null when the record does not say. */
+  /** Download rate applied, in kbps. Null when the record does not say. */
   kbps: number | null;
+  /** Upload rate applied, in kbps. Null when the record does not say. */
+  uploadKbps: number | null;
   /** The attribute list as it was recorded. */
   attributes: RadiusAttribute[];
   /** When it was applied. */
@@ -323,6 +325,39 @@ export function throttleKbpsFromAttributes(
     }
   }
 
+  return null;
+}
+
+/** Read the upload direction from the last applied vendor or local queue attributes. */
+export function throttleUploadKbpsFromAttributes(
+  attributes: readonly RadiusAttribute[],
+): number | null {
+  for (const item of attributes) {
+    if (item.attribute === "Tenvik-Local-Queue") {
+      const rawUpload = item.value.split("/")[1] ?? item.value;
+      const kbps = Number.parseInt(rawUpload, 10);
+      if (Number.isFinite(kbps) && kbps > 0) return kbps;
+      continue;
+    }
+    if (item.attribute === "Mikrotik-Rate-Limit") {
+      const rawUpload = item.value.split("/")[0];
+      if (!rawUpload) continue;
+      const kbps = parseMikrotikRate(rawUpload);
+      if (kbps !== null) return kbps;
+      continue;
+    }
+    if (item.attribute === "WISPr-Bandwidth-Max-Up") {
+      const bps = Number.parseInt(item.value, 10);
+      if (Number.isFinite(bps) && bps > 0) return Math.floor(bps / 1000);
+      continue;
+    }
+    if (item.attribute === "Cisco-AVPair-Attribute-Desc") {
+      const match = /ISP-DOWN-(\\d+)-ISP-UP-(\\d+)/.exec(item.value);
+      if (!match) continue;
+      const bps = Number.parseInt(match[2] ?? "", 10);
+      if (Number.isFinite(bps) && bps > 0) return Math.floor(bps / 1000);
+    }
+  }
   return null;
 }
 
@@ -558,6 +593,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
             accessType: null,
             ipAddress: null,
             kbps: throttleKbpsFromAttributes(attributes),
+            uploadKbps: throttleUploadKbpsFromAttributes(attributes),
             attributes,
             appliedAt,
           }
