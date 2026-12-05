@@ -5,4 +5,5 @@ namespace Tenvik.RouterConnector.Worker.Storage;
 public interface IConnectorStorage
 {
     ConnectorSettings LoadSettings();
+    string? LoadCloudConnectorSecret();
 }

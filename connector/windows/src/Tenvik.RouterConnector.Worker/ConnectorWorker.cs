@@ -1,34 +1,77 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Storage;
 
 namespace Tenvik.RouterConnector.Worker;
 
-/// <summary>
-/// Validates provisioned local settings before entering the idle service lifecycle.
-/// Network communication and RouterOS execution remain disabled in this phase.
-/// </summary>
+/// <summary>Maintains an authenticated outbound cloud heartbeat; it does not poll or execute operations.</summary>
 public sealed class ConnectorWorker(
     ILogger<ConnectorWorker> logger,
-    IConnectorStorage storage) : BackgroundService
+    IConnectorStorage storage,
+    IConnectorCloudClient cloudClient) : BackgroundService
 {
+    private const string ConnectorVersion = "1.0.0";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = storage.LoadSettings();
+        string? token = storage.LoadCloudConnectorSecret();
         logger.LogInformation(
             "Tenvik RouterOS Connector started with settings schema {SchemaVersion}; router concurrency limit {ConcurrencyLimit}.",
             settings.SchemaVersion,
             settings.MaxConcurrentRouters);
 
-        try
+        if (string.IsNullOrWhiteSpace(token))
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
+            logger.LogWarning("Connector is not enrolled. Run the administrator enrollment command and restart the service.");
+            await WaitForStopAsync(stoppingToken);
+            return;
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+
+        int retrySeconds = 5;
+        while (!stoppingToken.IsCancellationRequested)
         {
-            // Normal Windows Service shutdown.
+            HeartbeatResult result;
+            try
+            {
+                result = await cloudClient.SendHeartbeatAsync(
+                    settings.CloudBaseUrl, token, ConnectorVersion, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            switch (result)
+            {
+                case HeartbeatResult.Success:
+                    retrySeconds = 5;
+                    await Task.Delay(TimeSpan.FromSeconds(settings.HeartbeatIntervalSeconds), stoppingToken);
+                    break;
+                case HeartbeatResult.Unauthorized:
+                    logger.LogError("Cloud connector credentials are expired or revoked. Heartbeats have stopped; administrator re-enrollment is required.");
+                    await WaitForStopAsync(stoppingToken);
+                    return;
+                case HeartbeatResult.PermanentFailure:
+                    logger.LogError("Cloud heartbeat was rejected because the request or endpoint is invalid. Heartbeats have stopped.");
+                    await WaitForStopAsync(stoppingToken);
+                    return;
+                default:
+                    int delay = Math.Min(retrySeconds, 60);
+                    logger.LogWarning("Cloud heartbeat failed temporarily. Retrying in {RetrySeconds} seconds.", delay);
+                    await Task.Delay(TimeSpan.FromSeconds(delay), stoppingToken);
+                    retrySeconds = Math.Min(retrySeconds * 2, 60);
+                    break;
+            }
         }
 
         logger.LogInformation("Tenvik RouterOS Connector service stopped.");
+    }
+
+    private static async Task WaitForStopAsync(CancellationToken stoppingToken)
+    {
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken); }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 }

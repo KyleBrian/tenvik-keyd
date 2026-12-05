@@ -4,6 +4,12 @@ Extract the Windows x64 installer artifact. Open PowerShell as Administrator in 
 
     .\install.ps1
 
+Enroll the connector after creating it in Tenvik's Network Connectors screen:
+
+    .\enroll.ps1
+
+The enrollment script stops the service, prompts for the bearer token without echoing it, stores it using DPAPI, and restarts the service. Do not pass the token as a command-line argument.
+
 Upgrade an existing verified installation with:
 
     .\upgrade.ps1 -PackagePath .\payload
@@ -14,8 +20,4 @@ Remove the service and application binaries while retaining protected settings a
 
 The installer uses the LocalService account and enables the unrestricted service SID. It refuses unexpected service registrations and unsafe paths. Protected data under ProgramData is retained by default. Purging protected data is intentionally unsupported.
 
-If installation is interrupted after service registration, rerun the installer with the upgrade switch:
-
-    .\install.ps1 -PackagePath .\payload -Upgrade
-
-This package does not enroll with Tenvik cloud, contact routers, or execute RouterOS commands.
+This package uses outbound HTTPS for authenticated heartbeats only. It does not poll operations or contact routers.

@@ -1,29 +1,41 @@
+using System.Security;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Hosting;
 using Tenvik.RouterConnector.Worker;
+using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
 
 if (args.Length == 1 && args[0] == "--provision-settings")
 {
-    if (!OperatingSystem.IsWindows())
-        throw new PlatformNotSupportedException("Provisioning is supported only on Windows.");
-
-    var protector = new DpapiSecretProtector();
-    var storage = ConnectorStorage.CreateDefault(protector);
+    EnsureWindows();
+    var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
     var serviceSid = StoragePermissions.ResolveServiceSid();
-
     StoragePermissions.ProvisionDirectory(storage.RootPath, serviceSid);
     StoragePermissions.ProvisionDirectory(Path.Combine(storage.RootPath, "secrets"), serviceSid);
 
     string settingsPath = Path.Combine(storage.RootPath, "settings.json");
     if (File.Exists(settingsPath))
-    {
         StoragePermissions.VerifyFile(settingsPath, serviceSid);
-    }
     else
-    {
         storage.ProvisionInitialSettings(new ConnectorSettings());
+    return;
+}
+
+if (args.Length == 1 && args[0] == "--enroll")
+{
+    EnsureWindows();
+    var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    string token = ReadHiddenToken();
+    try
+    {
+        storage.ProvisionCloudConnectorSecret(token);
+        Console.WriteLine("Cloud connector identity stored securely. Restart the Tenvik RouterOS Connector service.");
+    }
+    finally
+    {
+        token = string.Empty;
     }
     return;
 }
@@ -32,14 +44,56 @@ if (args.Length != 0)
     throw new ArgumentException("Unsupported command-line argument.");
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddWindowsService(options =>
-{
-    options.ServiceName = "Tenvik RouterOS Connector";
-});
+builder.Services.AddWindowsService(options => options.ServiceName = "Tenvik RouterOS Connector");
 builder.Services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
 builder.Services.AddSingleton(provider =>
     ConnectorStorage.CreateDefault(provider.GetRequiredService<ISecretProtector>()));
 builder.Services.AddSingleton<IConnectorStorage>(provider =>
     provider.GetRequiredService<ConnectorStorage>());
+builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton<IConnectorCloudClient, ConnectorCloudClient>();
 builder.Services.AddHostedService<ConnectorWorker>();
 await builder.Build().RunAsync();
+
+static void EnsureWindows()
+{
+    if (!OperatingSystem.IsWindows())
+        throw new PlatformNotSupportedException("Connector provisioning is supported only on Windows.");
+}
+
+static string ReadHiddenToken()
+{
+    if (Console.IsInputRedirected)
+        throw new InvalidOperationException("Enrollment requires an interactive administrator console; redirected input is not accepted.");
+
+    Console.Write("Paste the Tenvik connector token (input hidden): ");
+    var chars = new List<char>(64);
+    try
+    {
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter)
+                break;
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (chars.Count > 0) chars.RemoveAt(chars.Count - 1);
+                continue;
+            }
+            if (!char.IsControl(key.KeyChar))
+                chars.Add(key.KeyChar);
+            if (chars.Count > 128)
+                throw new InvalidOperationException("Enrollment token is too long.");
+        }
+
+        Console.WriteLine();
+        string token = new(chars.ToArray());
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^tnv_conn_[A-Za-z0-9_-]{43}$"))
+            throw new SecurityException("The supplied connector token has an invalid format.");
+        return token;
+    }
+    finally
+    {
+        Array.Clear(chars.ToArray());
+    }
+}
