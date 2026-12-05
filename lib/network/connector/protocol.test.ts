@@ -147,3 +147,21 @@ test("rejects poll responses containing an unrecognized operation envelope", () 
     false,
   );
 });
+
+test("rejects unapproved RouterOS resource attributes and oversized values", () => {
+  const unknownAttribute = successfulResult({
+    data: {
+      kind: "system_resource",
+      attributes: { password: "must-not-be-accepted" },
+    },
+  });
+  const oversizedValue = successfulResult({
+    data: {
+      kind: "system_resource",
+      attributes: { version: "v".repeat(513) },
+    },
+  });
+
+  assert.equal(ConnectorOperationResultSchema.safeParse(unknownAttribute).success, false);
+  assert.equal(ConnectorOperationResultSchema.safeParse(oversizedValue).success, false);
+});
