@@ -148,5 +148,5 @@ test("a successful RouterOS write is not reported as applied when read-back disa
   });
 
   assert.equal(result.ok, false);
-  assert.match(result.reason ?? "", /read-back/);
+  assert.match(result.detail, /read-back/);
 });
