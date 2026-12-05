@@ -374,6 +374,21 @@ export function evaluateFup(input: {
     };
   }
 
+  if (throttleDownloadKbps <= 0 || throttleUploadKbps <= 0) {
+    return {
+      exceeded: true,
+      action: "none",
+      usedBytes,
+      capBytes,
+      overBytes,
+      throttleKbps,
+      throttleDownloadKbps,
+      throttleUploadKbps,
+      attributes: [],
+      reason: "Over the cap, but the package does not have valid positive upload and download rates; no throttle was sent.",
+    };
+  }
+
   if (input.fairUseAction === "monitor_only") {
     return {
       exceeded: true,
