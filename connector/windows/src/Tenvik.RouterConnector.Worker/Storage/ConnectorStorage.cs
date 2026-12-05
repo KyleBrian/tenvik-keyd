@@ -7,7 +7,7 @@ using Tenvik.RouterConnector.Worker.Security;
 namespace Tenvik.RouterConnector.Worker.Storage;
 
 /// <summary>Atomic, ACL-checked persistence for non-secret settings and DPAPI-protected secrets.</summary>
-public sealed class ConnectorStorage
+public sealed class ConnectorStorage : IConnectorStorage
 {
     private readonly string _rootPath;
     private readonly SecurityIdentifier _serviceSid;
