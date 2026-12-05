@@ -36,6 +36,7 @@ assert.match(refreshRoute, /getSession\(\)/, "Session renewal must revalidate th
 assert.match(refreshRoute, /renewSession\(session\.sessionId, token\)/, "Session renewal must extend only the resolved current session.");
 assert.match(refreshRoute, /sessionCookieOptions\(expiresAt\)/, "Session renewal must update the HTTP-only cookie expiry.");
 assert.match(refreshRoute, /status:\s*401/, "A stale or revoked session must be reported to the active client.");
+assert.match(refreshRoute, /serviceUnavailable\(classifyDatabaseFailure\(error\), id\)/, "A database outage must not be mistaken for an expired session.");
 assert.match(continuity, /response\.status === 401/, "The client must recognize an expired or revoked session.");
 assert.match(continuity, /window\.location\.reload\(\)/, "The client must reload protected UI after session expiry or revocation.");
 assert.doesNotMatch(refreshRoute, /json\(\s*\{[^}]*token\s*:/, "The raw session token must never be returned in the renewal response.");
