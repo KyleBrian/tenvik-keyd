@@ -4,7 +4,7 @@ Extract the Windows x64 installer artifact. Open PowerShell as Administrator in 
 
     .\install.ps1
 
-Enroll the connector after creating it in Tenvik's Network Connectors screen:
+Create the connector through the authenticated `POST /api/network/connectors` management API (the frontend screen is not yet implemented). The administrator must have `manageNetwork` permission and provide a connector name plus the router IDs to bind. Copy the returned management bearer token; it is shown only once. Then enroll:
 
     .\enroll.ps1
 
