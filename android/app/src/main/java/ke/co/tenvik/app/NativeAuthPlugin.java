@@ -54,7 +54,7 @@ public class NativeAuthPlugin extends Plugin {
         try {
             String mode = call.getString("mode", "login");
             boolean selectAccount = call.getBoolean("selectAccount", false);
-            if ((! "login".equals(mode) && ! "signup".equals(mode)) || (selectAccount && ! "login".equals(mode))) {
+            if ((!"login".equals(mode) && !"signup".equals(mode)) || (selectAccount && !"login".equals(mode))) {
                 throw new IllegalArgumentException("Unsupported native authentication request.");
             }
             String verifier = randomToken(32);
