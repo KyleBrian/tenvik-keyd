@@ -684,6 +684,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   let noLiveSession = 0;
   let failed = 0;
   const problems: string[] = [];
+  const unconfirmedRadiusUsernames = new Set<string>();
 
   for (const subscription of radiusState) {
     const radiusUsername = radiusUsernameFor(
@@ -699,6 +700,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       measured: subscription.measured,
       measurementFresh: subscription.measurementFresh,
     })) {
+      unconfirmedRadiusUsernames.add(subscription.radiusUsername);
       continue;
     }
 
@@ -936,9 +938,12 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   // If any central-RADIUS decision is unconfirmed, preserve the last
   // verified local queue for every RADIUS-owned subscriber. A failed CoA
   // must never restore full speed by deleting a previously applied queue.
-  const preserveQueueOwners = problems.length > 0
-    ? new Set(radiusState.map((subscription) => subscription.radiusUsername))
-    : new Set<string>();
+  const preserveQueueOwners = new Set(unconfirmedRadiusUsernames);
+  if (problems.length > 0) {
+    for (const subscription of radiusState) {
+      preserveQueueOwners.add(subscription.radiusUsername);
+    }
+  }
   const localResult = await enforceLocalAuthFairUse(ctx, localState, preserveQueueOwners);
   if (!localResult.ok) {
     failed++;
