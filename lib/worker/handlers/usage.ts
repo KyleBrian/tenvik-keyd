@@ -920,7 +920,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const localResult = await enforceLocalAuthFairUse(ctx, localState);
   if (!localResult.ok) {
     failed++;
-    problems.push(localResult.detail);
+    problems.push(localResult.detail ?? "local RouterOS enforcement failed");
   }
 
   const summary =
