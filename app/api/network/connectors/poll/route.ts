@@ -87,6 +87,7 @@ export async function POST(request: Request) {
          AND expires_at > NOW()
     `;
 
+    const issuedAt = new Date().toISOString();
     const leaseToken = randomBytes(32).toString("base64url");
     const leaseTokenHash = hashLeaseToken(leaseToken);
 
@@ -139,7 +140,6 @@ export async function POST(request: Request) {
       throw new Error("connector_fencing_generation_out_of_range");
     }
 
-    const issuedAt = new Date().toISOString();
     return {
       operation: {
         protocolVersion: CONNECTOR_PROTOCOL_VERSION,
