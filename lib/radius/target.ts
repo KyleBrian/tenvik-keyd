@@ -164,8 +164,15 @@ export async function resolveSubscriptionProvisioningTarget(
     nasDeviceId: string | null;
   },
 ): Promise<SubscriptionAccessTarget> {
+  // Explicit local authority must not depend on an unused FreeRADIUS
+  // connection or credential being available. Resolve RADIUS only when the
+  // selected policy may actually use it.
+  const radiusPromise = input.authAuthority === "router_local"
+    ? Promise.resolve({ url: null, shared: false })
+    : resolveRadiusTarget(tenantId);
+
   const [radius, nasDevices] = await Promise.all([
-    resolveRadiusTarget(tenantId),
+    radiusPromise,
     withTenant(tenantId, (tx) =>
       tx.nasDevice.findMany({
         where: { tenantId, isActive: true },
