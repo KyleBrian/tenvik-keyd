@@ -68,6 +68,7 @@ This means a tenant with both central-RADIUS and RouterOS-local subscribers can 
 11. **Operational observability is incomplete.** The operator needs last measured time, source, estimate/confidence, threshold, desired action, actual action, target NAS/session, acknowledgement/readback, retry count and a clear degraded reason.
 12. **Concurrency needs explicit reconciliation.** Ingestion and enforcement can overlap or be retried. Enforcement must be serialized per subscription/NAS or use optimistic state/version checks so an older worker cannot overwrite a newer plan or allowance state.
 13. **Fair-use policy semantics need to be explicit.** Define whether the cap is per subscription, per customer, per device or shared across concurrent sessions; define reset timing, grace, monitor-only, exemptions and manual overrides. Do not infer policy from a UI label.
+14. **Resolved authentication authority is not persisted.** `automatic` is resolved from current RADIUS availability each time provisioning, ingestion or fair-use evaluation runs. Adding/removing the deployment-wide RADIUS URL can therefore change the selected accounting/enforcement source without proving that the subscriber was re-provisioned or that existing sessions moved. Persist the last successfully applied authority/source, distinguish requested policy from actual network state, and require an explicit reconciliation for global RADIUS configuration changes.
 
 ## Target architecture
 
