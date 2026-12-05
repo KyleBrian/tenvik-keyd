@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS public.network_connector_operations (
   max_attempts integer NOT NULL DEFAULT 3,
   available_at timestamptz(6) NOT NULL DEFAULT now(),
   expires_at timestamptz(6) NOT NULL,
+  lease_id uuid,
   lease_token_hash text,
   lease_expires_at timestamptz(6),
   fencing_generation bigint NOT NULL DEFAULT 0,
