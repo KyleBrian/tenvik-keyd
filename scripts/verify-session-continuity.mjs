@@ -27,8 +27,8 @@ assert.match(policyTests, /exact live session token/, "Session renewal must bind
 assert.match(auth, /httpOnly:\s*true/, "The operator session cookie must remain HTTP-only.");
 assert.match(auth, /renewSessionRecord/, "Database-backed session renewal must use the tested renewal policy.");
 assert.match(auth, /tokenHash:\s*hashToken\(token\)/, "Renewal must prove possession of the cookie token without exposing it.");
-assert.match(auth, /revokedAt:\s*null/, "Revoked sessions must never be renewed.");
-assert.match(auth, /expiresAt:\s*\{\s*gt:\s*now/, "Expired sessions must never be renewed.");
+assert.match(policy, /revokedAt:\s*null/, "Revoked sessions must never be renewed.");
+assert.match(policy, /expiresAt:\s*\{\s*gt:\s*now/, "Expired sessions must never be renewed.");
 assert.match(nativeAuth, /sessionExpiryFrom\(\)/, "Native and browser handoffs must share the same session expiry policy.");
 
 assert.match(refreshRoute, /origin !== requestUrl\.origin|origin && origin !== requestUrl\.origin/, "Session renewal must reject cross-origin requests.");
