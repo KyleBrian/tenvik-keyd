@@ -24,6 +24,23 @@ function envelope(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function successfulResult(overrides: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.system.resource.read",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: {
+      kind: "system_resource",
+      attributes: { version: "6.47.9", "board-name": "hAP lite" },
+    },
+    ...overrides,
+  };
+}
+
 test("accepts the fixed read-only operation envelope", () => {
   assert.equal(ConnectorOperationEnvelopeSchema.safeParse(envelope()).success, true);
 });
@@ -51,21 +68,15 @@ test("rejects operations outside the read-only allowlist", () => {
 });
 
 test("accepts a valid system-resource result", () => {
-  const result = {
-    ok: true,
-    protocolVersion: 1,
-    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
-    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
-    fencingGeneration: 1,
-    operation: "router.system.resource.read",
-    completedAt: "2026-12-05T14:00:02.000Z",
-    data: {
-      kind: "system_resource",
-      attributes: { version: "6.47.9", "board-name": "hAP lite" },
-    },
-  };
+  assert.equal(ConnectorOperationResultSchema.safeParse(successfulResult()).success, true);
+});
 
-  assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+test("rejects result data that does not match its operation", () => {
+  const result = successfulResult({
+    data: { kind: "system_identity", name: "TENViK-LAB" },
+  });
+
+  assert.equal(ConnectorOperationResultSchema.safeParse(result).success, false);
 });
 
 test("rejects a result with an unrecognized field", () => {
