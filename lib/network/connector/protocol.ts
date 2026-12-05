@@ -49,12 +49,30 @@ export const ConnectorOperationErrorSchema = z.enum([
   "internal_error",
 ]);
 
+const RouterOsResourceAttributeSchema = z.enum([
+  "uptime",
+  "version",
+  "build-time",
+  "factory-software",
+  "free-memory",
+  "total-memory",
+  "cpu",
+  "cpu-count",
+  "cpu-frequency",
+  "cpu-load",
+  "free-hdd-space",
+  "total-hdd-space",
+  "architecture-name",
+  "board-name",
+  "platform",
+]);
+
 const SystemResourceDataSchema = z
   .object({
     kind: z.literal("system_resource"),
     attributes: z
-      .record(z.string())
-      .refine((attributes) => Object.keys(attributes).length <= 128),
+      .record(RouterOsResourceAttributeSchema, z.string().max(512))
+      .refine((attributes) => Object.keys(attributes).length <= 32),
   })
   .strict();
 
