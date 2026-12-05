@@ -282,6 +282,13 @@ export default async function UsagePage({
                   <div className="font-mono text-[10px] text-zinc-500">
                     {row.username} · {row.accountNumber}
                   </div>
+                  <div className="text-[10px] text-zinc-600">
+                    {row.accountingSource === "radius"
+                      ? "FreeRADIUS accounting"
+                      : row.accountingSource === "routeros"
+                        ? "RouterOS local accounting"
+                        : "Accounting source unresolved"}
+                  </div>
                 </td>
 
                 <td className="px-3 py-2 text-zinc-400">{row.planName}</td>
