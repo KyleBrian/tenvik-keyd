@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 // Keep the native shell pointed at Tenvik's canonical production deployment.
 // CI and release workflows also set TENVIK_APP_URL explicitly.
-const appUrl = process.env.TENVIK_APP_URL ?? "https://tenvik.co.ke";
+const appUrl = process.env.TENVIK_APP_URL ?? "https://tenvik-keyd.vercel.app";
 const parsedAppUrl = new URL(appUrl);
 
 if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost") {

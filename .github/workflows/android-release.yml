@@ -47,7 +47,7 @@ permissions:
 
 # Native builds must always wrap the canonical Tenvik production site.
 env:
-  TENVIK_APP_URL: https://tenvik.co.ke
+  TENVIK_APP_URL: https://tenvik-keyd.vercel.app
 
 concurrency:
   group: android-release-${{ github.ref }}
