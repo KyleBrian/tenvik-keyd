@@ -14,13 +14,15 @@ declare global {
 }
 
 const NativeAuth = registerPlugin<{
-  startLogin: (options?: { selectAccount?: boolean }) => Promise<void>;
+  startLogin: (options?: {
+    mode?: "login" | "signup";
+    selectAccount?: boolean;
+  }) => Promise<void>;
 }>("NativeAuth");
 
 /**
  * Installed clients use the secure system-mediated Auth0 flow and PKCE
- * handoff. Browser users use the same explicit account-switch action through
- * the server-side Auth0 SDK route.
+ * handoff. Browser users use the ordinary Auth0 redirect in the same tab.
  */
 export function NativeAppSignIn({
   mode = "login",
@@ -48,11 +50,13 @@ export function NativeAppSignIn({
     setPlatform("web");
   }, []);
 
-  if (!platform || (mode === "signup" && platform !== "desktop")) return null;
+  if (!platform) return null;
 
   if (platform === "web") {
     const auth0Url = new URL("/auth/login", window.location.origin);
     auth0Url.searchParams.set("returnTo", auth0BridgeReturnTo(next ?? null));
+    if (mode === "signup") auth0Url.searchParams.set("screen_hint", "signup");
+
     const accountSwitchUrl = new URL("/api/auth/account-switch", window.location.origin);
     if (next) accountSwitchUrl.searchParams.set("next", next);
 
@@ -62,7 +66,7 @@ export function NativeAppSignIn({
           href={auth0Url.toString()}
           className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl bg-site-accent px-4 text-sm font-medium text-site-ground transition-colors duration-150 hover:bg-site-accentLight [@media(pointer:coarse)]:min-h-control-touch"
         >
-          Sign in to the console
+          {mode === "signup" ? "Create the account" : "Sign in to the console"}
         </a>
         {selectAccount && mode === "login" ? (
           <a
@@ -82,7 +86,10 @@ export function NativeAppSignIn({
       if (platform === "desktop") {
         window.tenvikDesktop?.startNativeLogin(mode, forceAccountSelection);
       } else {
-        await NativeAuth.startLogin({ selectAccount: forceAccountSelection });
+        await NativeAuth.startLogin({
+          mode,
+          selectAccount: forceAccountSelection,
+        });
       }
     } catch {
       setError("Secure app sign-in could not be started. Please try again.");
