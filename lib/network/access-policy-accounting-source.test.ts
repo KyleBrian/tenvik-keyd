@@ -60,3 +60,12 @@ test("the last successfully provisioned source survives global RADIUS availabili
     resolvedAccountingSource: "radius",
   }), "radius");
 });
+
+
+test("a requested authority change does not move accounting before successful provisioning", () => {
+  assert.equal(accountingSourceForSubscription({
+    ...base,
+    requestedAuthority: "freeradius",
+    resolvedAccountingSource: "routeros",
+  }), "routeros");
+});
