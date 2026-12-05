@@ -76,7 +76,7 @@ import {
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   sessionsNeedingCoa,
-  throttleKbpsFor,
+  throttleRatesFor,
   usedBytesForPeriod,
   vendorOf,
   type CoaThrottle,
@@ -683,10 +683,13 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       subscription.currentPeriodEnd,
     );
 
+    const throttleRates = throttleRatesFor(subscription.plan, throttleOverride);
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
-      throttleKbps: throttleKbpsFor(subscription.plan, throttleOverride),
+      throttleKbps: throttleRates.downloadKbps,
+      throttleDownloadKbps: throttleRates.downloadKbps,
+      throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
       fairUseEnabled: subscription.plan.fairUseEnabled,
@@ -963,13 +966,16 @@ async function enforceLocalAuthFairUse(
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
     );
+    const throttleRates = throttleRatesFor(
+      subscription.plan,
+      envInt("FUP_THROTTLE_KBPS", 0) || null,
+    );
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
-      throttleKbps: throttleKbpsFor(
-        subscription.plan,
-        envInt("FUP_THROTTLE_KBPS", 0) || null,
-      ),
+      throttleKbps: throttleRates.downloadKbps,
+      throttleDownloadKbps: throttleRates.downloadKbps,
+      throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
       fairUseEnabled: subscription.plan.fairUseEnabled,
@@ -1089,8 +1095,8 @@ async function enforceLocalAuthFairUse(
           }
 
           const maxLimit = maxLimitString(
-            decision.throttleKbps,
-            decision.throttleKbps,
+            decision.throttleDownloadKbps ?? decision.throttleKbps,
+            decision.throttleUploadKbps ?? decision.throttleKbps,
           );
           for (const item of planned) {
             const existing = queues.find((queue) => queue.name === item.name);
@@ -1149,7 +1155,10 @@ async function enforceLocalAuthFairUse(
     if (exceeded && liveSessions.length > 0 && appliedToLiveSession && writesSucceeded) {
       try {
         const localAttributes = [
-          { attribute: "Tenvik-Local-Queue", value: String(decision.throttleKbps) },
+          {
+            attribute: "Tenvik-Local-Queue",
+            value: `${decision.throttleDownloadKbps ?? decision.throttleKbps}/${decision.throttleUploadKbps ?? decision.throttleKbps}`,
+          },
         ];
         // Record every successful pass so a previous FastTrack degradation
         // is cleared as soon as the queue is enforceable again.
