@@ -24,6 +24,7 @@
 
 import { createHash } from "node:crypto";
 import { withTenant, type TenantClient } from "@/lib/db";
+import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import {
   buildDynamicAuthorizationRequest,
@@ -518,13 +519,13 @@ async function loadSubscriptionWindows(
         subscriptionId: subscription.id,
         username: subscription.radiusUsername,
         periods,
-        accountingSource:
-          subscription.authAuthority === "freeradius" ||
-          (subscription.authAuthority === "automatic" &&
-            radiusAvailable &&
-            !(subscription.accessType === "hotspot" && (subscription.plan.onlineTimeLimitSeconds > 0 || Boolean(subscription.nasDeviceId))))
-            ? "radius"
-            : "routeros",
+        accountingSource: accountingSourceForSubscription({
+          requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+          accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+          onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+          radiusAvailable,
+          assignedNasDeviceId: subscription.nasDeviceId,
+        }),
       });
     }
 
@@ -615,7 +616,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   try {
     state = await loadFupState(
       ctx.tenantId,
-      url ? "radius" : "routeros",
+      Boolean(url),
       radiusTarget.shared,
       liveRadiusUsernames,
     );
@@ -626,8 +627,21 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     );
   }
 
+  const radiusState = state.filter((subscription) => subscription.accountingSource === "radius");
+  const localState = state.filter((subscription) => subscription.accountingSource === "routeros");
+
   if (!url) {
-    return enforceLocalAuthFairUse(ctx, state);
+    if (radiusState.length > 0) {
+      return degrade(
+        ctx,
+        "fup_enforce: one or more subscriptions explicitly require FreeRADIUS, but no RADIUS database is configured; no enforcement changes were made.",
+      );
+    }
+    return enforceLocalAuthFairUse(ctx, localState);
+  }
+
+  if (radiusState.length === 0) {
+    return enforceLocalAuthFairUse(ctx, localState);
   }
 
   const source = RadiusAccountingSource.forUrl(url);
@@ -645,7 +659,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   let failed = 0;
   const problems: string[] = [];
 
-  for (const subscription of state) {
+  for (const subscription of radiusState) {
     const radiusUsername = radiusUsernameFor(
       ctx.tenantId,
       subscription.radiusUsername,
@@ -887,9 +901,18 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
     }
   }
 
+  // Local-auth subscribers must use RouterOS queues even when this tenant
+  // also has a configured FreeRADIUS database. Reconcile this cohort separately;
+  // the local pass also removes orphaned Tenvik queues after authority changes.
+  const localResult = await enforceLocalAuthFairUse(ctx, localState);
+  if (!localResult.ok) {
+    failed++;
+    problems.push(localResult.detail);
+  }
+
   const summary =
-    `fup_enforce: ${throttled} sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
-    `${noLiveSession} with no live session, ${failed} failed.`;
+    `fup_enforce: ${throttled} RADIUS sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
+    `${noLiveSession} with no live session, ${failed} failed; ${localResult.detail}`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
@@ -1231,6 +1254,7 @@ interface FupSubscription {
   id: string;
   radiusUsername: string;
   accessType: string;
+  accountingSource: "radius" | "routeros";
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   hasLiveSession: boolean;
@@ -1255,7 +1279,7 @@ interface FupSubscription {
 
 async function loadFupState(
   tenantId: string,
-  source: "radius" | "routeros",
+  radiusAvailable: boolean,
   sharedRadius: boolean,
   liveRadiusUsernames: Set<string> | null,
 ): Promise<FupSubscription[]> {
@@ -1267,18 +1291,28 @@ async function loadFupState(
 
     if (subscriptions.length === 0) return [];
 
+    const sourceFor = (subscription: (typeof subscriptions)[number]) =>
+      accountingSourceForSubscription({
+        requestedAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+        accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+        onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+        radiusAvailable,
+        assignedNasDeviceId: subscription.nasDeviceId,
+      });
+    const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
+    const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
+    const localUsernames = localSubscriptions.map((subscription) => subscription.radiusUsername);
+
     const earliest = subscriptions.reduce(
-      (min, s) =>
-        s.currentPeriodStart < min ? s.currentPeriodStart : min,
+      (min, subscription) => subscription.currentPeriodStart < min ? subscription.currentPeriodStart : min,
       subscriptions[0]!.currentPeriodStart,
     );
     const latest = subscriptions.reduce(
-      (max, s) => (s.currentPeriodEnd > max ? s.currentPeriodEnd : max),
+      (max, subscription) => subscription.currentPeriodEnd > max ? subscription.currentPeriodEnd : max,
       subscriptions[0]!.currentPeriodEnd,
     );
 
-    const usernames = subscriptions.map((subscription) => subscription.radiusUsername);
-    const [rollups, measurementByUsername, activeSessions] = await Promise.all([
+    const [rollups, radiusMeasurements, localMeasurements, activeSessions] = await Promise.all([
       tx.usageRollup.findMany({
         where: { periodStart: { gte: earliest, lt: latest } },
         select: {
@@ -1288,48 +1322,48 @@ async function loadFupState(
           periodStart: true,
         },
       }),
-      loadUsageMeasurementState(tx, {
-        tenantId,
-        source,
-        sharedRadius,
-        requests: subscriptions.map((subscription) => ({
-          username: subscription.radiusUsername,
-          periodStart: subscription.currentPeriodStart,
-        })),
-      }),
-      source === "routeros"
+      radiusSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "radius",
+            sharedRadius,
+            requests: radiusSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localSubscriptions.length > 0
+        ? loadUsageMeasurementState(tx, {
+            tenantId,
+            source: "routeros",
+            sharedRadius: false,
+            requests: localSubscriptions.map((subscription) => ({
+              username: subscription.radiusUsername,
+              periodStart: subscription.currentPeriodStart,
+            })),
+          })
+        : Promise.resolve(new Map()),
+      localUsernames.length > 0
         ? tx.networkSessionLog.findMany({
-            where: { tenantId, username: { in: usernames }, endedAt: null },
+            where: { tenantId, username: { in: localUsernames }, endedAt: null },
             select: { username: true, nasDeviceId: true },
           })
         : Promise.resolve([]),
     ]);
 
-    const liveRouterIds = source === "routeros"
-      ? [...new Set(
-          activeSessions
-            .map((session) => session.nasDeviceId)
-            .filter((id): id is string => Boolean(id)),
-        )]
-      : [];
-    const routerPolls = source === "routeros" && liveRouterIds.length > 0
+    const measurementByUsername = new Map([...radiusMeasurements, ...localMeasurements]);
+    const liveRouterIds = [...new Set(
+      activeSessions.map((session) => session.nasDeviceId).filter((id): id is string => Boolean(id)),
+    )];
+    const routerPolls = liveRouterIds.length > 0
       ? await tx.nasDevice.findMany({
           where: { tenantId, id: { in: liveRouterIds } },
           select: { id: true, usagePolledAt: true, usagePollError: true },
         })
       : [];
     const routerPollById = new Map(routerPolls.map((router) => [router.id, router]));
-    const liveUsernames = source === "radius"
-      ? new Set(
-          subscriptions
-            .filter((subscription) =>
-              liveRadiusUsernames?.has(subscription.radiusUsername) ??
-              measurementByUsername.get(subscription.radiusUsername)?.hasLiveSession ??
-              false,
-            )
-            .map((subscription) => subscription.radiusUsername),
-        )
-      : new Set(activeSessions.map((session) => session.username));
+    const localLiveUsernames = new Set(activeSessions.map((session) => session.username));
     const staleBefore = Date.now() - 45 * 60 * 1000;
 
     const bySubscription = new Map<string, FupSubscription["rollups"]>();
@@ -1345,24 +1379,39 @@ async function loadFupState(
 
     return subscriptions.map((subscription) => {
       const username = subscription.radiusUsername;
-      const userRollups = bySubscription.get(subscription.id) ?? [];
+      const accountingSource = sourceFor(subscription);
       const measurement = measurementByUsername.get(username);
       const latestSampleAt = measurement?.latestSampleAt ?? null;
-      const hasLiveSession = liveUsernames.has(username);
+      const hasLiveSession = accountingSource === "radius"
+        ? Boolean(liveRadiusUsernames?.has(username) || measurement?.hasLiveSession)
+        : localLiveUsernames.has(username);
       const latestSampleForFreshness = hasLiveSession
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
+      const userRollups = bySubscription.get(subscription.id) ?? [];
       const measured =
         userRollups.some((rollup) =>
           rollup.periodStart >= subscription.currentPeriodStart &&
           rollup.periodStart < subscription.currentPeriodEnd
         ) ||
         Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+      const routerPollsHealthy = accountingSource !== "routeros" || activeSessions
+        .filter((session) => session.username === username)
+        .every((session) => {
+          if (!session.nasDeviceId) return false;
+          const poll = routerPollById.get(session.nasDeviceId);
+          return Boolean(
+            poll?.usagePolledAt &&
+            poll.usagePolledAt.getTime() >= staleBefore &&
+            !poll.usagePollError
+          );
+        });
 
       return {
         id: subscription.id,
         radiusUsername: username,
         accessType: subscription.accessType,
+        accountingSource,
         currentPeriodStart: subscription.currentPeriodStart,
         currentPeriodEnd: subscription.currentPeriodEnd,
         hasLiveSession,
@@ -1372,17 +1421,7 @@ async function loadFupState(
           latestSampleAt: latestSampleForFreshness,
           now: new Date(),
           maxAgeMs: 45 * 60 * 1000,
-          routerPollsHealthy: source !== "routeros" || activeSessions
-            .filter((session) => session.username === username)
-            .every((session) => {
-              if (!("nasDeviceId" in session) || !session.nasDeviceId) return false;
-              const poll = routerPollById.get(session.nasDeviceId);
-              return Boolean(
-                poll?.usagePolledAt &&
-                poll.usagePolledAt.getTime() >= staleBefore &&
-                !poll.usagePollError
-              );
-            }),
+          routerPollsHealthy,
         }),
         plan: {
           slug: subscription.plan.slug,
