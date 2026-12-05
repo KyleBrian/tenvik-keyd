@@ -1,0 +1,56 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$script:ServiceName = 'Tenvik RouterOS Connector'
+$script:ServiceAccount = 'NT AUTHORITY\LocalService'
+$script:InstallRoot = Join-Path $env:ProgramFiles 'Tenvik\RouterConnector'
+$script:DataRoot = Join-Path $env:ProgramData 'Tenvik\RouterConnector'
+$script:ServiceSidName = 'NT SERVICE\Tenvik RouterOS Connector'
+function Assert-WindowsPlatform {
+    if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
+}
+function Assert-Elevated {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($id)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run from elevated PowerShell.' }
+}
+function Assert-SafeDirectory([string]$Path) {
+    $full = [IO.Path]::GetFullPath($Path)
+    if ($full -eq [IO.Path]::GetPathRoot($full)) { throw "Refusing filesystem root: $full" }
+    $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Reparse point rejected: $full" }
+}
+function Get-ServiceExecutable { Join-Path $script:InstallRoot 'Tenvik.RouterConnector.Worker.exe' }
+function Assert-ServiceIdentity {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$($script:ServiceName)'"
+    if (-not $svc) { throw 'Service is not registered.' }
+    if ($svc.StartName -notin @($script:ServiceAccount, 'NT AUTHORITY\LocalService')) { throw "Unexpected service account: $($svc.StartName)" }
+    $expected = [IO.Path]::GetFullPath((Get-ServiceExecutable))
+    $actual = [regex]::Match($svc.PathName, '^\s*"?(.+?\.exe)"?(?:\s|$)', 'IgnoreCase').Groups[1].Value
+    if (-not $actual -or [IO.Path]::GetFullPath($actual) -ine $expected) { throw 'Service executable path mismatch.' }
+}
+function Stop-ConnectorService {
+    $svc = Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue
+    if ($svc -and $svc.Status -ne 'Stopped') {
+        Stop-Service -Name $script:ServiceName -Force
+        (Get-Service -Name $script:ServiceName).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+    }
+}
+function Set-ServiceRecovery {
+    & sc.exe failure $script:ServiceName reset= 86400 actions= restart/5000/restart/15000/none/0 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Service recovery configuration failed.' }
+    & sc.exe failureflag $script:ServiceName 1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Service failure flag configuration failed.' }
+}
+function Assert-StorageAcl([string]$Path) {
+    $acl = Get-Acl -LiteralPath $Path
+    if (-not $acl.AreAccessRulesProtected) { throw "ACL inheritance enabled: $Path" }
+    $allowed = @($script:ServiceSidName, 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
+    foreach ($rule in $acl.Access) {
+        if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $rule.IdentityReference.Value -notin $allowed -or (($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl)) {
+            throw "Unexpected ACL entry on $Path."
+        }
+    }
+    foreach ($name in $allowed) {
+        if (-not ($acl.Access | Where-Object { $_.IdentityReference.Value -eq $name })) { throw "Missing ACL principal $name on $Path." }
+    }
+}

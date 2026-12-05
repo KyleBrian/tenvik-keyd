@@ -22,33 +22,46 @@ concurrency:
 
 jobs:
   build-test:
-    name: Build and test (.NET 10 / Windows x64)
+    name: Build, test and package (Windows x64)
     runs-on: windows-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-
       - name: Restore
         run: dotnet restore connector/windows/Tenvik.RouterConnector.sln
-
       - name: Build
         run: dotnet build connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-restore
-
       - name: Test
         run: dotnet test connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-build --logger "trx;LogFileName=connector-tests.trx"
-
+      - name: Test installer scripts
+        shell: pwsh
+        run: ./connector/windows/installer/tests/Installer.Tests.ps1
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem connector/windows/installer -Filter *.ps1 -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+          }
       - name: Publish self-contained Windows x64
         run: dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
-
-      - name: Upload Windows x64 build artifact
+      - name: Package installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path connector/windows/artifacts/package -Force | Out-Null
+          Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
+          Compress-Archive -Path connector/windows/artifacts/win-x64/*,connector/windows/artifacts/package/* -DestinationPath connector/windows/artifacts/tenvik-routeros-connector-win-x64.zip -Force
+      - name: Upload Windows x64 installer package
         uses: actions/upload-artifact@v4
         with:
-          name: tenvik-routeros-connector-win-x64
-          path: connector/windows/artifacts/win-x64/**
+          name: tenvik-routeros-connector-win-x64-installer
+          path: connector/windows/artifacts/tenvik-routeros-connector-win-x64.zip
           if-no-files-found: error
           retention-days: 14
