@@ -256,6 +256,8 @@ async function main() {
 
     const expectContext = [
       { table: "identity_tokens", setting: "app.token_hash" },
+      { table: "network_connectors", setting: "app.token_hash" },
+      { table: "network_connectors", setting: "app.tenant_id" },
       { table: "identity_tokens", setting: "app.identity_id" },
       { table: "invitations", setting: "app.invite_token" },
       { table: "invitations", setting: "app.tenant_id" },
