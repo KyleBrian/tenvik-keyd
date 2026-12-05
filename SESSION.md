@@ -1,9 +1,9 @@
 # Tenvik engineering handover
 
-**Last reconciled:** 2026-12-04  
+**Last reconciled:** 2026-12-05  
 **Repository:** `KyleBrian/tenvik-keyd`  
 **Source of truth:** the live `main` branch and its current commit; do not rely on a hard-coded SHA in this handover.  
-**Production target:** `https://tenvik.co.ke`
+**Production target:** `https://tenvik-keyd.vercel.app/`
 
 This file is the engineering handover. Verify live GitHub state before relying on release versions, workflow results, PR heads, or deployment status.
 
@@ -20,7 +20,7 @@ This file is the engineering handover. Verify live GitHub state before relying o
 
 ## Canonical origin
 
-Use `https://tenvik.co.ke` for production defaults, metadata, native shells, offline retry links, scheduled worker calls, and release smoke-test configuration. Vercel preview URLs are deployment previews, not canonical application URLs.
+Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native shells, offline retry links, scheduled worker calls, and release smoke-test configuration. Do not configure or refer to `tenvik.co.ke` as an active domain.
 
 ## Verified release state
 
@@ -34,8 +34,7 @@ Always inspect actual GitHub Releases and verify the updater alias after publish
 
 ## Active review and acceptance records
 
-- [PR #108](https://github.com/KyleBrian/tenvik-keyd/pull/108) consolidates HotSpot limits, voucher security, customer portal, and RouterOS enforcement. Its head CI and Android verification passed, but it must be refreshed against current main, independently reviewed, and tested against real RouterOS/FreeRADIUS before merge.
-- [Issue #75](https://github.com/KyleBrian/tenvik-keyd/issues/75): both Vercel checks are green for current main; confirm the `tenvik.co.ke` alias and run live landing/auth/dashboard smoke tests.
+- [Issue #75](https://github.com/KyleBrian/tenvik-keyd/issues/75): verify the active Vercel deployment at `https://tenvik-keyd.vercel.app/` with landing, authentication and dashboard smoke tests; no custom domain is assumed.
 - [Issue #76](https://github.com/KyleBrian/tenvik-keyd/issues/76): confirm Android signing fingerprint continuity and real-device upgrade behavior.
 - [Issue #98](https://github.com/KyleBrian/tenvik-keyd/issues/98): complete the Auth0-to-Supabase-Auth migration safely; do not remove Auth0 before sign-in, recovery, native login, session and RLS acceptance.
 - [Issue #110](https://github.com/KyleBrian/tenvik-keyd/issues/110): enforce registered HotSpot devices at authentication time. The current MAC registry is not an authentication allowlist.
@@ -45,7 +44,7 @@ Always inspect actual GitHub Releases and verify the updater alias after publish
 1. No demo, seed, or mock records in production-facing paths.
 2. Do not weaken tenant isolation, RLS, or database roles to silence a failing check.
 3. SQL migrations must be replayable, transactional where required, and recorded consistently in the migration ledger.
-4. Do not report RouterOS/RADIUS enforcement as successful until the router or RADIUS server confirms the intended state.
+4. Do not report RouterOS/RADIUS enforcement as successful until the router or RADIUS server confirms the intended state. Do not uninstall the Android app or clear app storage during an in-place update test.
 5. Usage enforcement must stop or degrade safely when router polling/accounting data is stale or incomplete.
 6. Payment callbacks, worker retries, voucher redemption, and provisioning must be idempotent and tenant-scoped.
 7. Keep CI useful; avoid repeated release-workflow dispatches for unrelated code changes.
