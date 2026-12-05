@@ -46,3 +46,17 @@ test("explicit authority overrides automatic selection", () => {
     radiusAvailable: false,
   }), "radius");
 });
+
+
+test("the last successfully provisioned source survives global RADIUS availability changes", () => {
+  assert.equal(accountingSourceForSubscription({
+    ...base,
+    radiusAvailable: true,
+    resolvedAccountingSource: "routeros",
+  }), "routeros");
+  assert.equal(accountingSourceForSubscription({
+    ...base,
+    radiusAvailable: false,
+    resolvedAccountingSource: "radius",
+  }), "radius");
+});
