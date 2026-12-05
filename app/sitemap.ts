@@ -34,7 +34,7 @@ const INDEXABLE = [
 ] as const;
 
 const BASE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik.co.ke";
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://tenvik-keyd.vercel.app";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
