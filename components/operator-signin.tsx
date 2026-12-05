@@ -13,7 +13,7 @@ export function OperatorSignIn({
 
   return (
     <div className="space-y-5">
-      <NativeAppSignIn />
+      <NativeAppSignIn selectAccount={selectAccount} next={next} />
       {error ? (
         <p
           role="alert"
