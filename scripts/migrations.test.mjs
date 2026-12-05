@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import test from "node:test";
-import { migrationSqlWithLedger, SCHEMA_PATH } from "./migrations.mjs";
+import { migrationFilesFromEntries, migrationSqlWithLedger, SCHEMA_PATH } from "./migrations.mjs";
 
 test("migration and ledger update are included in the same SQL script", () => {
   const directory = mkdtempSync(join(tmpdir(), "tenvik-migration-"));
@@ -95,6 +95,23 @@ test("failed migration rolls back its schema changes and ledger row together", {
   } finally {
     await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS public."${tableName}"`).catch(() => {});
     await prisma.$disconnect();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("discovers flat SQL files and Prisma migration folders in one stable order", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tenvik-migration-discovery-"));
+  try {
+    writeFileSync(join(directory, "0009_flat.sql"), "SELECT 9;");
+    mkdirSync(join(directory, "0010_folder"));
+    writeFileSync(join(directory, "0010_folder", "migration.sql"), "SELECT 10;");
+    mkdirSync(join(directory, "0011_without_sql"));
+    writeFileSync(join(directory, "README.md"), "not a migration");
+    const files = migrationFilesFromEntries(readdirSync(directory, { withFileTypes: true }), directory);
+    assert.deepEqual(files.map((file) => file.name), ["0009_flat.sql", "0010_folder"]);
+    assert.ok(files.every((file) => file.checksum.length === 16));
+  } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
