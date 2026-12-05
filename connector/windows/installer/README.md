@@ -8,7 +8,7 @@ Enroll the connector after creating it in Tenvik's Network Connectors screen:
 
     .\enroll.ps1
 
-The enrollment script stops the service, prompts for the bearer token without echoing it, stores it using DPAPI, and restarts the service. Do not pass the token as a command-line argument.
+The enrollment script stops the service if it is running, prompts for the bearer token without echoing it, stores it using DPAPI, and starts the service after successful enrollment. Do not pass the token as a command-line argument.
 
 Upgrade an existing verified installation with:
 
