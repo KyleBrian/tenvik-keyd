@@ -4,9 +4,11 @@ import { NativeAppSignIn } from "@/components/native-app-signin";
 export function OperatorSignIn({
   error,
   next,
+  selectAccount = false,
 }: {
   error?: string;
   next?: string | null;
+  selectAccount?: boolean;
 }) {
   const auth0Url = new URL("/auth/login", "https://tenvik.invalid");
   auth0Url.searchParams.set("returnTo", auth0BridgeReturnTo(next ?? null));
