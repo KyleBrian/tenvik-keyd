@@ -8,8 +8,6 @@ namespace Tenvik.RouterConnector.Worker.Cloud;
 /// <summary>Outbound-only HTTPS client for the existing Tenvik connector heartbeat contract.</summary>
 public sealed class ConnectorCloudClient(HttpClient httpClient) : IConnectorCloudClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public async Task<HeartbeatResult> SendHeartbeatAsync(
         string cloudBaseUrl,
         string token,
@@ -40,15 +38,18 @@ public sealed class ConnectorCloudClient(HttpClient httpClient) : IConnectorClou
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var root = document.RootElement;
-            if (!root.TryGetProperty("connectorId", out var connectorId) ||
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("connectorId", out var connectorId) ||
                 connectorId.ValueKind != JsonValueKind.String ||
                 !Guid.TryParse(connectorId.GetString(), out _) ||
                 !root.TryGetProperty("status", out var status) ||
+                status.ValueKind != JsonValueKind.String ||
                 status.GetString() != "online" ||
                 !root.TryGetProperty("serverTime", out var serverTime) ||
                 serverTime.ValueKind != JsonValueKind.String ||
                 !DateTimeOffset.TryParse(serverTime.GetString(), out _) ||
                 !root.TryGetProperty("pollAfterSeconds", out var pollAfter) ||
+                pollAfter.ValueKind != JsonValueKind.Number ||
                 !pollAfter.TryGetInt32(out var pollAfterSeconds) ||
                 pollAfterSeconds is < 1 or > 300)
                 return HeartbeatResult.TransientFailure;

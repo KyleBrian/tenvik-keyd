@@ -30,40 +30,40 @@ public sealed class ConnectorWorker(
         }
 
         int retrySeconds = 5;
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            HeartbeatResult result;
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                result = await cloudClient.SendHeartbeatAsync(
+                var result = await cloudClient.SendHeartbeatAsync(
                     settings.CloudBaseUrl, token, ConnectorVersion, stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
 
-            switch (result)
-            {
-                case HeartbeatResult.Success:
-                    retrySeconds = 5;
-                    await Task.Delay(TimeSpan.FromSeconds(settings.HeartbeatIntervalSeconds), stoppingToken);
-                    break;
-                case HeartbeatResult.Unauthorized:
-                    logger.LogError("Cloud connector credentials are expired or revoked. Heartbeats have stopped; administrator re-enrollment is required.");
-                    await WaitForStopAsync(stoppingToken);
-                    return;
-                case HeartbeatResult.PermanentFailure:
-                    logger.LogError("Cloud heartbeat was rejected because the request or endpoint is invalid. Heartbeats have stopped.");
-                    await WaitForStopAsync(stoppingToken);
-                    return;
-                default:
-                    int delay = Math.Min(retrySeconds, 60);
-                    logger.LogWarning("Cloud heartbeat failed temporarily. Retrying in {RetrySeconds} seconds.", delay);
-                    await Task.Delay(TimeSpan.FromSeconds(delay), stoppingToken);
-                    retrySeconds = Math.Min(retrySeconds * 2, 60);
-                    break;
+                switch (result)
+                {
+                    case HeartbeatResult.Success:
+                        retrySeconds = 5;
+                        await Task.Delay(TimeSpan.FromSeconds(settings.HeartbeatIntervalSeconds), stoppingToken);
+                        break;
+                    case HeartbeatResult.Unauthorized:
+                        logger.LogError("Cloud connector credentials are expired or revoked. Heartbeats have stopped; administrator re-enrollment is required.");
+                        await WaitForStopAsync(stoppingToken);
+                        return;
+                    case HeartbeatResult.PermanentFailure:
+                        logger.LogError("Cloud heartbeat was rejected because the request or endpoint is invalid. Heartbeats have stopped.");
+                        await WaitForStopAsync(stoppingToken);
+                        return;
+                    default:
+                        int delay = Math.Min(retrySeconds, 60);
+                        int jitter = Random.Shared.Next(0, 4);
+                        logger.LogWarning("Cloud heartbeat failed temporarily. Retrying in {RetrySeconds} seconds.", delay + jitter);
+                        await Task.Delay(TimeSpan.FromSeconds(delay + jitter), stoppingToken);
+                        retrySeconds = Math.Min(retrySeconds * 2, 60);
+                        break;
+                }
             }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Normal Windows Service shutdown.
         }
 
         logger.LogInformation("Tenvik RouterOS Connector service stopped.");

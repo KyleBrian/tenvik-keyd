@@ -1,5 +1,4 @@
 using System.Security;
-using System.Security.Cryptography;
 using Microsoft.Extensions.Hosting;
 using Tenvik.RouterConnector.Worker;
 using Tenvik.RouterConnector.Worker.Cloud;
@@ -67,7 +66,8 @@ static string ReadHiddenToken()
         throw new InvalidOperationException("Enrollment requires an interactive administrator console; redirected input is not accepted.");
 
     Console.Write("Paste the Tenvik connector token (input hidden): ");
-    var chars = new List<char>(64);
+    var buffer = new char[128];
+    var length = 0;
     try
     {
         while (true)
@@ -77,23 +77,25 @@ static string ReadHiddenToken()
                 break;
             if (key.Key == ConsoleKey.Backspace)
             {
-                if (chars.Count > 0) chars.RemoveAt(chars.Count - 1);
+                if (length > 0) buffer[--length] = '\0';
                 continue;
             }
             if (!char.IsControl(key.KeyChar))
-                chars.Add(key.KeyChar);
-            if (chars.Count > 128)
-                throw new InvalidOperationException("Enrollment token is too long.");
+            {
+                if (length == buffer.Length)
+                    throw new InvalidOperationException("Enrollment token is too long.");
+                buffer[length++] = key.KeyChar;
+            }
         }
 
         Console.WriteLine();
-        string token = new(chars.ToArray());
+        string token = new(buffer, 0, length);
         if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^tnv_conn_[A-Za-z0-9_-]{43}$"))
             throw new SecurityException("The supplied connector token has an invalid format.");
         return token;
     }
     finally
     {
-        Array.Clear(chars.ToArray());
+        Array.Clear(buffer);
     }
 }
