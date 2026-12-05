@@ -237,3 +237,19 @@ test("fair-use decisions preserve asymmetric upload and download rates", () => {
   assert.equal(decision.throttleUploadKbps, 250);
   assert.match(decision.reason, /2500 kbps down \/ 250 kbps up/);
 });
+
+
+test("fair-use refuses to apply a zero-rate direction from an invalid legacy plan", () => {
+  const decision = evaluateFup({
+    usedBytes: 11n,
+    capBytes: 10n,
+    throttleKbps: 250,
+    throttleDownloadKbps: 250,
+    throttleUploadKbps: 0,
+    fairUseEnabled: true,
+    fairUseAction: "throttle",
+  });
+  assert.equal(decision.action, "none");
+  assert.match(decision.reason, /does not have valid positive upload and download rates/);
+  assert.deepEqual(decision.attributes, []);
+});
