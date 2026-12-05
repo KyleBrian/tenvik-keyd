@@ -275,6 +275,8 @@ export type AuditAction =
   | "router.provisioned"
   | "router.health_failed"
   | "router.discovered"
+  | "router.connector_registered"
+  | "router.connector_revoked"
   | "router.adopted"
   | "ip_pool.created"
   | "ip_pool.updated"
