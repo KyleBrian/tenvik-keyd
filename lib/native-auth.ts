@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { withIdentity, withToken, type TenantClient } from "@/lib/db";
+import { sessionExpiryFrom } from "@/lib/session-policy";
 
 const HANDOFF_PURPOSE = "native_handoff";
 const HANDOFF_TTL_MS = 2 * 60 * 1000;
@@ -195,7 +196,7 @@ export async function exchangeNativeHandoffWith(input: {
     }
 
     const sessionToken = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    const expiresAt = sessionExpiryFrom();
 
     await tx.session.create({
       data: {
