@@ -42,13 +42,13 @@ test("installs a local RouterOS portal page and configures active hotspot profil
     ];
 
   const changes = await client.configureHotspotPortal({
-    portalUrl: "https://tenvik.co.ke/hotspot/demo",
+    portalUrl: "https://tenvik-keyd.vercel.app/hotspot/demo",
     routerId: "router-id",
-    walledGardenHosts: ["tenvik.co.ke", "api.safaricom.co.ke"],
+    walledGardenHosts: ["tenvik-keyd.vercel.app", "api.safaricom.co.ke"],
   });
 
   assert.ok(changes.some((change) => change.step === "portal login page" && change.action === "created"));
-  assert.deepEqual(gardenAdds, ["tenvik.co.ke", "api.safaricom.co.ke"]);
+  assert.deepEqual(gardenAdds, ["tenvik-keyd.vercel.app", "api.safaricom.co.ke"]);
   assert.equal(commands.some((words) => words[0] === "/ip/hotspot/set"), false);
   assert.ok(commands.some((words) =>
     words[0] === "/file/add" &&
