@@ -32,8 +32,7 @@ Auth0 cookies or place a Tenvik session token in a URL.
 10. The native client installs the token as the `isp_session` HTTP-only,
     Secure, SameSite=Lax cookie for the canonical Tenvik origin.
 
-The existing logout route revokes the database session and clears the cookie.
-The next protected request therefore rejects a revoked session.
+POST `/api/auth/logout` revokes the database session, clears the `isp_session` cookie and returns to `/login?signed_out=1` without redirecting to the identity provider. The next protected request therefore rejects a revoked session. Provider-wide logout is a separate explicit operation.
 
 ## Client storage
 
