@@ -2709,6 +2709,7 @@ model NetworkConnectorOperation {
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
 
   // The raw lease token is returned only to the connector; only its hash is stored.
+  leaseId           String?   @map("lease_id") @db.Uuid
   leaseTokenHash    String?   @map("lease_token_hash")
   leaseExpiresAt    DateTime? @map("lease_expires_at") @db.Timestamptz(6)
   fencingGeneration BigInt    @default(0) @map("fencing_generation")
