@@ -147,6 +147,12 @@ export const EXCLUDED_TABLES: Record<string, string> = {
     "Shared infrastructure state, not tenant data.",
   cache_entries:
     "Derived state. It is a cache.",
+  network_connectors:
+    "Connector bearer-token hashes and enrollment state. Re-enrol local connectors after restore.",
+  router_connector_bindings:
+    "Site-local connector routing bindings. Rebind routers after connector re-enrollment.",
+  network_connector_operations:
+    "Ephemeral remote-operation queue and lease state. Pending work must not be replayed from an export.",
 };
 
 /**
