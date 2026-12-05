@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("tenvikDesktop", {
-  startNativeLogin: () => ipcRenderer.send("tenvik:native-login"),
+  startNativeLogin: (mode = "login") => ipcRenderer.send("tenvik:native-login", mode),
   onNativeLoginError: (callback) => {
     const handler = (_event, message) => callback(String(message || "Native sign-in failed."));
     ipcRenderer.on("tenvik:native-login-error", handler);
