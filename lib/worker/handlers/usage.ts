@@ -480,6 +480,7 @@ async function loadSubscriptionWindows(
         accessType: true,
         nasDeviceId: true,
         authAuthority: true,
+        radiusProvision: { select: { accountingSource: true } },
         plan: { select: { validityDays: true, onlineTimeLimitSeconds: true } },
       },
     });
@@ -525,6 +526,9 @@ async function loadSubscriptionWindows(
           onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
           radiusAvailable,
           assignedNasDeviceId: subscription.nasDeviceId,
+          resolvedAccountingSource: subscription.radiusProvision?.accountingSource === "radius" || subscription.radiusProvision?.accountingSource === "routeros"
+            ? subscription.radiusProvision.accountingSource
+            : null,
         }),
       });
     }
@@ -1337,7 +1341,10 @@ async function loadFupState(
   return withTenant(tenantId, async (tx) => {
     const subscriptions = await tx.subscription.findMany({
       where: { status: { in: ["active", "grace"] } },
-      include: { plan: true },
+      include: {
+        plan: true,
+        radiusProvision: { select: { accountingSource: true } },
+      },
     });
 
     if (subscriptions.length === 0) return [];
@@ -1349,6 +1356,9 @@ async function loadFupState(
         onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
         radiusAvailable,
         assignedNasDeviceId: subscription.nasDeviceId,
+        resolvedAccountingSource: subscription.radiusProvision?.accountingSource === "radius" || subscription.radiusProvision?.accountingSource === "routeros"
+          ? subscription.radiusProvision.accountingSource
+          : null,
       });
     const radiusSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "radius");
     const localSubscriptions = subscriptions.filter((subscription) => sourceFor(subscription) === "routeros");
