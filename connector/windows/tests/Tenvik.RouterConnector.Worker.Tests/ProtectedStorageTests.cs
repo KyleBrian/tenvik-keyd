@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
@@ -61,6 +62,18 @@ public sealed class ProtectedStorageTests
         {
             StoragePermissions.ProvisionDirectory(path, serviceSid);
             StoragePermissions.VerifyDirectory(path, serviceSid);
+
+            DirectorySecurity unsafeAcl = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access);
+            var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            unsafeAcl.AddAccessRule(new FileSystemAccessRule(
+                usersSid,
+                FileSystemRights.ReadAndExecute,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Allow));
+            new DirectoryInfo(path).SetAccessControl(unsafeAcl);
+
+            Assert.Throws<UnauthorizedAccessException>(() => StoragePermissions.VerifyDirectory(path, serviceSid));
         }
         finally
         {

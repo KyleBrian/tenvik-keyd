@@ -26,7 +26,25 @@ public static class StoragePermissions
         ArgumentNullException.ThrowIfNull(serviceSid);
         EnsureWindows();
 
-        Directory.CreateDirectory(directoryPath);
+        if (Directory.Exists(directoryPath))
+        {
+            try
+            {
+                VerifyDirectory(directoryPath, serviceSid);
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (Directory.EnumerateFileSystemEntries(directoryPath).Any())
+                    throw new UnauthorizedAccessException(
+                        "Refusing to replace an unsafe storage DACL while the directory contains data.");
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(directoryPath);
+        }
+
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.SetOwner(AdministratorsSid);
