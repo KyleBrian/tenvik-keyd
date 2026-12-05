@@ -181,6 +181,8 @@ async function recordProvisioningOutcome(
   subscriptionId: string,
   nasDeviceId: string | null,
   result: RadiusSyncResult,
+  resolvedAuthAuthority: "freeradius" | "router_local" | null,
+  accountingSource: "radius" | "routeros" | null,
 ): Promise<void> {
   const subscription = await withTenant(tenantId, (tx) =>
     tx.subscription.findFirst({
@@ -200,14 +202,42 @@ async function recordProvisioningOutcome(
     : [];
 
   await withTenant(tenantId, async (tx) => {
-    // Persist a uniquely resolved NAS once it has been proven. This makes
-    // later accounting, disconnect and reprovision operations follow the
-    // same NAS even if another router is added to the site afterwards.
-    if (nasDeviceId && result.ok) {
-      await tx.subscription.updateMany({
-        where: { id: subscriptionId, tenantId },
-        data: { nasDeviceId },
+    if (result.ok) {
+      // Persist the source only after the network provisioning operation has
+      // succeeded. Failed attempts must retain the last verified authority,
+      // attributes, NAS and applied timestamp.
+      if (nasDeviceId) {
+        await tx.subscription.updateMany({
+          where: { id: subscriptionId, tenantId },
+          data: { nasDeviceId },
+        });
+      }
+      await tx.radiusProvision.upsert({
+        where: { subscriptionId },
+        create: {
+          tenantId,
+          subscriptionId,
+          nasDeviceId,
+          attributes: attributes as unknown as Prisma.InputJsonValue,
+          resolvedAuthAuthority,
+          accountingSource,
+          state: "applied",
+          appliedAt: new Date(),
+          lastError: null,
+          attempts: 1,
+        },
+        update: {
+          nasDeviceId,
+          attributes: attributes as unknown as Prisma.InputJsonValue,
+          resolvedAuthAuthority,
+          accountingSource,
+          state: "applied",
+          appliedAt: new Date(),
+          lastError: null,
+          attempts: { increment: 1 },
+        },
       });
+      return;
     }
 
     await tx.radiusProvision.upsert({
@@ -215,19 +245,18 @@ async function recordProvisioningOutcome(
       create: {
         tenantId,
         subscriptionId,
-        nasDeviceId,
-        attributes: attributes as unknown as Prisma.InputJsonValue,
-        state: result.ok ? "applied" : "failed",
-        appliedAt: result.ok ? new Date() : null,
-        lastError: result.ok ? null : result.reason,
+        nasDeviceId: null,
+        attributes: [] as unknown as Prisma.InputJsonValue,
+        state: "failed",
+        appliedAt: null,
+        lastError: result.reason,
         attempts: 1,
       },
+      // Do not overwrite the last successfully applied source/profile/NAS on
+      // a failed reprovision. The actual network may still be using it.
       update: {
-        nasDeviceId,
-        attributes: attributes as unknown as Prisma.InputJsonValue,
-        state: result.ok ? "applied" : "failed",
-        appliedAt: result.ok ? new Date() : null,
-        lastError: result.ok ? null : result.reason,
+        state: "failed",
+        lastError: result.reason,
         attempts: { increment: 1 },
       },
     });
@@ -271,7 +300,7 @@ export async function syncSubscriptionToRadius(
 
   if (target.kind === "none") {
     const result = { ok: false, username: null, reason: target.reason };
-    await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result);
+    await recordProvisioningOutcome(tenantId, subscriptionId, policy.nasDeviceId, result, null, null);
     return result;
   }
 
@@ -294,7 +323,7 @@ export async function syncSubscriptionToRadius(
       }
     }
     const result = await syncSubscriptionToRouter(tenantId, subscriptionId, target);
-    await recordProvisioningOutcome(tenantId, subscriptionId, target.routerId, result);
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.routerId, result, accessTarget.authority, accessTarget.accountingSource);
     return result;
   }
 
@@ -352,7 +381,7 @@ export async function syncSubscriptionToRadius(
           username,
           reason: `FreeRADIUS was suspended, but local RouterOS cleanup failed: ${cleanupFailures.join("; ")}`,
         };
-    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result);
+    await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
     return result;
   }
 
