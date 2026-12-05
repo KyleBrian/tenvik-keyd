@@ -45,7 +45,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "./db";
 import type { StaffRole } from "./routes";
-import { sessionExpiryFrom } from "./session-policy";
+import { renewSessionRecord, sessionExpiryFrom } from "./session-policy";
 
 const SESSION_COOKIE = "isp_session";
 
@@ -398,18 +398,10 @@ export async function renewSession(
   token: string,
   now: Date = new Date(),
 ): Promise<Date | null> {
-  const expiresAt = sessionExpiryFrom(now);
-  const result = await getPrisma().session.updateMany({
-    where: {
-      id: sessionId,
-      tokenHash: hashToken(token),
-      revokedAt: null,
-      expiresAt: { gt: now },
-    },
-    data: { expiresAt },
-  });
-
-  return result.count === 1 ? expiresAt : null;
+  return renewSessionRecord(
+    (args) => getPrisma().session.updateMany(args),
+    { sessionId, tokenHash: hashToken(token), now },
+  );
 }
 
 export async function revokeSession(sessionId: string): Promise<void> {
