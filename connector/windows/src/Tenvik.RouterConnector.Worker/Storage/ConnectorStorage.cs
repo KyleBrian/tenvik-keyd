@@ -57,6 +57,25 @@ public sealed class ConnectorStorage : IConnectorStorage
         return settings;
     }
 
+    /// <summary>
+    /// Creates the first settings file during elevated installation. This is
+    /// deliberately one-time; normal updates require the registered service SID.
+    /// </summary>
+    public void ProvisionInitialSettings(ConnectorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.Validate();
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+
+        string path = Path.Combine(_rootPath, "settings.json");
+        if (File.Exists(path))
+            throw new IOException("Initial connector settings already exist and will not be overwritten by provisioning.");
+
+        WriteAtomic(path, JsonSerializer.Serialize(settings, ConnectorSettings.JsonOptions));
+        StoragePermissions.VerifyFile(path, _serviceSid);
+    }
+
     public void SaveSettings(ConnectorSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

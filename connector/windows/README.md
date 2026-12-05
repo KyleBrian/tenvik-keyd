@@ -32,7 +32,7 @@ DPAPI uses `DataProtectionScope.LocalMachine`. Machine scope protects data at re
 - `NT AUTHORITY\SYSTEM`;
 - local `BUILTIN\Administrators`.
 
-The directory DACL must disable inheritance. The service must be registered with its service SID enabled (unrestricted). An elevated installer/provisioning step must call `StoragePermissions.ProvisionDirectory` for both the root and `secrets` directory after service registration. The service itself does not silently repair permissions: it verifies the DACL and its service-SID token membership and fails closed if either check fails.
+The directory DACL must disable inheritance. The service must be registered with its service SID enabled (unrestricted). An elevated installer/provisioning step must call `StoragePermissions.ProvisionDirectory` for the root and `secrets` directories after service registration, then call `ConnectorStorage.ProvisionInitialSettings` once to create the first settings file. That one-time bootstrap method accepts only an elevated Administrators or SYSTEM process and refuses to overwrite an existing settings file. Normal settings writes require the service SID. The service itself does not silently repair permissions: it verifies the DACL and its service-SID token membership and fails closed if either check fails.
 
 The installer/provisioning utility is a later milestone; until it provisions this layout, the service intentionally will not start. Missing, malformed, unsupported, inaccessible, or undecryptable settings/secrets are errors. The application never silently regenerates or overwrites missing credentials.
 

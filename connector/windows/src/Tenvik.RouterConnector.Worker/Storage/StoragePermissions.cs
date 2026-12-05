@@ -102,6 +102,17 @@ public static class StoragePermissions
             throw new UnauthorizedAccessException("Connector storage may only be opened by the registered Tenvik service identity.");
     }
 
+    public static void VerifyCurrentProcessIsProvisioner()
+    {
+        EnsureWindows();
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        bool isSystem = identity.User?.Equals(SystemSid) == true;
+        bool isAdministrator = new WindowsPrincipal(identity).IsInRole(AdministratorsSid);
+
+        if (!isSystem && !isAdministrator)
+            throw new UnauthorizedAccessException("Initial connector provisioning requires an elevated administrator or SYSTEM identity.");
+    }
+
     private static void VerifyOwner(SecurityIdentifier? owner, SecurityIdentifier serviceSid, bool allowServiceOwner)
     {
         bool allowed = owner?.Equals(SystemSid) == true ||
