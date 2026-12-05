@@ -620,7 +620,11 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   }
 
   if (!url) {
-    const localResult = await enforceLocalAuthFairUse(ctx, localState);
+    const localResult = await enforceLocalAuthFairUse(
+      ctx,
+      localState,
+      new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+    );
     return degrade(
       ctx,
       `fup_enforce: ${radiusState.length} subscription(s) require FreeRADIUS, but ${radiusResolutionError ? `the RADIUS target could not be resolved: ${radiusResolutionError}` : "no RADIUS database is configured"}. Local enforcement result: ${localResult.detail}`,
@@ -655,7 +659,11 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       });
     }
   } catch (error) {
-    const localResult = await enforceLocalAuthFairUse(ctx, localState);
+    const localResult = await enforceLocalAuthFairUse(
+      ctx,
+      localState,
+      new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+    );
     return degrade(
       ctx,
       `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}. Local enforcement result: ${localResult.detail}`,
@@ -925,7 +933,13 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   // Local-auth subscribers must use RouterOS queues even when this tenant
   // also has a configured FreeRADIUS database. Reconcile this cohort separately;
   // the local pass also removes orphaned Tenvik queues after authority changes.
-  const localResult = await enforceLocalAuthFairUse(ctx, localState);
+  // If any central-RADIUS decision is unconfirmed, preserve the last
+  // verified local queue for every RADIUS-owned subscriber. A failed CoA
+  // must never restore full speed by deleting a previously applied queue.
+  const preserveQueueOwners = problems.length > 0
+    ? new Set(radiusState.map((subscription) => subscription.radiusUsername))
+    : new Set<string>();
+  const localResult = await enforceLocalAuthFairUse(ctx, localState, preserveQueueOwners);
   if (!localResult.ok) {
     failed++;
     problems.push(localResult.detail ?? "local RouterOS enforcement failed");
@@ -954,6 +968,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 async function enforceLocalAuthFairUse(
   ctx: JobContext,
   state: FupSubscription[],
+  preserveQueueOwners: ReadonlySet<string> = new Set(),
 ): Promise<JobResult> {
   const routerIds = await withTenant(ctx.tenantId, async (tx) =>
     tx.nasDevice.findMany({
@@ -1229,7 +1244,10 @@ async function enforceLocalAuthFairUse(
   // Suspended or deleted subscriptions are absent from the enforcement
   // state. Sweep only queues carrying this tenant's explicit ownership
   // marker so a stale fair-use queue cannot survive account suspension.
-  const activeUsernames = new Set(state.map((subscription) => subscription.radiusUsername));
+  const activeUsernames = new Set([
+    ...state.map((subscription) => subscription.radiusUsername),
+    ...preserveQueueOwners,
+  ]);
   const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
   for (const router of routerIds) {
     const resolved = await resolveRouter(ctx.tenantId, router.id);
