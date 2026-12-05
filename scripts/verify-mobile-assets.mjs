@@ -65,6 +65,7 @@ assert.doesNotMatch(androidNativeAuth, /tenvik\.co\.ke/, "Native authentication 
 assert.match(androidGradle, /buildConfigField\s+"String",\s+"TENVIK_APP_URL"/, "Android must inject the configured origin into BuildConfig.");
 assert.match(androidGradle, /TENVIK_APP_URL.*https:\/\/tenvik-keyd\.vercel\.app/, "Android Gradle must default to the active Vercel deployment.");
 assert.match(androidReleaseWorkflow, /Verify signing identity continuity with published Android releases/, "Production Android releases must verify signing continuity with the currently published baseline.");
+assert.match(androidReleaseWorkflow, /Verify published Android release compatibility baseline/, "Android PR verification must confirm the published signing baseline is update-compatible.");
 assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier must be encrypted with Android Keystore.");
 assert.match(androidNativeAuth, /api\/auth\/native\/exchange/, "Android must exchange the one-time PKCE handoff.");
 assert.match(androidNativeAuth, /HttpOnly; SameSite=Lax/, "Android must install the Tenvik session as an HTTP-only cookie.");
