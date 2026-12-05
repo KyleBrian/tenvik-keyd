@@ -5,6 +5,7 @@ import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { radiusServicesForNas } from "@/lib/network/radius-services";
 
 /**
  * Wire a router to the RADIUS server, and say whether it worked.
@@ -122,6 +123,7 @@ export async function POST(req: Request) {
   let changes: Awaited<ReturnType<RouterOsClient["configureRadius"]>> = [];
   let checks: Awaited<ReturnType<RouterOsClient["verifyRadiusWiring"]>> = [];
   let failure: string | null = null;
+  const services = await radiusServicesForNas(tenantId, row.id);
 
   try {
     await client.login();
@@ -130,11 +132,13 @@ export async function POST(req: Request) {
         serverIp,
         secret: target.secret,
         coaPort: row.coaPort,
+        services,
       });
     }
     checks = await client.verifyRadiusWiring({
       serverIp,
       coaPort: row.coaPort,
+      services,
     });
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);

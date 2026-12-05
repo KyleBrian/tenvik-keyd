@@ -91,11 +91,14 @@ export function projectPlanToAttributes(
   const down = Math.max(0, Math.floor(plan.downloadKbps || 0));
   const up = Math.max(0, Math.floor(plan.uploadKbps || 0));
 
+  const interim: RadiusAttribute = { attribute: "Acct-Interim-Interval", value: "300" };
+
   switch (normalised) {
     case "wISPr":
       return [
         { attribute: "WISPr-Bandwidth-Max-Down", value: String(down * 1000) },
         { attribute: "WISPr-Bandwidth-Max-Up", value: String(up * 1000) },
+        interim,
       ];
     case "cisco":
       return [
@@ -103,6 +106,7 @@ export function projectPlanToAttributes(
           attribute: "Cisco-AVPair-Attribute-Desc",
           value: `qos-group=ISP-DOWN-${down * 1000}-ISP-UP-${up * 1000}`,
         },
+        interim,
       ];
     case "mikrotik":
     default:
@@ -136,6 +140,7 @@ export function projectPlanToAttributes(
                 : []),
             ]
           : []),
+        interim,
       ];
   }
 }

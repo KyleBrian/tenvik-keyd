@@ -188,10 +188,14 @@ tracked separately in
 
 #### Usage and fair-use processing
 
-Usage ingestion selects the configured accounting source: FreeRADIUS
-accounting when configured, otherwise RouterOS session snapshots. It stores
-counter observations, calculates deltas from prior samples, and allocates
-usage to the subscriber's billing-period windows. Repeated cumulative
+Usage ingestion selects an accounting source per subscription from its
+resolved authentication authority: FreeRADIUS accounting for central-RADIUS
+subscribers, or RouterOS session snapshots for local-auth subscribers. A
+tenant can use both without combining the same subscriber's counters from
+both sources. Router wiring requests 300-second PPP interim updates and
+configures active HotSpot profiles to honour the interval returned by
+FreeRADIUS. It stores counter observations, calculates deltas from prior
+samples, and allocates usage to the subscriber's billing-period windows. Repeated cumulative
 counters are not added as if they were new traffic, and rollups are written
 idempotently. Boundary allocations and first-observation baselines are
 identified as estimated rather than presented as exact measurements.

@@ -37,6 +37,7 @@ export function SubscriberEditForm({
   };
   subscription: {
     radiusUsername: string;
+    authAuthority: string;
     siteId: string | null;
     connectionType: string | null;
   };
@@ -215,6 +216,18 @@ export function SubscriberEditForm({
         name="radiusUsername"
         defaultValue={subscription.radiusUsername}
         hint="What they dial in with. Changing it means re-provisioning the account."
+      />
+
+      <Select
+        label="Authentication authority"
+        name="authAuthority"
+        defaultValue={subscription.authAuthority}
+        options={[
+          { value: "automatic", label: "Automatic policy" },
+          { value: "freeradius", label: "Central FreeRADIUS" },
+          { value: "router_local", label: "Local MikroTik" },
+        ]}
+        hint="Changing authority queues a provisioning refresh. HotSpot subscribers assigned to a NAS or using cumulative online-time limits use local MikroTik authentication under the automatic policy."
       />
 
       <div className="flex gap-2">

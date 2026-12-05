@@ -48,6 +48,7 @@ import { withTenant } from "@/lib/db";
 import { encryptSecret, decryptSecret, secretContext } from "@/lib/crypto";
 import { audit, type AuditContext } from "@/lib/audit";
 import { RouterOsClient } from "../routeros";
+import { radiusServicesForNas } from "@/lib/network/radius-services";
 import { nasTargetsFrom } from "../nas";
 import { normaliseIp, normaliseMac } from "./identity";
 
@@ -559,10 +560,12 @@ export async function adoptDevice(
 
     try {
       const applyStart = Date.now();
+      const services = await radiusServicesForNas(tenantId, saved.id);
       await client.configureRadius({
         serverIp: radiusServerIp,
         secret: target.secret,
         coaPort: 3799,
+        services,
       });
       timings.apply = Date.now() - applyStart;
       radiusApplied = true;

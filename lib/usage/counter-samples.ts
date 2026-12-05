@@ -10,6 +10,8 @@
  */
 
 export interface CounterSample {
+  /** Where this cumulative observation came from. */
+  source?: "radius" | "routeros";
   username: string;
   sourceKey: string;
   sessionKey: string;

@@ -35,6 +35,7 @@
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { resolveRadiusTarget } from "./database";
+import { resolveAccessPolicy, type AuthenticationAuthority, type AccessType } from "@/lib/network/access-policy";
 
 export type ProvisioningTarget =
   | {
@@ -60,6 +61,7 @@ export async function resolveProvisioningTarget(
   tenantId: string,
   routerId?: string | null,
   preferRouter = false,
+  siteId?: string | null,
 ): Promise<ProvisioningTarget> {
   const radius = preferRouter
     ? { url: null, shared: false }
@@ -107,7 +109,7 @@ export async function resolveProvisioningTarget(
 
   const routers = await withTenant(tenantId, (tx) =>
     tx.nasDevice.findMany({
-      where: { tenantId, isActive: true },
+      where: { tenantId, isActive: true, ...(siteId ? { siteId } : {}) },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
@@ -116,30 +118,101 @@ export async function resolveProvisioningTarget(
   if (routers.length === 0) {
     return {
       kind: "none",
-      reason:
-        "There is nowhere for this subscriber's account to live. Register a " +
-        "MikroTik for this operator, or set a FreeRADIUS database.",
+      reason: siteId
+        ? "No active router is assigned to this subscriber's site."
+        : "There is nowhere for this subscriber's account to live. Register a MikroTik for this operator, or set a FreeRADIUS database.",
     };
   }
 
-  for (const row of routers) {
-    const resolved = await resolveRouter(tenantId, row.id);
-    if (resolved.ok) {
-      return {
-        kind: "router",
-        routerId: resolved.router.id,
-        routerName: resolved.router.name,
-        host: resolved.router.host,
-        username: resolved.router.username,
-        password: resolved.router.password,
-      };
-    }
+  if (routers.length > 1) {
+    return {
+      kind: "none",
+      reason: siteId
+        ? "More than one active router serves this site. Assign the subscriber to a specific router."
+        : "More than one active router is registered. Assign the subscriber to a site or a specific router.",
+    };
+  }
+
+  const resolved = await resolveRouter(tenantId, routers[0]!.id);
+  if (!resolved.ok) return { kind: "none", reason: resolved.error };
+  return {
+    kind: "router",
+    routerId: resolved.router.id,
+    routerName: resolved.router.name,
+    host: resolved.router.host,
+    username: resolved.router.username,
+    password: resolved.router.password,
+  };
+}
+
+
+export interface SubscriptionAccessTarget {
+  target: ProvisioningTarget;
+  authority: "freeradius" | "router_local" | null;
+  accountingSource: "radius" | "routeros" | null;
+  reason: string | null;
+}
+
+/** Resolve the persisted subscriber policy into a concrete provisioning target. */
+export async function resolveSubscriptionProvisioningTarget(
+  tenantId: string,
+  input: {
+    accessType: AccessType;
+    authAuthority: AuthenticationAuthority;
+    onlineTimeLimitSeconds: number;
+    siteId: string | null;
+    nasDeviceId: string | null;
+  },
+): Promise<SubscriptionAccessTarget> {
+  const [radius, nasDevices] = await Promise.all([
+    resolveRadiusTarget(tenantId),
+    withTenant(tenantId, (tx) =>
+      tx.nasDevice.findMany({
+        where: { tenantId, isActive: true },
+        select: { id: true, siteId: true, vendor: true, isActive: true },
+      }),
+    ),
+  ]);
+
+  const policy = resolveAccessPolicy({
+    requestedAuthority: input.authAuthority,
+    accessType: input.accessType,
+    onlineTimeLimitSeconds: input.onlineTimeLimitSeconds,
+    radiusAvailable: Boolean(radius.url),
+    assignedNasDeviceId: input.nasDeviceId,
+    siteId: input.siteId,
+    nasDevices,
+  });
+
+  if (!policy.ok) {
+    return {
+      target: { kind: "none", reason: policy.reason },
+      authority: null,
+      accountingSource: null,
+      reason: policy.reason,
+    };
+  }
+
+  const target = await resolveProvisioningTarget(
+    tenantId,
+    policy.nasDeviceId,
+    policy.authority === "router_local",
+    input.siteId,
+  );
+
+  if (target.kind === "none") {
+    return {
+      target,
+      authority: policy.authority,
+      accountingSource: policy.accountingSource,
+      reason: target.reason,
+    };
   }
 
   return {
-    kind: "none",
-    reason:
-      "The routers this operator has registered cannot be reached. Check the " +
-      "RouterOS credentials on the network page.",
+    target,
+    authority: policy.authority,
+    accountingSource: policy.accountingSource,
+    reason: policy.reason,
   };
 }

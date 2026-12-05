@@ -513,6 +513,9 @@ model Subscription {
   // a PPPoE session are billed and provisioned differently, so the platform
   // has to know which one they are before it can do anything sensible.
   accessType      String           @default("pppoe") @map("access_type")
+  // automatic preserves compatibility while resolving through the explicit access-policy engine.
+  // freeradius forces the central server; router_local forces the assigned MikroTik.
+  authAuthority   String           @default("automatic") @map("auth_authority")
 
   // How the subscriber is physically connected: fiber | wireless |
   // fixed_wireless | hotspot. Nullable, because a subscription that has

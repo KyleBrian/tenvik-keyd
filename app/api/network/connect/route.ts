@@ -8,6 +8,7 @@ import { encryptSecret, secretContext } from "@/lib/crypto";
 import { isAllowedRouterHost } from "@/lib/network/scan";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
+import { radiusServicesForNas } from "@/lib/network/radius-services";
 
 export const dynamic = "force-dynamic";
 
@@ -222,6 +223,7 @@ export async function POST(req: Request) {
   let changes: Awaited<ReturnType<RouterOsClient["configureRadius"]>> = [];
   let checks: Awaited<ReturnType<RouterOsClient["verifyRadiusWiring"]>> = [];
   let failure: string | null = null;
+  const services = await radiusServicesForNas(tenantId, device.id);
 
   try {
     const applyStart = Date.now();
@@ -229,11 +231,12 @@ export async function POST(req: Request) {
       serverIp,
       secret: target.secret,
       coaPort,
+      services,
     });
     timings.apply = Date.now() - applyStart;
 
     const verifyStart = Date.now();
-    checks = await client.verifyRadiusWiring({ serverIp, coaPort });
+    checks = await client.verifyRadiusWiring({ serverIp, coaPort, services });
     timings.verify = Date.now() - verifyStart;
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);

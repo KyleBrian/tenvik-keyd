@@ -31,7 +31,7 @@ import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { writeAccount } from "@/lib/radius/router-writer";
 import { suspendSubscriptionInRadius } from "@/lib/radius/sync";
-import { resolveProvisioningTarget } from "@/lib/radius/target";
+import { resolveSubscriptionProvisioningTarget } from "@/lib/radius/target";
 import { audit, type AuditContext } from "@/lib/audit";
 import { getJobHandler } from "@/lib/worker/registry";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
@@ -77,6 +77,10 @@ async function loadSubject(
   accountNumber: string;
   status: string;
   profile: string;
+  authAuthority: "automatic" | "freeradius" | "router_local";
+  siteId: string | null;
+  nasDeviceId: string | null;
+  onlineTimeLimitSeconds: number;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
@@ -90,6 +94,7 @@ async function loadSubject(
             uploadKbps: true,
             radiusGroup: true,
             slug: true,
+            onlineTimeLimitSeconds: true,
           },
         },
       },
@@ -109,6 +114,10 @@ async function loadSubject(
       accountNumber: subscription.customer?.accountNumber ?? "—",
       status: subscription.status,
       profile: profileNameFor(subscription.plan),
+      authAuthority: subscription.authAuthority as "automatic" | "freeradius" | "router_local",
+      siteId: subscription.siteId,
+      nasDeviceId: subscription.nasDeviceId,
+      onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
     };
   });
 }
@@ -177,7 +186,7 @@ export async function provisionAccessAccount(
  */
 async function applyToRouters(params: {
   tenantId: string;
-  /** The routers to touch. Empty means every active router. */
+  /** The exact routers to touch. Empty means no RouterOS write. */
   routerIds: string[];
   username: string;
   accessType: string;
@@ -189,17 +198,7 @@ async function applyToRouters(params: {
 }): Promise<string[]> {
   const notes: string[] = [];
 
-  const routerIds =
-    params.routerIds.length > 0
-      ? params.routerIds
-      : (
-          await withTenant(params.tenantId, (tx) =>
-            tx.nasDevice.findMany({
-              where: { tenantId: params.tenantId, isActive: true },
-              select: { id: true },
-            }),
-          )
-        ).map((device) => device.id);
+  const routerIds = params.routerIds;
 
   for (const routerId of routerIds) {
     const resolved = await resolveRouter(params.tenantId, routerId);
@@ -398,24 +397,16 @@ export async function createAccessAccount(params: {
     params.routerId,
   );
 
-  const routers = await applyToRouters({
-    tenantId: params.tenantId,
-    routerIds: params.routerId ? [params.routerId] : [],
-    username,
-    accessType: params.accessType,
-    password: params.password,
-    mode: "create",
-    profile: subject.profile,
-    enabled: subject.status === "active" || subject.status === "grace",
-  });
-
+  // The provisioning handler already wrote to the resolved authority
+  // and selected NAS. A second direct RouterOS write here could bypass an
+  // explicit FreeRADIUS choice or duplicate a local account on every router.
   return {
     ok: true,
     result: {
-      ok: true,
+      ok: provision.ok,
       detail: provision.detail,
       password: params.password,
-      routers,
+      routers: [],
     },
   };
 }
@@ -497,19 +488,11 @@ export async function resetAccessPassword(params: {
     params.routerId,
   );
 
-  const routers = await applyToRouters({
-    tenantId: params.tenantId,
-    routerIds: params.routerId ? [params.routerId] : [],
-    username: subject.username,
-    accessType: subject.accessType,
-    password,
-    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
-    profile: subject.profile,
-  });
-
+  // Provisioning has already applied the password through the resolved
+  // authority. Do not write a second local copy outside that policy.
   return {
     ok: true,
-    result: { ok: true, detail: provision.detail, password, routers },
+    result: { ok: provision.ok, detail: provision.detail, password, routers: [] },
   };
 }
 
@@ -547,15 +530,7 @@ export async function disableAccessAccount(params: {
     params.subscriptionId,
   );
 
-  const routers = await applyToRouters({
-    tenantId: params.tenantId,
-    routerIds: [],
-    username: subject.username,
-    accessType: subject.accessType,
-    password: null,
-    mode: "disable",
-    profile: subject.profile,
-  });
+  const routers: string[] = [];
 
   await audit(
     params.actor.audit,
@@ -605,15 +580,7 @@ export async function enableAccessAccount(params: {
     params.subscriptionId,
   );
 
-  const routers = await applyToRouters({
-    tenantId: params.tenantId,
-    routerIds: [],
-    username: subject.username,
-    accessType: subject.accessType,
-    password: null,
-    mode: "enable",
-    profile: subject.profile,
-  });
+  const routers: string[] = [];
 
   await audit(
     params.actor.audit,
@@ -652,15 +619,7 @@ export async function reprovisionAccessAccount(params: {
     params.subscriptionId,
   );
 
-  const routers = await applyToRouters({
-    tenantId: params.tenantId,
-    routerIds: [],
-    username: subject.username,
-    accessType: subject.accessType,
-    password: null,
-    mode: subject.status === "active" || subject.status === "grace" ? "enable" : "disable",
-    profile: subject.profile,
-  });
+  const routers: string[] = [];
 
   await audit(
     params.actor.audit,
@@ -703,17 +662,38 @@ export async function deleteAccessAccount(params: {
     });
   });
 
-  const target = await resolveProvisioningTarget(params.tenantId);
-
+  const access = await resolveSubscriptionProvisioningTarget(params.tenantId, {
+    accessType: subject.accessType === "hotspot" ? "hotspot" : "pppoe",
+    authAuthority: subject.authAuthority,
+    siteId: subject.siteId,
+    nasDeviceId: subject.nasDeviceId,
+    onlineTimeLimitSeconds: subject.onlineTimeLimitSeconds,
+  });
+  const target = access.target;
+  // Delete is a cleanup operation: remove any stale local copy left on
+  // routers by earlier provisioning paths, not just the currently selected NAS.
+  const routerIds = (await withTenant(params.tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: { tenantId: params.tenantId, isActive: true },
+      select: { id: true },
+    }),
+  )).map((device) => device.id);
   const routers = await applyToRouters({
     tenantId: params.tenantId,
-    routerIds: [],
+    routerIds,
     username: subject.username,
     accessType: subject.accessType,
     password: null,
     mode: "remove",
     profile: subject.profile,
   });
+  // Always withdraw the central credential as well, even if the NAS has
+  // become ambiguous or inactive. The central credential can still admit
+  // the subscriber independently of the RouterOS cleanup result.
+  const networkSuspension = await suspendSubscriptionInRadius(
+    params.tenantId,
+    params.subscriptionId,
+  );
 
   /**
    * Where the account actually had to be removed from.
@@ -732,18 +712,15 @@ export async function deleteAccessAccount(params: {
     detail = removed
       ? `The account was deleted and removed from ${target.routerName}.`
       : `The account was deleted in the platform, but ${target.routerName} could not be reached: ${routers.join("; ") || "no reason given"}`;
+    if (!networkSuspension.ok) detail += ` Central credential cleanup also needs attention: ${networkSuspension.reason}.`;
   } else if (target.kind === "freeradius") {
-    const suspend = await suspendSubscriptionInRadius(
-      params.tenantId,
-      params.subscriptionId,
-    );
-    detail = suspend.ok
-      ? "The account was deleted and the subscriber was removed from FreeRADIUS."
-      : `The account was deleted in the platform, but it could not be removed from FreeRADIUS: ${suspend.reason}`;
+    detail = networkSuspension.ok
+      ? "The account was deleted and its FreeRADIUS credential was withdrawn."
+      : `The account was deleted in the platform, but network cleanup is incomplete: ${networkSuspension.reason}`;
   } else {
-    detail =
-      "The account was deleted in the platform. There is nowhere on the " +
-      `network to remove it from: ${target.reason}`;
+    detail = networkSuspension.ok
+      ? `The account was deleted in the platform and central credentials were withdrawn. Router cleanup is unresolved: ${target.reason}`
+      : `The account was deleted in the platform, but network cleanup is incomplete: ${networkSuspension.reason}; ${target.reason}`;
   }
 
   await audit(

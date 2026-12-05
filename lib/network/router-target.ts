@@ -86,6 +86,15 @@ export async function resolveRouter(
     };
   }
 
+  if (row.vendor.toLowerCase() !== "mikrotik") {
+    return {
+      ok: false,
+      error: `Tenvik currently supports MikroTik RouterOS only; ${row.vendor} has no network-management adapter.`,
+      status: 400,
+      detail: null,
+    };
+  }
+
   const tenant = await withTenant(tenantId, (tx) =>
     tx.tenant.findUnique({
       where: { id: tenantId },

@@ -478,6 +478,7 @@ export default async function SubscriberDetailPage({
               }}
               subscription={{
                 radiusUsername: sub.radiusUsername,
+                authAuthority: sub.authAuthority,
                 siteId: sub.siteId,
                 connectionType: sub.connectionType,
               }}

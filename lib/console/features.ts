@@ -80,22 +80,22 @@ export const NETWORK_FEATURES: Feature[] = [
     mechanics:
       "RFC 2865 Access-Request/Access-Accept over UDP 1812, shared-secret authenticated. Tenvik writes the radcheck row, the radgroupcheck and radgroupreply rows that carry the plan's attributes, and the NAS registration in the FreeRADIUS nas table. Precedence is the operator's choice, not the table order: '=' sets only if absent, ':=' replaces. The MikroTik client sends NAS-Port-Type=Ethernet for PPPoE (not Virtual), Called-Station-Id as the PPPoE service name, and Calling-Station-Id as the client MAC in upper case — the server's reply tree has to agree with those or the attributes are dropped. MikroTik signs its requests by default, so the reply has to carry a Message-Authenticator.",
     toLive:
-      "The reply tree is written, but it is not read back and verified. A plan's attributes are assumed to have landed on the router rather than proved to have landed.",
+      "RouterOS service selection and PPP/HotSpot accounting settings are now read back. The individual Access-Accept attribute set and its effective queue/profile behaviour still require a live session and traffic test.",
     caveat:
       "RADIUS hides nothing but the password, and that hiding is a one-time pad, not encryption (RFC 2865 §5.2). The MS-MPPE and Tunnel-Password hiding is RFC 2868 §3.5. Real confidentiality over the wire is RadSec (RFC 6614) or IPsec — neither is configured, so the shared secret and every attribute cross the network in the clear.",
   },
   {
     id: "radius-in-router",
-    name: "RADIUS inside the router",
+    name: "Local RouterOS authentication",
     category: "Network",
     status: "live",
     summary:
-      "A MikroTik that answers for its own subscribers, and the accounts the platform writes into it.",
+      "A MikroTik that authenticates PPPoE or HotSpot subscribers from its local account tables.",
     href: "/dashboard/network",
     mechanics:
-      "RouterOS has carried a RADIUS server since v6, and the /radius menu is the server side: a service, a called-id, a domain, an address, a secret and a status. A router with a service covering ppp or hotspot is authenticating against its own user tables — /ppp secret for the fixed side, /ip hotspot user for the hotspot side — and the platform writes the subscriber's account there directly. The topology is chosen by what the operator has: a FreeRADIUS database when there is one, because that is where the routers are pointed, and the router's own tables when there is not.",
+      "RouterOS local authentication uses /ppp secret for PPPoE and /ip hotspot user for HotSpot. The /radius menu configures the router as a RADIUS client; it is not a RADIUS server. MikroTik User Manager is a separate RADIUS server product. Tenvik writes local accounts to the selected MikroTik only when the subscription policy resolves to router_local.",
     caveat:
-      "The platform used to know only the FreeRADIUS shape. An operator whose MikroTik ran its own RADIUS service was told 'No FreeRADIUS database is configured for this operator' while their subscribers sat in the platform and could not dial in — the account was on the router all along, and nothing said so.",
+      "RouterOS local authentication is not a RADIUS server. The router is a RADIUS client when central authentication is enabled; its local PPP secrets and HotSpot users are separate authentication stores. MikroTik User Manager is a separate RADIUS server product. Tenvik can provision local RouterOS accounts without requiring FreeRADIUS.",
   },
   {
     id: "radius-accounting",
@@ -108,7 +108,7 @@ export const NETWORK_FEATURES: Feature[] = [
     mechanics:
       "RFC 2866 Accounting-Request with Acct-Start, Acct-Interim-Update and Acct-Stop, aggregated by Acct-Session-Id into the usage_rollups table. Interim updates have to be switched on at the router (/ppp/aaa interim-update) or a session killed upstream is lost silently; the interval is then carried in the Acct-Interim-Interval attribute on the Access-Accept, where the router's own value overrides the server's. All interim counters are cumulative since the session started, so the last value per session is the value — never the sum of the interims and the Stop.",
     toLive:
-      "Interim accounting is not requested from the router, so a session killed upstream is lost silently. There is no reconciliation between the router's own counters and the platform's, and the accounting rows are not de-duplicated idempotently the way RFC 2866 requires.",
+      "The provisioning path now requests a 300-second PPP interim interval and configures each active HotSpot server profile to honour the Acct-Interim-Interval returned by FreeRADIUS. The database still needs a controlled RouterOS 6/7 acceptance run to prove that actual Interim-Update packets arrive and that their direction/counters match known traffic.",
     caveat:
       "MikroTik's own manual contradicts itself on which way the octets run. The attribute table says Acct-Output-Octets is the bytes sent TO the client (the customer's download); the warning below it says output is traffic from the client's point of view (the customer's upload). Until that is settled by measurement, no bill may depend on which counter is which. The fix is a test, not an argument: push a known number of bytes up and the same number down against a real router, read the accounting row, and record which counter moved.",
   },

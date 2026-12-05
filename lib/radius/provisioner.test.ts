@@ -20,6 +20,7 @@ test("MikroTik HotSpot replies include the hard traffic limit separately from fa
     { attribute: "Mikrotik-Rate-Limit", value: "2M/10M" },
     { attribute: "Port-Limit", value: "3" },
     { attribute: "Mikrotik-Total-Limit", value: "2147483648" },
+    { attribute: "Acct-Interim-Interval", value: "300" },
   ]);
 });
 
@@ -43,6 +44,8 @@ test("PPPoE and unlimited HotSpot plans do not receive a HotSpot total limit", (
     "mikrotik",
   );
 
+  assert.equal(pppoe.some((item) => item.attribute === "Acct-Interim-Interval" && item.value === "300"), true);
+  assert.equal(unlimited.some((item) => item.attribute === "Acct-Interim-Interval" && item.value === "300"), true);
   assert.equal(pppoe.some((item) => item.attribute === "Mikrotik-Total-Limit"), false);
   assert.equal(unlimited.some((item) => item.attribute === "Mikrotik-Total-Limit"), false);
 });

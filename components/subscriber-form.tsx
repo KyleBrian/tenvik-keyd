@@ -192,6 +192,7 @@ export function SubscriberForm({
         radiusPassword?: string;
         durationMs?: number;
         router?: { ok: boolean; error?: string } | null;
+        authAuthority?: string;
       };
 
       if (!response.ok) {
@@ -210,9 +211,13 @@ export function SubscriberForm({
         routerNote:
           payload.router == null
             ? null
-            : payload.router.ok
-              ? "The account is on the router. They can connect now."
-              : `The subscriber is on service, but the router refused the account: ${payload.router.error ?? "unknown error"}. It will be written by the provisioning job.`,
+            : !payload.router.ok
+              ? `The subscriber was created, but network provisioning failed: ${payload.router.error ?? "unknown error"}. The provisioning job will retry.`
+              : payload.authAuthority === "freeradius"
+                ? "The account was provisioned in central FreeRADIUS for the assigned NAS."
+                : payload.authAuthority === "router_local"
+                  ? "The account was provisioned on the selected MikroTik."
+                  : "The account was provisioned using the automatic access policy.",
       });
       router.refresh();
     } catch {
@@ -341,6 +346,17 @@ export function SubscriberForm({
               { value: "pppoe", label: "PPPoE" },
               { value: "hotspot", label: "Hotspot" },
             ]}
+          />
+          <Select
+            label="Authentication authority"
+            name="authAuthority"
+            defaultValue="automatic"
+            options={[
+              { value: "automatic", label: "Automatic policy" },
+              { value: "freeradius", label: "Central FreeRADIUS" },
+              { value: "router_local", label: "Local MikroTik" },
+            ]}
+            hint="Automatic uses FreeRADIUS when configured, except HotSpot subscribers assigned to a NAS or using cumulative online-time limits, which use local RouterOS."
           />
         </div>
       </Section>
