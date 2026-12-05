@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TenvikMark } from "@/components/site";
+import { NativeAppSignIn } from "@/components/native-app-signin";
 import { auth0BridgeReturnTo, safeReturnTo } from "@/lib/return-to";
 
 export const metadata: Metadata = {
@@ -46,6 +47,10 @@ export default async function SignUpPage({
             {params.error}
           </p>
         ) : null}
+
+        <div className="mb-3">
+          <NativeAppSignIn mode="signup" />
+        </div>
 
         <a
           href={`${auth0Url.pathname}${auth0Url.search}`}

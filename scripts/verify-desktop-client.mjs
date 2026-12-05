@@ -6,12 +6,17 @@ import { join } from "node:path";
 const desktopPackage = JSON.parse(readFileSync(join("desktop", "package.json"), "utf8"));
 const desktopRelease = JSON.parse(readFileSync(join(".github", "desktop-release.json"), "utf8"));
 const mainPath = join("desktop", "main.cjs");
+const desktopEntryPath = join("app", "desktop", "page.tsx");
+const desktopWelcomePath = join("components", "desktop-welcome.tsx");
 const offlinePath = join("desktop", "offline.html");
 const preloadPath = join("desktop", "preload.cjs");
 const updateFeedbackPath = join("desktop", "update-feedback.cjs");
 const updateFeedbackTestPath = join("desktop", "update-feedback.test.cjs");
 const smokeTestPath = join("scripts", "smoke-test-desktop.mjs");
 const main = readFileSync(mainPath, "utf8");
+const desktopEntry = readFileSync(desktopEntryPath, "utf8");
+const desktopWelcome = readFileSync(desktopWelcomePath, "utf8");
+const nativeSignIn = readFileSync(join("components", "native-app-signin.tsx"), "utf8");
 const desktopReleaseWorkflow = readFileSync(join(".github", "workflows", "desktop-release.yml"), "utf8");
 const desktopUpdateGuide = readFileSync(join("desktop", "UPDATES.md"), "utf8");
 const ciWorkflow = readFileSync(join(".github", "workflows", "ci.yml"), "utf8");
@@ -30,6 +35,16 @@ function readPngDimensions(filePath) {
 }
 
 assert.ok(existsSync(offlinePath), "Desktop offline page must be present.");
+assert.ok(existsSync(desktopEntryPath), "Dedicated desktop entry route must be present.");
+assert.ok(existsSync(desktopWelcomePath), "Dedicated desktop welcome screen must be present.");
+assert.ok(main.includes(`new URL("/desktop", trustedOrigin)`), "Desktop startup must open the dedicated application entry instead of the public homepage.");
+assert.ok(main.includes("retryUrl: desktopEntryUrl"), "Offline recovery must return to the desktop application entry.");
+assert.ok(desktopEntry.includes("getSession()"), "Desktop entry must check the current platform session.");
+assert.ok(desktopEntry.includes("landingFor("), "Returning desktop users must be routed to their organisation workspace.");
+assert.ok(desktopEntry.includes("/organisations"), "New identities without an organisation must enter the organisation setup flow.");
+assert.ok(desktopWelcome.includes("/sign-up?next=%2Fdesktop"), "Desktop welcome must provide a create-account path.");
+assert.ok(desktopWelcome.includes("/login?next=%2Fdesktop"), "Desktop welcome must provide a sign-in path.");
+assert.ok(nativeSignIn.includes("startNativeLogin(mode)"), "Desktop signup must use the native PKCE handoff.");
 assert.match(
   offline,
   /https:\/\/tenvik-keyd\.vercel\.app\//,
@@ -130,6 +145,8 @@ assert.ok(nativeCallbackStart >= 0 && callbackStateGuard > nativeCallbackStart &
 assert.match(main, /nativeCallbackInProgress/, "Desktop must serialize callback handling to prevent concurrent verifier consumption.");
 assert.match(authBridge, /native_intent/, "The Auth0 bridge must require the callback-specific native intent nonce.");
 assert.match(nativeStart, /native_intent/, "The native login start route must bind its Auth0 return destination to a unique intent nonce.");
+assert.match(nativeStart, /screen_hint/, "The native login start route must support the Auth0 signup screen hint.");
+assert.match(nativeStart, /screenHint === "signup"/, "Only the explicit signup intent may select the Auth0 signup screen.");
 assert.match(preload, /startNativeLogin/, "The restricted preload bridge must expose the desktop sign-in action.");
 assert.match(nativeAuth, /withIdentity/, "Native handoff codes must be created under the owning identity's RLS context.");
 assert.match(nativeAuth, /withToken/, "Native handoff exchange must prove possession of the one-time code.");
@@ -156,4 +173,4 @@ for (const scriptPath of [mainPath, preloadPath, smokeTestPath, updateFeedbackPa
   assert.equal(syntax.status, 0, syntax.stderr || `Desktop script syntax check failed: ${scriptPath}`);
 }
 
-console.log("Desktop client verified: package assets, secure update bridge, automatic update checks, user-approved download/install, navigation security, and offline fallback.");
+console.log("Desktop client verified: application-first entry, native signup and login, secure update bridge, navigation security, and offline fallback.");

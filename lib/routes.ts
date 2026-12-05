@@ -152,6 +152,13 @@ export const ROUTES: RouteDef[] = [
     hidden: true,
     description: "Public landing page",
   },
+  {
+    path: "/desktop",
+    label: "Desktop welcome",
+    access: "public",
+    hidden: true,
+    description: "Installed desktop application entry and account choices",
+  },
   // The marketing site. These are public and hidden from the staff sidebar:
   // they belong to the website's own navigation, not to the operator console.
   {

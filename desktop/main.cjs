@@ -14,6 +14,7 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 }
 
 const trustedOrigin = parsedAppUrl.origin;
+const desktopEntryUrl = new URL("/desktop", trustedOrigin).toString();
 const offlinePagePath = path.join(__dirname, "offline.html");
 const nativeVerifierPath = path.join(app.getPath("userData"), "native-login.bin");
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -54,7 +55,10 @@ function hasSecureNativeStorage() {
   return true;
 }
 
-async function startNativeLogin() {
+async function startNativeLogin(mode = "login") {
+  if (mode !== "login" && mode !== "signup") {
+    throw new Error("Unsupported native authentication mode.");
+  }
   if (!hasSecureNativeStorage()) {
     throw new Error("Secure operating-system storage is unavailable. Use the browser sign-in instead.");
   }
@@ -73,6 +77,7 @@ async function startNativeLogin() {
   loginUrl.searchParams.set("platform", "desktop");
   loginUrl.searchParams.set("challenge", challenge);
   loginUrl.searchParams.set("state", state);
+  if (mode === "signup") loginUrl.searchParams.set("screen_hint", "signup");
   await shell.openExternal(loginUrl.toString());
 }
 
@@ -466,9 +471,9 @@ autoUpdater.on("error", (error) => {
   console.error("Tenvik desktop update error:", error);
 });
 
-ipcMain.on("tenvik:native-login", (event) => {
+ipcMain.on("tenvik:native-login", (event, mode) => {
   if (isTrustedSender(event)) {
-    void startNativeLogin().catch((error) => {
+    void startNativeLogin(mode).catch((error) => {
       console.error("Unable to start Tenvik native sign-in:", error);
       event.sender.send(
         "tenvik:native-login-error",
@@ -532,7 +537,7 @@ function createWindow() {
 
     void window
       .loadFile(path.join(__dirname, "offline.html"), {
-        query: { retryUrl: parsedAppUrl.toString() },
+        query: { retryUrl: desktopEntryUrl },
       })
       .catch((error) => {
         console.error("Unable to load the local Tenvik offline page:", error);
@@ -609,7 +614,7 @@ function createWindow() {
       if (pendingNativeSession) {
         await applyNativeSession(window, pendingNativeSession);
       } else {
-        await window.loadURL(parsedAppUrl.toString());
+        await window.loadURL(desktopEntryUrl);
       }
     } catch (error) {
       console.error("Unable to load the Tenvik application:", error);
