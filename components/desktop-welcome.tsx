@@ -46,7 +46,7 @@ export function DesktopWelcome() {
               id="desktop-welcome-title"
               className="display mt-3 text-[27px] leading-tight text-site-ink sm:text-[31px]"
             >
-              Let's get you set up.
+              Let&apos;s get you set up.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-site-muted">
               Create your operator account to start, or sign in if your team
