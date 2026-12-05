@@ -14,10 +14,15 @@ function Assert-Elevated {
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run from elevated PowerShell.' }
 }
 function Assert-SafeDirectory([string]$Path) {
-    $full = [IO.Path]::GetFullPath($Path)
-    if ($full -eq [IO.Path]::GetPathRoot($full)) { throw "Refusing filesystem root: $full" }
-    $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
-    if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Reparse point rejected: $full" }
+    $cursor = [IO.Path]::GetFullPath($Path)
+    if ($cursor -eq [IO.Path]::GetPathRoot($cursor)) { throw "Refusing filesystem root: $cursor" }
+    while ($cursor) {
+        $item = Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Reparse-point ancestor rejected: $cursor" }
+        $parent = [IO.Directory]::GetParent($cursor)
+        if (-not $parent) { break }
+        $cursor = $parent.FullName
+    }
 }
 function Get-ServiceExecutable { Join-Path $script:InstallRoot 'Tenvik.RouterConnector.Worker.exe' }
 function Assert-ServiceIdentity {

@@ -9,7 +9,11 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Connector execut
 Assert-SafeDirectory $script:InstallRoot
 Assert-SafeDirectory $script:DataRoot
 $existing = Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue
+$installDirectoryExists = Test-Path -LiteralPath $script:InstallRoot
 if ($existing -and -not $Upgrade) { throw 'Service already exists. Use upgrade.ps1.' }
+if (-not $existing -and $installDirectoryExists -and (Get-ChildItem -LiteralPath $script:InstallRoot -Force | Select-Object -First 1)) {
+    throw 'Installation directory already contains files but the service is not registered. Inspect and recover manually; refusing to overwrite.'
+}
 if ($existing) { Assert-ServiceIdentity; Stop-ConnectorService }
 New-Item -ItemType Directory -Path $script:InstallRoot -Force | Out-Null
 Get-ChildItem -LiteralPath $script:InstallRoot -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force

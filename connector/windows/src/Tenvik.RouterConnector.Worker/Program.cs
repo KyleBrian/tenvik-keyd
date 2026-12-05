@@ -15,7 +15,16 @@ if (args.Length == 1 && args[0] == "--provision-settings")
 
     StoragePermissions.ProvisionDirectory(storage.RootPath, serviceSid);
     StoragePermissions.ProvisionDirectory(Path.Combine(storage.RootPath, "secrets"), serviceSid);
-    storage.ProvisionInitialSettings(new ConnectorSettings());
+
+    string settingsPath = Path.Combine(storage.RootPath, "settings.json");
+    if (File.Exists(settingsPath))
+    {
+        StoragePermissions.VerifyFile(settingsPath, serviceSid);
+    }
+    else
+    {
+        storage.ProvisionInitialSettings(new ConnectorSettings());
+    }
     return;
 }
 
