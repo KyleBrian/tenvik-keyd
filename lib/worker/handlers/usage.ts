@@ -584,41 +584,20 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   }
   const url = radiusTarget.url;
 
+  const url = radiusTarget.url;
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
-  let liveRadiusUsernames: Set<string> | null = null;
-  if (url) {
-    try {
-      const accountingRows = await RadiusAccountingSource.forUrl(url).readRows({
-        from: new Date(now.getTime() - 60_000),
-        to: now,
-      });
-      liveRadiusUsernames = new Set(
-        accountingRows.flatMap((row) => {
-          if (row.stoptime || !row.username) return [];
-          const username = platformUsernameFor(
-            ctx.tenantId,
-            row.username,
-            radiusTarget.shared,
-          );
-          return username ? [username] : [];
-        }),
-      );
-    } catch (error) {
-      return degrade(
-        ctx,
-        `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}`,
-      );
-    }
-  }
 
-  let state;
+  let state: FupSubscription[];
   try {
+    // Load source-specific state before touching the RADIUS database. A tenant
+    // with only RouterOS-local subscribers must not depend on an unused RADIUS
+    // database being reachable.
     state = await loadFupState(
       ctx.tenantId,
       Boolean(url),
       radiusTarget.shared,
-      liveRadiusUsernames,
+      null,
     );
   } catch (error) {
     return degrade(
@@ -630,18 +609,51 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const radiusState = state.filter((subscription) => subscription.accountingSource === "radius");
   const localState = state.filter((subscription) => subscription.accountingSource === "routeros");
 
-  if (!url) {
-    if (radiusState.length > 0) {
-      return degrade(
-        ctx,
-        "fup_enforce: one or more subscriptions explicitly require FreeRADIUS, but no RADIUS database is configured; no enforcement changes were made.",
-      );
-    }
+  if (radiusState.length === 0) {
     return enforceLocalAuthFairUse(ctx, localState);
   }
 
-  if (radiusState.length === 0) {
-    return enforceLocalAuthFairUse(ctx, localState);
+  if (!url) {
+    const localResult = await enforceLocalAuthFairUse(ctx, localState);
+    return degrade(
+      ctx,
+      `fup_enforce: ${radiusState.length} subscription(s) explicitly require FreeRADIUS, but no RADIUS database is configured. Local enforcement result: ${localResult.detail}`,
+    );
+  }
+
+  let liveRadiusUsernames: Set<string>;
+  try {
+    const accountingRows = await RadiusAccountingSource.forUrl(url).readRows({
+      from: new Date(now.getTime() - 60_000),
+      to: now,
+    });
+    liveRadiusUsernames = new Set(
+      accountingRows.flatMap((row) => {
+        if (row.stoptime || !row.username) return [];
+        const username = platformUsernameFor(
+          ctx.tenantId,
+          row.username,
+          radiusTarget.shared,
+        );
+        return username ? [username] : [];
+      }),
+    );
+    for (const subscription of radiusState) {
+      if (!liveRadiusUsernames.has(subscription.radiusUsername)) continue;
+      subscription.hasLiveSession = true;
+      subscription.measurementFresh = isUsageMeasurementFresh({
+        hasLiveSession: true,
+        latestSampleAt: subscription.latestLiveSampleAt,
+        now,
+        maxAgeMs: 45 * 60 * 1000,
+      });
+    }
+  } catch (error) {
+    const localResult = await enforceLocalAuthFairUse(ctx, localState);
+    return degrade(
+      ctx,
+      `fup_enforce: could not confirm live RADIUS sessions: ${message(error)}. Local enforcement result: ${localResult.detail}`,
+    );
   }
 
   const source = RadiusAccountingSource.forUrl(url);
@@ -1267,6 +1279,7 @@ interface FupSubscription {
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   hasLiveSession: boolean;
+  latestLiveSampleAt: Date | null;
   measured: boolean;
   measurementFresh: boolean;
   plan: {
@@ -1424,6 +1437,7 @@ async function loadFupState(
         currentPeriodStart: subscription.currentPeriodStart,
         currentPeriodEnd: subscription.currentPeriodEnd,
         hasLiveSession,
+        latestLiveSampleAt: measurement?.latestLiveSampleAt ?? null,
         measured,
         measurementFresh: isUsageMeasurementFresh({
           hasLiveSession,
