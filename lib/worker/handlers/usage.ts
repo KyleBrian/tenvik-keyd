@@ -261,6 +261,7 @@ async function loadCounterSamples(
         session_key: string;
         session_started_at: Date;
         sampled_at: Date;
+        session_ended_at: Date | null;
         input_octets: bigint;
         output_octets: bigint;
         session_seconds: bigint;
@@ -284,7 +285,7 @@ async function loadCounterSamples(
       current_window AS (
         SELECT
           source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
+          session_ended_at, input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
           is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
@@ -1517,6 +1518,7 @@ async function loadFupState(
         hasLiveSession,
         latestLiveSampleAt: measurement?.latestLiveSampleAt ?? null,
         measured,
+        measurementComplete,
         measurementFresh: isUsageMeasurementFresh({
           hasLiveSession,
           latestSampleAt: latestSampleForFreshness,
