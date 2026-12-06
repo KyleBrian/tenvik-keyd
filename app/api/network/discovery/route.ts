@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { limit, BUDGETS } from "@/lib/rate-limit";
-import { auditContext } from "@/lib/audit";
+import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
+import { expandRange } from "@/lib/network/discover";
 import {
   listDiscoveredDevices,
   listSites,
@@ -214,6 +215,92 @@ export async function POST(request: Request) {
 
   if (scope === "subnet" && !range) {
     return json({ error: "which range?" }, { status: 400 });
+  }
+
+  // A private subnet is reachable from the site LAN, not from a Vercel
+  // serverless function. Queue it for a recently seen collector at the
+  // selected site; never attempt the sweep from the cloud runtime.
+  if (scope === "subnet") {
+    if (!siteId) {
+      return json(
+        { error: "choose the site where this private network is located" },
+        { status: 400 },
+      );
+    }
+
+    const expanded = expandRange(range);
+    if (!expanded) {
+      return json(
+        { error: "enter a valid private range containing no more than 254 hosts" },
+        { status: 400 },
+      );
+    }
+
+    const now = Date.now();
+    const collector = await withTenant(tenantId, (tx) =>
+      tx.siteCollector.findFirst({
+        where: {
+          tenantId,
+          siteId,
+          status: "online",
+          lastSeenAt: { gte: new Date(now - 2 * 60 * 1000) },
+        },
+        orderBy: { lastSeenAt: "desc" },
+        select: { id: true, name: true, lastSeenAt: true },
+      }),
+    );
+
+    if (!collector) {
+      return json(
+        {
+          error:
+            "no online discovery collector is connected to this site. Enrol and start a collector on the site's local network, then try again.",
+          code: "site_collector_unavailable",
+        },
+        { status: 409 },
+      );
+    }
+
+    const job = await withTenant(tenantId, (tx) =>
+      tx.discoveryJob.create({
+        data: {
+          tenantId,
+          siteId,
+          scope: "collector",
+          target: expanded.range,
+          status: "pending",
+          trigger: "manual",
+        },
+        select: { id: true, createdAt: true },
+      }),
+    );
+
+    await audit(
+      auditContext(auth.session, request),
+      "router.discovery_queued",
+      "discovery_job",
+      job.id,
+      {
+        after: {
+          scope: "collector",
+          target: expanded.range,
+          siteId,
+          collectorId: collector.id,
+        },
+      },
+    );
+
+    return json(
+      {
+        jobId: job.id,
+        status: "pending",
+        scope: "collector",
+        target: expanded.range,
+        collector: { id: collector.id, name: collector.name },
+        message: "Discovery queued for the site's local collector.",
+      },
+      { status: 202 },
+    );
   }
 
   const result = await runDiscovery({
