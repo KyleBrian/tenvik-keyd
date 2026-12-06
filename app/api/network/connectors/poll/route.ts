@@ -5,7 +5,10 @@ import {
   readNetworkConnectorBearer,
   withNetworkConnector,
 } from "@/lib/network/connector/auth";
-import { CONNECTOR_PROTOCOL_VERSION } from "@/lib/network/connector/protocol";
+import {
+  CONNECTOR_PROTOCOL_VERSION,
+  RouterOsOperationInputSchema,
+} from "@/lib/network/connector/protocol";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +17,11 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
+  input: unknown;
 }
 
 function hashLeaseToken(token: string): string {
@@ -25,7 +29,7 @@ function hashLeaseToken(token: string): string {
 }
 
 /**
- * Return at most one short-lived, fenced, read-only RouterOS operation.
+ * Return at most one short-lived, fenced, typed RouterOS operation.
  * Claiming is atomic: concurrent polls use FOR UPDATE SKIP LOCKED, and a
  * lease token hash is persisted instead of the bearer value returned here.
  */
@@ -115,14 +119,17 @@ export async function POST(request: Request) {
             AND operation_row.attempts < operation_row.max_attempts
             AND operation_row.operation IN (
               'router.system.resource.read',
-              'router.system.identity.read'
+              'router.system.identity.read',
+              'router.pppoe.active.read',
+              'router.hotspot.active.read',
+              'router.queue.simple.reconcile',
+              'router.queue.simple.cleanup-orphans'
             )
-            AND operation_row.input = '{}'::jsonb
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
           LIMIT 1
        )
-      RETURNING id, nas_device_id, operation, lease_id,
+      RETURNING id, nas_device_id, operation, input, lease_id,
                 fencing_generation, lease_expires_at
     `;
 
@@ -139,6 +146,38 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(fencingGeneration) || fencingGeneration <= 0) {
       throw new Error("connector_fencing_generation_out_of_range");
     }
+    const parsedInput = RouterOsOperationInputSchema.safeParse({
+      operation: operation.operation,
+      input: operation.input,
+    });
+    const inputTenantId =
+      parsedInput.success && "tenantId" in parsedInput.data.input
+        ? parsedInput.data.input.tenantId
+        : undefined;
+    if (!parsedInput.success || (inputTenantId !== undefined && inputTenantId !== connector.tenantId)) {
+      await tx.networkConnectorOperation.updateMany({
+        where: {
+          id: operation.id,
+          tenantId: connector.tenantId,
+          connectorId: connector.id,
+          status: "leased",
+          fencingGeneration: operation.fencing_generation,
+        },
+        data: {
+          status: "failed",
+          errorCode: "invalid_operation_input",
+          completedAt: new Date(),
+          leaseId: null,
+          leaseTokenHash: null,
+          leaseExpiresAt: null,
+        },
+      });
+      return {
+        operation: null,
+        serverTime: issuedAt,
+        pollAfterSeconds: 1,
+      };
+    }
 
     return {
       operation: {
@@ -149,6 +188,7 @@ export async function POST(request: Request) {
         fencingGeneration,
         routerId: operation.nas_device_id,
         operation: operation.operation,
+        input: parsedInput.data.input,
         issuedAt,
         expiresAt: operation.lease_expires_at.toISOString(),
       },

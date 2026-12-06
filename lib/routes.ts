@@ -489,6 +489,14 @@ export const ROUTES: RouteDef[] = [
     description: "Routers, live sessions and connectivity tests",
   },
   {
+    path: "/dashboard/network/remote",
+    label: "Remote checks",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "Read-only RouterOS checks executed through the local site connector",
+  },
+  {
     path: "/dashboard/provisioning",
     label: "Provisioning",
     group: "Network",
