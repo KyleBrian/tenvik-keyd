@@ -205,6 +205,8 @@ jobs:
           filters: |
             desktop:
               - 'desktop/**'
+              - 'connector/windows/**'
+              - 'scripts/collector-agent.mjs'
               - 'public/**'
               - 'scripts/verify-desktop-client.mjs'
               - 'scripts/create-macos-icon.sh'
