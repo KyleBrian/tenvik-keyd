@@ -21,6 +21,7 @@ export const RouterOsOperationSchema = z.enum([
   "router.pppoe.active.read",
   "router.hotspot.active.read",
   "router.queue.simple.reconcile",
+  "router.queue.simple.cleanup-orphans",
 ]);
 
 export const RouterOsReadOperationSchema = RouterOsOperationSchema;
@@ -55,6 +56,21 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("router.hotspot.active.read"),
     input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.queue.simple.cleanup-orphans"),
+    input: z.object({
+      tenantId: z.string().uuid(),
+      activeUsernames: z.array(z.string().min(1).max(128)).max(2000),
+    }).strict().superRefine((input, context) => {
+      if (new Set(input.activeUsernames).size !== input.activeUsernames.length) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["activeUsernames"],
+          message: "Active subscriber usernames must be unique.",
+        });
+      }
+    }),
   }).strict(),
   z.object({
     operation: z.literal("router.queue.simple.reconcile"),
@@ -208,6 +224,12 @@ const SimpleQueueReconcileDataSchema = z.object({
   removed: z.number().int().min(0).max(256),
 }).strict();
 
+const SimpleQueueCleanupDataSchema = z.object({
+  kind: z.literal("simple_queue_cleanup"),
+  removed: z.number().int().min(0).max(256),
+  remainingOrphans: z.number().int().min(0).max(256),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -225,7 +247,7 @@ export const ConnectorOperationResultSchema = z
           SystemIdentityDataSchema,
           PppoeSessionsDataSchema,
           HotspotSessionsDataSchema,
-          SimpleQueueReconcileDataSchema,
+          SimpleQueueReconcileDataSchema,\n          SimpleQueueCleanupDataSchema,
         ]),
       })
       .strict(),
@@ -255,7 +277,9 @@ export const ConnectorOperationResultSchema = z
             ? "pppoe_sessions"
             : result.operation === "router.hotspot.active.read"
               ? "hotspot_sessions"
-              : "simple_queue_reconcile";
+              : result.operation === "router.queue.simple.reconcile"
+                ? "simple_queue_reconcile"
+                : "simple_queue_cleanup";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
@@ -324,6 +348,21 @@ export const ConnectorStoredQueueResultSchema = z.object({
 
 export type ConnectorStoredQueueResult = z.infer<
   typeof ConnectorStoredQueueResultSchema
+>;
+
+export const ConnectorStoredQueueCleanupResultSchema = z.object({
+  ok: z.literal(true),
+  protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+  operationId: z.string().uuid(),
+  leaseId: z.string().uuid(),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  operation: z.literal("router.queue.simple.cleanup-orphans"),
+  completedAt: z.string().datetime({ offset: true }),
+  data: SimpleQueueCleanupDataSchema,
+}).strict();
+
+export type ConnectorStoredQueueCleanupResult = z.infer<
+  typeof ConnectorStoredQueueCleanupResultSchema
 >;
 
 /**
