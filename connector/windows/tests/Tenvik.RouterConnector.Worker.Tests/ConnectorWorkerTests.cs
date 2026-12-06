@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -52,7 +53,8 @@ public sealed class ConnectorWorkerTests
             routerId,
             "router.pppoe.active.read",
             DateTimeOffset.UtcNow.AddSeconds(-1),
-            DateTimeOffset.UtcNow.AddSeconds(20));
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            JsonDocument.Parse("{}").RootElement.Clone());
         var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
         var routerClient = new StubRouterClient();
         using IHost host = new HostBuilder()
@@ -137,6 +139,11 @@ public sealed class ConnectorWorkerTests
         public Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+        public Task<RouterOsQueueReconcileResult> ReconcileSimpleQueuesAsync(
+            RouterCredential router, Guid tenantId, string username,
+            IReadOnlyList<RouterOsSimpleQueueDesired> desired,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new RouterOsQueueReconcileResult([], 0));
     }
 
     private sealed class StubCloudClient(
