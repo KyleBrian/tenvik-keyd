@@ -231,7 +231,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         IReadOnlyList<string> activeUsernames,
         CancellationToken cancellationToken)
     {
-        if (tenantId == Guid.Empty || activeUsernames.Count > 2000 ||
+        if (tenantId == Guid.Empty || activeUsernames.Count > 500 ||
             activeUsernames.Any(username => string.IsNullOrWhiteSpace(username) || username.Length > 128) ||
             activeUsernames.Distinct(StringComparer.Ordinal).Count() != activeUsernames.Count)
             throw new InvalidDataException("Fair-use orphan cleanup owner set is invalid.");
