@@ -553,6 +553,7 @@ async function loadCounterSamples(
         session_key: string;
         session_started_at: Date;
         sampled_at: Date;
+        session_ended_at: Date | null;
         input_octets: bigint;
         output_octets: bigint;
         session_seconds: bigint;
@@ -564,7 +565,7 @@ async function loadCounterSamples(
       WITH prior AS (
         SELECT DISTINCT ON (source, source_key)
           source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
+          session_ended_at, input_octets, output_octets, session_seconds, is_baseline,
           is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
@@ -598,6 +599,7 @@ async function loadCounterSamples(
       sessionKey: row.session_key,
       sessionStartedAt: row.session_started_at,
       sampledAt: row.sampled_at,
+      sessionEndedAt: row.session_ended_at,
       inputOctets: row.input_octets,
       outputOctets: row.output_octets,
       sessionSeconds: row.session_seconds,
@@ -994,6 +996,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       hasLiveSession: subscription.hasLiveSession,
       measured: subscription.measured,
       measurementFresh: subscription.measurementFresh,
+      measurementComplete: subscription.measurementComplete,
     })) {
       unconfirmedRadiusUsernames.add(subscription.radiusUsername);
       continue;
@@ -1317,6 +1320,7 @@ async function enforceLocalAuthFairUse(
       hasLiveSession: subscription.hasLiveSession,
       measured: subscription.measured,
       measurementFresh: subscription.measurementFresh,
+      measurementComplete: subscription.measurementComplete,
     })) {
       continue;
     }
@@ -1746,6 +1750,7 @@ interface FupSubscription {
   latestLiveSampleAt: Date | null;
   measured: boolean;
   measurementFresh: boolean;
+  measurementComplete: boolean;
   plan: {
     slug: string;
     radiusGroup: string | null;
@@ -1760,7 +1765,7 @@ interface FupSubscription {
     fairUseAction: string;
     fairUseThrottleKbps: number | null;
   };
-  rollups: Array<{ inputOctets: bigint; outputOctets: bigint; periodStart: Date }>;
+  rollups: Array<{ inputOctets: bigint; outputOctets: bigint; periodStart: Date; incomplete: boolean }>;
 }
 
 async function loadFupState(
@@ -1812,6 +1817,7 @@ async function loadFupState(
           inputOctets: true,
           outputOctets: true,
           periodStart: true,
+          incomplete: true,
         },
       }),
       radiusSubscriptions.length > 0
@@ -1865,6 +1871,7 @@ async function loadFupState(
         inputOctets: rollup.inputOctets,
         outputOctets: rollup.outputOctets,
         periodStart: rollup.periodStart,
+        incomplete: rollup.incomplete,
       });
       bySubscription.set(rollup.subscriptionId, bucket);
     }
@@ -1881,12 +1888,15 @@ async function loadFupState(
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
       const userRollups = bySubscription.get(subscription.id) ?? [];
-      const measured =
-        userRollups.some((rollup) =>
-          rollup.periodStart >= subscription.currentPeriodStart &&
-          rollup.periodStart < subscription.currentPeriodEnd
-        ) ||
-        Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart);
+      const currentPeriodRollups = userRollups.filter((rollup) =>
+        rollup.periodStart >= subscription.currentPeriodStart &&
+        rollup.periodStart < subscription.currentPeriodEnd
+      );
+      const measurementComplete = !currentPeriodRollups.some((rollup) => rollup.incomplete);
+      const measured = measurementComplete && (
+        currentPeriodRollups.some((rollup) => !rollup.incomplete) ||
+        Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart)
+      );
       const routerPollsHealthy = accountingSource !== "routeros" || activeSessions
         .filter((session) => session.username === username)
         .every((session) => {
@@ -1910,6 +1920,7 @@ async function loadFupState(
         hasLiveSession,
         latestLiveSampleAt: measurement?.latestLiveSampleAt ?? null,
         measured,
+        measurementComplete,
         measurementFresh: isUsageMeasurementFresh({
           hasLiveSession,
           latestSampleAt: latestSampleForFreshness,

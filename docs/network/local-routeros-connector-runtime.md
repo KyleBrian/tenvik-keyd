@@ -40,7 +40,7 @@ The protocol-v1 read-only operation allowlist is:
 - `router.pppoe.active.read`
 - `router.hotspot.active.read`
 
-The current cloud poll endpoint initially queues the two system operations. The active-session handlers and strict result schemas are prepared in the Windows runtime; the cloud queue exposure and usage-ingest integration are the next dependent change. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
+The cloud poll endpoint queues fixed system identity/resource reads, active PPPoE/hotspot snapshots, and typed fair-use queue operations. Session snapshots are validated and ingested only as complete pairs; missing or stale data pauses new fair-use decisions. Queue writes require exact Tenvik ownership, full desired-state read-back and verified cleanup. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
 The input must be the empty JSON object. Hostnames, IP addresses, RouterOS credentials, RouterOS command paths and arbitrary command words are never returned to the connector.
 

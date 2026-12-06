@@ -8,20 +8,109 @@
  * credentials on-site.
  */
 
+import { isIP } from "node:net";
 import { z } from "zod";
 
 export const CONNECTOR_PROTOCOL_VERSION = 1 as const;
 export const CONNECTOR_MAX_OPERATION_LIFETIME_MS = 30_000;
 export const CONNECTOR_CLOCK_SKEW_MS = 5_000;
 
-export const RouterOsReadOperationSchema = z.enum([
+export const RouterOsOperationSchema = z.enum([
   "router.system.resource.read",
   "router.system.identity.read",
   "router.pppoe.active.read",
   "router.hotspot.active.read",
+  "router.queue.simple.reconcile",
+  "router.queue.simple.cleanup-orphans",
 ]);
 
+export const RouterOsReadOperationSchema = RouterOsOperationSchema;
+
 export type RouterOsReadOperation = z.infer<typeof RouterOsReadOperationSchema>;
+export type RouterOsOperation = z.infer<typeof RouterOsOperationSchema>;
+
+const SimpleQueueDesiredSchema = z.object({
+  name: z.string().min(1).max(64).regex(/^[A-Za-z0-9_.:-]+$/),
+  target: z.string().max(64).refine((value) => {
+    const [address, prefix, extra] = value.split("/");
+    const version = isIP(address ?? "");
+    return extra === undefined && ((version === 4 && prefix === "32") || (version === 6 && prefix === "128"));
+  }, "Target must be one IPv4 /32 or IPv6 /128 host."),
+  maxLimit: z.string().regex(/^(?:0|[1-9]\d{0,5})(?:k|M)\/(?:0|[1-9]\d{0,5})(?:k|M)$/),
+  comment: z.string().min(1).max(256),
+}).strict();
+
+export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
+  z.object({
+    operation: z.literal("router.system.resource.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.system.identity.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.pppoe.active.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.hotspot.active.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.queue.simple.cleanup-orphans"),
+    input: z.object({
+      tenantId: z.string().uuid(),
+      activeOwnerHashes: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(6000),
+    }).strict().superRefine((input, context) => {
+      if (new Set(input.activeOwnerHashes).size !== input.activeOwnerHashes.length) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["activeOwnerHashes"],
+          message: "Active subscriber owner hashes must be unique.",
+        });
+      }
+    }),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.queue.simple.reconcile"),
+    input: z.object({
+      tenantId: z.string().uuid(),
+      username: z.string().min(1).max(128),
+      desiredQueues: z.array(SimpleQueueDesiredSchema).max(10),
+    }).strict().superRefine((input, context) => {
+      const prefix = `tenvik:fup:${input.tenantId}:v2:${encodeURIComponent(input.username)}:`;
+      const names = new Set<string>();
+      const targets = new Set<string>();
+      const comments = new Set<string>();
+      input.desiredQueues.forEach((queue, index) => {
+        if (!queue.comment.startsWith(prefix) || !queue.comment.endsWith(queue.target)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["desiredQueues", index, "comment"],
+            message: "Queue comment must carry the exact tenant, subscriber and target ownership marker.",
+          });
+        }
+        for (const [set, value, label] of [
+          [names, queue.name, "name"],
+          [targets, queue.target, "target"],
+          [comments, queue.comment, "comment"],
+        ] as const) {
+          if (set.has(value)) {
+            context.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["desiredQueues", index, label],
+              message: `Duplicate queue ${label}.`,
+            });
+          }
+          set.add(value);
+        }
+      });
+    }),
+  }).strict(),
+]);
+
+export type RouterOsOperationInput = z.infer<typeof RouterOsOperationInputSchema>;
 
 export const ConnectorOperationEnvelopeSchema = z
   .object({
@@ -31,11 +120,25 @@ export const ConnectorOperationEnvelopeSchema = z
     leaseToken: z.string().min(32).max(256),
     fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     routerId: z.string().uuid(),
-    operation: RouterOsReadOperationSchema,
+    operation: RouterOsOperationSchema,
+    input: z.unknown(),
     issuedAt: z.string().datetime({ offset: true }),
     expiresAt: z.string().datetime({ offset: true }),
   })
-  .strict();
+  .strict()
+  .superRefine((envelope, context) => {
+    const parsed = RouterOsOperationInputSchema.safeParse({
+      operation: envelope.operation,
+      input: envelope.input,
+    });
+    if (!parsed.success) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["input"],
+        message: "Operation input does not match the fixed operation contract.",
+      });
+    }
+  });
 
 export type ConnectorOperationEnvelope = z.infer<
   typeof ConnectorOperationEnvelopeSchema
@@ -50,6 +153,8 @@ export const ConnectorOperationErrorSchema = z.enum([
   "unsupported_operation",
   "internal_error",
   "response_limit_exceeded",
+  "queue_conflict",
+  "queue_readback_mismatch",
 ]);
 
 const RouterOsResourceAttributeSchema = z.enum([
@@ -106,6 +211,25 @@ const HotspotSessionsDataSchema = z.object({
   sessions: z.array(RouterActiveSessionSchema).max(100),
 }).strict();
 
+const SimpleQueueReadbackSchema = z.object({
+  name: z.string().min(1).max(64),
+  target: z.string().max(64),
+  maxLimit: z.string().max(32),
+  comment: z.string().min(1).max(256),
+}).strict();
+
+const SimpleQueueReconcileDataSchema = z.object({
+  kind: z.literal("simple_queue_reconcile"),
+  queues: z.array(SimpleQueueReadbackSchema).max(10),
+  removed: z.number().int().min(0).max(256),
+}).strict();
+
+const SimpleQueueCleanupDataSchema = z.object({
+  kind: z.literal("simple_queue_cleanup"),
+  removed: z.number().int().min(0).max(256),
+  remainingOrphans: z.number().int().min(0).max(256),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -123,6 +247,8 @@ export const ConnectorOperationResultSchema = z
           SystemIdentityDataSchema,
           PppoeSessionsDataSchema,
           HotspotSessionsDataSchema,
+          SimpleQueueReconcileDataSchema,
+          SimpleQueueCleanupDataSchema,
         ]),
       })
       .strict(),
@@ -150,7 +276,11 @@ export const ConnectorOperationResultSchema = z
           ? "system_identity"
           : result.operation === "router.pppoe.active.read"
             ? "pppoe_sessions"
-            : "hotspot_sessions";
+            : result.operation === "router.hotspot.active.read"
+              ? "hotspot_sessions"
+              : result.operation === "router.queue.simple.reconcile"
+                ? "simple_queue_reconcile"
+                : "simple_queue_cleanup";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
@@ -163,6 +293,77 @@ export const ConnectorOperationResultSchema = z
 
 export type ConnectorOperationResult = z.infer<
   typeof ConnectorOperationResultSchema
+>;
+
+/**
+ * The cloud deliberately strips the one-time lease token before storing an
+ * accepted result. Usage ingestion validates this persisted form rather than
+ * attempting to parse it with the connector's submission schema.
+ */
+export const ConnectorStoredSessionResultSchema = z
+  .object({
+    ok: z.literal(true),
+    protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+    operationId: z.string().uuid(),
+    leaseId: z.string().uuid(),
+    fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    operation: z.enum([
+      "router.pppoe.active.read",
+      "router.hotspot.active.read",
+    ]),
+    completedAt: z.string().datetime({ offset: true }),
+    data: z.discriminatedUnion("kind", [
+      PppoeSessionsDataSchema,
+      HotspotSessionsDataSchema,
+    ]),
+  })
+  .strict()
+  .superRefine((result, context) => {
+    const expectedKind =
+      result.operation === "router.pppoe.active.read"
+        ? "pppoe_sessions"
+        : "hotspot_sessions";
+    if (result.data.kind !== expectedKind) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["data", "kind"],
+        message: "Stored session result data does not match its operation.",
+      });
+    }
+  });
+
+export type ConnectorStoredSessionResult = z.infer<
+  typeof ConnectorStoredSessionResultSchema
+>;
+
+export const ConnectorStoredQueueResultSchema = z.object({
+  ok: z.literal(true),
+  protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+  operationId: z.string().uuid(),
+  leaseId: z.string().uuid(),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  operation: z.literal("router.queue.simple.reconcile"),
+  completedAt: z.string().datetime({ offset: true }),
+  data: SimpleQueueReconcileDataSchema,
+}).strict();
+
+export type ConnectorStoredQueueResult = z.infer<
+  typeof ConnectorStoredQueueResultSchema
+>;
+
+export const ConnectorStoredQueueCleanupResultSchema = z.object({
+  ok: z.literal(true),
+  protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+  operationId: z.string().uuid(),
+  leaseId: z.string().uuid(),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  operation: z.literal("router.queue.simple.cleanup-orphans"),
+  completedAt: z.string().datetime({ offset: true }),
+  data: SimpleQueueCleanupDataSchema,
+}).strict();
+
+export type ConnectorStoredQueueCleanupResult = z.infer<
+  typeof ConnectorStoredQueueCleanupResultSchema
 >;
 
 /**

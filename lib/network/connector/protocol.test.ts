@@ -6,7 +6,11 @@ import {
   ConnectorHeartbeatResponseSchema,
   ConnectorPollResponseSchema,
   ConnectorOperationResultSchema,
+  ConnectorStoredSessionResultSchema,
   isConnectorOperationFresh,
+  RouterOsOperationInputSchema,
+  ConnectorStoredQueueResultSchema,
+  ConnectorStoredQueueCleanupResultSchema,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
@@ -20,6 +24,7 @@ function envelope(overrides: Record<string, unknown> = {}) {
     fencingGeneration: 1,
     routerId: "c8e2b0a6-2f71-4190-ab84-4d0e2c2b6e32",
     operation: "router.system.resource.read",
+    input: {},
     issuedAt: "2026-12-05T14:00:00.000Z",
     expiresAt: "2026-12-05T14:00:20.000Z",
     ...overrides,
@@ -281,4 +286,191 @@ test("accepts a typed result-limit failure without exposing router details", () 
     error: "response_limit_exceeded",
   };
   assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+});
+
+
+test("validates the lease-stripped stored session result used by usage ingestion", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.pppoe.active.read",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: {
+      kind: "pppoe_sessions",
+      sessions: [{
+        sessionKey: "*1",
+        username: "subscriber-1",
+        uptime: "1h2m3s",
+        bytesIn: "123456",
+        bytesOut: "654321",
+        macAddress: "AA:BB:CC:DD:EE:FF",
+        ipAddress: "192.168.60.10",
+      }],
+    },
+  };
+  assert.equal(ConnectorStoredSessionResultSchema.safeParse(stored).success, true);
+  assert.equal(
+    ConnectorStoredSessionResultSchema.safeParse({
+      ...stored,
+      leaseToken: "must-not-be-stored",
+    }).success,
+    false,
+  );
+});
+
+
+test("accepts only a tenant-owned, bounded simple-queue reconciliation input", () => {
+  const valid = {
+    operation: "router.queue.simple.reconcile",
+    input: {
+      tenantId: "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70",
+      username: "subscriber-1",
+      desiredQueues: [{
+        name: "tenvik-fup-subscriber-1-192-168-60-10",
+        target: "192.168.60.10/32",
+        maxLimit: "1024k/2M",
+        comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
+      }],
+    },
+  };
+  assert.equal(RouterOsOperationInputSchema.safeParse(valid).success, true);
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...valid,
+      input: { ...valid.input, desiredQueues: [{ ...valid.input.desiredQueues[0], target: "192.168.60.0/24" }] },
+    }).success,
+    false,
+  );
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...valid,
+      input: { ...valid.input, desiredQueues: [{ ...valid.input.desiredQueues[0], comment: "foreign-owner" }] },
+    }).success,
+    false,
+  );
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...valid,
+      input: { ...valid.input, desiredQueues: [{ ...valid.input.desiredQueues[0], maxLimit: "unlimited" }] },
+    }).success,
+    false,
+  );
+});
+
+test("accepts bounded simple-queue read-back only for the reconcile operation", () => {
+  const result = successfulResult({
+    operation: "router.queue.simple.reconcile",
+    data: {
+      kind: "simple_queue_reconcile",
+      queues: [{
+        name: "tenvik-fup-subscriber-1-192-168-60-10",
+        target: "192.168.60.10/32",
+        maxLimit: "1024k/2M",
+        comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
+      }],
+      removed: 0,
+    },
+  });
+  assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+});
+
+
+test("binds a queue reconciliation envelope to its validated tenant-owned input", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const input = {
+    tenantId,
+    username: "subscriber-1",
+    desiredQueues: [{
+      name: "tenvik-fup-subscriber-1-192-168-60-10",
+      target: "192.168.60.10/32",
+      maxLimit: "1024k/2M",
+      comment: `tenvik:fup:${tenantId}:v2:subscriber-1:192.168.60.10/32`,
+    }],
+  };
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope({
+      operation: "router.queue.simple.reconcile",
+      input,
+    })).success,
+    true,
+  );
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope({
+      operation: "router.queue.simple.reconcile",
+      input: { ...input, tenantId: "00000000-0000-0000-0000-000000000001" },
+    })).success,
+    false,
+  );
+});
+
+test("validates the persisted queue result without a lease token", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.queue.simple.reconcile",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: {
+      kind: "simple_queue_reconcile",
+      queues: [{
+        name: "tenvik-fup-subscriber-1-192-168-60-10",
+        target: "192.168.60.10/32",
+        maxLimit: "1024k/2M",
+        comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
+      }],
+      removed: 0,
+    },
+  };
+  assert.equal(ConnectorStoredQueueResultSchema.safeParse(stored).success, true);
+  assert.equal(ConnectorStoredQueueResultSchema.safeParse({
+    ...stored,
+    leaseToken: "must-not-be-persisted",
+  }).success, false);
+});
+
+
+test("validates bounded active-owner sets for tenant-scoped orphan cleanup", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const input = {
+    operation: "router.queue.simple.cleanup-orphans",
+    input: { tenantId, activeOwnerHashes: ["AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB"] },
+  };
+  assert.equal(RouterOsOperationInputSchema.safeParse(input).success, true);
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope(input)).success,
+    true,
+  );
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...input,
+      input: { tenantId, activeOwnerHashes: ["AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"] },
+    }).success,
+    false,
+  );
+});
+
+test("validates persisted orphan-cleanup result evidence", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.queue.simple.cleanup-orphans",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: { kind: "simple_queue_cleanup", removed: 3, remainingOrphans: 0 },
+  };
+  assert.equal(ConnectorStoredQueueCleanupResultSchema.safeParse(stored).success, true);
+  assert.equal(
+    ConnectorStoredQueueCleanupResultSchema.safeParse({
+      ...stored,
+      data: { kind: "simple_queue_cleanup", removed: 3, remainingOrphans: 1 },
+    }).success,
+    true,
+  );
 });
