@@ -327,7 +327,7 @@ test("accepts only a tenant-owned, bounded simple-queue reconciliation input", (
       desiredQueues: [{
         name: "tenvik-fup-subscriber-1-192-168-60-10",
         target: "192.168.60.10/32",
-        maxLimit: "2048/1024",
+        maxLimit: "1024k/2M",
         comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
       }],
     },
@@ -364,7 +364,7 @@ test("accepts bounded simple-queue read-back only for the reconcile operation", 
       queues: [{
         name: "tenvik-fup-subscriber-1-192-168-60-10",
         target: "192.168.60.10/32",
-        maxLimit: "2048/1024",
+        maxLimit: "1024k/2M",
         comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
       }],
       removed: 0,
