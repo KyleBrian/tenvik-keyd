@@ -14,7 +14,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
@@ -115,7 +115,9 @@ export async function POST(request: Request) {
             AND operation_row.attempts < operation_row.max_attempts
             AND operation_row.operation IN (
               'router.system.resource.read',
-              'router.system.identity.read'
+              'router.system.identity.read',
+              'router.pppoe.active.read',
+              'router.hotspot.active.read'
             )
             AND operation_row.input = '{}'::jsonb
           ORDER BY operation_row.available_at, operation_row.created_at

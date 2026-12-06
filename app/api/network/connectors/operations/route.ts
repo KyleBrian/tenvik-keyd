@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 const ReadOperation = z.enum([
   "router.system.resource.read",
   "router.system.identity.read",
+  "router.pppoe.active.read",
+  "router.hotspot.active.read",
 ]);
 
 const CreateOperation = z.object({

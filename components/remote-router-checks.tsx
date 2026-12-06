@@ -25,6 +25,8 @@ interface OperationView {
 const OPERATIONS = [
   { value: "router.system.identity.read", label: "Read system identity" },
   { value: "router.system.resource.read", label: "Read system resources" },
+  { value: "router.pppoe.active.read", label: "Read active PPPoE sessions" },
+  { value: "router.hotspot.active.read", label: "Read active hotspot sessions" },
 ];
 
 export function RemoteRouterChecks({
@@ -92,7 +94,7 @@ export function RemoteRouterChecks({
         <h2 className="text-sm font-semibold text-zinc-100">Remote RouterOS checks</h2>
         <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
           These checks run on the site&apos;s local Windows connector. They work without exposing the router&apos;s API to the internet.
-          Only system identity and system resource reads are enabled in this first release.
+          The connector supports system identity, system resource, active PPPoE session and active hotspot session reads. Session snapshots are capped at 100 rows; an oversized router response fails closed instead of returning an incomplete snapshot.
         </p>
       </div>
 
