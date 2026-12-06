@@ -433,18 +433,18 @@ export function planCounterSampleRollups(
     const terminal = [...history].sort(
       (a, b) => a.sampledAt.getTime() - b.sampledAt.getTime(),
     ).at(-1);
-    if (
-      terminal?.isIncomplete === true &&
-      terminal.sessionEndedAt &&
+    const terminalEnd = terminal?.sessionEndedAt &&
       terminal.sessionEndedAt.getTime() > terminal.sampledAt.getTime()
-    ) {
+      ? terminal.sessionEndedAt
+      : terminal ? new Date(terminal.sampledAt.getTime() + 1) : null;
+    if (terminal?.isIncomplete === true && terminalEnd) {
       for (const period of window.periods) {
         const overlapStart = Math.max(
           terminal.sampledAt.getTime(),
           period.periodStart.getTime(),
         );
         const overlapEnd = Math.min(
-          terminal.sessionEndedAt.getTime(),
+          terminalEnd.getTime(),
           period.periodEnd.getTime(),
         );
         if (overlapEnd <= overlapStart) continue;
