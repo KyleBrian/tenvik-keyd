@@ -265,7 +265,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
 }
 
 function supportsActiveSessionReads(version: string | null): boolean {
-  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
   if (!match) return false;
   const major = Number(match[1]);
   const minor = Number(match[2]);
