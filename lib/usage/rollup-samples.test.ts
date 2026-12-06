@@ -136,6 +136,51 @@ test("a boundary-crossing session is split into separate billing periods", () =>
 });
 
 
+test("a RouterOS session ending between polls marks its billing period incomplete", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-a:session-ended", "2026-01-02T00:00:00Z", 0n, 0n, true, "routeros"),
+      {
+        ...sample("router-a:session-ended", "2026-01-03T00:00:00Z", 100n, 200n, false, "routeros"),
+        isIncomplete: true,
+        sessionEndedAt: new Date("2026-01-03T00:15:00Z"),
+      },
+    ],
+    [{ ...windows[0]!, accountingSource: "routeros" }],
+  );
+
+  assert.equal(plan.writes.length, 1);
+  assert.equal(plan.writes[0]!.inputOctets, 100n);
+  assert.equal(plan.writes[0]!.outputOctets, 200n);
+  assert.equal(plan.writes[0]!.estimated, true);
+  assert.equal(plan.writes[0]!.incomplete, true);
+});
+
+test("an unobserved terminal interval crossing a billing boundary marks both periods incomplete", () => {
+  const plan = planCounterSampleRollups(
+    [
+      sample("router-a:session-boundary", "2026-01-31T23:00:00Z", 0n, 0n, true, "routeros"),
+      {
+        ...sample("router-a:session-boundary", "2026-01-31T23:30:00Z", 100n, 200n, false, "routeros"),
+        isIncomplete: true,
+        sessionEndedAt: new Date("2026-02-01T00:30:00Z"),
+      },
+    ],
+    [{
+      ...windows[0]!,
+      accountingSource: "routeros",
+      periods: [
+        { periodStart, periodEnd },
+        { periodStart: periodEnd, periodEnd: new Date("2026-03-01T00:00:00Z") },
+      ],
+    }],
+  );
+
+  assert.equal(plan.writes.length, 2);
+  assert.ok(plan.writes.every((write) => write.incomplete));
+  assert.ok(plan.writes.every((write) => write.estimated));
+});
+
 test("poll-time RADIUS observations without a reliable update timestamp stay estimated", () => {
   const plan = planCounterSampleRollups(
     [
