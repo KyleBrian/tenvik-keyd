@@ -1721,7 +1721,7 @@ async function enforceLocalAuthFairUse(
   }
 
   const summary =
-    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored/cleaned, ${noLiveSession} over-cap subscribers offline, ${failed} failed.`;
+    `fup_enforce (local auth): ${throttled} throttles applied/updated, ${alreadyThrottled} already active, ${restored} restored/cleaned, ${noLiveSession} over-cap subscribers offline, ${failed} failed, ${orphanCleanupPending} connector orphan-cleanup operation(s) pending.`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
