@@ -271,6 +271,7 @@ interface ConnectorSessionOperationRow {
   idempotencyKey: string;
   result: unknown;
   errorCode: string | null;
+  completedAt: Date | null;
   createdAt: Date;
 }
 
@@ -309,6 +310,7 @@ async function syncConnectorSessionSnapshots(
         idempotencyKey: true,
         result: true,
         errorCode: true,
+        completedAt: true,
         createdAt: true,
       },
       orderBy: { createdAt: "asc" },
@@ -327,6 +329,16 @@ async function syncConnectorSessionSnapshots(
     if (accessType === "hotspot") group.hotspot = row;
     groups.set(key, group);
   }
+
+  const devicePolls = groups.size > 0
+    ? await withTenant(tenantId, (tx) =>
+        tx.nasDevice.findMany({
+          where: { tenantId, id: { in: [...new Set([...groups.values()].map((group) => group.nasDeviceId))] } },
+          select: { id: true, usagePolledAt: true },
+        }),
+      )
+    : [];
+  const lastPollAt = new Map(devicePolls.map((device) => [device.id, device.usagePolledAt]));
 
   for (const group of groups.values()) {
     const pppoe = group.pppoe;
@@ -357,6 +369,11 @@ async function syncConnectorSessionSnapshots(
 
       const pppoeSampledAt = new Date(pppoeResult.data.completedAt);
       const hotspotSampledAt = new Date(hotspotResult.data.completedAt);
+      const snapshotAt = pppoeSampledAt > hotspotSampledAt
+        ? pppoeSampledAt
+        : hotspotSampledAt;
+      const lastApplied = lastPollAt.get(group.nasDeviceId);
+      if (lastApplied && snapshotAt <= lastApplied) continue;
       const pppoeRows: RouterOsReply[] = pppoeResult.data.data.sessions.map((session) => ({
         ".id": session.sessionKey,
         name: session.username,
@@ -394,6 +411,7 @@ async function syncConnectorSessionSnapshots(
           }),
         );
         stats.processed++;
+        lastPollAt.set(group.nasDeviceId, snapshotAt);
       } catch (error) {
         stats.failed++;
         await withTenant(tenantId, (tx) =>
@@ -407,6 +425,11 @@ async function syncConnectorSessionSnapshots(
       ["failed", "cancelled"].includes(pppoe.status) ||
       ["failed", "cancelled"].includes(hotspot.status)
     ) {
+      const failedAt = [pppoe.completedAt, hotspot.completedAt]
+        .filter((value): value is Date => value !== null)
+        .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+      const lastApplied = lastPollAt.get(group.nasDeviceId);
+      if (failedAt && lastApplied && failedAt <= lastApplied) continue;
       stats.failed++;
       const failure = pppoe.errorCode ?? hotspot.errorCode ?? "remote_session_snapshot_failed";
       await withTenant(tenantId, (tx) =>
