@@ -112,6 +112,12 @@ test("live sessions fail closed when usage is unmeasured or stale", () => {
     measured: true,
     measurementFresh: true,
   }), false);
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: true,
+    measured: true,
+    measurementFresh: true,
+    measurementComplete: false,
+  }), true);
 });
 
 test("a disconnected subscriber is not held by stale-session enforcement", () => {
@@ -122,6 +128,15 @@ test("a disconnected subscriber is not held by stale-session enforcement", () =>
   }), false);
 });
 
+
+test("a disconnected subscriber can still have stale enforcement cleaned up", () => {
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: false,
+    measured: false,
+    measurementFresh: true,
+    measurementComplete: false,
+  }), false);
+});
 
 test("live usage measurement requires a recent sample and healthy router polling", () => {
   const now = new Date("2026-12-03T10:00:00.000Z");

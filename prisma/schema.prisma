@@ -875,6 +875,7 @@ model UsageRollup {
   outputOctets   BigInt   @default(0) @map("output_octets")
   sessionSeconds Int      @default(0) @map("session_seconds")
   estimated      Boolean  @default(false)
+  incomplete     Boolean  @default(false)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

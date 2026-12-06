@@ -160,8 +160,14 @@ export function shouldPauseFairUseEnforcement(input: {
   hasLiveSession: boolean;
   measured: boolean;
   measurementFresh: boolean;
+  /** False when a contributing session ended without a final counter snapshot. */
+  measurementComplete?: boolean;
 }): boolean {
-  return input.hasLiveSession && (!input.measurementFresh || !input.measured);
+  return input.hasLiveSession && (
+    !input.measurementFresh ||
+    !input.measured ||
+    input.measurementComplete === false
+  );
 }
 
 /**

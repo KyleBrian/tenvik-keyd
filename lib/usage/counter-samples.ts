@@ -26,6 +26,8 @@ export interface CounterSample {
   isFreshnessSample?: boolean;
   /** The session ended without a final counter observation. */
   isIncomplete?: boolean;
+  /** Actual end time, used to flag periods with an unobserved terminal interval. */
+  sessionEndedAt?: Date | null;
 }
 
 export interface CounterUsagePeriod {
@@ -41,6 +43,7 @@ export interface CounterPeriodDelta extends CounterUsagePeriod {
   sessionSeconds: bigint;
   estimated: boolean;
   counterReset: boolean;
+  incomplete: boolean;
 }
 
 interface Delta {
@@ -153,7 +156,7 @@ export function allocateCounterInterval(
     overlaps.length > 1 ||
     coveredDuration < duration ||
     delta.counterReset ||
-    current.isIncomplete === true ||
+    previous.isIncomplete === true ||
     (previous.isBaseline !== true && previous.isFreshnessSample === false) ||
     (current.isBaseline !== true && current.isFreshnessSample === false);
 
@@ -167,6 +170,7 @@ export function allocateCounterInterval(
     sessionSeconds: seconds[index] ?? 0n,
     estimated,
     counterReset: delta.counterReset,
+    incomplete: previous.isIncomplete === true,
   }));
 }
 
