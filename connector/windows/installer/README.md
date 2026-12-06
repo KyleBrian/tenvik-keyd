@@ -7,7 +7,7 @@ Customers must not download or install the connector package or Node.js separate
 ## First-time site setup
 
 1. Install Tenvik on one Windows computer connected to the ISP's private router LAN. The Tenvik installer registers the background service automatically.
-2. In Tenvik, create a remote management connector and a site discovery collector for the same site. Copy both one-time tokens; they are different credentials with different permissions.
+2. In Network → Remote, use **Set up one Tenvik site runtime**. Select the site and routers once. Tenvik creates both one-time identities together and displays both tokens; they are different credentials with different permissions.
 3. Open PowerShell as Administrator and run:
 
        & "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"
@@ -18,7 +18,7 @@ Customers must not download or install the connector package or Node.js separate
        & "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"
 
    Enter the router UUID, private LAN address, API port, username and password, then explicitly confirm TRUSTED-LAN. Router credentials remain local in the DPAPI-protected allowlist.
-5. Return to Tenvik's Network → Remote and Device Discovery screens. Confirm the management connector and discovery collector both check in.
+5. Return to Network → Remote and Device Discovery. Confirm the management connector and discovery collector both check in.
 
 The service uses outbound HTTPS to Tenvik. It does not require inbound firewall rules, port forwarding or a public RouterOS API. The current RouterOS API transport is plaintext and must only be used on a trusted, isolated private LAN; API-SSL is not implemented yet.
 
