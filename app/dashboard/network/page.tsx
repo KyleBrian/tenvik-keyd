@@ -5,8 +5,6 @@ import { withTenant } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { NetworkConsole } from "@/components/network-console";
 import { DeviceDiscoveryCard } from "@/components/device-discovery";
-import { RemoteRouterChecks } from "@/components/remote-router-checks";
-import { can } from "@/lib/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -92,14 +90,6 @@ export default async function NetworkPage() {
         tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
       />
 
-      <RemoteRouterChecks
-        routers={devices.map((device) => ({
-          id: device.id,
-          name: device.name,
-          nasName: device.nasName,
-        }))}
-        canManage={can(session.role, "manageNetwork")}
-      />
     </>
   );
 }
