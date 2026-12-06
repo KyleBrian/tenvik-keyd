@@ -11,10 +11,7 @@ import {
   toDeviceView,
   type DiscoveryScopeKind,
 } from "@/lib/network/discovery/engine";
-import {
-  localPrivateNetworks,
-  suggestedRanges,
-} from "@/lib/network/discovery/local";
+import { expandRange } from "@/lib/network/discover";
 
 export const dynamic = "force-dynamic";
 
@@ -131,11 +128,6 @@ export async function GET(request: Request) {
   return json({
     devices,
     sites,
-    // The private networks the platform itself is on. These are offered
-    // so the first router can be found without typing a subnet — which
-    // is the case where there is no managed router to discover from yet.
-    localNetworks: localPrivateNetworks(),
-    suggestedRanges: suggestedRanges(),
     jobs: jobs.map((job) => ({
       ...job,
       diagnostics:
@@ -212,8 +204,104 @@ export async function POST(request: Request) {
     return json({ error: "which site?" }, { status: 400 });
   }
 
-  if (scope === "subnet" && !range) {
-    return json({ error: "which range?" }, { status: 400 });
+  if (scope === "subnet") {
+    if (!siteId) {
+      return json(
+        { error: "choose the site where the local collector will run this scan" },
+        { status: 400 },
+      );
+    }
+    if (!range) {
+      return json({ error: "enter the private network range to scan" }, { status: 400 });
+    }
+
+    const expanded = expandRange(range);
+    if (!expanded) {
+      return json(
+        { error: "enter a private IPv4 range no larger than a /24, such as 192.168.50.0/24" },
+        { status: 400 },
+      );
+    }
+
+    const now = new Date();
+    const onlineSince = new Date(now.getTime() - 120_000);
+    const [site, collector] = await Promise.all([
+      withTenant(tenantId, (tx) =>
+        tx.site.findFirst({
+          where: { id: siteId, tenantId, isActive: true },
+          select: { id: true, name: true },
+        }),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx.siteCollector.findFirst({
+          where: {
+            tenantId,
+            siteId,
+            status: "online",
+            lastSeenAt: { gte: onlineSince },
+          },
+          orderBy: { lastSeenAt: "desc" },
+          select: { id: true, name: true, lastSeenAt: true },
+        }),
+      ),
+    ]);
+
+    if (!site) {
+      return json({ error: "that site is not active in this organisation" }, { status: 404 });
+    }
+    if (!collector) {
+      return json(
+        {
+          error: `No site collector is online at ${site.name}. Enrol a collector for this site and run it on a computer connected to that local network. Tenvik's cloud server cannot scan the site's private subnet itself.`,
+        },
+        { status: 409 },
+      );
+    }
+
+    const job = await withTenant(tenantId, (tx) =>
+      tx.discoveryJob.create({
+        data: {
+          tenantId,
+          siteId,
+          scope: "collector",
+          target: expanded.range,
+          status: "pending",
+          trigger: "manual",
+          diagnostics: {
+            execution: "site_collector",
+            collectorId: collector.id,
+            collectorName: collector.name,
+            queuedAt: now.toISOString(),
+            requestedRange: expanded.range,
+            requestedHosts: expanded.hosts.length,
+          },
+        },
+        select: { id: true, createdAt: true },
+      }),
+    );
+
+    return json(
+      {
+        jobId: job.id,
+        status: "pending",
+        scope: "subnet",
+        target: expanded.range,
+        found: 0,
+        newDevices: 0,
+        updatedDevices: 0,
+        durationMs: 0,
+        collectors: [{
+          source: "site_collector",
+          ok: true,
+          detail: `Queued on ${collector.name}; waiting for the local agent to poll`,
+          error: null,
+          observations: 0,
+          durationMs: 0,
+        }],
+        devices: [],
+      },
+      { status: 202 },
+    );
   }
 
   const result = await runDiscovery({
