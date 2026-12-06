@@ -68,6 +68,7 @@ assert.ok(desktopReleaseWorkflow.includes("dotnet publish connector/windows/src/
 assert.ok(desktopReleaseWorkflow.includes("Copy-Item connector/windows/installer/* connector/windows/artifacts/package"), "Windows release must stage the connector installer scripts inside Tenvik.");
 assert.ok(desktopReleaseWorkflow.includes("Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs"), "Windows release must bundle the existing discovery agent.");
 assert.ok(desktopReleaseWorkflow.includes("node-LICENSE.txt"), "Windows release must include the bundled Node runtime license.");
+assert.ok(desktopReleaseWorkflow.includes('Get-Service -Name "Tenvik RouterOS Connector"') && desktopReleaseWorkflow.includes("siteRuntimeRoot"), "Windows installer smoke test must verify the integrated service and all bundled runtime files.");
 const siteInstallScript = readFileSync(join("connector", "windows", "installer", "install.ps1"), "utf8");
 assert.ok(siteInstallScript.includes("enroll-site.ps1") && siteInstallScript.includes("provision-router.ps1"), "The integrated site setup helpers must be installed with Tenvik.");
 assert.ok(siteInstallScript.includes("node.exe") && siteInstallScript.includes("collector-agent.mjs"), "The installer must reject a partial site package without the discovery runtime.");
