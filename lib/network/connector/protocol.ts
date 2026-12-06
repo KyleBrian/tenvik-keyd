@@ -243,7 +243,9 @@ export const ConnectorOperationResultSchema = z
           ? "system_identity"
           : result.operation === "router.pppoe.active.read"
             ? "pppoe_sessions"
-            : "hotspot_sessions";
+            : result.operation === "router.hotspot.active.read"
+              ? "hotspot_sessions"
+              : "simple_queue_reconcile";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
