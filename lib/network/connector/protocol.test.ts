@@ -438,7 +438,7 @@ test("validates bounded active-owner sets for tenant-scoped orphan cleanup", () 
   const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
   const input = {
     operation: "router.queue.simple.cleanup-orphans",
-    input: { tenantId, activeUsernames: ["subscriber-1", "subscriber-2"] },
+    input: { tenantId, activeOwnerHashes: ["AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB"] },
   };
   assert.equal(RouterOsOperationInputSchema.safeParse(input).success, true);
   assert.equal(
@@ -448,7 +448,7 @@ test("validates bounded active-owner sets for tenant-scoped orphan cleanup", () 
   assert.equal(
     RouterOsOperationInputSchema.safeParse({
       ...input,
-      input: { tenantId, activeUsernames: ["subscriber-1", "subscriber-1"] },
+      input: { tenantId, activeOwnerHashes: ["AAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAA"] },
     }).success,
     false,
   );
