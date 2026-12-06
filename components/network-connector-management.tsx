@@ -149,7 +149,7 @@ export function NetworkConnectorManagement({
         <div className="mt-4 rounded-panel border border-emerald-500/30 bg-emerald-500/5 p-4">
           <p className="text-xs font-semibold text-emerald-400">One-time connector token — {tokenConnector}</p>
           <p className="mt-1 text-xs leading-5 text-zinc-400">
-            Copy this now. Tenvik stores only its hash and cannot show it again. Paste it into the connector's hidden enrollment prompt on the local Windows machine.
+            Copy this now. Tenvik stores only its hash and cannot show it again. Paste it into the connector&apos;s hidden enrollment prompt on the local Windows machine.
           </p>
           <code className="mt-3 block break-all rounded bg-zinc-950 p-3 text-xs text-zinc-200">{token}</code>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -233,7 +233,7 @@ export function NetworkConnectorManagement({
       <div className="mt-4 rounded-panel border border-zinc-800 p-4">
         <h3 className="text-xs font-semibold text-zinc-200">Local Windows setup</h3>
         <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-5 text-zinc-500">
-          <li>Install the Windows connector package on a machine that can reach the router's management LAN.</li>
+          <li>Install the Windows connector package on a machine that can reach the router&apos;s management LAN.</li>
           <li>Create a connector above and copy its one-time token.</li>
           <li>Run the packaged enrollment script as Administrator and paste the token when prompted.</li>
           <li>Provision each bound router locally with its Tenvik router ID, private LAN address and RouterOS credentials. The password prompt is hidden.</li>
