@@ -70,11 +70,11 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             return new RouterOsActiveSession(
                 Required(row, ".id"),
                 Required(row, "name"),
-                Required(row, "uptime"),
+                Required(row, "uptime", 64),
                 bytesIn,
                 bytesOut,
-                Optional(row, "caller-id"),
-                Optional(row, "address"));
+                Optional(row, "caller-id", 64),
+                Optional(row, "address", 64));
         }).ToArray();
     }
 
@@ -94,24 +94,25 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             Required(row, "uptime"),
             ParseCounter(Required(row, "bytes-in")),
             ParseCounter(Required(row, "bytes-out")),
-            Optional(row, "mac-address"),
+            Optional(row, "mac-address", 64),
             Optional(row, "address"))).ToArray();
     }
 
     private static string Required(
-        IReadOnlyDictionary<string, string> row, string key)
+        IReadOnlyDictionary<string, string> row, string key, int maxLength = 128)
     {
         if (!row.TryGetValue(key, out var value) ||
-            string.IsNullOrWhiteSpace(value) || value.Length > 128)
+            string.IsNullOrWhiteSpace(value) || value.Length > maxLength)
             throw new InvalidDataException($"RouterOS active-session response is missing a valid {key} value.");
         return value;
     }
 
-    private static string? Optional(IReadOnlyDictionary<string, string> row, string key)
+    private static string? Optional(
+        IReadOnlyDictionary<string, string> row, string key, int maxLength = 128)
     {
         if (!row.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
             return null;
-        return value.Length <= 128 ? value : throw new InvalidDataException($"RouterOS {key} value exceeded its size limit.");
+        return value.Length <= maxLength ? value : throw new InvalidDataException($"RouterOS {key} value exceeded its size limit.");
     }
 
     private static string ParseCounter(string value)
