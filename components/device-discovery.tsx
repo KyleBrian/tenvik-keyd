@@ -256,7 +256,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
       const latest = await load();
       if (!active || !latest) return;
       const job = latest.jobs.find((item) => item.id === pendingJobId);
-      if (!job || job.status === "pending" || job.status === "running") return;
+      if (!job || job.status === "pending" || job.status === "running" || job.status === "processing") return;
       const diagnostics = job.diagnostics as { collectors?: CollectorReport[] } | null;
       setReport({
         jobId: job.id,
@@ -614,10 +614,10 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
         {report && (
           <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-900 p-3">
             <p className="text-xs text-zinc-300">
-              {report.status === "pending" || report.status === "running"
+              {report.status === "pending" || report.status === "running" || report.status === "processing"
                 ? "Scan queued — waiting for the site collector"
                 : `Scan ${report.status}. Found ${report.found} device${report.found === 1 ? "" : "s"}`}
-              {report.status !== "pending" && report.status !== "running" && report.newDevices > 0
+              {report.status !== "pending" && report.status !== "running" && report.status !== "processing" && report.newDevices > 0
                 ? ` — ${report.newDevices} new`
                 : ""}
               {report.status === "pending" || report.status === "running" ? "…" : "."}
