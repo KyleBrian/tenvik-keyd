@@ -1,0 +1,29 @@
+import { requireStaff } from "@/lib/auth";
+import { listNasDevices } from "@/lib/data";
+import { can } from "@/lib/routes";
+import { PageHeader } from "@/components/ui";
+import { RemoteRouterChecks } from "@/components/remote-router-checks";
+
+export const dynamic = "force-dynamic";
+
+export default async function RemoteNetworkPage() {
+  const session = await requireStaff("/dashboard/network/remote");
+  const devices = await listNasDevices(session);
+
+  return (
+    <>
+      <PageHeader
+        title="Remote RouterOS checks"
+        description="Read-only checks executed by the local Windows connector, with results returned to your cloud dashboard."
+      />
+      <RemoteRouterChecks
+        routers={devices.map((device) => ({
+          id: device.id,
+          name: device.name,
+          nasName: device.nasName,
+        }))}
+        canManage={can(session.role, "manageNetwork")}
+      />
+    </>
+  );
+}
