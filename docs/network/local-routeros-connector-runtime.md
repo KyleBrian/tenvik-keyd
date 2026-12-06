@@ -53,7 +53,7 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 - Every new claim increments `fencingGeneration`; the result endpoint verifies operation, connector, lease ID, lease-token hash, generation and lease expiry before accepting a result.
 - A result is accepted only once while the matching lease is still active. The operation ID, connector ID, tenant, operation type, lease ID, lease-token hash, fencing generation, operation expiry and connector revocation state must all match.
 - The server strips the lease token before storing the result. Duplicate submissions and stale generations receive a conflict response.
-- Result payloads are limited to 32 KiB. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
+- Result payloads are limited to 64 KiB to accommodate bounded active-session snapshots. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
 
 ## Result submission
 
