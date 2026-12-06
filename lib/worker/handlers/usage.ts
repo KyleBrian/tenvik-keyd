@@ -1299,8 +1299,8 @@ async function enforceLocalAuthFairUse(
   const connectorManagedRouterIds = new Set(
     connectorBindings.map((binding) => binding.nasDeviceId),
   );
-  // Until typed remote queue-write operations are delivered, never open a
-  // cloud-side RouterOS socket to a connector-managed private-LAN router.
+  // Connector-managed routers are always excluded from cloud-side RouterOS
+  // sockets; their typed operations are executed by the site connector.
   const routerIds = allRouterIds.filter(
     (router) => !connectorManagedRouterIds.has(router.id),
   );
@@ -2097,8 +2097,12 @@ async function reconcileConnectorFairUseQueues(params: {
       selectedKeys.set(baseKey, baseKey);
       continue;
     }
+    const storedResult = ConnectorStoredQueueResultSchema.safeParse(latest.result);
+    const invalidSuccess = latest.status === "succeeded" &&
+      (!storedResult.success || storedResult.data.operationId !== latest.id ||
+       storedResult.data.operation !== "router.queue.simple.reconcile");
     const terminal = latest.status === "failed" || latest.status === "cancelled" ||
-      latest.expiresAt <= params.now;
+      latest.expiresAt <= params.now || invalidSuccess;
     if (!terminal) {
       selectedKeys.set(baseKey, latest.idempotencyKey);
       continue;
