@@ -2066,8 +2066,50 @@ async function reconcileConnectorFairUseQueues(params: {
     .digest("hex")
     .slice(0, 32);
 
+  const baseKeys = byRouter.map(({ binding }) =>
+    `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`,
+  );
+  const prior = await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.findMany({
+      where: {
+        tenantId: params.tenantId,
+        idempotencyKey: { startsWith: `fup-queue:${params.subscriptionId}:` },
+      },
+      select: {
+        id: true,
+        operation: true,
+        status: true,
+        idempotencyKey: true,
+        result: true,
+        errorCode: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  );
+  const selectedKeys = new Map<string, string>();
+  const retryBucket = Math.floor(params.now.getTime() / (15 * 60 * 1000));
+  for (const baseKey of baseKeys) {
+    const existing = prior.filter((row) => row.idempotencyKey === baseKey || row.idempotencyKey.startsWith(`${baseKey}:retry:`));
+    const latest = existing[0];
+    if (!latest) {
+      selectedKeys.set(baseKey, baseKey);
+      continue;
+    }
+    const terminal = latest.status === "failed" || latest.status === "cancelled" ||
+      latest.expiresAt <= params.now;
+    if (!terminal) {
+      selectedKeys.set(baseKey, latest.idempotencyKey);
+      continue;
+    }
+    const retryKey = `${baseKey}:retry:${retryBucket}`;
+    const sameBucketRetry = existing.find((row) => row.idempotencyKey === retryKey);
+    selectedKeys.set(baseKey, sameBucketRetry ? retryKey : retryKey);
+  }
+
   const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = byRouter.map(
-    ({ binding, desiredQueues }) => ({
+    ({ binding, desiredQueues }, index) => ({
       tenantId: params.tenantId,
       connectorId: binding.connectorId,
       nasDeviceId: binding.nasDeviceId,
@@ -2078,7 +2120,7 @@ async function reconcileConnectorFairUseQueues(params: {
         desiredQueues,
       } as Prisma.InputJsonValue,
       status: "pending",
-      idempotencyKey: `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`,
+      idempotencyKey: selectedKeys.get(baseKeys[index]!)!,
       maxAttempts: 3,
       expiresAt: new Date(params.now.getTime() + 10 * 60 * 1000),
     }),
@@ -2108,7 +2150,8 @@ async function reconcileConnectorFairUseQueues(params: {
 
   let pending = false;
   for (const { binding, desiredQueues } of byRouter) {
-    const key = `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`;
+    const baseKey = `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`;
+    const key = selectedKeys.get(baseKey) ?? baseKey;
     const operation = byKey.get(key);
     if (!operation) {
       pending = true;
