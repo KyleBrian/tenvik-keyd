@@ -150,7 +150,11 @@ export async function POST(request: Request) {
       operation: operation.operation,
       input: operation.input,
     });
-    if (!parsedInput.success) {
+    const inputTenantId =
+      parsedInput.success && "tenantId" in parsedInput.data.input
+        ? parsedInput.data.input.tenantId
+        : undefined;
+    if (!parsedInput.success || (inputTenantId !== undefined && inputTenantId !== connector.tenantId)) {
       await tx.networkConnectorOperation.updateMany({
         where: {
           id: operation.id,
