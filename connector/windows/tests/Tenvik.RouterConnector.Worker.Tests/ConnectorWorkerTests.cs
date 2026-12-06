@@ -100,7 +100,7 @@ public sealed class ConnectorWorkerTests
                 new {
                     name = "tenvik-fup-subscriber-1",
                     target = "192.168.60.10/32",
-                    maxLimit = "2048/1024",
+                    maxLimit = "1024k/2M",
                     comment = $"tenvik:fup:{tenantId:D}:v2:subscriber-1:192.168.60.10/32"
                 }
             }
