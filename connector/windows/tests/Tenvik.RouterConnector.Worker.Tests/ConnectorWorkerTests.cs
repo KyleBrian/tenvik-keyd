@@ -205,6 +205,10 @@ public sealed class ConnectorWorkerTests
             IReadOnlyList<RouterOsSimpleQueueDesired> desired,
             CancellationToken cancellationToken) =>
             ReconcileQueuesAsync(tenantId, username, desired);
+        public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
+            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
 
         private Task<RouterOsQueueReconcileResult> ReconcileQueuesAsync(
             Guid tenantId, string username, IReadOnlyList<RouterOsSimpleQueueDesired> desired)
