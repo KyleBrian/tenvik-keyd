@@ -54,7 +54,7 @@ If RouterOS API is disabled, blocked, or the required account does not exist, st
 
 ## 3. Obtain and install the Windows package
 
-1. Open the [RouterOS Connector — Windows workflow](https://github.com/KyleBrian/tenvik-keyd/actions/workflows/routeros-connector-windows.yml) and select the latest successful run for the current `main` commit.
+1. Open the [RouterOS Connector — Windows workflow](https://github.com/KyleBrian/tenvik-keyd/actions) and select the latest successful run for the current `main` commit.
 2. Download the Windows x64 installer artifact from that workflow run. Verify it belongs to the repository's current `main` commit; do not use an artifact from an old PR branch.
 3. Extract the artifact into a temporary local directory.
 4. Open PowerShell **as Administrator** in the extracted package directory.
@@ -78,9 +78,9 @@ If installation fails, preserve the installer output with secrets redacted and s
 ## 4. Create and enrol the cloud connector
 
 1. In the authenticated Tenvik tenant, create one management connector assigned to the intended site and bind only the exact lab NAS device UUID.
-2. The current API contract is `POST /api/network/connectors`. Use the repository's authenticated management workflow and the exact request schema implemented by the current main branch. The operator must have `manageNetwork` permission.
+2. The current API contract is `POST /api/network/connectors`. Use the repository's authenticated management workflow and the exact request schema implemented by the current main branch. The operator must have `manageNetwork` permission. Do not invent a request body or expose a token in browser developer tools or logs; if the approved operator workflow is not available, stop and request the connector-management UI/API procedure before creating the identity.
 3. Copy the returned management bearer token once into a local secure handoff. The token is shown once; never send it to ChatGPT or store it in a document, command argument, URL or log.
-4. From elevated PowerShell in the extracted package directory, run the packaged `enroll.ps1` and enter the token at its hidden prompt. Do not pass the token as a command-line argument.
+4. From an interactive elevated PowerShell console, run the packaged worker executable with the `--enroll` option (the worker's supported provisioning command) and enter the token at its hidden prompt. Do not pass the token as a command-line argument.
 5. Confirm enrolment completes without overwriting an existing connector identity.
 6. Restart the Windows connector service if the enrolment script instructs you to do so. Confirm the service is running and the connector becomes online in Tenvik.
 7. If the token is lost, do not attempt to recover it from DPAPI files. Revoke the cloud connector and follow the approved re-enrolment procedure.
@@ -92,7 +92,7 @@ If installation fails, preserve the installer output with secrets redacted and s
 Perform this only after the cloud connector is online and the NAS device UUID/site binding has been checked.
 
 1. Open elevated PowerShell.
-2. Run the packaged worker executable with the `--provision-router` option, following the executable name and location in the downloaded package.
+2. Run the packaged `Tenvik.RouterConnector.Worker.exe` with the `--provision-router` option from an interactive elevated PowerShell console. The command prompts for the router ID, private address, API port, username and hidden password.
 3. At the interactive prompts, enter:
    - Exact NAS device UUID already bound to this connector in Tenvik.
    - Verified private LAN address of the MikroTik.
