@@ -92,18 +92,23 @@ function allocateInteger(
   amount: bigint,
   overlaps: Array<{ period: CounterUsagePeriod; milliseconds: number }>,
   totalMilliseconds: number,
-  conserveRemainder: boolean,
+  coveredMilliseconds: number,
 ): bigint[] {
   if (overlaps.length === 0) return [];
-  if (totalMilliseconds <= 0) return overlaps.map(() => 0n);
+  if (totalMilliseconds <= 0 || coveredMilliseconds <= 0) {
+    return overlaps.map(() => 0n);
+  }
 
+  const total = BigInt(Math.floor(totalMilliseconds));
+  const covered = BigInt(Math.floor(coveredMilliseconds));
+  const coveredAmount = (amount * covered) / total;
   let allocated = 0n;
+
   return overlaps.map((overlap, index) => {
-    if (conserveRemainder && index === overlaps.length - 1) {
-      return amount - allocated;
-    }
-    const part = (amount * BigInt(Math.max(0, Math.floor(overlap.milliseconds)))) /
-      BigInt(Math.floor(totalMilliseconds));
+    if (index === overlaps.length - 1) return coveredAmount - allocated;
+    const part =
+      (coveredAmount * BigInt(Math.max(0, Math.floor(overlap.milliseconds)))) /
+      covered;
     allocated += part;
     return part;
   });
@@ -148,10 +153,9 @@ export function allocateCounterInterval(
 
   const delta = counterDelta(previous, current);
   const coveredDuration = overlaps.reduce((sum, item) => sum + item.milliseconds, 0);
-  const fullyCovered = coveredDuration === duration;
-  const input = allocateInteger(delta.inputOctets, overlaps, duration, fullyCovered);
-  const output = allocateInteger(delta.outputOctets, overlaps, duration, fullyCovered);
-  const seconds = allocateInteger(delta.sessionSeconds, overlaps, duration, fullyCovered);
+  const input = allocateInteger(delta.inputOctets, overlaps, duration, coveredDuration);
+  const output = allocateInteger(delta.outputOctets, overlaps, duration, coveredDuration);
+  const seconds = allocateInteger(delta.sessionSeconds, overlaps, duration, coveredDuration);
   const estimated =
     overlaps.length > 1 ||
     coveredDuration < duration ||
