@@ -72,6 +72,7 @@ public sealed class ConnectorCloudClientTests
                     fencingGeneration = 1,
                     routerId,
                     operation = "router.system.identity.read",
+                    input = new { },
                     issuedAt = DateTimeOffset.UtcNow.AddSeconds(-1),
                     expiresAt = DateTimeOffset.UtcNow.AddSeconds(20)
                 },

@@ -166,47 +166,6 @@ export type ConnectorOperationResult = z.infer<
 >;
 
 /**
- * The cloud deliberately strips the one-time lease token before storing an
- * accepted result. Usage ingestion validates this persisted form rather than
- * attempting to parse it with the connector's submission schema.
- */
-export const ConnectorStoredSessionResultSchema = z
-  .object({
-    ok: z.literal(true),
-    protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
-    operationId: z.string().uuid(),
-    leaseId: z.string().uuid(),
-    fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    operation: z.enum([
-      "router.pppoe.active.read",
-      "router.hotspot.active.read",
-    ]),
-    completedAt: z.string().datetime({ offset: true }),
-    data: z.discriminatedUnion("kind", [
-      PppoeSessionsDataSchema,
-      HotspotSessionsDataSchema,
-    ]),
-  })
-  .strict()
-  .superRefine((result, context) => {
-    const expectedKind =
-      result.operation === "router.pppoe.active.read"
-        ? "pppoe_sessions"
-        : "hotspot_sessions";
-    if (result.data.kind !== expectedKind) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["data", "kind"],
-        message: "Stored session result data does not match its operation.",
-      });
-    }
-  });
-
-export type ConnectorStoredSessionResult = z.infer<
-  typeof ConnectorStoredSessionResultSchema
->;
-
-/**
  * Reject stale work, excessive execution windows and implausibly future
  * issue times. The server still validates lease ownership/fencing when
  * accepting a result; this local check is not an authorization substitute.

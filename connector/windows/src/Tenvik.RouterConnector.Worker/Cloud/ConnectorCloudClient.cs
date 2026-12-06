@@ -96,7 +96,7 @@ public sealed class ConnectorCloudClient(HttpClient httpClient) : IConnectorClou
                 return new ConnectorPollResult(HeartbeatResult.PermanentFailure, null, 5);
 
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (Encoding.UTF8.GetByteCount(body) > 16 * 1024)
+            if (Encoding.UTF8.GetByteCount(body) > 128 * 1024)
                 return new ConnectorPollResult(HeartbeatResult.PermanentFailure, null, 5);
 
             using var document = JsonDocument.Parse(body);
@@ -119,10 +119,11 @@ public sealed class ConnectorCloudClient(HttpClient httpClient) : IConnectorClou
                 string.IsNullOrWhiteSpace(envelope.LeaseToken) ||
                 envelope.LeaseToken.Length is < 32 or > 256 ||
                 envelope.FencingGeneration <= 0 ||
-                envelope.Operation is not ("router.system.resource.read" or "router.system.identity.read" or "router.pppoe.active.read" or "router.hotspot.active.read") ||
+                envelope.Operation is not ("router.system.resource.read" or "router.system.identity.read" or "router.pppoe.active.read" or "router.hotspot.active.read" or "router.queue.simple.reconcile" or "router.queue.simple.cleanup-orphans") ||
                 envelope.ExpiresAt <= DateTimeOffset.UtcNow ||
                 envelope.ExpiresAt <= envelope.IssuedAt ||
-                envelope.ExpiresAt - envelope.IssuedAt > TimeSpan.FromSeconds(30))
+                envelope.ExpiresAt - envelope.IssuedAt > TimeSpan.FromSeconds(30) ||
+                envelope.Input.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
                 return new ConnectorPollResult(HeartbeatResult.PermanentFailure, null, 5);
 
             return new ConnectorPollResult(HeartbeatResult.Success, envelope, delay);

@@ -6,7 +6,6 @@ import {
   ConnectorHeartbeatResponseSchema,
   ConnectorPollResponseSchema,
   ConnectorOperationResultSchema,
-  ConnectorStoredSessionResultSchema,
   isConnectorOperationFresh,
 } from "./protocol";
 
@@ -282,37 +281,4 @@ test("accepts a typed result-limit failure without exposing router details", () 
     error: "response_limit_exceeded",
   };
   assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
-});
-
-
-test("validates the lease-stripped stored session result used by usage ingestion", () => {
-  const stored = {
-    ok: true,
-    protocolVersion: 1,
-    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
-    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
-    fencingGeneration: 1,
-    operation: "router.pppoe.active.read",
-    completedAt: "2026-12-05T14:00:02.000Z",
-    data: {
-      kind: "pppoe_sessions",
-      sessions: [{
-        sessionKey: "*1",
-        username: "subscriber-1",
-        uptime: "1h2m3s",
-        bytesIn: "123456",
-        bytesOut: "654321",
-        macAddress: "AA:BB:CC:DD:EE:FF",
-        ipAddress: "192.168.60.10",
-      }],
-    },
-  };
-  assert.equal(ConnectorStoredSessionResultSchema.safeParse(stored).success, true);
-  assert.equal(
-    ConnectorStoredSessionResultSchema.safeParse({
-      ...stored,
-      leaseToken: "must-not-be-stored",
-    }).success,
-    false,
-  );
 });
