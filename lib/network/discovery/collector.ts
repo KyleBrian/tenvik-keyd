@@ -240,12 +240,23 @@ export async function nextCollectorJob(
 
   if (!job) return null;
 
-  await withTenant(collector.tenantId, (tx) =>
-    tx.discoveryJob.update({
-      where: { id: job.id },
+  // The read and claim are separate queries, so two collectors polling at
+  // once can see the same pending row. The conditional update is the claim:
+  // exactly one collector can move it from pending to running.
+  const claimed = await withTenant(collector.tenantId, (tx) =>
+    tx.discoveryJob.updateMany({
+      where: {
+        id: job.id,
+        tenantId: collector.tenantId,
+        siteId: collector.siteId,
+        scope: "collector",
+        status: "pending",
+      },
       data: { status: "running", startedAt: new Date() },
     }),
   );
+
+  if (claimed.count !== 1) return null;
 
   await withTenant(collector.tenantId, (tx) =>
     tx.siteCollector.update({
