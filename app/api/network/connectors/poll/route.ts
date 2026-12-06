@@ -5,7 +5,10 @@ import {
   readNetworkConnectorBearer,
   withNetworkConnector,
 } from "@/lib/network/connector/auth";
-import { CONNECTOR_PROTOCOL_VERSION, RouterOsOperationInputSchema } from "@/lib/network/connector/protocol";
+import {
+  CONNECTOR_PROTOCOL_VERSION,
+  RouterOsOperationInputSchema,
+} from "@/lib/network/connector/protocol";
 
 export const dynamic = "force-dynamic";
 
