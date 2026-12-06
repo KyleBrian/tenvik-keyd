@@ -215,6 +215,10 @@ public sealed class ConnectorWorkerTests
             return Task.FromResult(new RouterOsQueueReconcileResult(
                 desired.Select(queue => new RouterOsSimpleQueue(queue.Name, queue.Target, queue.MaxLimit, queue.Comment, "*1")).ToArray(), 0));
         }
+        public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
+            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
     }
 
     private sealed class StubCloudClient(
