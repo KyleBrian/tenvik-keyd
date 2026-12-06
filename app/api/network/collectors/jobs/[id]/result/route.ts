@@ -113,17 +113,23 @@ export async function POST(
         tenantId: collector.tenantId,
         siteId: collector.siteId,
       },
-      select: { id: true, status: true },
+      select: { id: true, status: true, scope: true, startedAt: true },
     }),
   );
 
-  if (!job) {
+  if (!job || job.scope !== "collector") {
     return NextResponse.json(
       { error: "that discovery job is not one of yours" },
       { status: 404 },
     );
   }
+  if (job.status !== "running") {
+    return json({ error: "that collector job is no longer awaiting a result" }, { status: 409 });
+  }
 
+  const durationMs = job.startedAt
+    ? Math.max(0, Date.now() - job.startedAt.getTime())
+    : 0;
   const reports = Array.isArray(body.devices) ? body.devices : [];
   const collectorError =
     typeof body.error === "string" && body.error.length > 0
@@ -242,11 +248,12 @@ export async function POST(
                 : `the collector reported ${merged.length} device(s) from ${collector.name}`,
               error: collectorError,
               observations: merged.length,
-              durationMs: 0,
+              durationMs,
             },
           ],
         } as object,
         error: collectorError,
+        durationMs,
         finishedAt: new Date(),
       },
     }),
