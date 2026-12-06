@@ -479,7 +479,7 @@ export function planCounterSampleRollups(
     total.sessions = sessionsByPeriod.get(key)?.size ?? 0;
   }
   zeroUsageRows = [...matchedUsernames].filter((username) =>
-    ![...totals.values()].some((row) => row.username === username && (row.inputOctets > 0n || row.outputOctets > 0n || row.sessionSeconds > 0)),
+    ![...totals.values()].some((row) => row.username === username && !row.incomplete && (row.inputOctets > 0n || row.outputOctets > 0n || row.sessionSeconds > 0)),
   ).length;
 
   const writes = [...totals.values()].sort((a, b) => {
