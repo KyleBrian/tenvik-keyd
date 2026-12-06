@@ -68,8 +68,9 @@ The Windows service now:
 - Sends authenticated HTTPS heartbeats and polls the existing operation queue.
 - Validates protocol version, operation identity, lease identity, fencing generation and the short operation expiry before execution.
 - Resolves the NAS device ID only against a locally provisioned router allowlist. Cloud jobs never carry a host, port or RouterOS credential.
-- Executes only `/system/resource/print` and `/system/identity/print` through a dedicated client that exposes no arbitrary command method.
-- Normalizes the resource response to the protocol's fixed attribute allowlist and bounded string lengths.
+- Executes fixed system-resource, system-identity, active PPPoE and active hotspot reads through a dedicated client that exposes no arbitrary command method.
+- Executes the single typed `router.queue.simple.reconcile` write operation. It accepts a complete tenant/subscriber desired state, changes only queues with the exact ownership comment, verifies every desired queue by read-back, and removes obsolete owned queues only after the desired set is confirmed.
+- Normalizes every result to the protocol's fixed schemas and bounded row, field and response sizes.
 - Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
 - Uses bounded HTTP and RouterOS timeouts. Revoked credentials stop the polling service; temporary cloud failures back off.
 
@@ -79,8 +80,8 @@ Run the packaged worker executable as an elevated administrator with `--provisio
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
-The active-session read operations require connector version `1.1.0` or later. The cloud operation-creation endpoint checks the reported connector version and refuses these operations for older runtimes, so merging the cloud API before the Windows update cannot send unsupported work to an older service.
+The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. The cloud worker checks the reported version before queuing queue writes, so older runtimes are never sent unsupported operations.
 
 ## Current safety boundary
 
-The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
+The cloud endpoints enqueue, lease and validate typed operations; the Windows service performs the fixed reads and ownership-checked simple-queue reconciliation locally. Neither side supports arbitrary RouterOS commands. This release does not create subscribers, alter firewall rules, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
