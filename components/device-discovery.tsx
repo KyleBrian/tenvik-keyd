@@ -422,6 +422,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
   const routers = data?.routers ?? [];
   const sites = data?.sites ?? [];
   const collectors = data?.collectors ?? [];
+  const selectedSiteCollectors = collectors.filter((collector) => collector.siteId === siteId);
   const selectedSiteOnline = selectedSiteCollectors.some((collector) =>
     collector.status === "online" &&
     collector.lastSeenAt !== null &&
@@ -463,6 +464,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
             <div className="min-w-[220px] flex-1">
               <Select
                 label="Site"
+                name="collectorSiteId"
                 value={siteId}
                 onChange={(event) => setSiteId(event.target.value)}
                 options={[
@@ -474,6 +476,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
             <div className="min-w-[200px] flex-1">
               <Input
                 label="Collector name"
+                name="collectorName"
                 value={collectorName}
                 onChange={(event) => setCollectorName(event.target.value)}
                 placeholder="Main office collector"
