@@ -480,7 +480,7 @@ export function planCounterSampleRollups(
   }
   zeroUsageRows = [...matchedUsernames].filter((username) =>
     ![...totals.values()].some(
-      (row) => row.username === username && !row.incomplete &&
+      (row) => row.username === username &&
         (row.inputOctets > 0n || row.outputOctets > 0n || row.sessionSeconds > 0),
     ),
   ).length;
