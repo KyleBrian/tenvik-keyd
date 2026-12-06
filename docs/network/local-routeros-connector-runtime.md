@@ -79,6 +79,14 @@ Run the packaged worker executable as an elevated administrator with `--provisio
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
+## Usage snapshot reconciliation
+
+For routers with a management connector, the recurring `ingest_usage` worker queues one PPPoE and one hotspot active-session read every 15-minute bucket. It reconciles a pair only after both operations succeed and validates the lease-stripped stored results before converting them into the same normalized session/counter-sample pipeline used by direct RouterOS collection.
+
+Each access type retains its own connector completion timestamp. The router's usage-poll watermark advances only after the complete pair has been stored. Reprocessing an already applied pair is idempotent; a partial or failed pair never closes sessions or replaces the last complete snapshot. Offline/stale connectors set an explicit usage-poll error, which causes local fair-use enforcement to pause rather than treating missing data as zero.
+
+Connector-bound routers are excluded from cloud-side direct RouterOS sync sockets. Their reachability is reported as unknown until a recent remote session snapshot proves the local RouterOS API is reachable.
+
 ## Current safety boundary
 
 The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
