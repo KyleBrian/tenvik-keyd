@@ -179,7 +179,7 @@ static string ReadHiddenCollectorToken()
             if (key.Key == ConsoleKey.Enter) break;
             if (key.Key == ConsoleKey.Backspace)
             {
-                if (length > 0) buffer[--length] = '\\0';
+                if (length > 0) buffer[--length] = '\0';
                 continue;
             }
             if (!char.IsControl(key.KeyChar))
