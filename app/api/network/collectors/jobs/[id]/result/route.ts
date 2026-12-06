@@ -127,6 +127,23 @@ export async function POST(
     return json({ error: "that collector job is no longer awaiting a result" }, { status: 409 });
   }
 
+  const claimed = await withTenant(collector.tenantId, (tx) =>
+    tx.discoveryJob.updateMany({
+      where: {
+        id: job.id,
+        tenantId: collector.tenantId,
+        siteId: collector.siteId,
+        scope: "collector",
+        status: "running",
+      },
+      data: { status: "processing" },
+    }),
+  );
+  if (claimed.count !== 1) {
+    return json({ error: "that collector job result has already been received" }, { status: 409 });
+  }
+
+  try {
   const durationMs = job.startedAt
     ? Math.max(0, Date.now() - job.startedAt.getTime())
     : 0;
@@ -230,8 +247,8 @@ export async function POST(
   );
 
   await withTenant(collector.tenantId, (tx) =>
-    tx.discoveryJob.update({
-      where: { id: job.id },
+    tx.discoveryJob.updateMany({
+      where: { id: job.id, tenantId: collector.tenantId, status: "processing" },
       data: {
         status: collectorError ? "partial" : "completed",
         found: merged.length,
@@ -266,4 +283,22 @@ export async function POST(
     newDevices: persisted.newDevices,
     updatedDevices: persisted.updatedDevices,
   });
+  } catch {
+    await withTenant(collector.tenantId, (tx) =>
+      tx.discoveryJob.updateMany({
+        where: {
+          id: job.id,
+          tenantId: collector.tenantId,
+          scope: "collector",
+          status: "processing",
+        },
+        data: {
+          status: "failed",
+          error: "the collector result could not be processed",
+          finishedAt: new Date(),
+        },
+      }),
+    );
+    return json({ error: "collector_result_processing_failed" }, { status: 500 });
+  }
 }
