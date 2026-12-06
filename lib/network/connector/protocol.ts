@@ -198,7 +198,7 @@ const SimpleQueueReadbackSchema = z.object({
 const SimpleQueueReconcileDataSchema = z.object({
   kind: z.literal("simple_queue_reconcile"),
   queues: z.array(SimpleQueueReadbackSchema).max(10),
-  removed: z.number().int().min(0).max(100),
+  removed: z.number().int().min(0).max(256),
 }).strict();
 
 export const ConnectorOperationResultSchema = z
