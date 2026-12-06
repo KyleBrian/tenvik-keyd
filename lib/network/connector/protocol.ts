@@ -129,7 +129,9 @@ export const ConnectorOperationErrorSchema = z.enum([
   "authentication_failed",
   "unsupported_operation",
   "internal_error",
-  "response_limit_exceeded",\n  "queue_conflict",\n  "queue_readback_mismatch",
+  "response_limit_exceeded",
+  "queue_conflict",
+  "queue_readback_mismatch",
 ]);
 
 const RouterOsResourceAttributeSchema = z.enum([
@@ -215,7 +217,8 @@ export const ConnectorOperationResultSchema = z
           SystemResourceDataSchema,
           SystemIdentityDataSchema,
           PppoeSessionsDataSchema,
-          HotspotSessionsDataSchema,\n          SimpleQueueReconcileDataSchema,
+          HotspotSessionsDataSchema,
+          SimpleQueueReconcileDataSchema,
         ]),
       })
       .strict(),
