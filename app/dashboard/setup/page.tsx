@@ -1,78 +1,241 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
 import { can } from "@/lib/routes";
+import { readMpesaSettings } from "@/lib/mpesa-settings";
 import { Card, PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const steps = [
-  {
-    number: "01",
-    title: "Set the platform connection",
-    description:
-      "Save the RADIUS server address and your billing defaults before connecting a router.",
-    href: "/dashboard/settings",
-    label: "Open configuration",
-    action: "manageSettings" as const,
-  },
-  {
-    number: "02",
-    title: "Connect your MikroTik",
-    description:
-      "Register the router, apply the RADIUS client settings, then run a read-only verification check.",
-    href: "/dashboard/network",
-    label: "Connect MikroTik",
-    action: "manageNetwork" as const,
-  },
-  {
-    number: "03",
-    title: "Create the plans you sell",
-    description:
-      "Add speed, price and RADIUS group details so Tenvik can provision the right access.",
-    href: "/dashboard/plans",
-    label: "Create plans",
-    action: "managePlans" as const,
-  },
-  {
-    number: "04",
-    title: "Add your first subscriber",
-    description:
-      "Create the customer, choose a plan and start a trial or paid subscription.",
-    href: "/dashboard/subscribers/new",
-    label: "Add subscriber",
-    action: "manageSubscribers" as const,
-  },
-];
+type SetupState = "verified" | "saved" | "needed" | "optional";
+
+function StateLabel({ state }: { state: SetupState }) {
+  const labels: Record<SetupState, string> = {
+    verified: "Verified",
+    saved: "Saved",
+    needed: "Needs setup",
+    optional: "Optional",
+  };
+  const styles: Record<SetupState, string> = {
+    verified: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+    saved: "border-sky-500/30 bg-sky-500/10 text-sky-300",
+    needed: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+    optional: "border-zinc-700 bg-zinc-800/60 text-zinc-400",
+  };
+
+  return (
+    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${styles[state]}`}>
+      {labels[state]}
+    </span>
+  );
+}
 
 export default async function SetupPage() {
   const session = await requireStaff("/dashboard/setup");
-  const availableSteps = steps.filter((step) => can(session.role, step.action));
+  const now = new Date();
+  const recentSince = new Date(now.getTime() - 10 * 60 * 1000);
+  const onlineSince = new Date(now.getTime() - 2 * 60 * 1000);
+
+  const [tenant, counts, mpesa] = await Promise.all([
+    withTenant(session.tenantId, (tx) =>
+      tx.tenant.findUnique({
+        where: { id: session.tenantId },
+        select: { name: true, radiusServerIp: true },
+      }),
+    ),
+    withTenant(session.tenantId, async (tx) => {
+      const [
+        sites,
+        activeRouters,
+        healthyRouters,
+        onlineConnectors,
+        onlineCollectors,
+        activePlans,
+        customers,
+        activeSubscriptions,
+      ] = await Promise.all([
+        tx.site.count({ where: { isActive: true } }),
+        tx.nasDevice.count({ where: { isActive: true } }),
+        tx.routerHealth.count({
+          where: { ok: true, checkedAt: { gte: recentSince } },
+        }),
+        tx.networkConnector.count({
+          where: {
+            status: "online",
+            revokedAt: null,
+            tokenExpiresAt: { gt: now },
+            lastSeenAt: { gte: onlineSince },
+          },
+        }),
+        tx.siteCollector.count({
+          where: {
+            status: "online",
+            lastSeenAt: { gte: onlineSince },
+          },
+        }),
+        tx.plan.count({ where: { isActive: true } }),
+        tx.customer.count(),
+        tx.subscription.count({ where: { status: "active" } }),
+      ]);
+
+      return {
+        sites,
+        activeRouters,
+        healthyRouters,
+        onlineConnectors,
+        onlineCollectors,
+        activePlans,
+        customers,
+        activeSubscriptions,
+      };
+    }),
+    readMpesaSettings(session.tenantId),
+  ]);
+
+  const organisationSaved = Boolean(tenant?.name.trim());
+  const radiusConfigured = Boolean(tenant?.radiusServerIp?.trim());
+  const networkVerified =
+    counts.activeRouters > 0 &&
+    counts.healthyRouters > 0 &&
+    counts.onlineConnectors > 0;
+  const plansSaved = counts.activePlans > 0;
+  const subscribersSaved =
+    counts.customers > 0 && counts.activeSubscriptions > 0;
+  const mpesaConfigured = Boolean(
+    mpesa.paybill.trim() &&
+      mpesa.consumerKey.trim() &&
+      mpesa.hasConsumerSecret &&
+      mpesa.hasPasskey,
+  );
+  const readyForAcceptance =
+    organisationSaved &&
+    radiusConfigured &&
+    networkVerified &&
+    plansSaved &&
+    subscribersSaved;
+
+  const steps = [
+    {
+      number: "01",
+      title: "Organisation and platform settings",
+      description:
+        "Confirm the ISP name and the FreeRADIUS server address. These settings identify your business and where subscriber authentication is handled.",
+      detail: [
+        `Organisation: ${organisationSaved ? tenant?.name : "Not configured"}`,
+        `RADIUS server: ${radiusConfigured ? tenant?.radiusServerIp : "Not configured"}`,
+      ],
+      state: organisationSaved && radiusConfigured ? "saved" as const : "needed" as const,
+      href: "/dashboard/settings",
+      label: "Configure settings",
+      action: "manageSettings" as const,
+    },
+    {
+      number: "02",
+      title: "Sites, routers and remote connection",
+      description:
+        "Register your service locations and MikroTik routers. For remote management, enrol a site connector and confirm that it is checking in from the ISP network.",
+      detail: [
+        `${counts.sites} active site(s)`,
+        `${counts.activeRouters} active router(s); ${counts.healthyRouters} recent healthy check(s)`,
+        `${counts.onlineConnectors} online management connector(s)`,
+        `${counts.onlineCollectors} online discovery collector(s)`,
+      ],
+      state: networkVerified ? "verified" as const : "needed" as const,
+      href: "/dashboard/network",
+      label: "Configure network",
+      action: "manageNetwork" as const,
+    },
+    {
+      number: "03",
+      title: "Internet packages",
+      description:
+        "Create the packages you actually sell: access type, download and upload speeds, price, billing period and fair-use policy.",
+      detail: [`${counts.activePlans} active package(s)`],
+      state: plansSaved ? "saved" as const : "needed" as const,
+      href: "/dashboard/plans",
+      label: "Manage packages",
+      action: "managePlans" as const,
+    },
+    {
+      number: "04",
+      title: "Customers and subscriptions",
+      description:
+        "Add a real customer, assign a package and confirm that the subscription is provisioned through the selected access method.",
+      detail: [
+        `${counts.customers} customer(s)`,
+        `${counts.activeSubscriptions} active subscription(s)`,
+      ],
+      state: subscribersSaved ? "saved" as const : "needed" as const,
+      href: "/dashboard/subscribers/new",
+      label: "Add a subscriber",
+      action: "manageSubscribers" as const,
+    },
+    {
+      number: "05",
+      title: "Payment collection",
+      description:
+        "M-Pesa is optional during initial setup if you will record payments manually. Configure Daraja when you are ready to accept and reconcile automated payments.",
+      detail: [
+        mpesaConfigured
+          ? "M-Pesa account and required STK Push credentials are saved"
+          : "M-Pesa automation is not fully configured",
+        mpesa.hasInitiatorPassword
+          ? "Initiator password is saved"
+          : "Initiator password is not saved (only needed for supported payout flows)",
+      ],
+      state: mpesaConfigured ? "saved" as const : "optional" as const,
+      href: "/dashboard/settings",
+      label: "Configure payments",
+      action: "manageSettings" as const,
+    },
+  ].filter((step) => can(session.role, step.action));
 
   return (
     <>
       <PageHeader
         title="Setup guide"
-        description="One clear path from an empty account to a working MikroTik-backed ISP."
+        description="A practical path from a new ISP account to a verified, remotely manageable network."
       />
 
-      <div className="mb-6 rounded-panel border border-emerald-500/20 bg-emerald-500/5 p-5 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-400">
-          Start here
+      <div className="mb-6 rounded-panel border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-400">
+              Setup readiness
+            </p>
+            <h2 className="mt-2 text-xl font-semibold text-zinc-100">
+              {readyForAcceptance ? "Ready for controlled acceptance testing" : "Complete the required steps"}
+            </h2>
+          </div>
+          <StateLabel state={readyForAcceptance ? "verified" : "needed"} />
+        </div>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">
+          Progress is calculated from your saved organisation settings and live platform records.
+          Opening a page does not mark a step complete, and a queued router command is not treated
+          as a successful verification.
         </p>
-        <h2 className="mt-2 text-xl font-semibold text-zinc-100">
-          Configure the platform in this order.
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-          Do not jump between pages. The router is not configured from the public
-          Integrations page: everything that changes your organisation lives in
-          this signed-in setup guide and the linked operator pages below.
+        <p className="mt-3 text-xs leading-5 text-zinc-500">
+          Network verification requires an active router with a recent healthy check and an online,
+          unexpired site management connector. The connector must remain inside your ISP network;
+          the dashboard itself remains available from anywhere with internet access.
         </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {availableSteps.map((step) => (
+        {steps.map((step) => (
           <Card key={step.number} title={`${step.number} — ${step.title}`}>
+            <div className="mb-3">
+              <StateLabel state={step.state} />
+            </div>
             <p className="text-sm leading-6 text-zinc-400">{step.description}</p>
+            <ul className="mt-4 space-y-1.5 text-sm text-zinc-300">
+              {step.detail.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <span className="text-zinc-500">•</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
             <Link
               href={step.href}
               className="mt-5 inline-flex rounded-panel bg-emerald-500 px-3 py-2 text-sm font-medium text-zinc-950 transition hover:bg-emerald-400"
@@ -84,31 +247,27 @@ export default async function SetupPage() {
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Card title="What MikroTik Apply configures">
+        <Card title="What still needs a real-world test">
           <ul className="space-y-2 text-sm leading-6 text-zinc-400">
-            <li>RADIUS client address and shared secret.</li>
-            <li>PPPoE and hotspot authentication through RADIUS.</li>
-            <li>CoA access so Tenvik can throttle or disconnect live sessions.</li>
+            <li>Authenticate a test subscriber through the configured RADIUS path.</li>
+            <li>Verify live usage counters against the router and subscriber session.</li>
+            <li>Confirm a fair-use change is read back from the router before it is reported as applied.</li>
+            <li>Leave the ISP LAN and verify monitoring and management from another internet connection.</li>
           </ul>
-          <Link
-            href="/dashboard/network"
-            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-400"
-          >
-            Open MikroTik setup →
-          </Link>
+          <p className="mt-3 text-xs leading-5 text-zinc-500">
+            These checks cannot be marked complete from database records alone. Run them against your lab router before going live.
+          </p>
         </Card>
-
-        <Card title="If something does not work">
-          <ul className="space-y-2 text-sm leading-6 text-zinc-400">
-            <li>Use Network → Verify to check wiring without changing the router.</li>
-            <li>Use Settings to confirm the RADIUS server address.</li>
-            <li>Check that the router can reach the RADIUS and CoA ports.</li>
-          </ul>
+        <Card title="Need help with the next step?">
+          <p className="text-sm leading-6 text-zinc-400">
+            Work through the guide in order. Keep router credentials and shared secrets inside Tenvik's
+            configuration screens; do not paste them into chat or support messages.
+          </p>
           <Link
             href="/dashboard/network"
-            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-400"
+            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-300"
           >
-            Open network checks →
+            Open network setup →
           </Link>
         </Card>
       </div>
