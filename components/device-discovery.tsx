@@ -280,6 +280,7 @@ export function DeviceDiscovery() {
     setRunning(true);
     setError(null);
     setReport(null);
+    setPendingJobId(null);
     setChosen(null);
     setAdopted(null);
     setAdoptError(null);
@@ -965,7 +966,7 @@ export function DeviceDiscoveryCard() {
   return (
     <Card
       title="Find the equipment on your network"
-      description="The platform looks from the routers it already manages, and you pick what to adopt"
+      description="Discover from managed routers or scan a private site network through its local collector, then choose what to adopt"
       tone="accent"
     >
       <DeviceDiscovery />
