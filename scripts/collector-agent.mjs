@@ -546,20 +546,11 @@ async function main() {
 
   console.log(`Collector ${VERSION} started. Polling ${PLATFORM} every ${POLL_SECONDS}s.`);
 
-  // The sweep runs once at start-up, so the site is covered even if the
-  // platform has no work queued.
-  for (const cidr of localCidrs()) {
-    console.log(`Sweeping ${cidr}...`);
-    try {
-      const { devices } = await sweep(cidr);
-      const arp = await readArpTable();
-      const leases = await readDhcpLeases();
-      const merged = mergeDevices([...devices, ...arp, ...leases]);
-      console.log(`  found ${merged.length} device(s)`);
-    } catch (err) {
-      console.error(`  sweep of ${cidr} failed: ${err.message}`);
-    }
-  }
+  // Discovery is job-driven. A startup sweep without a job has no
+  // authorised site/range context and, more importantly, no job record to
+  // attach its observations or diagnostics to. Do not probe and discard
+  // results: wait for an operator-created job from the cloud.
+  console.log("Waiting for an authorised discovery job.");
 
   for (;;) {
     try {
