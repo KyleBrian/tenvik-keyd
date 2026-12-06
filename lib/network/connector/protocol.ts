@@ -90,8 +90,8 @@ const RouterActiveSessionSchema = z.object({
   sessionKey: z.string().min(1).max(128),
   username: z.string().min(1).max(128),
   uptime: z.string().min(1).max(64),
-  bytesIn: z.string().regex(/^\\d+$/).max(32),
-  bytesOut: z.string().regex(/^\\d+$/).max(32),
+  bytesIn: z.string().regex(/^\d+$/).max(32),
+  bytesOut: z.string().regex(/^\d+$/).max(32),
   macAddress: z.string().max(64).nullable(),
   ipAddress: z.string().max(64).nullable(),
 }).strict();
