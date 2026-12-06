@@ -1,6 +1,6 @@
 # Phase 2 — Usage Accuracy and Fair-Use Enforcement Architecture
 
-**Status:** design and audit baseline  
+**Status:** implementation baseline with remaining source-transition, late-correction and remote-enforcement gaps  
 **Repository:** `KyleBrian/tenvik-keyd`  
 **Base:** `main` at `9cdd47cb58fb23605a38bfb3d07bbf544cbd5ff6`
 
@@ -33,7 +33,7 @@ flowchart TD
 - RouterOS and FreeRADIUS counters are cumulative observations, not interval usage.
 - `usage_counter_samples` stores source, session identity, observation time, octets, duration, baseline, incomplete and freshness metadata.
 - `counter-samples.ts` computes deltas, detects counter resets and allocates intervals across half-open billing windows.
-- Boundary allocations, resets, incomplete observations and partial coverage are marked estimated.
+- Boundary allocations, resets, incomplete observations and partial coverage are marked estimated. Terminal sessions without a final counter snapshot additionally mark the affected rollup periods incomplete; the fair-use worker fails closed for those periods.
 - `usage_rollups` is written as absolute totals through upsert, so reprocessing does not increment totals.
 - PR #150 selects an accounting source per subscription during ingestion.
 
@@ -45,13 +45,11 @@ flowchart TD
 - FastTrack is detected because FastTracked traffic can bypass simple queues. The worker records a degraded result rather than claiming success.
 - `fair_use_enforcement_states` currently stores desired/applied attributes, state, timestamp, attempts and last error.
 
-## Confirmed architectural defect to fix first
+## Per-subscription authority — implemented
 
-**Fair-use evaluation still chooses one accounting source for the entire tenant.**
+The earlier tenant-wide source-selection defect is resolved in the current implementation. `fupEnforce` and `loadFupState` resolve the persisted accounting source per subscription, partition central-RADIUS and RouterOS-local cohorts, and dispatch them through their respective enforcement paths. Mixed-authority regression tests cover source isolation and independent throttle rates.
 
-The merged PR #150 made usage ingestion source-aware per subscription, but `fupEnforce` still passes a single `radius` or `routeros` source to `loadFupState`, based on whether a tenant RADIUS URL exists. It also selects one enforcement path for the whole tenant.
-
-This means a tenant with both central-RADIUS and RouterOS-local subscribers can ingest usage from the correct source per subscriber but evaluate freshness/live-session state and enforce through the wrong path for one cohort. The fair-use path must use the same per-subscription authority resolver as provisioning and ingestion. This is a correctness blocker for mixed-authority deployments.
+The remaining enforcement gap is transport: RouterOS-local enforcement still contains direct cloud-to-router calls. Those calls must be moved behind the local management connector before remote management can be considered complete.
 
 ## Additional design risks requiring resolution
 
@@ -62,7 +60,7 @@ This means a tenant with both central-RADIUS and RouterOS-local subscribers can 
 5. **Late accounting corrections are bounded by the current window loader.** The usage worker loads the current and at most one previous billing period, and the previous period is included only when its end falls inside the configured lookback. A late RADIUS Stop or delayed RouterOS observation that arrives after that bound can no longer correct the earlier billing period. The reconciliation horizon must be explicit and based on source retention/session duration, not a fixed 62-day assumption.
 6. **Rollup provenance and deletion/reconciliation are incomplete.** `usage_rollups` stores absolute totals per subscription/period but not the source or source interval that produced them. The writer upserts only periods with newly planned writes; it does not have a completeness watermark or a safe tombstone/rebuild protocol. Source changes and late corrections can therefore leave stale or ambiguous totals. Add source-segment provenance and a completeness-aware rebuild path before changing or deleting existing totals.
 7. **Local enforcement scans all active routers per subscriber.** Prefer the assigned NAS/session ownership and only broaden cleanup when reconciling previously Tenvik-owned queues. Keep cross-tenant and operator-created queue protection.
-8. **Accounting confidence must be explicit at the policy boundary.** Freshness and measurement presence are checked, but estimates, counter resets, long gaps and source health need a deliberate enforcement eligibility rule and operator-visible reason.
+8. **Accounting confidence must be explicit at the policy boundary.** Terminal RouterOS sessions that disappear between polls now create an explicit incomplete billing-period marker; incomplete current periods are shown as unmeasured and fair-use enforcement pauses while a live session exists. Other estimates, counter resets, long gaps and source health still need a complete enforcement eligibility rule and operator-visible reason.
 9. **Recovery is a first-class operation.** Plan changes, cap resets, authority changes, subscriber suspension/deletion, NAS reassignment and worker retries must remove or restore only Tenvik-owned enforcement and must verify readback.
 10. **RADIUS and RouterOS are not interchangeable.** CoA support and attributes vary by NAS/vendor and RouterOS version. Unsupported attributes or missing session identifiers must degrade safely; no success should be inferred from sending a packet or writing a queue.
 11. **Operational observability is incomplete.** The operator needs last measured time, source, estimate/confidence, threshold, desired action, actual action, target NAS/session, acknowledgement/readback, retry count and a clear degraded reason.
