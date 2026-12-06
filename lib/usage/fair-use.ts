@@ -557,7 +557,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         : latestSampleAt;
       const measurementIncomplete = periodRollups.some((rollup) => rollup.incomplete);
       const measured = !measurementIncomplete && (
-        periodRollups.some((rollup) => rollup.inputOctets > 0n || rollup.outputOctets > 0n) ||
+        periodRollups.some((rollup) => !rollup.incomplete) ||
         latestSampleAt !== null
       );
       const liveSessionsForUser = activeSessions.filter(
