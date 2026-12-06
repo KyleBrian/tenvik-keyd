@@ -180,6 +180,7 @@ test("creates a session only after revalidating active tenant membership", async
   assert.equal(sessionData.identityId, identityId);
   assert.equal(sessionData.tenantId, tenantId);
   assert.equal(sessionData.staffUserId, staffUserId);
+  assert.equal(sessionData.platform, "android", "the platform proven by the native handoff must be persisted on the session.");
   assert.equal(sessionData.userAgent, "Tenvik Android");
   assert.equal(sessionData.ipAddress, "192.0.2.10");
   assert.match(String(sessionData.tokenHash), /^[a-f0-9]{64}$/);
