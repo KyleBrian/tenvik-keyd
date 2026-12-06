@@ -226,7 +226,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && parts[1] != "128") ||
             (address.AddressFamily is not (System.Net.Sockets.AddressFamily.InterNetwork or System.Net.Sockets.AddressFamily.InterNetworkV6)))
             throw new InvalidDataException("Fair-use queue target must be a single IPv4 /32 or IPv6 /128 host.");
-        if (!Regex.IsMatch(queue.MaxLimit, @"^[1-9][0-9]{0,5}/[1-9][0-9]{0,5}$", RegexOptions.CultureInvariant))
+        if (!Regex.IsMatch(queue.MaxLimit, @"^(?:0|[1-9][0-9]{0,5})(?:k|M)/(?:0|[1-9][0-9]{0,5})(?:k|M)$", RegexOptions.CultureInvariant))
             throw new InvalidDataException("Fair-use queue max-limit is invalid.");
         if (queue.Comment.Length is < 1 or > 256 ||
             !queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) ||
