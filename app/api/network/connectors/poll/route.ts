@@ -14,7 +14,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
@@ -119,7 +119,8 @@ export async function POST(request: Request) {
               'router.system.identity.read',
               'router.pppoe.active.read',
               'router.hotspot.active.read',
-              'router.queue.simple.reconcile'
+              'router.queue.simple.reconcile',
+              'router.queue.simple.cleanup-orphans'
             )
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
