@@ -47,7 +47,6 @@ import {
   collectLldpNeighbors,
   collectRouterInterfaces,
   collectRouterNeighbors,
-  collectSubnetSweep,
   type CollectorOutcome,
 } from "./collectors";
 import {
@@ -57,7 +56,6 @@ import {
   type DeviceObservation,
   type MergedDevice,
 } from "./identity";
-import { expandRange } from "../discover";
 import { reconcileStaleDiscoveryDevices } from "./staleness";
 
 /** What a discovery run is aimed at. */
@@ -599,6 +597,12 @@ export async function persistDiscoveredDevices(
 export async function runDiscovery(
   request: DiscoveryRequest,
 ): Promise<DiscoveryRunResult> {
+  if (request.scope === "subnet") {
+    throw new Error(
+      "private subnet discovery must be queued to a site collector; the cloud runtime cannot scan an operator LAN",
+    );
+  }
+
   const startedAt = Date.now();
   const { tenantId } = request;
 
@@ -611,11 +615,9 @@ export async function runDiscovery(
         siteId: request.siteId ?? null,
         scope: request.scope,
         target:
-          request.scope === "subnet"
-            ? (request.range ?? null)
-            : request.scope === "seed"
-              ? (request.seedDeviceId ?? null)
-              : (request.siteId ?? null),
+          request.scope === "seed"
+            ? (request.seedDeviceId ?? null)
+            : (request.siteId ?? null),
         status: "running",
         trigger: request.trigger ?? "manual",
         startedAt: new Date(),
@@ -633,17 +635,7 @@ export async function runDiscovery(
   let inferredSiteId: string | null = request.siteId ?? null;
 
   try {
-    if (request.scope === "subnet") {
-      // A sweep range is checked before anything is touched. A range that
-      // is not on the operator's own network is not ours to sweep.
-      const expanded = request.range ? expandRange(request.range) : null;
-      if (!expanded) {
-        throw new Error(
-          "give a range on your own network, like 192.168.1.0/24 — addresses outside the private ranges are not scanned",
-        );
-      }
-      outcomes.push(await collectSubnetSweep({ range: expanded.range }));
-    } else {
+    {
       const seeds = await seedRoutersFor(tenantId, request);
       if (seeds.length === 0) {
         throw new Error(
@@ -701,9 +693,7 @@ export async function runDiscovery(
             target:
               request.scope === "seed"
                 ? request.seedDeviceId
-                : request.scope === "site"
-                  ? request.siteId
-                  : request.range,
+                : request.siteId,
             trigger: request.trigger ?? "manual",
             found: merged.length,
             newDevices,
