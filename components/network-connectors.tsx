@@ -5,6 +5,7 @@ import { Button, Card, Input } from "@/components/ui";
 
 interface RouterOption {
   id: string;
+  siteId: string | null;
   name: string;
   nasName: string;
 }
@@ -48,6 +49,7 @@ export function NetworkConnectors({
   const [managementCopied, setManagementCopied] = useState(false);
   const [discoveryCopied, setDiscoveryCopied] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const siteRouters = routers.filter((router) => router.siteId === selectedSiteId);
 
   const load = useCallback(async () => {
     try {
@@ -200,14 +202,14 @@ export function NetworkConnectors({
           </p>
           {sites.length === 0 ? (
             <p className="mt-3 text-xs text-amber-400">Create an active site before setting up its Tenvik runtime.</p>
-          ) : routers.length === 0 ? (
-            <p className="mt-3 text-xs text-amber-400">Register at least one active router before setting up the site runtime.</p>
+          ) : siteRouters.length === 0 ? (
+            <p className="mt-3 text-xs text-amber-400">Assign at least one active router to the selected site before setting up its runtime.</p>
           ) : (
             <>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="block text-xs text-zinc-400">
                   ISP site
-                  <select value={selectedSiteId} onChange={(event) => setSelectedSiteId(event.target.value)} className="mt-1 w-full rounded-panel border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
+                  <select value={selectedSiteId} onChange={(event) => { setSelectedSiteId(event.target.value); setSelectedRouterIds([]); }} className="mt-1 w-full rounded-panel border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100">
                     {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
                   </select>
                 </label>
@@ -230,7 +232,7 @@ export function NetworkConnectors({
               <div className="mt-3">
                 <p className="mb-2 text-xs font-medium text-zinc-400">Routers this connector may manage</p>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {routers.map((router) => (
+                  {siteRouters.map((router) => (
                     <label key={router.id} className="flex items-start gap-2 rounded-panel border border-zinc-800 px-3 py-2 text-xs text-zinc-300">
                       <input
                         type="checkbox"
