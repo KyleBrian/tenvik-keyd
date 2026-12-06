@@ -251,9 +251,9 @@ export function NetworkConnectors({
           </Button>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
             <p>1. Download the latest successful Windows x64 connector package from <a className="text-emerald-400 underline" href={CONNECTOR_WORKFLOW} target="_blank" rel="noreferrer">the connector workflow</a> (artifact: <code>tenvik-routeros-connector-win-x64-installer</code>).</p>
-            <p>2. Extract it on a Windows computer connected to the routers' private LAN. Open PowerShell as Administrator and run <code>.install.ps1</code>.</p>
-            <p>3. Run <code>.enroll.ps1</code> and paste the token when prompted. Do not put the token in a command-line argument.</p>
-            <p>4. For each bound router, run <code>.Tenvik.RouterConnector.Worker.exe --provision-router</code>. Enter the router UUID, private LAN address, API port 8728, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
+            <p>2. Extract it on a Windows computer connected to the routers&apos; private LAN. Open PowerShell as Administrator and run <code>.&#92;install.ps1</code>.</p>
+            <p>3. Run <code>.&#92;enroll.ps1</code> and paste the token when prompted. Do not put the token in a command-line argument.</p>
+            <p>4. For each bound router, run <code>.&#92;Tenvik.RouterConnector.Worker.exe --provision-router</code>. Enter the router UUID, private LAN address, API port 8728, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
             <p>5. Restart the Windows service. Return here and wait for its status to become online.</p>
           </div>
         </div>
