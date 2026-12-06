@@ -112,6 +112,12 @@ test("live sessions fail closed when usage is unmeasured or stale", () => {
     measured: true,
     measurementFresh: true,
   }), false);
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: true,
+    measured: true,
+    measurementFresh: true,
+    measurementComplete: false,
+  }), true);
 });
 
 test("a disconnected subscriber is not held by stale-session enforcement", () => {
