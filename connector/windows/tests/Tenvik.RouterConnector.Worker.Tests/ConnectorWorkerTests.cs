@@ -153,7 +153,7 @@ public sealed class ConnectorWorkerTests
         var input = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
             tenantId,
-            activeUsernames = new[] { "subscriber-1", "subscriber-2" }
+            activeOwnerHashes = new[] { "AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB" }
         })).RootElement.Clone();
         var operation = new ConnectorOperationEnvelope(
             1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
@@ -180,7 +180,7 @@ public sealed class ConnectorWorkerTests
         await host.StopAsync();
 
         Assert.Equal(1, routerClient.CleanupCalls);
-        Assert.Equal(new[] { "subscriber-1", "subscriber-2" }, routerClient.CleanupActiveUsernames);
+        Assert.Equal(new[] { "AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB" }, routerClient.CleanupActiveOwnerHashes);
         Assert.Equal("router.queue.simple.cleanup-orphans", cloud.SubmittedOperation);
     }
 
@@ -231,7 +231,7 @@ public sealed class ConnectorWorkerTests
         public int PppCalls { get; private set; }
         public int QueueCalls { get; private set; }
         public int CleanupCalls { get; private set; }
-        public IReadOnlyList<string> CleanupActiveUsernames { get; private set; } = [];
+        public IReadOnlyList<string> CleanupActiveOwnerHashes { get; private set; } = [];
         public string? QueueUsername { get; private set; }
         public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
 
@@ -274,7 +274,7 @@ public sealed class ConnectorWorkerTests
                 desired.Select(queue => new RouterOsSimpleQueue(queue.Name, queue.Target, queue.MaxLimit, queue.Comment, "*1")).ToArray(), 0));
         }
         public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
-            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
+            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,
             CancellationToken cancellationToken) =>
             Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
     }
