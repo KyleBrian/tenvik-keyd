@@ -33,10 +33,14 @@ No request body is required. The endpoint refreshes connector presence and atomi
 
 The claim uses `FOR UPDATE SKIP LOCKED`, increments the fencing generation, creates a short lease (maximum 30 seconds), and stores only the SHA-256 hash of the lease token. The raw lease token is returned once in the operation envelope.
 
-Only these operations are eligible:
+The protocol-v1 read-only operation allowlist is:
 
 - `router.system.resource.read`
 - `router.system.identity.read`
+- `router.pppoe.active.read`
+- `router.hotspot.active.read`
+
+The current cloud poll endpoint initially queues the two system operations. The active-session handlers and strict result schemas are prepared in the Windows runtime; the cloud queue exposure and usage-ingest integration are the next dependent change. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
 The input must be the empty JSON object. Hostnames, IP addresses, RouterOS credentials, RouterOS command paths and arbitrary command words are never returned to the connector.
 
