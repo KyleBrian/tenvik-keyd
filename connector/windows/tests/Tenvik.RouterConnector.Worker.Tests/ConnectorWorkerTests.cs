@@ -78,6 +78,12 @@ public sealed class ConnectorWorkerTests
         public Task<string> ReadSystemIdentityAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
             Task.FromResult("test-router");
+        public Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+        public Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
     }
 
     private sealed class StubCloudClient(HeartbeatResult result = HeartbeatResult.Success) : IConnectorCloudClient
