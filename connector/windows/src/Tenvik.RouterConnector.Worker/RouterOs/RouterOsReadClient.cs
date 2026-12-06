@@ -148,7 +148,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         await WriteSentenceAsync(stream,
             ["/login", $"=name={router.Username}", $"=password={router.Password}"],
             timeout.Token);
-        var login = await ReadReplyAsync(stream, timeout.Token);
+        var login = await ReadReplyAsync(stream, timeout.Token, 32);
         if (login.Trap is not null || !login.Done)
             throw new RouterOsAuthenticationException("RouterOS rejected the local connector credentials.");
 
