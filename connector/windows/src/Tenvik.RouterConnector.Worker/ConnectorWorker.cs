@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ namespace Tenvik.RouterConnector.Worker;
 
 /// <summary>
 /// Maintains cloud presence, polls one fenced operation at a time and executes
-/// only the fixed read-only RouterOS handler allowlist.
+/// only fixed RouterOS read handlers and the tenant-owned simple-queue reconciler.
 /// </summary>
 public sealed class ConnectorWorker(
     ILogger<ConnectorWorker> logger,
@@ -18,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.1.0";
+    private const string ConnectorVersion = "1.2.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -116,7 +117,7 @@ public sealed class ConnectorWorker(
                     else if (submitted != ResultSubmissionResult.Success)
                         logger.LogWarning("Result submission for operation {OperationId} did not succeed ({Result}). The cloud lease will expire safely.", poll.Operation.OperationId, submitted);
                     else
-                        logger.LogInformation("Read-only operation {OperationId} completed and was accepted by cloud.", poll.Operation.OperationId);
+                        logger.LogInformation("Typed connector operation {OperationId} completed and was accepted by cloud.", poll.Operation.OperationId);
                 }
 
                 await Task.Delay(TimeSpan.FromSeconds(pollDelay), stoppingToken);
@@ -227,6 +228,52 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.queue.simple.reconcile")
+            {
+                var input = operation.Input.Deserialize<QueueReconcileInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(input.Username) || input.DesiredQueues is null)
+                    return Failure("unsupported_operation");
+
+                var reconciled = await routerClient.ReconcileSimpleQueuesAsync(
+                    router,
+                    input.TenantId,
+                    input.Username,
+                    input.DesiredQueues.Select(queue => new RouterOsSimpleQueueDesired(
+                        queue.Name, queue.Target, queue.MaxLimit, queue.Comment)).ToArray(),
+                    stoppingToken);
+                return Success(new
+                {
+                    kind = "simple_queue_reconcile",
+                    queues = reconciled.Queues.Select(queue => new
+                    {
+                        name = queue.Name,
+                        target = queue.Target,
+                        maxLimit = queue.MaxLimit,
+                        comment = queue.Comment
+                    }),
+                    removed = reconciled.Removed
+                });
+            }
+
+            if (operation.Operation == "router.queue.simple.cleanup-orphans")
+            {
+                var input = operation.Input.Deserialize<QueueCleanupInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty || input.ActiveOwnerHashes is null)
+                    return Failure("unsupported_operation");
+
+                var cleanup = await routerClient.CleanupOrphanFairUseQueuesAsync(
+                    router, input.TenantId, input.ActiveOwnerHashes, stoppingToken);
+                return Success(new
+                {
+                    kind = "simple_queue_cleanup",
+                    removed = cleanup.Removed,
+                    remainingOrphans = cleanup.RemainingOrphans
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
@@ -236,6 +283,14 @@ public sealed class ConnectorWorker(
         catch (RouterOsResponseLimitException)
         {
             return Failure("response_limit_exceeded");
+        }
+        catch (RouterOsQueueConflictException)
+        {
+            return Failure("queue_conflict");
+        }
+        catch (RouterOsQueueReadbackException)
+        {
+            return Failure("queue_readback_mismatch");
         }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
@@ -248,6 +303,21 @@ public sealed class ConnectorWorker(
             return Failure("internal_error");
         }
     }
+
+    private sealed record QueueCleanupInput(
+        Guid TenantId,
+        IReadOnlyList<string> ActiveOwnerHashes);
+
+    private sealed record QueueReconcileInput(
+        Guid TenantId,
+        string Username,
+        IReadOnlyList<QueueDesiredInput> DesiredQueues);
+
+    private sealed record QueueDesiredInput(
+        string Name,
+        string Target,
+        string MaxLimit,
+        string Comment);
 
     private static async Task WaitForStopAsync(CancellationToken stoppingToken)
     {
