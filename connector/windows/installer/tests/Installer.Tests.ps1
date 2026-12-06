@@ -8,7 +8,7 @@ function Assert-True([bool]$condition, [string]$message) {
 Assert-True ($script:ServiceName -eq 'Tenvik RouterOS Connector') 'Stable service name'
 Assert-True ($script:ServiceAccount -eq 'NT AUTHORITY\LocalService') 'Least-privilege service account'
 Assert-True ((Get-ServiceExecutable).EndsWith('Tenvik.RouterConnector.Worker.exe')) 'Executable path'
-$installerRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$installerRoot = Split-Path $PSScriptRoot -Parent
 $installScript = Get-Content (Join-Path $installerRoot 'install.ps1') -Raw
 $enrollScript = Get-Content (Join-Path $installerRoot 'enroll-site.ps1') -Raw
 $routerScript = Get-Content (Join-Path $installerRoot 'provision-router.ps1') -Raw
