@@ -91,11 +91,11 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         return rows.Select(row => new RouterOsActiveSession(
             Required(row, ".id"),
             Required(row, "user"),
-            Required(row, "uptime"),
+            Required(row, "uptime", 64),
             ParseCounter(Required(row, "bytes-in")),
             ParseCounter(Required(row, "bytes-out")),
             Optional(row, "mac-address", 64),
-            Optional(row, "address"))).ToArray();
+            Optional(row, "address", 64))).ToArray();
     }
 
     private static string Required(
