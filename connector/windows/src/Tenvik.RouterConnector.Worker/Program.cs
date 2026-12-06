@@ -58,12 +58,27 @@ if (args.Length == 1 && args[0] == "--enroll-site")
 {
     EnsureWindows();
     var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    string secretsDirectory = Path.Combine(storage.RootPath, "secrets");
+    string managementSecretPath = Path.Combine(secretsDirectory, "cloud-connector.dpapi.json");
+    string discoverySecretPath = Path.Combine(secretsDirectory, "cloud-collector.dpapi.json");
+    if (File.Exists(managementSecretPath) || File.Exists(discoverySecretPath))
+        throw new IOException("A site identity already exists. Do not overwrite a partially enrolled site; use the documented credential recovery procedure.");
+
     string managementToken = ReadHiddenToken();
     string discoveryToken = ReadHiddenCollectorToken();
     try
     {
-        storage.ProvisionCloudConnectorSecret(managementToken);
-        storage.ProvisionCloudCollectorSecret(discoveryToken);
+        try
+        {
+            storage.ProvisionCloudConnectorSecret(managementToken);
+            storage.ProvisionCloudCollectorSecret(discoveryToken);
+        }
+        catch
+        {
+            try { File.Delete(managementSecretPath); } catch { }
+            try { File.Delete(discoverySecretPath); } catch { }
+            throw;
+        }
         Console.WriteLine("Tenvik site management and discovery identities were stored separately using DPAPI.");
     }
     finally
