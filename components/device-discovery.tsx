@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button, Card, Input, Select } from "@/components/ui";
 
 /**
@@ -420,7 +421,6 @@ export function DeviceDiscovery() {
   const routers = data?.routers ?? [];
   const sites = data?.sites ?? [];
   const collectors = data?.collectors ?? [];
-  const selectedSiteCollectors = collectors.filter((collector) => collector.siteId === siteId);
   const selectedSiteOnline = selectedSiteCollectors.some((collector) =>
     collector.status === "online" &&
     collector.lastSeenAt !== null &&
@@ -484,7 +484,7 @@ export function DeviceDiscovery() {
           </div>
         ) : (
           <p className="mt-3 text-xs text-amber-400">
-            Create a site before enrolling a collector. <a className="underline" href="/dashboard/sites">Open sites</a>.
+            Create a site before enrolling a collector. <Link className="underline" href="/dashboard/sites">Open sites</Link>.
           </p>
         )}
         {collectorError && <p className="mt-3 text-xs text-rose-400">{collectorError}</p>}
