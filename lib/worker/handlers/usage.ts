@@ -1399,6 +1399,17 @@ async function enforceLocalAuthFairUse(
         exceeded,
         downloadKbps: decision.throttleDownloadKbps ?? decision.throttleKbps,
         uploadKbps: decision.throttleUploadKbps ?? decision.throttleKbps,
+        restoreAttributes: projectPlanToAttributes(
+          {
+            downloadKbps: subscription.plan.downloadKbps,
+            uploadKbps: subscription.plan.uploadKbps,
+            hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+            accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+            mikrotikProfile: profileNameFor(subscription.plan),
+            maxDevices: subscription.plan.maxDevices,
+          },
+          vendorOf(subscription.plan),
+        ),
         now: new Date(),
       });
       if (remote.status === "applied") {
@@ -2002,6 +2013,7 @@ async function reconcileConnectorFairUseQueues(params: {
   exceeded: boolean;
   downloadKbps: number;
   uploadKbps: number;
+  restoreAttributes: Array<{ attribute: string; value: string }>;
   now: Date;
 }): Promise<{ status: "applied" | "pending" | "failed"; reason: string }> {
   if (params.bindings.length === 0) {
@@ -2133,17 +2145,7 @@ async function reconcileConnectorFairUseQueues(params: {
         attribute: "Tenvik-Local-Queue",
         value: `${params.downloadKbps}/${params.uploadKbps}`,
       }]
-    : projectPlanToAttributes(
-        {
-          downloadKbps: params.bindings.length > 0 ? params.downloadKbps : 0,
-          uploadKbps: params.bindings.length > 0 ? params.uploadKbps : 0,
-          hotspotDataLimitBytes: 0n,
-          accessType: "pppoe",
-          mikrotikProfile: "",
-          maxDevices: 1,
-        },
-        "mikrotik",
-      );
+    : params.restoreAttributes;
   await recordThrottle(params.tenantId, params.subscriptionId, attributes, params.now);
   return { status: "applied", reason: "Every connector confirmed the desired fair-use queue set by RouterOS read-back." };
 }
