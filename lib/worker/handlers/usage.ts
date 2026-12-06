@@ -2051,7 +2051,7 @@ async function reconcileConnectorFairUseQueues(params: {
       throw new Error(`Subscriber ${params.username} has more than ten live queue targets on router ${binding.nasDeviceId}.`);
     }
     return { binding, desiredQueues };
-  });
+  }).sort((a, b) => a.binding.nasDeviceId.localeCompare(b.binding.nasDeviceId));
 
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(byRouter.map(({ binding, desiredQueues }) => ({
