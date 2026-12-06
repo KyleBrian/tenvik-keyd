@@ -14,7 +14,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
