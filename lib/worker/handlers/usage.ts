@@ -264,6 +264,14 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
   };
 }
 
+function supportsActiveSessionReads(version: string | null): boolean {
+  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 1);
+}
+
 interface ConnectorSessionOperationRow {
   id: string;
   connectorId: string;
@@ -456,6 +464,7 @@ async function syncConnectorSessionSnapshots(
         connector: {
           select: {
             status: true,
+            version: true,
             lastSeenAt: true,
             tokenExpiresAt: true,
             revokedAt: true,
@@ -468,18 +477,28 @@ async function syncConnectorSessionSnapshots(
   const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = [];
   for (const binding of bindings) {
     const connector = binding.connector;
-    const online =
+    const heartbeatFresh =
       connector.status === "online" &&
       connector.revokedAt === null &&
       connector.tokenExpiresAt > now &&
       connector.lastSeenAt !== null &&
       now.getTime() - connector.lastSeenAt.getTime() <= 120_000;
-    if (!online) {
+    if (!heartbeatFresh) {
       stats.offline++;
       await withTenant(tenantId, (tx) =>
         tx.nasDevice.updateMany({
           where: { tenantId, id: binding.nasDeviceId },
           data: { usagePollError: "Management connector is offline or stale; no remote session snapshot was requested." },
+        }),
+      );
+      continue;
+    }
+    if (!supportsActiveSessionReads(connector.version)) {
+      stats.failed++;
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.updateMany({
+          where: { tenantId, id: binding.nasDeviceId },
+          data: { usagePollError: "Connector update required: active session snapshots require version 1.1.0 or later." },
         }),
       );
       continue;
