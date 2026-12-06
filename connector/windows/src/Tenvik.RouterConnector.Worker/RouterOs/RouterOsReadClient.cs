@@ -29,6 +29,8 @@ public sealed record RouterOsSimpleQueue(
 public sealed record RouterOsQueueReconcileResult(
     IReadOnlyList<RouterOsSimpleQueue> Queues, int Removed);
 
+public sealed record RouterOsQueueCleanupResult(int Removed, int RemainingOrphans);
+
 public interface IRouterOsReadClient
 {
     Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
@@ -42,6 +44,9 @@ public interface IRouterOsReadClient
     Task<RouterOsQueueReconcileResult> ReconcileSimpleQueuesAsync(
         RouterCredential router, Guid tenantId, string username,
         IReadOnlyList<RouterOsSimpleQueueDesired> desired,
+        CancellationToken cancellationToken);
+    Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
+        RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
         CancellationToken cancellationToken);
 }
 
@@ -218,6 +223,64 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             throw new RouterOsQueueReadbackException("Final Tenvik fair-use queue set did not match the complete desired state.");
 
         return new RouterOsQueueReconcileResult(ownedFinal, obsolete.Length);
+    }
+
+    public async Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
+        RouterCredential router,
+        Guid tenantId,
+        IReadOnlyList<string> activeUsernames,
+        CancellationToken cancellationToken)
+    {
+        if (tenantId == Guid.Empty || activeUsernames.Count > 2000 ||
+            activeUsernames.Any(username => string.IsNullOrWhiteSpace(username) || username.Length > 128) ||
+            activeUsernames.Distinct(StringComparer.Ordinal).Count() != activeUsernames.Count)
+            throw new InvalidDataException("Fair-use orphan cleanup owner set is invalid.");
+
+        string ownershipPrefix = $"tenvik:fup:{tenantId:D}:";
+        var active = activeUsernames.ToHashSet(StringComparer.Ordinal);
+        var before = await ReadSimpleQueuesAsync(router, cancellationToken);
+        int removed = 0;
+        foreach (var queue in before)
+        {
+            if (!queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal))
+                continue;
+            if (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || active.Contains(owner))
+                continue;
+
+            await ExecuteWordsAsync(router, [
+                "/queue/simple/remove",
+                $"=.id={queue.InternalId}"
+            ], cancellationToken, maxRows: 4);
+            removed++;
+        }
+
+        var after = await ReadSimpleQueuesAsync(router, cancellationToken);
+        int remainingOrphans = after.Count(queue =>
+            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) &&
+            (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || !active.Contains(owner)));
+        return new RouterOsQueueCleanupResult(removed, remainingOrphans);
+    }
+
+    private static bool TryGetFairUseOwner(
+        string comment, string ownershipPrefix, out string owner)
+    {
+        owner = "";
+        if (!comment.StartsWith(ownershipPrefix, StringComparison.Ordinal))
+            return false;
+
+        var remainder = comment[ownershipPrefix.Length..];
+        if (remainder.StartsWith("v2:", StringComparison.Ordinal))
+        {
+            var encoded = remainder[3..].Split(':', 2)[0];
+            if (encoded.Length == 0) return false;
+            try { owner = Uri.UnescapeDataString(encoded); }
+            catch (UriFormatException) { return false; }
+            return owner.Length > 0;
+        }
+
+        if (remainder.Length == 0) return false;
+        owner = remainder; // Legacy comments contain only the full username.
+        return true;
     }
 
     private static void ValidateDesiredQueue(RouterOsSimpleQueueDesired queue, string ownershipPrefix)
