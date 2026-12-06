@@ -1,7 +1,7 @@
 # Private RouterOS Connector — Runtime API Contract
 
 **Protocol:** 1  
-**Status:** Heartbeat, read-only polling and fenced result submission are implemented; the local runner is not yet enabled.
+**Status:** Windows heartbeat, read-only polling, fenced result submission and the two fixed local RouterOS read handlers are implemented. Physical MikroTik acceptance and API-SSL support remain outstanding.
 
 ## Authentication
 
@@ -33,10 +33,14 @@ No request body is required. The endpoint refreshes connector presence and atomi
 
 The claim uses `FOR UPDATE SKIP LOCKED`, increments the fencing generation, creates a short lease (maximum 30 seconds), and stores only the SHA-256 hash of the lease token. The raw lease token is returned once in the operation envelope.
 
-Only these operations are eligible:
+The protocol-v1 read-only operation allowlist is:
 
 - `router.system.resource.read`
 - `router.system.identity.read`
+- `router.pppoe.active.read`
+- `router.hotspot.active.read`
+
+The current cloud poll endpoint initially queues the two system operations. The active-session handlers and strict result schemas are prepared in the Windows runtime; the cloud queue exposure and usage-ingest integration are the next dependent change. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
 The input must be the empty JSON object. Hostnames, IP addresses, RouterOS credentials, RouterOS command paths and arbitrary command words are never returned to the connector.
 
@@ -49,7 +53,7 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 - Every new claim increments `fencingGeneration`; the result endpoint verifies operation, connector, lease ID, lease-token hash, generation and lease expiry before accepting a result.
 - A result is accepted only once while the matching lease is still active. The operation ID, connector ID, tenant, operation type, lease ID, lease-token hash, fencing generation, operation expiry and connector revocation state must all match.
 - The server strips the lease token before storing the result. Duplicate submissions and stale generations receive a conflict response.
-- Result payloads are limited to 32 KiB. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
+- Result payloads are limited to 128 KiB to accommodate bounded active-session snapshots. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
 
 ## Result submission
 
@@ -57,6 +61,27 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 
 The connector sends the strict protocol-v1 result envelope with the same lease token, lease ID and fencing generation it received from polling. The response body is size-limited and validated against the closed result schema. Successful results mark the operation `succeeded`; typed connector failures mark it `failed`. The raw lease token is removed before persistence. A repeated, expired, revoked or superseded lease is rejected with `409`.
 
+## Windows local runtime
+
+The Windows service now:
+
+- Sends authenticated HTTPS heartbeats and polls the existing operation queue.
+- Validates protocol version, operation identity, lease identity, fencing generation and the short operation expiry before execution.
+- Resolves the NAS device ID only against a locally provisioned router allowlist. Cloud jobs never carry a host, port or RouterOS credential.
+- Executes fixed system-resource, system-identity, active PPPoE and active hotspot reads through a dedicated client that exposes no arbitrary command method.
+- Executes the typed `router.queue.simple.reconcile` and `router.queue.simple.cleanup-orphans` operations. Reconciliation accepts a complete tenant/subscriber desired state, changes only queues with the exact ownership comment, verifies every desired queue by read-back, and removes obsolete owned queues only after the desired set is confirmed. Orphan cleanup receives a bounded set of compact SHA-256 hashes for active subscriber owners, removes only tenant-owned queues whose decoded owner hash is absent, then verifies the remaining orphan count. The cloud does not send the full subscriber list to the local agent.
+- Normalizes every result to the protocol's fixed schemas and bounded row, field and response sizes.
+- Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
+- Uses bounded HTTP and RouterOS timeouts. Revoked credentials stop the polling service; temporary cloud failures back off.
+
+### Local router provisioning
+
+Run the packaged worker executable as an elevated administrator with `--provision-router`. It interactively requests the NAS device UUID, private LAN address or `.local` hostname, RouterOS API port, username and hidden password. The operator must type `TRUSTED-LAN` to approve plaintext RouterOS API transport for that private network. The complete router allowlist is stored as one DPAPI LocalMachine-protected envelope under the protected ProgramData directory.
+
+The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
+
+The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. The cloud worker checks the reported version before queuing queue writes, so older runtimes are never sent unsupported operations.
+
 ## Current safety boundary
 
-These endpoints do not execute RouterOS commands themselves. They do not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows service/package, local credential store and read-only RouterOS execution loop remain outstanding.
+The cloud endpoints enqueue, lease and validate typed operations; the Windows service performs the fixed reads and ownership-checked simple-queue reconciliation locally. Neither side supports arbitrary RouterOS commands. This release does not create subscribers, alter firewall rules, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.

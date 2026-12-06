@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -5,6 +6,7 @@ using Tenvik.RouterConnector.Worker;
 using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Storage;
+using Tenvik.RouterConnector.Worker.RouterOs;
 using Xunit;
 
 namespace Tenvik.RouterConnector.Worker.Tests;
@@ -20,12 +22,166 @@ public sealed class ConnectorWorkerTests
                 services.AddLogging();
                 services.AddSingleton<IConnectorStorage>(new StubStorage(null));
                 services.AddSingleton<IConnectorCloudClient, StubCloudClient>();
+                services.AddSingleton<IRouterOsReadClient, StubRouterClient>();
                 services.AddHostedService<ConnectorWorker>();
             })
             .Build();
 
         await host.StartAsync();
         await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task Worker_executes_a_bound_PPPoE_snapshot_and_submits_its_result()
+    {
+        var routerId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var operation = new ConnectorOperationEnvelope(
+            1,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            new string('a', 43),
+            1,
+            routerId,
+            "router.pppoe.active.read",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            JsonDocument.Parse("{}").RootElement.Clone());
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.PppCalls);
+        Assert.Equal("router.pppoe.active.read", cloud.SubmittedOperation);
+        Assert.NotNull(cloud.SubmittedResult);
+    }
+
+    [Fact]
+    public async Task Worker_executes_only_the_typed_queue_reconciliation_payload()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            username = "subscriber-1",
+            desiredQueues = new[] {
+                new {
+                    name = "tenvik-fup-subscriber-1",
+                    target = "192.168.60.10/32",
+                    maxLimit = "1024k/2M",
+                    comment = $"tenvik:fup:{tenantId:D}:v2:subscriber-1:192.168.60.10/32"
+                }
+            }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.queue.simple.reconcile",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.QueueCalls);
+        Assert.Equal("subscriber-1", routerClient.QueueUsername);
+        Assert.Single(routerClient.QueueDesired);
+        Assert.Equal("192.168.60.10/32", routerClient.QueueDesired[0].Target);
+        Assert.Equal("router.queue.simple.reconcile", cloud.SubmittedOperation);
+    }
+
+    [Fact]
+    public async Task Worker_executes_tenant_scoped_orphan_cleanup_with_active_owner_set()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            activeOwnerHashes = new[] { "AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB" }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.queue.simple.cleanup-orphans",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.CleanupCalls);
+        Assert.Equal(new[] { "AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB" }, routerClient.CleanupActiveOwnerHashes);
+        Assert.Equal("router.queue.simple.cleanup-orphans", cloud.SubmittedOperation);
     }
 
     [Fact]
@@ -49,6 +205,7 @@ public sealed class ConnectorWorkerTests
                 services.AddLogging();
                 services.AddSingleton<IConnectorStorage>(new StubStorage("tnv_conn_" + new string('a', 43)));
                 services.AddSingleton<IConnectorCloudClient>(client);
+                services.AddSingleton<IRouterOsReadClient, StubRouterClient>();
                 services.AddHostedService<ConnectorWorker>();
             })
             .Build();
@@ -59,21 +216,100 @@ public sealed class ConnectorWorkerTests
         Assert.Equal(1, client.Calls);
     }
 
-    private sealed class StubStorage(string? token) : IConnectorStorage
+    private sealed class StubStorage(
+        string? token,
+        IReadOnlyList<RouterCredential>? routers = null) : IConnectorStorage
     {
         public ConnectorSettings LoadSettings() => new();
         public string? LoadCloudConnectorSecret() => token;
+        public IReadOnlyList<RouterCredential> LoadRouterCredentials() => routers ?? [];
     }
 
-    private sealed class StubCloudClient(HeartbeatResult result = HeartbeatResult.Success) : IConnectorCloudClient
+
+    private sealed class StubRouterClient : IRouterOsReadClient
     {
+        public int PppCalls { get; private set; }
+        public int QueueCalls { get; private set; }
+        public int CleanupCalls { get; private set; }
+        public IReadOnlyList<string> CleanupActiveOwnerHashes { get; private set; } = [];
+        public string? QueueUsername { get; private set; }
+        public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
+
+        public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+        public Task<string> ReadSystemIdentityAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult("test-router");
+        public Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
+            RouterCredential router, CancellationToken cancellationToken)
+        {
+            PppCalls++;
+            return Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+        }
+        public Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+        public Task<RouterOsQueueReconcileResult> ReconcileSimpleQueuesAsync(
+            RouterCredential router, Guid tenantId, string username,
+            IReadOnlyList<RouterOsSimpleQueueDesired> desired,
+            CancellationToken cancellationToken) =>
+            ReconcileQueuesAsync(tenantId, username, desired);
+        private Task<RouterOsQueueReconcileResult> ReconcileQueuesAsync(
+            Guid tenantId, string username, IReadOnlyList<RouterOsSimpleQueueDesired> desired)
+        {
+            QueueCalls++;
+            QueueUsername = username;
+            QueueDesired = desired;
+            return Task.FromResult(new RouterOsQueueReconcileResult(
+                desired.Select(queue => new RouterOsSimpleQueue(queue.Name, queue.Target, queue.MaxLimit, queue.Comment, "*1")).ToArray(), 0));
+        }
+        public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
+            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,
+            CancellationToken cancellationToken)
+        {
+            CleanupCalls++;
+            CleanupActiveOwnerHashes = activeOwnerHashes;
+            return Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
+        }
+    }
+
+    private sealed class StubCloudClient(
+        HeartbeatResult result = HeartbeatResult.Success,
+        ConnectorOperationEnvelope? operation = null) : IConnectorCloudClient
+    {
+        private bool _operationReturned;
         public int Calls { get; private set; }
+        public TaskCompletionSource Submitted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? SubmittedOperation { get; private set; }
+        public object? SubmittedResult { get; private set; }
 
         public Task<HeartbeatResult> SendHeartbeatAsync(
             string cloudBaseUrl, string token, string version, CancellationToken cancellationToken)
         {
             Calls++;
             return Task.FromResult(result);
+        }
+
+        public Task<ConnectorPollResult> PollOperationAsync(
+            string cloudBaseUrl, string token, CancellationToken cancellationToken)
+        {
+            if (operation is not null && !_operationReturned)
+            {
+                _operationReturned = true;
+                return Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, operation, 1));
+            }
+            return Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, null, 1));
+        }
+
+        public Task<ResultSubmissionResult> SubmitOperationResultAsync(
+            string cloudBaseUrl, string token, Guid operationId, object result, CancellationToken cancellationToken)
+        {
+            SubmittedOperation = operation?.Operation;
+            SubmittedResult = result;
+            Submitted.TrySetResult();
+            return Task.FromResult(ResultSubmissionResult.Success);
         }
     }
 }

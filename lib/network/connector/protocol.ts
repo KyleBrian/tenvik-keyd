@@ -17,6 +17,8 @@ export const CONNECTOR_CLOCK_SKEW_MS = 5_000;
 export const RouterOsReadOperationSchema = z.enum([
   "router.system.resource.read",
   "router.system.identity.read",
+  "router.pppoe.active.read",
+  "router.hotspot.active.read",
 ]);
 
 export type RouterOsReadOperation = z.infer<typeof RouterOsReadOperationSchema>;
@@ -47,6 +49,7 @@ export const ConnectorOperationErrorSchema = z.enum([
   "authentication_failed",
   "unsupported_operation",
   "internal_error",
+  "response_limit_exceeded",
 ]);
 
 const RouterOsResourceAttributeSchema = z.enum([
@@ -83,6 +86,26 @@ const SystemIdentityDataSchema = z
   })
   .strict();
 
+const RouterActiveSessionSchema = z.object({
+  sessionKey: z.string().min(1).max(128),
+  username: z.string().min(1).max(128),
+  uptime: z.string().min(1).max(64),
+  bytesIn: z.string().regex(/^\d+$/).max(32),
+  bytesOut: z.string().regex(/^\d+$/).max(32),
+  macAddress: z.string().max(64).nullable(),
+  ipAddress: z.string().max(64).nullable(),
+}).strict();
+
+const PppoeSessionsDataSchema = z.object({
+  kind: z.literal("pppoe_sessions"),
+  sessions: z.array(RouterActiveSessionSchema).max(100),
+}).strict();
+
+const HotspotSessionsDataSchema = z.object({
+  kind: z.literal("hotspot_sessions"),
+  sessions: z.array(RouterActiveSessionSchema).max(100),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -98,6 +121,8 @@ export const ConnectorOperationResultSchema = z
         data: z.discriminatedUnion("kind", [
           SystemResourceDataSchema,
           SystemIdentityDataSchema,
+          PppoeSessionsDataSchema,
+          HotspotSessionsDataSchema,
         ]),
       })
       .strict(),
@@ -121,7 +146,11 @@ export const ConnectorOperationResultSchema = z
     const expectedKind =
       result.operation === "router.system.resource.read"
         ? "system_resource"
-        : "system_identity";
+        : result.operation === "router.system.identity.read"
+          ? "system_identity"
+          : result.operation === "router.pppoe.active.read"
+            ? "pppoe_sessions"
+            : "hotspot_sessions";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({

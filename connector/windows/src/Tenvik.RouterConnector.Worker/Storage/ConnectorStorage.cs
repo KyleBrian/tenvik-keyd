@@ -64,6 +64,61 @@ public sealed class ConnectorStorage : IConnectorStorage
         return File.Exists(path) ? secrets.LoadCloudConnectorSecret() : null;
     }
 
+
+    public IReadOnlyList<RouterCredential> LoadRouterCredentials()
+    {
+        string path = Path.Combine(_rootPath, "secrets", "router-credentials.dpapi.json");
+        if (!File.Exists(path)) return [];
+        string json = OpenSecrets().LoadRouterCredential();
+        try
+        {
+            var routers = JsonSerializer.Deserialize<List<RouterCredential>>(
+                json, ConnectorSettings.JsonOptions) ?? throw new InvalidDataException("Router credential envelope is empty.");
+            if (routers.Count > 25)
+                throw new InvalidDataException("Router credential envelope exceeds the router limit.");
+            foreach (var router in routers) router.Validate();
+            if (routers.Select(router => router.RouterId).Distinct().Count() != routers.Count)
+                throw new InvalidDataException("Router credential envelope contains duplicate router IDs.");
+            return routers;
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Protected router credential data is invalid.", ex);
+        }
+    }
+
+    /// <summary>Administrator-only provisioning of one local router allowlist entry.</summary>
+    public void ProvisionRouterCredential(RouterCredential credential)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        credential.Validate();
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        string path = Path.Combine(secretDirectory, "router-credentials.dpapi.json");
+
+        var routers = new List<RouterCredential>();
+        if (File.Exists(path))
+        {
+            StoragePermissions.VerifyFile(path, _serviceSid);
+            string existingJson = _protector.Unprotect(File.ReadAllText(path));
+            routers = JsonSerializer.Deserialize<List<RouterCredential>>(
+                existingJson, ConnectorSettings.JsonOptions) ?? [];
+        }
+
+        routers.RemoveAll(router => router.RouterId == credential.RouterId);
+        routers.Add(credential);
+        if (routers.Count > 25)
+            throw new InvalidOperationException("A connector may provision at most 25 local routers.");
+
+        string protectedEnvelope = _protector.Protect(
+            JsonSerializer.Serialize(routers, ConnectorSettings.JsonOptions));
+        WriteAtomic(path, protectedEnvelope);
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(path);
+        StoragePermissions.VerifyFile(path, _serviceSid);
+    }
+
     /// <summary>
     /// Stores the administrator-supplied management token during explicit enrollment.
     /// The elevated process can provision only this first cloud credential; it cannot
