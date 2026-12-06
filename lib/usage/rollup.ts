@@ -80,6 +80,8 @@ export interface RollupTotals {
   sessions: number;
   /** True when any part of the period was allocated across an observation gap. */
   estimated: boolean;
+  /** True when a session ended without a final counter snapshot in this period. */
+  incomplete: boolean;
 }
 
 /** A rollup that is ready to be written, with its subscription resolved. */
@@ -170,6 +172,7 @@ export interface UsageRollupStore {
         outputOctets: bigint;
         sessionSeconds: number;
         estimated: boolean;
+        incomplete: boolean;
       };
       update: {
         username: string;
@@ -178,6 +181,7 @@ export interface UsageRollupStore {
         outputOctets: bigint;
         sessionSeconds: number;
         estimated: boolean;
+        incomplete: boolean;
       };
     }): Promise<unknown>;
   };
@@ -289,6 +293,7 @@ export function buildRollups(
       sessionSeconds,
       sessions: 1,
       estimated: false,
+      incomplete: false,
     });
   }
 
@@ -399,6 +404,7 @@ export function planCounterSampleRollups(
         existing.outputOctets += delta.outputOctets;
         existing.sessionSeconds += Number(delta.sessionSeconds);
         existing.estimated ||= delta.estimated;
+        existing.incomplete ||= delta.incomplete;
       } else {
         totals.set(key, {
           subscriptionId: window.subscriptionId,
@@ -410,11 +416,62 @@ export function planCounterSampleRollups(
           sessionSeconds: Number(delta.sessionSeconds),
           sessions: 0,
           estimated: delta.estimated,
+          incomplete: delta.incomplete,
         });
       }
       const sessionSet = sessionsByPeriod.get(key) ?? new Set<string>();
       sessionSet.add(sourceKey);
       sessionsByPeriod.set(key, sessionSet);
+    }
+
+    // RouterOS can only report a session's last counters while it is active.
+    // When a later complete poll no longer sees that session, the last sample
+    // is marked incomplete and receives session_ended_at. There is no final
+    // counter value to allocate, but the elapsed terminal interval must still
+    // mark every overlapping billing period incomplete so policy cannot treat
+    // the earlier observed total as a complete measurement.
+    const terminal = [...history].sort(
+      (a, b) => a.sampledAt.getTime() - b.sampledAt.getTime(),
+    ).at(-1);
+    if (
+      terminal?.isIncomplete === true &&
+      terminal.sessionEndedAt &&
+      terminal.sessionEndedAt.getTime() > terminal.sampledAt.getTime()
+    ) {
+      for (const period of window.periods) {
+        const overlapStart = Math.max(
+          terminal.sampledAt.getTime(),
+          period.periodStart.getTime(),
+        );
+        const overlapEnd = Math.min(
+          terminal.sessionEndedAt.getTime(),
+          period.periodEnd.getTime(),
+        );
+        if (overlapEnd <= overlapStart) continue;
+
+        const key = `${window.subscriptionId}\\0${period.periodStart.toISOString()}`;
+        const existing = totals.get(key);
+        if (existing) {
+          existing.estimated = true;
+          existing.incomplete = true;
+        } else {
+          totals.set(key, {
+            subscriptionId: window.subscriptionId,
+            username,
+            periodStart: period.periodStart,
+            periodEnd: period.periodEnd,
+            inputOctets: 0n,
+            outputOctets: 0n,
+            sessionSeconds: 0,
+            sessions: 0,
+            estimated: true,
+            incomplete: true,
+          });
+        }
+        const sessionSet = sessionsByPeriod.get(key) ?? new Set<string>();
+        sessionSet.add(sourceKey);
+        sessionsByPeriod.set(key, sessionSet);
+      }
     }
   }
 
@@ -422,7 +479,7 @@ export function planCounterSampleRollups(
     total.sessions = sessionsByPeriod.get(key)?.size ?? 0;
   }
   zeroUsageRows = [...matchedUsernames].filter((username) =>
-    ![...totals.values()].some((row) => row.username === username),
+    ![...totals.values()].some((row) => row.username === username && (row.inputOctets > 0n || row.outputOctets > 0n || row.sessionSeconds > 0)),
   ).length;
 
   const writes = [...totals.values()].sort((a, b) => {
@@ -477,6 +534,7 @@ export async function persistRollups(
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
         estimated: rollup.estimated,
+        incomplete: rollup.incomplete,
       },
       update: {
         username: rollup.username,
@@ -485,6 +543,7 @@ export async function persistRollups(
         outputOctets: rollup.outputOctets,
         sessionSeconds: rollup.sessionSeconds,
         estimated: rollup.estimated,
+        incomplete: rollup.incomplete,
       },
     });
   }
