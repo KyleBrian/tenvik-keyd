@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tenvik.RouterConnector.Worker.Storage;
@@ -70,8 +71,8 @@ public sealed class SiteDiscoveryWorker(
             {
                 if (!process.Start()) throw new InvalidOperationException("The discovery agent process did not start.");
                 logger.LogInformation("Tenvik site discovery agent started under the integrated site service.");
-                Task stdout = DrainOutputAsync(process.StandardOutput, stoppingToken, false);
-                Task stderr = DrainOutputAsync(process.StandardError, stoppingToken, true);
+                Task stdout = DrainOutputAsync(process.StandardOutput, stoppingToken, false, token);
+                Task stderr = DrainOutputAsync(process.StandardError, stoppingToken, true, token);
                 await process.WaitForExitAsync(stoppingToken);
                 await Task.WhenAll(stdout, stderr);
                 logger.LogWarning("Tenvik site discovery agent exited with code {ExitCode}; it will be restarted.", process.ExitCode);
@@ -92,13 +93,24 @@ public sealed class SiteDiscoveryWorker(
         }
     }
 
-    private async Task DrainOutputAsync(StreamReader reader, CancellationToken cancellationToken, bool isError)
+    private async Task DrainOutputAsync(
+        StreamReader reader,
+        CancellationToken cancellationToken,
+        bool isError,
+        string collectorToken)
     {
         while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            if (isError) logger.LogWarning("Site discovery: {Message}", line);
-            else logger.LogDebug("Site discovery: {Message}", line);
+
+            // Child-process output is untrusted. Never allow either the exact
+            // enrolled credential or token-shaped values to enter service logs.
+            string safeLine = line.Replace(collectorToken, "[REDACTED]", StringComparison.Ordinal);
+            safeLine = Regex.Replace(safeLine, @"isc_[a-f0-9]{64}", "[REDACTED]", RegexOptions.IgnoreCase);
+            safeLine = Regex.Replace(safeLine, @"(?i)(Bearer\s+)[^\s\"'<>]+", "$1[REDACTED]");
+
+            if (isError) logger.LogWarning("Site discovery: {Message}", safeLine);
+            else logger.LogDebug("Site discovery: {Message}", safeLine);
         }
     }
 }
