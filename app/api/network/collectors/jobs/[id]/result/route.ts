@@ -152,135 +152,135 @@ export async function POST(
   }
 
   try {
-  const durationMs = job.startedAt
-    ? Math.max(0, Date.now() - job.startedAt.getTime())
-    : 0;
-  const collectorError =
-    typeof body.error === "string" && body.error.length > 0
-      ? body.error
-      : null;
-
-  const observations: DeviceObservation[] = [];
-
-  for (const raw of reports) {
-    const report = raw as CollectorReport;
-    if (!report || typeof report !== "object") continue;
-
-    const ipAddress = normaliseIp(report.ipAddress ?? null);
-    const macAddress = normaliseMac(report.macAddress ?? null);
-    const hostname =
-      typeof report.hostname === "string" && report.hostname.trim().length > 0
-        ? report.hostname.trim()
+    const durationMs = job.startedAt
+      ? Math.max(0, Date.now() - job.startedAt.getTime())
+      : 0;
+    const collectorError =
+      typeof body.error === "string" && body.error.length > 0
+        ? body.error
         : null;
 
-    // A sighting with no identifier at all is not a device. One with only
-    // a hostname is, and it is kept — the collector may have seen a
-    // device it could not address.
-    if (!ipAddress && !macAddress && !hostname) continue;
+    const observations: DeviceObservation[] = [];
 
-    const openPorts = Array.isArray(report.openPorts)
-      ? report.openPorts.filter(
-          (port): port is number =>
-            typeof port === "number" && Number.isInteger(port) && port > 0,
-        )
-      : [];
+    for (const raw of reports) {
+      const report = raw as CollectorReport;
+      if (!report || typeof report !== "object") continue;
 
-    observations.push({
-      ipAddress,
-      macAddress,
-      hostname,
-      manufacturer: report.manufacturer ?? null,
-      model: report.model ?? null,
-      osVersion: report.osVersion ?? null,
-      deviceType: toDeviceType(report.deviceType),
-      source: "collector",
-      openPorts,
-      capabilities: Array.isArray(report.capabilities)
-        ? (report.capabilities as DeviceObservation["capabilities"])
-        : [],
-      metadata: {
-        ...(report.metadata ?? {}),
-        reportedBy: collector.name,
-        collectorId: collector.id,
-      },
+      const ipAddress = normaliseIp(report.ipAddress ?? null);
+      const macAddress = normaliseMac(report.macAddress ?? null);
+      const hostname =
+        typeof report.hostname === "string" && report.hostname.trim().length > 0
+          ? report.hostname.trim()
+          : null;
+
+      // A sighting with no identifier at all is not a device. One with only
+      // a hostname is, and it is kept — the collector may have seen a
+      // device it could not address.
+      if (!ipAddress && !macAddress && !hostname) continue;
+
+      const openPorts = Array.isArray(report.openPorts)
+        ? report.openPorts.filter(
+            (port): port is number =>
+              typeof port === "number" && Number.isInteger(port) && port > 0,
+          )
+        : [];
+
+      observations.push({
+        ipAddress,
+        macAddress,
+        hostname,
+        manufacturer: report.manufacturer ?? null,
+        model: report.model ?? null,
+        osVersion: report.osVersion ?? null,
+        deviceType: toDeviceType(report.deviceType),
+        source: "collector",
+        openPorts,
+        capabilities: Array.isArray(report.capabilities)
+          ? (report.capabilities as DeviceObservation["capabilities"])
+          : [],
+        metadata: {
+          ...(report.metadata ?? {}),
+          reportedBy: collector.name,
+          collectorId: collector.id,
+        },
+      });
+    }
+
+    const merged = mergeObservations(observations);
+
+    const persisted = await persistDiscoveredDevices(collector.tenantId, merged, {
+      siteId: collector.siteId,
     });
-  }
 
-  const merged = mergeObservations(observations);
-
-  const persisted = await persistDiscoveredDevices(collector.tenantId, merged, {
-    siteId: collector.siteId,
-  });
-
-  // The same entry the platform's own discovery writes, so a sweep that
-  // ran at a branch office is in the audit trail in the same place, in
-  // the same shape, as a sweep the platform ran itself.
-  //
-  // The collector is not an actor — it is a device at a site reporting
-  // what it saw — so the entry is recorded against the system rather
-  // than against a person, with the collector named in the payload.
-  await audit(
-    systemContext(collector.tenantId),
-    "router.discovered",
-    "discovery_job",
-    job.id,
-    {
-      after: {
-        scope: "collector",
-        target: collector.id,
-        trigger: "collector",
-        found: merged.length,
-        newDevices: persisted.newDevices,
-        updatedDevices: persisted.updatedDevices,
-        collectors: [
-          {
-            source: "collector",
-            ok: !collectorError,
-            observations: merged.length,
-            error: collectorError ?? null,
-          },
-        ],
-      },
-    },
-  );
-
-  await withTenant(collector.tenantId, (tx) =>
-    tx.discoveryJob.updateMany({
-      where: { id: job.id, tenantId: collector.tenantId, status: "processing" },
-      data: {
-        status: collectorError ? "partial" : "completed",
-        found: merged.length,
-        newDevices: persisted.newDevices,
-        updatedDevices: persisted.updatedDevices,
-        collectors: ["collector"],
-        diagnostics: {
+    // The same entry the platform's own discovery writes, so a sweep that
+    // ran at a branch office is in the audit trail in the same place, in
+    // the same shape, as a sweep the platform ran itself.
+    //
+    // The collector is not an actor — it is a device at a site reporting
+    // what it saw — so the entry is recorded against the system rather
+    // than against a person, with the collector named in the payload.
+    await audit(
+      systemContext(collector.tenantId),
+      "router.discovered",
+      "discovery_job",
+      job.id,
+      {
+        after: {
+          scope: "collector",
+          target: collector.id,
+          trigger: "collector",
+          found: merged.length,
+          newDevices: persisted.newDevices,
+          updatedDevices: persisted.updatedDevices,
           collectors: [
             {
               source: "collector",
               ok: !collectorError,
-              detail: collectorError
-                ? `the collector reported a problem: ${collectorError}`
-                : `the collector reported ${merged.length} device(s) from ${collector.name}`,
-              error: collectorError,
               observations: merged.length,
-              durationMs,
+              error: collectorError ?? null,
             },
           ],
-        } as object,
-        error: collectorError,
-        durationMs,
-        finishedAt: new Date(),
+        },
       },
-    }),
-  );
+    );
 
-  return json({
-    ok: true,
-    received: reports.length,
-    found: merged.length,
-    newDevices: persisted.newDevices,
-    updatedDevices: persisted.updatedDevices,
-  });
+    await withTenant(collector.tenantId, (tx) =>
+      tx.discoveryJob.updateMany({
+        where: { id: job.id, tenantId: collector.tenantId, status: "processing" },
+        data: {
+          status: collectorError ? "partial" : "completed",
+          found: merged.length,
+          newDevices: persisted.newDevices,
+          updatedDevices: persisted.updatedDevices,
+          collectors: ["collector"],
+          diagnostics: {
+            collectors: [
+              {
+                source: "collector",
+                ok: !collectorError,
+                detail: collectorError
+                  ? `the collector reported a problem: ${collectorError}`
+                  : `the collector reported ${merged.length} device(s) from ${collector.name}`,
+                error: collectorError,
+                observations: merged.length,
+                durationMs,
+              },
+            ],
+          } as object,
+          error: collectorError,
+          durationMs,
+          finishedAt: new Date(),
+        },
+      }),
+    );
+
+    return json({
+      ok: true,
+      received: reports.length,
+      found: merged.length,
+      newDevices: persisted.newDevices,
+      updatedDevices: persisted.updatedDevices,
+    });
   } catch {
     await withTenant(collector.tenantId, (tx) =>
       tx.discoveryJob.updateMany({
@@ -293,6 +293,7 @@ export async function POST(
         data: {
           status: "failed",
           error: "the collector result could not be processed",
+          durationMs: job.startedAt ? Math.max(0, Date.now() - job.startedAt.getTime()) : 0,
           finishedAt: new Date(),
         },
       }),
