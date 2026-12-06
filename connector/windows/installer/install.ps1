@@ -18,6 +18,12 @@ if ($existing) { Assert-ServiceIdentity; Stop-ConnectorService }
 New-Item -ItemType Directory -Path $script:InstallRoot -Force | Out-Null
 Get-ChildItem -LiteralPath $script:InstallRoot -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 Copy-Item -Path (Join-Path $package '*') -Destination $script:InstallRoot -Recurse -Force
+foreach ($helper in @('common.ps1', 'enroll-site.ps1', 'provision-router.ps1')) {
+    $source = Join-Path $PSScriptRoot $helper
+    if (Test-Path -LiteralPath $source -PathType Leaf) {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $script:InstallRoot $helper) -Force
+    }
+}
 if (-not $existing) {
     & sc.exe create $script:ServiceName binPath= ('"{0}"' -f (Get-ServiceExecutable)) start= auto obj= $script:ServiceAccount
     if ($LASTEXITCODE -ne 0) { throw "Service registration failed (sc.exe exit $LASTEXITCODE)." }
