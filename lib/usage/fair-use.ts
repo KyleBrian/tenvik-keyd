@@ -621,7 +621,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       } else if (usedBytes === null) {
         state = "unmeasured";
         reason = measurementIncomplete
-          ? "A RouterOS session ended between counter polls without a final counter snapshot. The current period is incomplete; fair-use enforcement is paused rather than treating partial usage as complete."
+          ? "A network session ended between counter observations without a final counter snapshot. The current period is incomplete; fair-use enforcement is paused rather than treating partial usage as complete."
           : "The current period has not been metered yet.";
       } else {
         const decision = evaluateFup({
