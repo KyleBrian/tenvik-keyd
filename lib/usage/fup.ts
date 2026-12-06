@@ -153,9 +153,8 @@ export function isUsageMeasurementFresh(input: {
  *
  * A failed or stale poll is not evidence of zero usage. Keep the last
  * verified network state for live sessions until a fresh counter sample is
- * reconciled. An incomplete period preserves the last verified state even
- * when no session is live; a disconnected subscriber with complete usage may
- * still have an orphaned Tenvik-managed queue cleaned up.
+ * reconciled. With no live session, the worker may still clean up an orphaned
+ * Tenvik-managed queue, but it cannot throttle a disconnected subscriber.
  */
 export function shouldPauseFairUseEnforcement(input: {
   hasLiveSession: boolean;
@@ -164,8 +163,11 @@ export function shouldPauseFairUseEnforcement(input: {
   /** False when a contributing session ended without a final counter snapshot. */
   measurementComplete?: boolean;
 }): boolean {
-  if (input.measurementComplete === false) return true;
-  return input.hasLiveSession && (!input.measurementFresh || !input.measured);
+  return input.hasLiveSession && (
+    !input.measurementFresh ||
+    !input.measured ||
+    input.measurementComplete === false
+  );
 }
 
 /**
