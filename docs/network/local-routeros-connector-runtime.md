@@ -77,4 +77,4 @@ The runtime rejects public IP targets and port 8729. API-SSL and certificate val
 
 ## Current safety boundary
 
-These endpoints do not execute RouterOS commands themselves. They do not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows service/package, local credential store and read-only RouterOS execution loop remain outstanding.
+The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
