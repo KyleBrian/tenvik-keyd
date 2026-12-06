@@ -157,7 +157,6 @@ export function allocateCounterInterval(
     coveredDuration < duration ||
     delta.counterReset ||
     previous.isIncomplete === true ||
-    current.isIncomplete === true ||
     (previous.isBaseline !== true && previous.isFreshnessSample === false) ||
     (current.isBaseline !== true && current.isFreshnessSample === false);
 
@@ -171,7 +170,7 @@ export function allocateCounterInterval(
     sessionSeconds: seconds[index] ?? 0n,
     estimated,
     counterReset: delta.counterReset,
-    incomplete: previous.isIncomplete === true || current.isIncomplete === true,
+    incomplete: previous.isIncomplete === true,
   }));
 }
 
