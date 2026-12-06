@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -227,6 +228,35 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.queue.simple.reconcile")
+            {
+                var input = operation.Input.Deserialize<QueueReconcileInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(input.Username) || input.DesiredQueues is null)
+                    return Failure("unsupported_operation");
+
+                var reconciled = await routerClient.ReconcileSimpleQueuesAsync(
+                    router,
+                    input.TenantId,
+                    input.Username,
+                    input.DesiredQueues.Select(queue => new RouterOsSimpleQueueDesired(
+                        queue.Name, queue.Target, queue.MaxLimit, queue.Comment)).ToArray(),
+                    stoppingToken);
+                return Success(new
+                {
+                    kind = "simple_queue_reconcile",
+                    queues = reconciled.Queues.Select(queue => new
+                    {
+                        name = queue.Name,
+                        target = queue.Target,
+                        maxLimit = queue.MaxLimit,
+                        comment = queue.Comment
+                    }),
+                    removed = reconciled.Removed
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
@@ -248,6 +278,17 @@ public sealed class ConnectorWorker(
             return Failure("internal_error");
         }
     }
+
+    private sealed record QueueReconcileInput(
+        Guid TenantId,
+        string Username,
+        IReadOnlyList<QueueDesiredInput> DesiredQueues);
+
+    private sealed record QueueDesiredInput(
+        string Name,
+        string Target,
+        string MaxLimit,
+        string Comment);
 
     private static async Task WaitForStopAsync(CancellationToken stoppingToken)
     {
