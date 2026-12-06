@@ -1312,7 +1312,7 @@ async function enforceLocalAuthFairUse(
       fairUseAction: subscription.plan.fairUseAction,
     });
     const exceeded = decision.action === "throttle";
-    const liveSessions = exceeded
+    const liveSessions = exceeded || connectorManagedRouterIds.size > 0
       ? await withTenant(ctx.tenantId, (tx) =>
           tx.networkSessionLog.findMany({
             where: {
