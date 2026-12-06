@@ -19,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.1.0";
+    private const string ConnectorVersion = "1.2.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -117,7 +117,7 @@ public sealed class ConnectorWorker(
                     else if (submitted != ResultSubmissionResult.Success)
                         logger.LogWarning("Result submission for operation {OperationId} did not succeed ({Result}). The cloud lease will expire safely.", poll.Operation.OperationId, submitted);
                     else
-                        logger.LogInformation("Read-only operation {OperationId} completed and was accepted by cloud.", poll.Operation.OperationId);
+                        logger.LogInformation("Typed connector operation {OperationId} completed and was accepted by cloud.", poll.Operation.OperationId);
                 }
 
                 await Task.Delay(TimeSpan.FromSeconds(pollDelay), stoppingToken);
