@@ -23,7 +23,7 @@ export default async function RemoteNetworkPage() {
     <>
       <PageHeader
         title="Remote RouterOS checks"
-        description="Read-only checks executed by the local Windows connector, with results returned to your cloud dashboard."
+        description="Read-only RouterOS checks executed by the integrated Tenvik site service, with results returned to your cloud dashboard."
       />
       <NetworkConnectors
         sites={sites}
