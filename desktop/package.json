@@ -36,7 +36,10 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "perMachine": true,
+      "allowElevation": true,
+      "include": "installer.nsh"
     },
     "linux": {
       "target": [
@@ -70,6 +73,15 @@
         "provider": "generic",
         "url": "https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/",
         "channel": "latest"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../connector/windows/artifacts/package",
+        "to": "site-runtime",
+        "filter": [
+          "**/*"
+        ]
       }
     ]
   }
