@@ -7,7 +7,7 @@ import {
   ConnectorPollResponseSchema,
   ConnectorOperationResultSchema,
   ConnectorStoredSessionResultSchema,
-  isConnectorOperationFresh,\n  RouterOsOperationInputSchema,
+  isConnectorOperationFresh,\n  RouterOsOperationInputSchema,\n  ConnectorStoredQueueResultSchema,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
@@ -371,4 +371,60 @@ test("accepts bounded simple-queue read-back only for the reconcile operation", 
     },
   });
   assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+});
+
+
+test("binds a queue reconciliation envelope to its validated tenant-owned input", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const input = {
+    tenantId,
+    username: "subscriber-1",
+    desiredQueues: [{
+      name: "tenvik-fup-subscriber-1-192-168-60-10",
+      target: "192.168.60.10/32",
+      maxLimit: "1024k/2M",
+      comment: `tenvik:fup:${tenantId}:v2:subscriber-1:192.168.60.10/32`,
+    }],
+  };
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope({
+      operation: "router.queue.simple.reconcile",
+      input,
+    })).success,
+    true,
+  );
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope({
+      operation: "router.queue.simple.reconcile",
+      input: { ...input, tenantId: "00000000-0000-0000-0000-000000000001" },
+    })).success,
+    false,
+  );
+});
+
+test("validates the persisted queue result without a lease token", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.queue.simple.reconcile",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: {
+      kind: "simple_queue_reconcile",
+      queues: [{
+        name: "tenvik-fup-subscriber-1-192-168-60-10",
+        target: "192.168.60.10/32",
+        maxLimit: "1024k/2M",
+        comment: "tenvik:fup:d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70:v2:subscriber-1:192.168.60.10/32",
+      }],
+      removed: 0,
+    },
+  };
+  assert.equal(ConnectorStoredQueueResultSchema.safeParse(stored).success, true);
+  assert.equal(ConnectorStoredQueueResultSchema.safeParse({
+    ...stored,
+    leaseToken: "must-not-be-persisted",
+  }).success, false);
 });
