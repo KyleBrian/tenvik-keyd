@@ -61,7 +61,7 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
     operation: z.literal("router.queue.simple.cleanup-orphans"),
     input: z.object({
       tenantId: z.string().uuid(),
-      activeUsernames: z.array(z.string().min(1).max(128)).max(2000),
+      activeUsernames: z.array(z.string().min(1).max(128)).max(500),
     }).strict().superRefine((input, context) => {
       if (new Set(input.activeUsernames).size !== input.activeUsernames.length) {
         context.addIssue({
