@@ -1369,10 +1369,13 @@ async function enforceLocalAuthFairUse(
     const hasLocalQueue = Boolean(
       previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
     );
+    const hasConnectorQueue = Boolean(
+      previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Connector-Queue"),
+    );
     const { byRouter: liveByRouter, invalidCount } =
       collectLocalFupTargets(liveSessions);
 
-    if (assignedConnectorRouter || liveConnectorSession || hasLocalQueue && connectorManagedRouterIds.size > 0) {
+    if (assignedConnectorRouter || liveConnectorSession || hasConnectorQueue) {
       const mixedRouterSessions = liveSessions.some(
         (session) => session.nasDeviceId && !connectorManagedRouterIds.has(session.nasDeviceId),
       );
@@ -2190,7 +2193,7 @@ async function reconcileConnectorFairUseQueues(params: {
   const hasDesiredQueues = byRouter.some(({ desiredQueues }) => desiredQueues.length > 0);
   const attributes = params.exceeded && hasDesiredQueues
     ? [{
-        attribute: "Tenvik-Local-Queue",
+        attribute: "Tenvik-Connector-Queue",
         value: `${params.downloadKbps}/${params.uploadKbps}`,
       }]
     : params.restoreAttributes;
