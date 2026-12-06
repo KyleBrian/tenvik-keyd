@@ -13,7 +13,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Accepts_a_versioned_status_request()
     {
-        var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes($$"""
+        var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes($$$"""
             {"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"runtime.getStatus","payload":{}}
             """));
 
@@ -28,7 +28,7 @@ public sealed class LocalIpcProtocolTests
     [InlineData("")]
     public void Rejects_operations_outside_the_fixed_allowlist(string operation)
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"{{{operation}}}","payload":{}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"{{{operation}}}","payload":{}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -61,7 +61,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Rejects_unknown_envelope_properties()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"runtime.getStatus","payload":{},"command":"whoami"}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"runtime.getStatus","payload":{},"command":"whoami"}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -83,7 +83,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Rejects_unknown_properties_inside_operation_payloads()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discoveryStatus","payload":{"operationId":"{{{Guid.NewGuid()}}}","path":"C:\\secret"}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discoveryStatus","payload":{"operationId":"{{{Guid.NewGuid()}}}","path":"C:\\secret"}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -94,7 +94,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Rejects_router_credentials_with_invalid_port_or_missing_password()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":70000,"username":"admin","password":""}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":70000,"username":"admin","password":""}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -105,7 +105,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Rejects_cloud_enrollment_without_an_encrypted_grant()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"cloud.enroll","payload":{"operationId":"{{{Guid.NewGuid()}}}","encryptedGrant":" "}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"cloud.enroll","payload":{"operationId":"{{{Guid.NewGuid()}}}","encryptedGrant":" "}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -116,7 +116,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Requires_setup_begin_to_be_bound_to_an_operation_and_site()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"setup.begin","payload":{}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"setup.begin","payload":{}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
@@ -127,7 +127,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Accepts_private_aligned_ipv4_discovery_ranges()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discover","payload":{"operationId":"{{{Guid.NewGuid()}}}","cidrs":["192.168.88.0/24","10.20.0.0/16"]}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discover","payload":{"operationId":"{{{Guid.NewGuid()}}}","cidrs":["192.168.88.0/24","10.20.0.0/16"]}}""";
 
         var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json));
 
@@ -141,7 +141,7 @@ public sealed class LocalIpcProtocolTests
     [InlineData("192.168.88.0/31")]
     public void Rejects_public_or_misaligned_discovery_ranges(string cidr)
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discover","payload":{"operationId":"{{{Guid.NewGuid()}}}","cidrs":["{{{cidr}}}"]}}""";
+        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"network.discover","payload":{"operationId":"{{{Guid.NewGuid()}}}","cidrs":["{{{cidr}}}"]}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
