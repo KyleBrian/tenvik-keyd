@@ -247,7 +247,8 @@ export const ConnectorOperationResultSchema = z
           SystemIdentityDataSchema,
           PppoeSessionsDataSchema,
           HotspotSessionsDataSchema,
-          SimpleQueueReconcileDataSchema,\n          SimpleQueueCleanupDataSchema,
+          SimpleQueueReconcileDataSchema,
+          SimpleQueueCleanupDataSchema,
         ]),
       })
       .strict(),
