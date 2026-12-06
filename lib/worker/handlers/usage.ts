@@ -2249,8 +2249,9 @@ async function reconcileConnectorFairUseOrphans(params: {
     .update(JSON.stringify(activeOwnerHashes))
     .digest("hex")
     .slice(0, 32);
+  const cleanupBucket = Math.floor(params.now.getTime() / (15 * 60 * 1000));
   const baseKeys = params.bindings.map((binding) =>
-    `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}`,
+    `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}:${cleanupBucket}`,
   );
   const prior = await withTenant(params.tenantId, (tx) =>
     tx.networkConnectorOperation.findMany({
@@ -2322,7 +2323,7 @@ async function reconcileConnectorFairUseOrphans(params: {
   let pending = 0;
 
   for (const binding of params.bindings) {
-    const baseKey = `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}`;
+    const baseKey = `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}:${cleanupBucket}`;
     const key = selectedKeys.get(baseKey) ?? baseKey;
     const operation = byKey.get(key);
     if (!operation) {
