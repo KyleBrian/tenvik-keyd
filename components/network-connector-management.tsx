@@ -9,8 +9,6 @@ interface RouterOption {
   nasName: string;
 }
 
-interface ConnectorRouter extends RouterOption {}
-
 interface Connector {
   id: string;
   name: string;
@@ -21,7 +19,7 @@ interface Connector {
   version: string | null;
   revokedAt: string | null;
   createdAt: string;
-  routers: ConnectorRouter[];
+  routers: RouterOption[];
 }
 
 export function NetworkConnectorManagement({
