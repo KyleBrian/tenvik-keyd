@@ -64,6 +64,7 @@ jobs:
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
           $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
           Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
+          Copy-Item (Join-Path (Split-Path $nodeExecutable -Parent) "LICENSE") connector/windows/artifacts/package/payload/node-LICENSE.txt -Force
           Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs -Force
           Compress-Archive -Path connector/windows/artifacts/package/* -DestinationPath connector/windows/artifacts/tenvik-routeros-connector-win-x64.zip -Force
       - name: Upload Windows x64 installer package
