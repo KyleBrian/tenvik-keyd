@@ -1,6 +1,6 @@
 # Tenvik RouterOS Connector — Windows Service
 
-This project contains the Windows Service host, DPAPI-protected local router allowlist, administrator-initiated enrollment, authenticated outbound polling, and the fixed read-only RouterOS execution loop.
+This project contains the Windows Service host, DPAPI-protected local router allowlist, administrator-initiated enrollment, authenticated outbound polling, and the fixed read-only RouterOS reads plus the narrowly scoped fair-use simple-queue reconciliation operation.
 
 ## Install
 
@@ -34,11 +34,11 @@ The administrator enrollment command is explicit and one-time. It refuses to ove
 
 ## Cloud communication
 
-The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. The Windows runtime v1.1.0 has fixed handlers for system resource, system identity, active PPPoE sessions and active hotspot sessions. The cloud API requires connector version 1.1.0 or later before it will queue the active-session operations. The current cloud poll endpoint still queues only the two system operations; cloud queue exposure for session snapshots is the next dependent change. Each PPPoE or hotspot snapshot is bounded to 100 rows. Larger responses fail closed with a typed error rather than returning a partial snapshot. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
+The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. The Windows runtime v1.2.0 has fixed handlers for system resource, system identity, active PPPoE sessions, active hotspot sessions, and tenant-owned simple-queue reconciliation. Session reads require v1.1.0 or later; fair-use queue reconciliation requires v1.2.0 or later. Queue operations accept only a typed tenant/subscriber desired state; arbitrary RouterOS command words are never accepted. Each PPPoE or hotspot snapshot is bounded to 100 rows. Larger responses fail closed with a typed error rather than returning a partial snapshot. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
 
 ### RouterOS transport boundary
 
-This first Windows runtime uses the RouterOS plaintext API on a private or link-local LAN address. Provisioning requires an explicit `TRUSTED-LAN` confirmation. It rejects public IP targets and port 8729; API-SSL and certificate pinning are not yet implemented. Do not use this runtime across an untrusted network or expose the RouterOS API to the public internet. The connector initiates only outbound HTTPS to Tenvik; RouterOS traffic remains on the local network. It performs no router writes, subscriber changes, queue changes or disconnects.
+This first Windows runtime uses the RouterOS plaintext API on a private or link-local LAN address. Provisioning requires an explicit `TRUSTED-LAN` confirmation. It rejects public IP targets and port 8729; API-SSL and certificate pinning are not yet implemented. Do not use this runtime across an untrusted network or expose the RouterOS API to the public internet. The connector initiates only outbound HTTPS to Tenvik; RouterOS traffic remains on the local network. The only write supported by v1.2.0 is reconciliation of simple queues carrying the exact Tenvik tenant/subscriber ownership comment. It verifies the complete desired queue set by read-back before removing obsolete queues. It does not modify foreign/manual queues, firewall rules, subscriber credentials, profiles or disconnect sessions.
 
 ## Build and test
 
