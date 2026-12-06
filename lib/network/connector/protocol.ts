@@ -61,13 +61,13 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
     operation: z.literal("router.queue.simple.cleanup-orphans"),
     input: z.object({
       tenantId: z.string().uuid(),
-      activeUsernames: z.array(z.string().min(1).max(128)).max(500),
+      activeOwnerHashes: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(6000),
     }).strict().superRefine((input, context) => {
-      if (new Set(input.activeUsernames).size !== input.activeUsernames.length) {
+      if (new Set(input.activeOwnerHashes).size !== input.activeOwnerHashes.length) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["activeUsernames"],
-          message: "Active subscriber usernames must be unique.",
+          path: ["activeOwnerHashes"],
+          message: "Active subscriber owner hashes must be unique.",
         });
       }
     }),
