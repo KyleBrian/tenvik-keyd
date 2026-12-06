@@ -60,6 +60,24 @@ test("counter reset never creates negative usage and is flagged", () => {
   );
 });
 
+test("a terminal incomplete observation is never treated as a complete interval", () => {
+  const previous = sample(jan, 0n, 0n, 0n);
+  const current = {
+    ...sample(new Date("2026-01-02T00:00:00Z"), 100n, 200n, 30n),
+    isIncomplete: true,
+    sessionEndedAt: new Date("2026-01-02T00:10:00Z"),
+  };
+  const result = allocateCounterInterval(
+    previous,
+    current,
+    [{ periodStart: jan, periodEnd: feb }],
+  );
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0]!.estimated, true);
+  assert.equal(result[0]!.incomplete, true);
+});
+
 test("interval wholly inside a billing period is allocated without estimation", () => {
   const result = allocateCounterInterval(
     sample(new Date("2026-01-10T00:00:00Z"), 100n, 200n, 10n),
