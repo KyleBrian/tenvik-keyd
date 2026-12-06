@@ -70,6 +70,7 @@ assert.ok(desktopReleaseWorkflow.includes("Copy-Item scripts/collector-agent.mjs
 assert.ok(desktopReleaseWorkflow.includes("node-LICENSE.txt"), "Windows release must include the bundled Node runtime license.");
 assert.ok(desktopReleaseWorkflow.includes('Get-Service -Name "Tenvik RouterOS Connector"') && desktopReleaseWorkflow.includes("siteRuntimeRoot"), "Windows installer smoke test must verify the integrated service and all bundled runtime files.");
 assert.ok(ciWorkflow.includes("Stage the integrated Windows site runtime") && ciWorkflow.includes("dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker"), "Pull-request desktop builds must stage the site runtime before packaging.");
+assert.ok(ciWorkflow.includes("'connector/windows/**'") && ciWorkflow.includes("'scripts/collector-agent.mjs'"), "Changes to the site runtime must trigger desktop installer builds.");
 assert.ok(ciWorkflow.includes('Get-Service -Name "Tenvik RouterOS Connector"') && ciWorkflow.includes("siteRuntimeRoot"), "Pull-request Windows installer smoke test must verify the integrated service and its runtime files.");
 const siteInstallScript = readFileSync(join("connector", "windows", "installer", "install.ps1"), "utf8");
 assert.ok(siteInstallScript.includes("enroll-site.ps1") && siteInstallScript.includes("provision-router.ps1"), "The integrated site setup helpers must be installed with Tenvik.");
