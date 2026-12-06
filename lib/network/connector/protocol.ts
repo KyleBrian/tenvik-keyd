@@ -41,12 +41,19 @@ const SimpleQueueDesiredSchema = z.object({
 
 export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
   z.object({
-    operation: z.enum([
-      "router.system.resource.read",
-      "router.system.identity.read",
-      "router.pppoe.active.read",
-      "router.hotspot.active.read",
-    ]),
+    operation: z.literal("router.system.resource.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.system.identity.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.pppoe.active.read"),
+    input: z.object({}).strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.hotspot.active.read"),
     input: z.object({}).strict(),
   }).strict(),
   z.object({
