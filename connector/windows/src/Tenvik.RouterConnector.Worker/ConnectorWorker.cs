@@ -54,6 +54,7 @@ public sealed class ConnectorWorker(
                 {
                     var heartbeat = await cloudClient.SendHeartbeatAsync(
                         settings.CloudBaseUrl, token, ConnectorVersion, stoppingToken);
+                    lastHeartbeat = DateTimeOffset.UtcNow;
                     if (heartbeat == HeartbeatResult.Unauthorized)
                     {
                         logger.LogError("Cloud connector credentials are expired or revoked. Re-enrollment is required.");
