@@ -62,10 +62,10 @@ assert.equal(desktopPackage.build.nsis.perMachine, true, "The integrated Windows
 assert.equal(desktopPackage.build.nsis.allowElevation, true, "The integrated Windows site runtime must request elevation.");
 assert.ok(existsSync(join("desktop", "installer.nsh")), "The integrated NSIS service lifecycle script must be present.");
 const siteInstaller = readFileSync(join("desktop", "installer.nsh"), "utf8");
-assert.match(siteInstaller, /customInstall[\\s\\S]*?install\\.ps1/, "Tenvik setup must install the bundled site service.");
-assert.match(siteInstaller, /customUnInstall[\\s\\S]*?uninstall\\.ps1/, "Tenvik uninstall must remove the service while preserving its protected data.");
-assert.match(desktopReleaseWorkflow, /dotnet publish connector\\/windows[\\s\\S]*?--self-contained true/, "Windows release must build the self-contained site runtime before packaging.");
-assert.match(desktopReleaseWorkflow, /Copy-Item connector\\/windows\\/installer\\/\\* connector\\/windows\\/artifacts\\/package/, "Windows release must stage the connector installer scripts inside Tenvik.");
+assert.ok(siteInstaller.includes("!macro customInstall") && siteInstaller.includes("install.ps1"), "Tenvik setup must install the bundled site service.");
+assert.ok(siteInstaller.includes("!macro customUnInstall") && siteInstaller.includes("uninstall.ps1"), "Tenvik uninstall must remove the service while preserving its protected data.");
+assert.ok(desktopReleaseWorkflow.includes("dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker") && desktopReleaseWorkflow.includes("--self-contained true"), "Windows release must build the self-contained site runtime before packaging.");
+assert.ok(desktopReleaseWorkflow.includes("Copy-Item connector/windows/installer/* connector/windows/artifacts/package"), "Windows release must stage the connector installer scripts inside Tenvik.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
 assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
