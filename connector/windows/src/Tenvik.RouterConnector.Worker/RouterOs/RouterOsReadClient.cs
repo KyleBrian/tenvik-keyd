@@ -5,6 +5,7 @@ using Tenvik.RouterConnector.Worker.Configuration;
 namespace Tenvik.RouterConnector.Worker.RouterOs;
 
 public sealed class RouterOsAuthenticationException(string message) : Exception(message) { }
+public sealed class RouterOsResponseLimitException(string message) : Exception(message) { }
 
 public sealed record RouterOsActiveSession(
     string SessionKey,
@@ -187,7 +188,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
                     }
                     rows.Add(row);
                     if (rows.Count > maxRows)
-                        throw new InvalidDataException("RouterOS response exceeded the bounded row limit.");
+                        throw new RouterOsResponseLimitException("RouterOS active-session snapshot exceeded the bounded row limit.");
                     break;
                 case "!done":
                     return new Reply(rows, true, null);
