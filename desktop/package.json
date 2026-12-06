@@ -30,7 +30,16 @@
         "nsis"
       ],
       "artifactName": "Tenvik-Windows-x64-v${version}.${ext}",
-      "icon": "../public/android-chrome-512x512.png"
+      "icon": "../public/android-chrome-512x512.png",
+      "extraResources": [
+        {
+          "from": "../connector/windows/artifacts/package",
+          "to": "site-runtime",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -73,15 +82,6 @@
         "provider": "generic",
         "url": "https://github.com/KyleBrian/tenvik-keyd/releases/download/desktop-latest/",
         "channel": "latest"
-      }
-    ],
-    "extraResources": [
-      {
-        "from": "../connector/windows/artifacts/package",
-        "to": "site-runtime",
-        "filter": [
-          "**/*"
-        ]
       }
     ]
   }
