@@ -301,6 +301,21 @@ export type ConnectorStoredSessionResult = z.infer<
   typeof ConnectorStoredSessionResultSchema
 >;
 
+export const ConnectorStoredQueueResultSchema = z.object({
+  ok: z.literal(true),
+  protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+  operationId: z.string().uuid(),
+  leaseId: z.string().uuid(),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  operation: z.literal("router.queue.simple.reconcile"),
+  completedAt: z.string().datetime({ offset: true }),
+  data: SimpleQueueReconcileDataSchema,
+}).strict();
+
+export type ConnectorStoredQueueResult = z.infer<
+  typeof ConnectorStoredQueueResultSchema
+>;
+
 /**
  * Reject stale work, excessive execution windows and implausibly future
  * issue times. The server still validates lease ownership/fencing when
