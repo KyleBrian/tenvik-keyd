@@ -41,7 +41,7 @@ import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radi
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
 import { recordRouterSessionSnapshots } from "@/lib/network/session-log";
-import { ConnectorStoredSessionResultSchema } from "@/lib/network/connector/protocol";
+import { ConnectorStoredQueueResultSchema, ConnectorStoredSessionResultSchema } from "@/lib/network/connector/protocol";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import {
   hasFastTrackDegradation,
@@ -1280,7 +1280,19 @@ async function enforceLocalAuthFairUse(
     withTenant(ctx.tenantId, (tx) =>
       tx.routerConnectorBinding.findMany({
         where: { tenantId: ctx.tenantId },
-        select: { nasDeviceId: true },
+        select: {
+          connectorId: true,
+          nasDeviceId: true,
+          connector: {
+            select: {
+              version: true,
+              status: true,
+              lastSeenAt: true,
+              tokenExpiresAt: true,
+              revokedAt: true,
+            },
+          },
+        },
       }),
     ),
   ]);
@@ -1353,23 +1365,57 @@ async function enforceLocalAuthFairUse(
     );
     const assignedConnectorRouter = subscription.nasDeviceId !== null &&
       connectorManagedRouterIds.has(subscription.nasDeviceId);
-    if (assignedConnectorRouter || liveConnectorSession) {
-      const previous = await readAppliedAttributes(ctx.tenantId, subscription.id);
-      const hasLocalQueue = Boolean(
-        previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
+    const previous = await readAppliedAttributes(ctx.tenantId, subscription.id);
+    const hasLocalQueue = Boolean(
+      previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
+    );
+    const { byRouter: liveByRouter, invalidCount } =
+      collectLocalFupTargets(liveSessions);
+
+    if (assignedConnectorRouter || liveConnectorSession || hasLocalQueue && connectorManagedRouterIds.size > 0) {
+      const mixedRouterSessions = liveSessions.some(
+        (session) => session.nasDeviceId && !connectorManagedRouterIds.has(session.nasDeviceId),
       );
-      if (exceeded || hasLocalQueue) {
-        const reason =
-          "This subscriber is attached to a connector-managed router, but remote fair-use queue writes are not enabled yet. No RouterOS queue was changed; enforcement remains degraded until the remote write workflow is available.";
+      if (mixedRouterSessions) {
+        const reason = "This subscriber has live sessions on both connector-managed and directly managed routers. Mixed-path fair-use reconciliation is paused to avoid a partially applied throttle.";
         problems.push(`${subscription.radiusUsername}: ${reason}`);
         failed++;
         await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, reason);
+        continue;
       }
+      if (exceeded && invalidCount > 0) {
+        const reason = `${invalidCount} live session(s) have no valid router/IP identity; no queue changes were requested.`;
+        problems.push(`${subscription.radiusUsername}: ${reason}`);
+        failed++;
+        await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, reason);
+        continue;
+      }
+      const remote = await reconcileConnectorFairUseQueues({
+        tenantId: ctx.tenantId,
+        subscriptionId: subscription.id,
+        username: subscription.radiusUsername,
+        bindings: connectorBindings,
+        targetsByRouter: liveByRouter,
+        exceeded,
+        downloadKbps: decision.throttleDownloadKbps ?? decision.throttleKbps,
+        uploadKbps: decision.throttleUploadKbps ?? decision.throttleKbps,
+        now: new Date(),
+      });
+      if (remote.status === "applied") {
+        if (exceeded && liveSessions.length > 0) throttled++;
+        else restored++;
+        continue;
+      }
+      if (remote.status === "pending") {
+        await recordConnectorFupPending(ctx.tenantId, subscription.id, remote.reason);
+        continue;
+      }
+      problems.push(`${subscription.radiusUsername}: ${remote.reason}`);
+      failed++;
+      await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, remote.reason);
       continue;
     }
 
-    const { byRouter: liveByRouter, invalidCount } =
-      collectLocalFupTargets(liveSessions);
     if (exceeded && invalidCount > 0) {
       problems.push(
         `${subscription.radiusUsername}: ${invalidCount} live session(s) have no valid router/IP identity; existing Tenvik queues were left untouched`,
