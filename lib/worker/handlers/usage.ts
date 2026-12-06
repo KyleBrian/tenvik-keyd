@@ -1247,11 +1247,27 @@ async function enforceLocalAuthFairUse(
   state: FupSubscription[],
   preserveQueueOwners: ReadonlySet<string> = new Set(),
 ): Promise<JobResult> {
-  const routerIds = await withTenant(ctx.tenantId, async (tx) =>
-    tx.nasDevice.findMany({
-      where: { isActive: true },
-      select: { id: true },
-    }),
+  const [allRouterIds, connectorBindings] = await Promise.all([
+    withTenant(ctx.tenantId, (tx) =>
+      tx.nasDevice.findMany({
+        where: { isActive: true },
+        select: { id: true },
+      }),
+    ),
+    withTenant(ctx.tenantId, (tx) =>
+      tx.routerConnectorBinding.findMany({
+        where: { tenantId: ctx.tenantId },
+        select: { nasDeviceId: true },
+      }),
+    ),
+  ]);
+  const connectorManagedRouterIds = new Set(
+    connectorBindings.map((binding) => binding.nasDeviceId),
+  );
+  // Until typed remote queue-write operations are delivered, never open a
+  // cloud-side RouterOS socket to a connector-managed private-LAN router.
+  const routerIds = allRouterIds.filter(
+    (router) => !connectorManagedRouterIds.has(router.id),
   );
 
   let throttled = 0;
@@ -1308,6 +1324,26 @@ async function enforceLocalAuthFairUse(
       : [];
 
     if (exceeded && liveSessions.length === 0) noLiveSession++;
+
+    const liveConnectorSession = liveSessions.find(
+      (session) => session.nasDeviceId && connectorManagedRouterIds.has(session.nasDeviceId),
+    );
+    const assignedConnectorRouter = subscription.nasDeviceId !== null &&
+      connectorManagedRouterIds.has(subscription.nasDeviceId);
+    if (assignedConnectorRouter || liveConnectorSession) {
+      const previous = await readAppliedAttributes(ctx.tenantId, subscription.id);
+      const hasLocalQueue = Boolean(
+        previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
+      );
+      if (exceeded || hasLocalQueue) {
+        const reason =
+          "This subscriber is attached to a connector-managed router, but remote fair-use queue writes are not enabled yet. No RouterOS queue was changed; enforcement remains degraded until the remote write workflow is available.";
+        problems.push(`${subscription.radiusUsername}: ${reason}`);
+        failed++;
+        await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, reason);
+      }
+      continue;
+    }
 
     const { byRouter: liveByRouter, invalidCount } =
       collectLocalFupTargets(liveSessions);
@@ -1603,6 +1639,7 @@ async function enforceLocalAuthFairUse(
 /** The subscriptions to check, with their plan and their current usage. */
 interface FupSubscription {
   id: string;
+  nasDeviceId: string | null;
   radiusUsername: string;
   accessType: string;
   accountingSource: "radius" | "routeros";
@@ -1767,6 +1804,7 @@ async function loadFupState(
 
       return {
         id: subscription.id,
+        nasDeviceId: subscription.nasDeviceId,
         radiusUsername: username,
         accessType: subscription.accessType,
         accountingSource,
@@ -1856,6 +1894,37 @@ async function recordThrottle(
         appliedAt,
         state: "applied",
         lastError: null,
+      },
+    });
+  });
+}
+
+/** Record that remote queue writes are not yet available for a connector-managed router. */
+async function recordConnectorFupUnavailable(
+  tenantId: string,
+  subscriptionId: string,
+  reason: string,
+): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const existing = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      select: { state: true },
+    });
+    await tx.fairUseEnforcementState.upsert({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      create: {
+        tenantId,
+        subscriptionId,
+        attributes: [],
+        state: "degraded",
+        appliedAt: null,
+        lastError: reason,
+        attempts: 1,
+      },
+      update: {
+        state: existing?.state === "failed" ? "failed" : "degraded",
+        lastError: reason,
+        attempts: { increment: 1 },
       },
     });
   });
