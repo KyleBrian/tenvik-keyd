@@ -31,6 +31,52 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_a_bound_PPPoE_snapshot_and_submits_its_result()
+    {
+        var routerId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var operation = new ConnectorOperationEnvelope(
+            1,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            new string('a', 43),
+            1,
+            routerId,
+            "router.pppoe.active.read",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20));
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.PppCalls);
+        Assert.Equal("router.pppoe.active.read", cloud.SubmittedOperation);
+        Assert.NotNull(cloud.SubmittedResult);
+    }
+
+    [Fact]
     public void Settings_reject_unsupported_versions_unsafe_limits_and_non_https_cloud_urls()
     {
         Assert.Throws<InvalidDataException>(() => new ConnectorSettings { SchemaVersion = 2 }.Validate());
@@ -62,16 +108,20 @@ public sealed class ConnectorWorkerTests
         Assert.Equal(1, client.Calls);
     }
 
-    private sealed class StubStorage(string? token) : IConnectorStorage
+    private sealed class StubStorage(
+        string? token,
+        IReadOnlyList<RouterCredential>? routers = null) : IConnectorStorage
     {
         public ConnectorSettings LoadSettings() => new();
         public string? LoadCloudConnectorSecret() => token;
-        public IReadOnlyList<RouterCredential> LoadRouterCredentials() => [];
+        public IReadOnlyList<RouterCredential> LoadRouterCredentials() => routers ?? [];
     }
 
 
     private sealed class StubRouterClient : IRouterOsReadClient
     {
+        public int PppCalls { get; private set; }
+
         public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
@@ -79,16 +129,26 @@ public sealed class ConnectorWorkerTests
             RouterCredential router, CancellationToken cancellationToken) =>
             Task.FromResult("test-router");
         public Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
-            RouterCredential router, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+            RouterCredential router, CancellationToken cancellationToken)
+        {
+            PppCalls++;
+            return Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
+        }
         public Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<RouterOsActiveSession>>([]);
     }
 
-    private sealed class StubCloudClient(HeartbeatResult result = HeartbeatResult.Success) : IConnectorCloudClient
+    private sealed class StubCloudClient(
+        HeartbeatResult result = HeartbeatResult.Success,
+        ConnectorOperationEnvelope? operation = null) : IConnectorCloudClient
     {
+        private bool _operationReturned;
         public int Calls { get; private set; }
+        public TaskCompletionSource Submitted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? SubmittedOperation { get; private set; }
+        public object? SubmittedResult { get; private set; }
 
         public Task<HeartbeatResult> SendHeartbeatAsync(
             string cloudBaseUrl, string token, string version, CancellationToken cancellationToken)
@@ -98,11 +158,23 @@ public sealed class ConnectorWorkerTests
         }
 
         public Task<ConnectorPollResult> PollOperationAsync(
-            string cloudBaseUrl, string token, CancellationToken cancellationToken) =>
-            Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, null, 5));
+            string cloudBaseUrl, string token, CancellationToken cancellationToken)
+        {
+            if (operation is not null && !_operationReturned)
+            {
+                _operationReturned = true;
+                return Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, operation, 1));
+            }
+            return Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, null, 1));
+        }
 
         public Task<ResultSubmissionResult> SubmitOperationResultAsync(
-            string cloudBaseUrl, string token, Guid operationId, object result, CancellationToken cancellationToken) =>
-            Task.FromResult(ResultSubmissionResult.Success);
+            string cloudBaseUrl, string token, Guid operationId, object result, CancellationToken cancellationToken)
+        {
+            SubmittedOperation = operation?.Operation;
+            SubmittedResult = result;
+            Submitted.TrySetResult();
+            return Task.FromResult(ResultSubmissionResult.Success);
+        }
     }
 }
