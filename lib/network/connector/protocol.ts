@@ -35,7 +35,7 @@ const SimpleQueueDesiredSchema = z.object({
     const version = isIP(address ?? "");
     return extra === undefined && ((version === 4 && prefix === "32") || (version === 6 && prefix === "128"));
   }, "Target must be one IPv4 /32 or IPv6 /128 host."),
-  maxLimit: z.string().regex(/^(?:0|[1-9]\\d{0,5})(?:k|M)\\/(?:0|[1-9]\\d{0,5})(?:k|M)$/),
+  maxLimit: z.string().regex(/^(?:0|[1-9]\d{0,5})(?:k|M)\/(?:0|[1-9]\d{0,5})(?:k|M)$/),
   comment: z.string().min(1).max(256),
 }).strict();
 
