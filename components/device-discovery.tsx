@@ -167,7 +167,7 @@ export function DeviceDiscovery() {
   const [scope, setScope] = useState<"seed" | "site" | "subnet">("seed");
   const [seedDeviceId, setSeedDeviceId] = useState("");
   const [siteId, setSiteId] = useState("");
-  const [range, setRange] = useState("192.168.1.0/24");
+  const [range, setRange] = useState("");
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<{
     found: number;
@@ -235,19 +235,7 @@ export function DeviceDiscovery() {
     }
   }, [data, seedDeviceId]);
 
-  // With no router to discover from, the sweep is the only way in — so
-  // the sweep starts on a network the platform can already see. The
-  // technician picks it with a click instead of typing a subnet.
-  useEffect(() => {
-    if (!data) return;
-    const firstLocal = data.localNetworks[0];
-    if (firstLocal) {
-      setRange(firstLocal.cidr);
-      return;
-    }
-    const suggested = data.suggestedRanges[0];
-    if (suggested) setRange(suggested);
-  }, [data]);
+
 
   async function discover() {
     setRunning(true);
@@ -467,7 +455,10 @@ export function DeviceDiscovery() {
             <div className="min-w-[220px] flex-1">
               <label className="block">
                 <span className="mb-1 block text-[13px] text-zinc-500">
-                  Your range
+                  Private range at the selected site
+                </span>
+                <span className="mb-2 block text-[11px] leading-5 text-zinc-500">
+                  Enter the site LAN range, not a cloud/server range. The local site collector performs this scan.
                 </span>
                 <input
                   value={range}
