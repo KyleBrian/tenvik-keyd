@@ -6,6 +6,12 @@ Assert-Elevated
 $package = (Resolve-Path -LiteralPath $PackagePath -ErrorAction Stop).Path
 $exe = Join-Path $package 'Tenvik.RouterConnector.Worker.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Connector executable missing: $package" }
+$node = Join-Path $package 'node.exe'
+$discoveryAgent = Join-Path $package 'collector-agent.mjs'
+$nodeLicense = Join-Path $package 'node-LICENSE.txt'
+if (-not (Test-Path -LiteralPath $node -PathType Leaf)) { throw 'Bundled Node runtime is missing; refusing a partial site installation.' }
+if (-not (Test-Path -LiteralPath $discoveryAgent -PathType Leaf)) { throw 'Bundled discovery agent is missing; refusing a partial site installation.' }
+if (-not (Test-Path -LiteralPath $nodeLicense -PathType Leaf)) { throw 'Bundled Node runtime license is missing; refusing an incomplete site package.' }
 Assert-SafeDirectory $script:InstallRoot
 Assert-SafeDirectory $script:DataRoot
 $existing = Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue
@@ -27,7 +33,7 @@ foreach ($helper in @('common.ps1', 'enroll-site.ps1', 'provision-router.ps1')) 
 if (-not $existing) {
     & sc.exe create $script:ServiceName binPath= ('"{0}"' -f (Get-ServiceExecutable)) start= auto obj= $script:ServiceAccount
     if ($LASTEXITCODE -ne 0) { throw "Service registration failed (sc.exe exit $LASTEXITCODE)." }
-    & sc.exe description $script:ServiceName 'Private outbound Tenvik RouterOS connector.'
+    & sc.exe description $script:ServiceName 'Private outbound Tenvik site runtime (RouterOS management and discovery).'
     if ($LASTEXITCODE -ne 0) { throw 'Could not set service description.' }
 }
 else {
@@ -46,4 +52,4 @@ Set-ServiceRecovery
 Start-Service -Name $script:ServiceName
 (Get-Service -Name $script:ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
 Assert-ServiceIdentity
-Write-Output 'Tenvik RouterOS Connector installed and running; protected data preserved.'
+Write-Output 'Tenvik site runtime installed and running; RouterOS management and discovery are supervised by one service.'
