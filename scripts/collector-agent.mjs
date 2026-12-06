@@ -517,25 +517,6 @@ async function report(job, devices, error) {
   }
 }
 
-/** The collector's own networks, so it can sweep without being told. */
-async function localCidrs() {
-  const networks = [];
-  try {
-    const { stdout } = await run("ip -4 -o addr show 2>/dev/null");
-    for (const line of stdout.split("\n")) {
-      const match = /inet (\d{1,3}(?:\.\d{1,3}){3})\/\d+/.exec(line);
-      if (!match) continue;
-      const address = match[1];
-      if (!isPrivateAddress(address)) continue;
-      const parts = address.split(".");
-      networks.push(`${parts[0]}.${parts[1]}.${parts[2]}.0/24`);
-    }
-  } catch {
-    // No `ip` command. The platform's job will carry the range.
-  }
-  return [...new Set(networks)];
-}
-
 async function main() {
   if (!TOKEN) {
     console.error(
@@ -557,7 +538,8 @@ async function main() {
       const job = await pollForJob();
       if (job) {
         console.log(`Job ${job.id}: sweeping ${job.range ?? "the local network"}...`);
-        const { devices, error } = await sweep(job.range ?? localCidrs()[0] ?? "");
+        if (!job.range) throw new Error("the platform did not provide an explicit private range");
+        const { devices, error } = await sweep(job.range);
         const merged = mergeDevices([
           ...devices,
           ...(await readArpTable()),
