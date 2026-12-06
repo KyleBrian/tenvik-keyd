@@ -5,6 +5,7 @@ using Tenvik.RouterConnector.Worker;
 using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Storage;
+using Tenvik.RouterConnector.Worker.RouterOs;
 using Xunit;
 
 namespace Tenvik.RouterConnector.Worker.Tests;
@@ -20,6 +21,7 @@ public sealed class ConnectorWorkerTests
                 services.AddLogging();
                 services.AddSingleton<IConnectorStorage>(new StubStorage(null));
                 services.AddSingleton<IConnectorCloudClient, StubCloudClient>();
+                services.AddSingleton<IRouterOsReadClient, StubRouterClient>();
                 services.AddHostedService<ConnectorWorker>();
             })
             .Build();
@@ -49,6 +51,7 @@ public sealed class ConnectorWorkerTests
                 services.AddLogging();
                 services.AddSingleton<IConnectorStorage>(new StubStorage("tnv_conn_" + new string('a', 43)));
                 services.AddSingleton<IConnectorCloudClient>(client);
+                services.AddSingleton<IRouterOsReadClient, StubRouterClient>();
                 services.AddHostedService<ConnectorWorker>();
             })
             .Build();
@@ -63,6 +66,18 @@ public sealed class ConnectorWorkerTests
     {
         public ConnectorSettings LoadSettings() => new();
         public string? LoadCloudConnectorSecret() => token;
+        public IReadOnlyList<RouterCredential> LoadRouterCredentials() => [];
+    }
+
+
+    private sealed class StubRouterClient : IRouterOsReadClient
+    {
+        public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+        public Task<string> ReadSystemIdentityAsync(
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult("test-router");
     }
 
     private sealed class StubCloudClient(HeartbeatResult result = HeartbeatResult.Success) : IConnectorCloudClient
@@ -75,5 +90,13 @@ public sealed class ConnectorWorkerTests
             Calls++;
             return Task.FromResult(result);
         }
+
+        public Task<ConnectorPollResult> PollOperationAsync(
+            string cloudBaseUrl, string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new ConnectorPollResult(HeartbeatResult.Success, null, 5));
+
+        public Task<ResultSubmissionResult> SubmitOperationResultAsync(
+            string cloudBaseUrl, string token, Guid operationId, object result, CancellationToken cancellationToken) =>
+            Task.FromResult(ResultSubmissionResult.Success);
     }
 }

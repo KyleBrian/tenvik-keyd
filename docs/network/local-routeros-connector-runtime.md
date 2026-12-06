@@ -1,7 +1,7 @@
 # Private RouterOS Connector — Runtime API Contract
 
 **Protocol:** 1  
-**Status:** Heartbeat, read-only polling and fenced result submission are implemented; the local runner is not yet enabled.
+**Status:** Windows heartbeat, read-only polling, fenced result submission and the two fixed local RouterOS read handlers are implemented. Physical MikroTik acceptance and API-SSL support remain outstanding.
 
 ## Authentication
 
@@ -57,6 +57,24 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 
 The connector sends the strict protocol-v1 result envelope with the same lease token, lease ID and fencing generation it received from polling. The response body is size-limited and validated against the closed result schema. Successful results mark the operation `succeeded`; typed connector failures mark it `failed`. The raw lease token is removed before persistence. A repeated, expired, revoked or superseded lease is rejected with `409`.
 
+## Windows local runtime
+
+The Windows service now:
+
+- Sends authenticated HTTPS heartbeats and polls the existing operation queue.
+- Validates protocol version, operation identity, lease identity, fencing generation and the short operation expiry before execution.
+- Resolves the NAS device ID only against a locally provisioned router allowlist. Cloud jobs never carry a host, port or RouterOS credential.
+- Executes only `/system/resource/print` and `/system/identity/print` through a dedicated client that exposes no arbitrary command method.
+- Normalizes the resource response to the protocol's fixed attribute allowlist and bounded string lengths.
+- Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
+- Uses bounded HTTP and RouterOS timeouts. Revoked credentials stop the polling service; temporary cloud failures back off.
+
+### Local router provisioning
+
+Run the packaged worker executable as an elevated administrator with `--provision-router`. It interactively requests the NAS device UUID, private LAN address or `.local` hostname, RouterOS API port, username and hidden password. The operator must type `TRUSTED-LAN` to approve plaintext RouterOS API transport for that private network. The complete router allowlist is stored as one DPAPI LocalMachine-protected envelope under the protected ProgramData directory.
+
+The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
+
 ## Current safety boundary
 
-These endpoints do not execute RouterOS commands themselves. They do not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows service/package, local credential store and read-only RouterOS execution loop remain outstanding.
+The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.

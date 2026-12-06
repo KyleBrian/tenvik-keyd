@@ -5,6 +5,7 @@ using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
+using Tenvik.RouterConnector.Worker.RouterOs;
 
 if (args.Length == 1 && args[0] == "--provision-settings")
 {
@@ -19,6 +20,37 @@ if (args.Length == 1 && args[0] == "--provision-settings")
         StoragePermissions.VerifyFile(settingsPath, serviceSid);
     else
         storage.ProvisionInitialSettings(new ConnectorSettings());
+    return;
+}
+
+if (args.Length == 1 && args[0] == "--provision-router")
+{
+    EnsureWindows();
+    var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    var routerId = Guid.Parse(ReadRequired("Tenvik router ID"));
+    var host = ReadRequired("Private router IP or .local hostname");
+    Console.Write("RouterOS API port [8728]: ");
+    var portText = Console.ReadLine()?.Trim();
+    var port = string.IsNullOrWhiteSpace(portText) ? 8728 : int.Parse(portText);
+    var username = ReadRequired("RouterOS username");
+    Console.WriteLine("WARNING: v1 uses the plaintext RouterOS API. Use only on a trusted, isolated private LAN.");
+    if (ReadRequired("Type TRUSTED-LAN to explicitly allow plaintext API") != "TRUSTED-LAN")
+        throw new SecurityException("Local plaintext API approval was not supplied.");
+    var password = ReadHiddenSecret("RouterOS password (input hidden): ");
+    try
+    {
+        storage.ProvisionRouterCredential(new RouterCredential
+        {
+            RouterId = routerId,
+            Host = host,
+            Port = port,
+            Username = username,
+            Password = password,
+            AllowPlaintextApi = true
+        });
+        Console.WriteLine("Local router binding stored in the DPAPI-protected credential envelope.");
+    }
+    finally { password = string.Empty; }
     return;
 }
 
@@ -51,6 +83,7 @@ builder.Services.AddSingleton<IConnectorStorage>(provider =>
     provider.GetRequiredService<ConnectorStorage>());
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
 builder.Services.AddSingleton<IConnectorCloudClient, ConnectorCloudClient>();
+builder.Services.AddSingleton<IRouterOsReadClient, RouterOsReadClient>();
 builder.Services.AddHostedService<ConnectorWorker>();
 await builder.Build().RunAsync();
 
@@ -58,6 +91,44 @@ static void EnsureWindows()
 {
     if (!OperatingSystem.IsWindows())
         throw new PlatformNotSupportedException("Connector provisioning is supported only on Windows.");
+}
+
+static string ReadRequired(string label)
+{
+    Console.Write($"{label}: ");
+    return Console.ReadLine()?.Trim() is { Length: > 0 } value
+        ? value
+        : throw new InvalidOperationException($"{label} is required.");
+}
+
+static string ReadHiddenSecret(string label)
+{
+    if (Console.IsInputRedirected)
+        throw new InvalidOperationException("Credential provisioning requires an interactive administrator console.");
+    Console.Write(label);
+    var buffer = new char[512];
+    var length = 0;
+    try
+    {
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter) break;
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (length > 0) buffer[--length] = '\0';
+                continue;
+            }
+            if (!char.IsControl(key.KeyChar))
+            {
+                if (length == buffer.Length) throw new InvalidOperationException("Credential is too long.");
+                buffer[length++] = key.KeyChar;
+            }
+        }
+        Console.WriteLine();
+        return new string(buffer, 0, length);
+    }
+    finally { Array.Clear(buffer); }
 }
 
 static string ReadHiddenToken()

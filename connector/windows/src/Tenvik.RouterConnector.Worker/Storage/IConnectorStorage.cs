@@ -6,4 +6,5 @@ public interface IConnectorStorage
 {
     ConnectorSettings LoadSettings();
     string? LoadCloudConnectorSecret();
+    IReadOnlyList<RouterCredential> LoadRouterCredentials();
 }
