@@ -135,6 +135,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             .Replace("%29", ")", StringComparison.OrdinalIgnoreCase)
             .Replace("%2A", "*", StringComparison.OrdinalIgnoreCase);
         string ownershipPrefix = $"tenvik:fup:{tenantId:D}:v2:{encodedUsername}:";
+        string legacyOwnershipComment = $"tenvik:fup:{tenantId:D}:{username}";
         var names = new HashSet<string>(StringComparer.Ordinal);
         var targets = new HashSet<string>(StringComparer.Ordinal);
         var comments = new HashSet<string>(StringComparer.Ordinal);
@@ -153,6 +154,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
                 throw new RouterOsQueueConflictException($"Queue name {item.Name} is owned by another configuration.");
             var targetOwner = before.FirstOrDefault(queue =>
                 queue.Target == item.Target &&
+                queue.Comment != legacyOwnershipComment &&
                 (queue.Comment != item.Comment || queue.Name != item.Name));
             if (targetOwner is not null)
                 throw new RouterOsQueueConflictException($"Target {item.Target} is already assigned to another simple queue.");
@@ -194,7 +196,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
 
         var expectedComments = desired.Select(queue => queue.Comment).ToHashSet(StringComparer.Ordinal);
         var obsolete = afterApply.Where(queue =>
-            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) &&
+            (queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) ||
+             queue.Comment == legacyOwnershipComment) &&
             !expectedComments.Contains(queue.Comment)).ToArray();
         foreach (var queue in obsolete)
         {
@@ -206,7 +209,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
 
         var final = await ReadSimpleQueuesAsync(router, cancellationToken);
         var ownedFinal = final.Where(queue =>
-            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal)).ToArray();
+            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) ||
+            queue.Comment == legacyOwnershipComment).ToArray();
         if (ownedFinal.Length != desired.Count ||
             desired.Any(item => !ownedFinal.Any(actual =>
                 actual.Name == item.Name && actual.Comment == item.Comment &&
