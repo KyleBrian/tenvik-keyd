@@ -6,7 +6,6 @@ using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Storage;
 using Tenvik.RouterConnector.Worker.RouterOs;
-using Tenvik.RouterConnector.Worker.Configuration;
 using Xunit;
 
 namespace Tenvik.RouterConnector.Worker.Tests;
