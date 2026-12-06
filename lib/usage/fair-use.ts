@@ -124,6 +124,8 @@ export interface FairUseRow {
   periodEnd: Date;
   /** Null when the current period has not been metered. */
   usedBytes: bigint | null;
+  /** Whether the current-period total is estimated, directly observed, or awaiting its first rollup. */
+  measurementQuality: "estimated" | "observed" | "pending" | "unmeasured";
   /** Zero means the plan has no cap. */
   capBytes: bigint;
   /** What is left of the allowance. Negative when the subscriber is over. */
@@ -437,6 +439,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
               inputOctets: true,
               outputOctets: true,
               periodStart: true,
+              estimated: true,
             },
           });
 
@@ -575,6 +578,11 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           );
         }),
       });
+      const measurementQuality = periodRollups.length > 0
+        ? (periodRollups.some((rollup) => rollup.estimated) ? "estimated" : "observed")
+        : latestSampleAt !== null
+          ? "pending"
+          : "unmeasured";
       const usedBytes = measured
         ? usedBytesForPeriod(
             periodRollups,
@@ -671,6 +679,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         periodStart: subscription.currentPeriodStart,
         periodEnd: subscription.currentPeriodEnd,
         usedBytes,
+        measurementQuality,
         capBytes,
         remainingBytes,
         overBytes,
