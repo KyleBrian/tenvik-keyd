@@ -26,6 +26,9 @@ public sealed record RouterOsSimpleQueueDesired(
 public sealed record RouterOsSimpleQueue(
     string Name, string Target, string MaxLimit, string Comment, string InternalId);
 
+public sealed record RouterOsQueueReconcileResult(
+    IReadOnlyList<RouterOsSimpleQueue> Queues, int Removed);
+
 public interface IRouterOsReadClient
 {
     Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
@@ -36,7 +39,7 @@ public interface IRouterOsReadClient
         RouterCredential router, CancellationToken cancellationToken);
     Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
         RouterCredential router, CancellationToken cancellationToken);
-    Task<IReadOnlyList<RouterOsSimpleQueue>> ReconcileSimpleQueuesAsync(
+    Task<RouterOsQueueReconcileResult> ReconcileSimpleQueuesAsync(
         RouterCredential router, Guid tenantId, string username,
         IReadOnlyList<RouterOsSimpleQueueDesired> desired,
         CancellationToken cancellationToken);
@@ -113,7 +116,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             Optional(row, "address", 64))).ToArray();
     }
 
-    public async Task<IReadOnlyList<RouterOsSimpleQueue>> ReconcileSimpleQueuesAsync(
+    public async Task<RouterOsQueueReconcileResult> ReconcileSimpleQueuesAsync(
         RouterCredential router,
         Guid tenantId,
         string username,
@@ -209,7 +212,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
                 actual.Target == item.Target && actual.MaxLimit == item.MaxLimit)))
             throw new RouterOsQueueReadbackException("Final Tenvik fair-use queue set did not match the complete desired state.");
 
-        return ownedFinal;
+        return new RouterOsQueueReconcileResult(ownedFinal, obsolete.Length);
     }
 
     private static void ValidateDesiredQueue(RouterOsSimpleQueueDesired queue, string ownershipPrefix)
