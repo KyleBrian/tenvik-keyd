@@ -1366,9 +1366,6 @@ async function enforceLocalAuthFairUse(
     const assignedConnectorRouter = subscription.nasDeviceId !== null &&
       connectorManagedRouterIds.has(subscription.nasDeviceId);
     const previous = await readAppliedAttributes(ctx.tenantId, subscription.id);
-    const hasLocalQueue = Boolean(
-      previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
-    );
     const hasConnectorQueue = Boolean(
       previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Connector-Queue"),
     );
