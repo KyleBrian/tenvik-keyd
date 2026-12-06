@@ -1968,6 +1968,216 @@ async function recordThrottle(
   });
 }
 
+interface ConnectorFairUseBinding {
+  connectorId: string;
+  nasDeviceId: string;
+  connector: {
+    version: string | null;
+    status: string;
+    lastSeenAt: Date | null;
+    tokenExpiresAt: Date;
+    revokedAt: Date | null;
+  };
+}
+
+function supportsQueueReconcile(version: string | null): boolean {
+  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 2);
+}
+
+/**
+ * Queue one deterministic desired-state operation per bound router. The
+ * enforcement state is applied only after every router returns a matching
+ * read-back; merely creating an operation is never counted as enforcement.
+ */
+async function reconcileConnectorFairUseQueues(params: {
+  tenantId: string;
+  subscriptionId: string;
+  username: string;
+  bindings: ConnectorFairUseBinding[];
+  targetsByRouter: Map<string, string[]>;
+  exceeded: boolean;
+  downloadKbps: number;
+  uploadKbps: number;
+  now: Date;
+}): Promise<{ status: "applied" | "pending" | "failed"; reason: string }> {
+  if (params.bindings.length === 0) {
+    return { status: "failed", reason: "No active connector binding is available for the subscriber's router." };
+  }
+
+  const stale = params.bindings.find((binding) => {
+    const connector = binding.connector;
+    return connector.status !== "online" ||
+      connector.revokedAt !== null ||
+      connector.tokenExpiresAt <= params.now ||
+      connector.lastSeenAt === null ||
+      params.now.getTime() - connector.lastSeenAt.getTime() > 120_000;
+  });
+  if (stale) {
+    return { status: "failed", reason: `Connector for router ${stale.nasDeviceId} is offline or stale; no queue write was requested.` };
+  }
+  const unsupported = params.bindings.find((binding) => !supportsQueueReconcile(binding.connector.version));
+  if (unsupported) {
+    return { status: "failed", reason: `Connector update required: fair-use queue reconciliation requires v1.2.0 or later on router ${unsupported.nasDeviceId}.` };
+  }
+
+  const maxLimit = maxLimitString(params.downloadKbps, params.uploadKbps);
+  const byRouter = params.bindings.map((binding) => {
+    const targets = params.exceeded
+      ? params.targetsByRouter.get(binding.nasDeviceId) ?? []
+      : [];
+    const desiredQueues = targets.map((target) => ({
+      name: localFupQueueName(params.username, target, params.tenantId),
+      target,
+      maxLimit,
+      comment: localFupQueueComment(params.tenantId, params.username, target),
+    })).sort((a, b) => a.target.localeCompare(b.target));
+    if (desiredQueues.length > 10) {
+      throw new Error(`Subscriber ${params.username} has more than ten live queue targets on router ${binding.nasDeviceId}.`);
+    }
+    return { binding, desiredQueues };
+  });
+
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify(byRouter.map(({ binding, desiredQueues }) => ({
+      routerId: binding.nasDeviceId,
+      desiredQueues,
+    }))))
+    .digest("hex")
+    .slice(0, 32);
+
+  const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = byRouter.map(
+    ({ binding, desiredQueues }) => ({
+      tenantId: params.tenantId,
+      connectorId: binding.connectorId,
+      nasDeviceId: binding.nasDeviceId,
+      operation: "router.queue.simple.reconcile",
+      input: {
+        tenantId: params.tenantId,
+        username: params.username,
+        desiredQueues,
+      } as Prisma.InputJsonValue,
+      status: "pending",
+      idempotencyKey: `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`,
+      maxAttempts: 3,
+      expiresAt: new Date(params.now.getTime() + 10 * 60 * 1000),
+    }),
+  );
+
+  const keys = operations.map((operation) => operation.idempotencyKey);
+  await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.createMany({
+      data: operations,
+      skipDuplicates: true,
+    }),
+  );
+  const persisted = await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.findMany({
+      where: { tenantId: params.tenantId, idempotencyKey: { in: keys } },
+      select: {
+        id: true,
+        operation: true,
+        status: true,
+        idempotencyKey: true,
+        result: true,
+        errorCode: true,
+      },
+    }),
+  );
+  const byKey = new Map(persisted.map((operation) => [operation.idempotencyKey, operation]));
+
+  let pending = false;
+  for (const { binding, desiredQueues } of byRouter) {
+    const key = `fup-queue:${params.subscriptionId}:${binding.nasDeviceId}:${fingerprint}`;
+    const operation = byKey.get(key);
+    if (!operation) {
+      pending = true;
+      continue;
+    }
+    if (operation.operation !== "router.queue.simple.reconcile") {
+      return { status: "failed", reason: "A queued fair-use operation did not match the expected operation type." };
+    }
+    if (operation.status === "failed" || operation.status === "cancelled") {
+      return { status: "failed", reason: `Router ${binding.nasDeviceId} rejected fair-use reconciliation (${operation.errorCode ?? "unknown_error"}).` };
+    }
+    if (operation.status !== "succeeded") {
+      pending = true;
+      continue;
+    }
+
+    const parsed = ConnectorStoredQueueResultSchema.safeParse(operation.result);
+    if (!parsed.success ||
+        parsed.data.operationId !== operation.id ||
+        parsed.data.operation !== "router.queue.simple.reconcile") {
+      return { status: "failed", reason: `Router ${binding.nasDeviceId} returned an invalid fair-use queue read-back.` };
+    }
+    const actual = parsed.data.data.queues
+      .map(({ name, target, maxLimit: rate, comment }) => ({ name, target, maxLimit: rate, comment }))
+      .sort((a, b) => a.target.localeCompare(b.target));
+    const expected = [...desiredQueues].sort((a, b) => a.target.localeCompare(b.target));
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      return { status: "failed", reason: `Router ${binding.nasDeviceId} read-back did not match the complete desired fair-use queue set.` };
+    }
+  }
+
+  if (pending) {
+    return { status: "pending", reason: "Waiting for every site connector to confirm the desired fair-use queue set by RouterOS read-back." };
+  }
+
+  const hasDesiredQueues = byRouter.some(({ desiredQueues }) => desiredQueues.length > 0);
+  const attributes = params.exceeded && hasDesiredQueues
+    ? [{
+        attribute: "Tenvik-Local-Queue",
+        value: `${params.downloadKbps}/${params.uploadKbps}`,
+      }]
+    : projectPlanToAttributes(
+        {
+          downloadKbps: params.bindings.length > 0 ? params.downloadKbps : 0,
+          uploadKbps: params.bindings.length > 0 ? params.uploadKbps : 0,
+          hotspotDataLimitBytes: 0n,
+          accessType: "pppoe",
+          mikrotikProfile: "",
+          maxDevices: 1,
+        },
+        "mikrotik",
+      );
+  await recordThrottle(params.tenantId, params.subscriptionId, attributes, params.now);
+  return { status: "applied", reason: "Every connector confirmed the desired fair-use queue set by RouterOS read-back." };
+}
+
+async function recordConnectorFupPending(
+  tenantId: string,
+  subscriptionId: string,
+  reason: string,
+): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const existing = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      select: { state: true },
+    });
+    await tx.fairUseEnforcementState.upsert({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      create: {
+        tenantId,
+        subscriptionId,
+        attributes: [],
+        state: "pending",
+        appliedAt: null,
+        lastError: reason,
+        attempts: 1,
+      },
+      update: {
+        state: existing?.state === "failed" ? "failed" : "pending",
+        lastError: reason,
+        attempts: { increment: 1 },
+      },
+    });
+  });
+}
+
 /** Record that remote queue writes are not yet available for a connector-managed router. */
 async function recordConnectorFupUnavailable(
   tenantId: string,
