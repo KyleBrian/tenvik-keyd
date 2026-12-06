@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -119,6 +120,46 @@ public static class LocalIpcProtocol
         if (bytes.Length is 0 or > MaximumResponseBytes)
             throw new LocalIpcProtocolException("response_size_invalid");
         return bytes;
+    }
+
+    /// <summary>Reads one little-endian length-prefixed message without unbounded allocation.</summary>
+    public static async Task<byte[]?> ReadFrameAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        byte[] header = new byte[sizeof(int)];
+        int headerBytes = 0;
+        while (headerBytes < header.Length)
+        {
+            int read = await stream.ReadAsync(header.AsMemory(headerBytes), cancellationToken);
+            if (read == 0)
+            {
+                if (headerBytes == 0) return null;
+                throw new EndOfStreamException("Local IPC frame header was truncated.");
+            }
+            headerBytes += read;
+        }
+
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (length is < 1 or > MaximumRequestBytes)
+            throw new LocalIpcProtocolException("request_size_invalid");
+
+        byte[] payload = new byte[length];
+        await stream.ReadExactlyAsync(payload, cancellationToken);
+        return payload;
+    }
+
+    /// <summary>Writes one bounded little-endian length-prefixed response.</summary>
+    public static async Task WriteFrameAsync(Stream stream, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (payload.Length is < 1 or > MaximumResponseBytes)
+            throw new LocalIpcProtocolException("response_size_invalid");
+
+        byte[] header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
+        await stream.WriteAsync(header, cancellationToken);
+        await stream.WriteAsync(payload, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
     }
 
     private static void ValidateNetworkDiscover(JsonElement payload)
