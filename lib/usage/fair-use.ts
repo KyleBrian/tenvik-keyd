@@ -558,8 +558,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const hasLiveSession = accountingSource === "radius"
         ? Boolean(measurement?.hasLiveSession)
         : localLiveUsernames.has(subscription.radiusUsername);
+      const latestLiveSampleAt = measurement?.latestLiveSampleAt ?? null;
       const latestSampleForFreshness = hasLiveSession
-        ? measurement?.latestLiveSampleAt ?? null
+        ? latestLiveSampleAt
         : latestSampleAt;
       const measured = periodRollups.length > 0 || latestSampleAt !== null;
       const liveSessionsForUser = activeSessions.filter(
@@ -588,9 +589,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         ? "source_unresolved"
         : accountingSource === "radius" && !radiusAvailable
           ? "source_unavailable"
-          : hasLiveSession && !measurement?.latestLiveSampleAt
+          : hasLiveSession && !latestLiveSampleAt
             ? "no_live_sample"
-            : hasLiveSession && measurement.latestLiveSampleAt.getTime() < staleBefore
+            : hasLiveSession && latestLiveSampleAt.getTime() < staleBefore
               ? "sample_stale"
               : hasLiveSession && !routerPollsHealthy
                 ? "router_poll_unhealthy"
@@ -674,7 +675,11 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       }
 
       if (enforcementPaused) {
-        reason += measurementIssue === "no_live_sample"
+        reason += measurementIssue === "source_unresolved"
+          ? " The accounting source could not be resolved; live fair-use enforcement is paused until the source is verified."
+          : measurementIssue === "source_unavailable"
+            ? " The FreeRADIUS accounting database is unavailable; live fair-use enforcement is paused."
+            : measurementIssue === "no_live_sample"
           ? " A live session has no reliable counter sample; fair-use enforcement is paused."
           : measurementIssue === "sample_stale"
             ? " The live session's latest counter sample is stale; fair-use enforcement is paused."
