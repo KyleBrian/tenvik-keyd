@@ -54,6 +54,26 @@ if (args.Length == 1 && args[0] == "--provision-router")
     return;
 }
 
+if (args.Length == 1 && args[0] == "--enroll-site")
+{
+    EnsureWindows();
+    var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    string managementToken = ReadHiddenToken();
+    string discoveryToken = ReadHiddenCollectorToken();
+    try
+    {
+        storage.ProvisionCloudConnectorSecret(managementToken);
+        storage.ProvisionCloudCollectorSecret(discoveryToken);
+        Console.WriteLine("Tenvik site management and discovery identities were stored separately using DPAPI.");
+    }
+    finally
+    {
+        managementToken = string.Empty;
+        discoveryToken = string.Empty;
+    }
+    return;
+}
+
 if (args.Length == 1 && args[0] == "--enroll-discovery")
 {
     EnsureWindows();
