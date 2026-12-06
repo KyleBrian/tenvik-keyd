@@ -79,6 +79,8 @@ Run the packaged worker executable as an elevated administrator with `--provisio
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
+The active-session read operations require connector version `1.1.0` or later. The cloud operation-creation endpoint checks the reported connector version and refuses these operations for older runtimes, so merging the cloud API before the Windows update cannot send unsupported work to an older service.
+
 ## Current safety boundary
 
 The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
