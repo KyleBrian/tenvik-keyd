@@ -780,11 +780,9 @@ export async function runDiscovery(
       status,
       scope: request.scope,
       target:
-        request.scope === "subnet"
-          ? (request.range ?? null)
-          : request.scope === "seed"
-            ? (request.seedDeviceId ?? null)
-            : (request.siteId ?? null),
+        request.scope === "seed"
+          ? (request.seedDeviceId ?? null)
+          : (request.siteId ?? null),
       found: merged.length,
       newDevices,
       updatedDevices,
