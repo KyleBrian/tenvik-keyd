@@ -66,25 +66,25 @@ The customer-facing Windows deployment is one Tenvik installation and one Window
 
 **The boundary is deliberate:** one installer and one service supervisor do not mean one shared credential or one enlarged permission set. Management and discovery identities, queues, endpoint authorization and revocation remain independent. The hosted dashboard remains the system of record; the site service is an outbound-only execution point.
 
-### 2.3 Management connector implementation status
+### 2.3 Management and discovery runtime implementation status
 
-| Capability | Repository status at baseline |
+| Capability | Current repository status |
 |---|---|
-| Tenant-scoped connector enrolment and one-time bearer display | Implemented in API |
-| Token hashing, expiry and immediate revocation | Implemented in API/auth |
-| Router-to-connector binding | Implemented in schema/API |
+| Tenant-scoped management connector enrolment and one-time bearer display | Implemented; combined site-runtime endpoint is added in this PR |
+| Discovery collector enrolment and one-time token | Implemented; combined site-runtime endpoint creates both identities in one transaction |
+| Token hashing, expiry and immediate management-token revocation | Implemented in API/auth |
+| Router-to-connector binding | Implemented; combined onboarding restricts selected routers to the chosen site |
 | FORCE RLS and connector operation persistence | Migration exists; verify live production migration and RLS independently |
-| Heartbeat endpoint | Implemented |
-| Atomic operation claim, short lease and fencing generation | Implemented in poll route |
-| Strict read-only operation/result schema | Implemented for system resource and identity reads |
-| Result validation and stale/replay rejection | Implemented in result route |
-| Windows service, protected DPAPI storage and enrollment scripts | Project exists; build/test workflow exists |
-| Windows service cloud heartbeat | Implemented |
-| Windows service polling, local RouterOS execution and result submission | Not yet implemented in the Windows runtime |
-| Operator-facing connector management screen | Not yet implemented; enrollment currently uses API |
-| Local router credential provisioning UX and allowlist lifecycle | Not yet complete end-to-end |
-| Read-only transport resolver for normal dashboard/worker call sites | Not yet proven/fully migrated |
-| Write-capable remote RouterOS operations | Not implemented by the protocol-v1 connector; must be separately designed and reviewed |
+| Management heartbeat, polling, leases and fenced result submission | Implemented |
+| Fixed RouterOS identity/resource/session reads | Implemented in the Windows runtime |
+| Typed Tenvik-owned fair-use queue reconciliation | Implemented with ownership checks and read-back; arbitrary RouterOS commands are not permitted |
+| Windows management worker, LocalService registration and DPAPI storage | Implemented |
+| Discovery agent and its separate token/queue | Implemented in the hosted collector runtime; this PR supervises the bundled agent from the same Windows service |
+| One Tenvik Windows installer for desktop app, management worker and discovery runtime | Added in this PR; awaiting CI and clean-install acceptance |
+| Operator-facing connector management and combined site onboarding | Existing management screen plus combined two-token enrolment added in this PR |
+| Local router credential provisioning | Bundled administrator helper stores credentials locally; a fully native in-app router credential wizard remains future UX work |
+| Read-only transport resolver for all dashboard/worker call sites | Not yet proven fully migrated |
+| Physical MikroTik acceptance and remote-from-another-network test | Outstanding; no physical acceptance is claimed by CI |
 
 The runtime contract in `docs/network/local-routeros-connector-runtime.md` is the protocol reference. The design document `docs/network/local-routeros-connector-design.md` contains security requirements and acceptance criteria; update its status as implementation progresses.
 
