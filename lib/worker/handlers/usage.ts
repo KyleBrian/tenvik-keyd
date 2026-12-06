@@ -2073,7 +2073,7 @@ async function reconcileConnectorFairUseQueues(params: {
     tx.networkConnectorOperation.findMany({
       where: {
         tenantId: params.tenantId,
-        idempotencyKey: { startsWith: `fup-queue:${params.subscriptionId}:` },
+        OR: baseKeys.map((baseKey) => ({ idempotencyKey: { startsWith: baseKey } })),
       },
       select: {
         id: true,
@@ -2104,8 +2104,7 @@ async function reconcileConnectorFairUseQueues(params: {
       continue;
     }
     const retryKey = `${baseKey}:retry:${retryBucket}`;
-    const sameBucketRetry = existing.find((row) => row.idempotencyKey === retryKey);
-    selectedKeys.set(baseKey, sameBucketRetry ? retryKey : retryKey);
+    selectedKeys.set(baseKey, retryKey);
   }
 
   const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = byRouter.map(
