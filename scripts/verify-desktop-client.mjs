@@ -66,6 +66,9 @@ assert.ok(siteInstaller.includes("!macro customInstall") && siteInstaller.includ
 assert.ok(siteInstaller.includes("!macro customUnInstall") && siteInstaller.includes("uninstall.ps1"), "Tenvik uninstall must remove the service while preserving its protected data.");
 assert.ok(desktopReleaseWorkflow.includes("dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker") && desktopReleaseWorkflow.includes("--self-contained true"), "Windows release must build the self-contained site runtime before packaging.");
 assert.ok(desktopReleaseWorkflow.includes("Copy-Item connector/windows/installer/* connector/windows/artifacts/package"), "Windows release must stage the connector installer scripts inside Tenvik.");
+assert.ok(desktopReleaseWorkflow.includes("Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs"), "Windows release must bundle the existing discovery agent.");
+assert.ok(desktopReleaseWorkflow.includes("node-LICENSE.txt"), "Windows release must include the bundled Node runtime license.");
+assert.ok(siteInstaller.includes("enroll-site.ps1") && siteInstaller.includes("provision-router.ps1"), "The integrated site setup helpers must be installed with Tenvik.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
 assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
