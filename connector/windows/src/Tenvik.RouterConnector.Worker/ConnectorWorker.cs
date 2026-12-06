@@ -18,7 +18,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.0.0";
+    private const string ConnectorVersion = "1.1.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
