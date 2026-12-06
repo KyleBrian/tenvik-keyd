@@ -23,6 +23,7 @@
  */
 
 import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
@@ -464,7 +465,7 @@ async function syncConnectorSessionSnapshots(
     }),
   );
 
-  const operations = [];
+  const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = [];
   for (const binding of bindings) {
     const connector = binding.connector;
     const online =
