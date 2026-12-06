@@ -222,6 +222,8 @@ public sealed record LocalIpcResponse
     public JsonElement Data { get; init; }
 }
 
+public sealed record EmptyPayload;
+
 public sealed record OperationIdPayload(Guid OperationId);
 
 public sealed record SetupBeginPayload(Guid OperationId, Guid SiteId);
