@@ -189,11 +189,53 @@ public sealed class ConnectorWorker(
                 return Success(new { kind = "system_resource", attributes });
             }
 
+            if (operation.Operation == "router.pppoe.active.read")
+            {
+                var sessions = await routerClient.ReadActivePppSessionsAsync(router, stoppingToken);
+                return Success(new
+                {
+                    kind = "pppoe_sessions",
+                    sessions = sessions.Select(session => new
+                    {
+                        sessionKey = session.SessionKey,
+                        username = session.Username,
+                        uptime = session.Uptime,
+                        bytesIn = session.BytesIn,
+                        bytesOut = session.BytesOut,
+                        macAddress = session.MacAddress,
+                        ipAddress = session.IpAddress
+                    })
+                });
+            }
+
+            if (operation.Operation == "router.hotspot.active.read")
+            {
+                var sessions = await routerClient.ReadActiveHotspotSessionsAsync(router, stoppingToken);
+                return Success(new
+                {
+                    kind = "hotspot_sessions",
+                    sessions = sessions.Select(session => new
+                    {
+                        sessionKey = session.SessionKey,
+                        username = session.Username,
+                        uptime = session.Uptime,
+                        bytesIn = session.BytesIn,
+                        bytesOut = session.BytesOut,
+                        macAddress = session.MacAddress,
+                        ipAddress = session.IpAddress
+                    })
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
         {
             return Failure("authentication_failed");
+        }
+        catch (InvalidDataException)
+        {
+            return Failure("response_limit_exceeded");
         }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
