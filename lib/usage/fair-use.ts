@@ -437,6 +437,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
               inputOctets: true,
               outputOctets: true,
               periodStart: true,
+              incomplete: true,
             },
           });
 
@@ -554,7 +555,11 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const latestSampleForFreshness = hasLiveSession
         ? measurement?.latestLiveSampleAt ?? null
         : latestSampleAt;
-      const measured = periodRollups.length > 0 || latestSampleAt !== null;
+      const measurementIncomplete = periodRollups.some((rollup) => rollup.incomplete);
+      const measured = !measurementIncomplete && (
+        periodRollups.some((rollup) => rollup.inputOctets > 0n || rollup.outputOctets > 0n) ||
+        latestSampleAt !== null
+      );
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
@@ -615,7 +620,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         reason = "No data cap on this plan — unlimited.";
       } else if (usedBytes === null) {
         state = "unmeasured";
-        reason = "The current period has not been metered yet.";
+        reason = measurementIncomplete
+          ? "A RouterOS session ended between counter polls without a final counter snapshot. The current period is incomplete; fair-use enforcement is paused rather than treating partial usage as complete."
+          : "The current period has not been metered yet.";
       } else {
         const decision = evaluateFup({
           usedBytes,
