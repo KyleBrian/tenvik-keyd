@@ -113,6 +113,42 @@ public sealed class LocalIpcProtocolTests
     }
 
     [Fact]
+    public void Requires_setup_begin_to_be_bound_to_an_operation_and_site()
+    {
+        var json = $"""{"protocolVersion":1,"requestId":"{{RequestId}}","operation":"setup.begin","payload":{}}""";
+
+        var error = Assert.Throws<LocalIpcProtocolException>(() =>
+            LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
+
+        Assert.Equal("payload_invalid", error.ErrorCode);
+    }
+
+    [Fact]
+    public void Accepts_private_aligned_ipv4_discovery_ranges()
+    {
+        var json = $"""{"protocolVersion":1,"requestId":"{{RequestId}}","operation":"network.discover","payload":{"operationId":"{{Guid.NewGuid()}}","cidrs":["192.168.88.0/24","10.20.0.0/16"]}}""";
+
+        var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json));
+
+        Assert.Equal("network.discover", request.Operation);
+    }
+
+    [Theory]
+    [InlineData("8.8.8.0/24")]
+    [InlineData("192.168.88.1/24")]
+    [InlineData("172.32.0.0/16")]
+    [InlineData("192.168.88.0/31")]
+    public void Rejects_public_or_misaligned_discovery_ranges(string cidr)
+    {
+        var json = $"""{"protocolVersion":1,"requestId":"{{RequestId}}","operation":"network.discover","payload":{"operationId":"{{Guid.NewGuid()}}","cidrs":["{{cidr}}"]}}""";
+
+        var error = Assert.Throws<LocalIpcProtocolException>(() =>
+            LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
+
+        Assert.Equal("payload_invalid", error.ErrorCode);
+    }
+
+    [Fact]
     public void Response_serialization_preserves_request_correlation()
     {
         var response = new LocalIpcResponse
