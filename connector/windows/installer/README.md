@@ -1,23 +1,37 @@
-# Windows installer
+# Tenvik Windows site runtime
 
-Extract the Windows x64 installer artifact. Open PowerShell as Administrator in the extracted directory and run:
+The normal customer installation is the **Tenvik Windows desktop installer**. It bundles this RouterOS management worker, the Node runtime and the existing discovery agent. The Tenvik installer installs and starts one Windows service, **Tenvik RouterOS Connector**, which supervises both site capabilities.
 
-    .\install.ps1
+Customers must not download or install the connector package or Node.js separately. The standalone connector workflow artifact is retained for engineering validation and recovery only.
 
-Create the connector through the authenticated `POST /api/network/connectors` management API (the frontend screen is not yet implemented). The administrator must have `manageNetwork` permission and provide a connector name plus the router IDs to bind. Copy the returned management bearer token; it is shown only once. Then enroll:
+## First-time site setup
 
-    .\enroll.ps1
+1. Install Tenvik on one Windows computer connected to the ISP's private router LAN. The Tenvik installer registers the background service automatically.
+2. In Tenvik, create a remote management connector and a site discovery collector for the same site. Copy both one-time tokens; they are different credentials with different permissions.
+3. Open PowerShell as Administrator and run:
 
-The enrollment script stops the service if it is running, prompts for the bearer token without echoing it, stores it using DPAPI, and starts the service after successful enrollment. Do not pass the token as a command-line argument.
+       & "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"
 
-Upgrade an existing verified installation with:
+   Enter the management token and discovery token at the hidden prompts. The two credentials are stored separately using Windows DPAPI. Do not pass either token as a command-line argument.
+4. Provision each router through the integrated helper:
 
-    .\upgrade.ps1 -PackagePath .\payload
+       & "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"
 
-Remove the service and application binaries while retaining protected settings and secrets:
+   Enter the router UUID, private LAN address, API port, username and password, then explicitly confirm TRUSTED-LAN. Router credentials remain local in the DPAPI-protected allowlist.
+5. Return to Tenvik's Network → Remote and Device Discovery screens. Confirm the management connector and discovery collector both check in.
 
-    .\uninstall.ps1
+The service uses outbound HTTPS to Tenvik. It does not require inbound firewall rules, port forwarding or a public RouterOS API. The current RouterOS API transport is plaintext and must only be used on a trusted, isolated private LAN; API-SSL is not implemented yet.
 
-The installer uses the LocalService account and enables the unrestricted service SID. It refuses unexpected service registrations and unsafe paths. Protected data under ProgramData is retained by default. Purging protected data is intentionally unsupported.
+## Upgrade and uninstall
 
-This package uses outbound HTTPS for authenticated heartbeats only. It does not poll operations or contact routers.
+The normal Tenvik installer upgrades the service through its existing guarded upgrade path. Protected settings and DPAPI credentials under `%ProgramData%\Tenvik\RouterConnector` are preserved.
+
+Uninstalling Tenvik removes the Windows service and its application binaries while retaining protected ProgramData data for an intentional reinstall or recovery. It does not revoke cloud identities; revoke them from Tenvik before permanently decommissioning a site.
+
+## Security boundaries
+
+- The management connector token and discovery collector token remain separate and least-privilege.
+- RouterOS credentials never leave the site computer.
+- The service uses the `LocalService` account and its restricted service SID.
+- The discovery agent is supervised as a child process by the same Tenvik service; it is not a second installed application or Windows service.
+- No router configuration is changed by installation or discovery. Router provisioning only stores a local credential binding; network writes still require their own explicit, authorised operation.
