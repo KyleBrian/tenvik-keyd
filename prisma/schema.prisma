@@ -1289,6 +1289,10 @@ model Session {
   // deleted -- which takes the session with it.
   staffUserId String? @map("staff_user_id") @db.Uuid
 
+  // Trusted client class captured during native authentication handoff.
+  // Browser-created sessions default to web; clients cannot set this field.
+  platform String @default("web")
+
   userAgent String?   @map("user_agent")
   ipAddress String?   @map("ip_address")
   expiresAt DateTime  @map("expires_at")
