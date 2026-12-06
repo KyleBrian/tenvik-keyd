@@ -12,7 +12,7 @@ import { ConnectorOperationResultSchema } from "@/lib/network/connector/protocol
 export const dynamic = "force-dynamic";
 
 const OperationId = z.string().uuid();
-const MAX_RESULT_BYTES = 32 * 1024;
+const MAX_RESULT_BYTES = 64 * 1024;
 const CLOCK_SKEW_MS = 5_000;
 
 /**
