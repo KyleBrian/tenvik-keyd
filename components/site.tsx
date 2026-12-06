@@ -112,7 +112,7 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="mt-4 max-w-[34ch] text-sm leading-relaxed text-site-muted">
-              Billing infrastructure for internet service providers. Built in
+              One connected workspace for internet service providers. Built in
               Nairobi.
             </p>
             <div className="mt-4 space-y-1 text-[13px] text-site-faint">
@@ -145,7 +145,7 @@ export function SiteFooter() {
             © {new Date().getFullYear()} Tenvik. Nairobi, Kenya.
           </p>
           <p className="text-xs text-site-faint">
-            Prices exclude KRA eTIMS certification. Photography by Compare
+            Product details and current pricing are confirmed with the Tenvik team. Photography by Compare
             Fibre, Albert Stoynov and Ali Mkumbwa on Unsplash, and by Field
             Engineer and RDNE Stock project on Pexels.
           </p>
