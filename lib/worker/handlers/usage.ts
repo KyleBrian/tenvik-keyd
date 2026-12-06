@@ -1491,9 +1491,7 @@ async function loadFupState(
       );
       const measurementComplete = !currentPeriodRollups.some((rollup) => rollup.incomplete);
       const measured = measurementComplete && (
-        currentPeriodRollups.some((rollup) =>
-          rollup.inputOctets > 0n || rollup.outputOctets > 0n
-        ) ||
+        currentPeriodRollups.some((rollup) => !rollup.incomplete) ||
         Boolean(latestSampleAt && latestSampleAt >= subscription.currentPeriodStart)
       );
       const routerPollsHealthy = accountingSource !== "routeros" || activeSessions
