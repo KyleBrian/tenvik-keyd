@@ -56,7 +56,7 @@ assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package 
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
 assert.ok(desktopPackage.build.files.includes("preload.cjs"), "Desktop package must include its secure preload bridge.");
 assert.ok(desktopPackage.build.files.includes("update-feedback.cjs"), "Desktop package must include tested updater feedback logic.");
-assert.ok(desktopPackage.build.extraResources?.some((resource) => resource.from === "../connector/windows/artifacts/package" && resource.to === "site-runtime"), "Windows Tenvik installer must bundle the site runtime payload.");
+assert.ok(desktopPackage.build.win.extraResources?.some((resource) => resource.from === "../connector/windows/artifacts/package" && resource.to === "site-runtime"), "Windows Tenvik installer must bundle the site runtime payload.");
 assert.equal(desktopPackage.build.nsis.include, "installer.nsh", "Windows installer must run the integrated site-runtime lifecycle hooks.");
 assert.equal(desktopPackage.build.nsis.perMachine, true, "The integrated Windows site runtime requires a machine-wide installation.");
 assert.equal(desktopPackage.build.nsis.allowElevation, true, "The integrated Windows site runtime must request elevation.");
