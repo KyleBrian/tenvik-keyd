@@ -74,6 +74,8 @@ assert.ok(ciWorkflow.includes("'connector/windows/**'") && ciWorkflow.includes("
 assert.ok(ciWorkflow.includes('Get-Service -Name "Tenvik RouterOS Connector"') && ciWorkflow.includes("siteRuntimeRoot"), "Pull-request Windows installer smoke test must verify the integrated service and its runtime files.");
 const siteInstallScript = readFileSync(join("connector", "windows", "installer", "install.ps1"), "utf8");
 assert.ok(siteInstallScript.includes("enroll-site.ps1") && siteInstallScript.includes("provision-router.ps1"), "The integrated site setup helpers must be installed with Tenvik.");
+const routerProvisionScript = readFileSync(join("connector", "windows", "installer", "provision-router.ps1"), "utf8");
+assert.ok(routerProvisionScript.includes("--provision-router") && routerProvisionScript.includes("Restart-Service"), "Router provisioning must reload the service-owned router allowlist.");
 assert.ok(siteInstallScript.includes("node.exe") && siteInstallScript.includes("collector-agent.mjs"), "The installer must reject a partial site package without the discovery runtime.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
