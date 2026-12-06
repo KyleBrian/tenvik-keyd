@@ -18,7 +18,7 @@ The Windows connector currently supports:
 Important limitations:
 - The current Windows runtime uses RouterOS plaintext API on a private or link-local LAN target. It requires explicit `TRUSTED-LAN` confirmation during local provisioning. API-SSL, certificate validation and port 8729 are not implemented.
 - Never expose RouterOS API to the public internet, add a port-forward for it, or use this plaintext API transport across an untrusted network. The connector itself initiates outbound HTTPS to Tenvik; no inbound connection to the Windows machine is required.
-- The cloud connector management API exists, but a dedicated connector-management frontend is not yet present. Enrolment therefore requires an authenticated operator/API workflow with `manageNetwork` permission. Do not put the one-time bearer token in chat, tickets, shell history, URLs or logs.
+- The connector-management screen is available at **Dashboard → Network → Remote** (`/dashboard/network/remote`). It requires `manageNetwork` permission. Create the connector there, bind only the intended router, and copy the one-time bearer token. Do not put the token in chat, tickets, shell history, URLs or logs.
 - A green CI build is not physical acceptance. Do not enable live fair-use writes until the read-only phase passes and the operator explicitly approves the write-test phase.
 
 ## 1. Lab facts to record
@@ -54,7 +54,7 @@ If RouterOS API is disabled, blocked, or the required account does not exist, st
 
 ## 3. Obtain and install the Windows package
 
-1. Open the [RouterOS Connector — Windows workflow](https://github.com/KyleBrian/tenvik-keyd/actions) and select the latest successful run for the current `main` commit.
+1. Open the [RouterOS Connector — Windows workflow](https://github.com/KyleBrian/tenvik-keyd/actions/workflows/routeros-connector-windows.yml) (workflow: `RouterOS Connector — Windows`; artifact: `tenvik-routeros-connector-win-x64-installer`) and select the latest successful run for the current `main` commit.
 2. Download the Windows x64 installer artifact from that workflow run. Verify it belongs to the repository's current `main` commit; do not use an artifact from an old PR branch.
 3. Extract the artifact into a temporary local directory.
 4. Open PowerShell **as Administrator** in the extracted package directory.
@@ -77,13 +77,12 @@ If installation fails, preserve the installer output with secrets redacted and s
 
 ## 4. Create and enrol the cloud connector
 
-1. In the authenticated Tenvik tenant, create one management connector assigned to the intended site and bind only the exact lab NAS device UUID.
-2. The current API contract is `POST /api/network/connectors`. Use the repository's authenticated management workflow and the exact request schema implemented by the current main branch. The operator must have `manageNetwork` permission. Do not invent a request body or expose a token in browser developer tools or logs; if the approved operator workflow is not available, stop and request the connector-management UI/API procedure before creating the identity.
-3. Copy the returned management bearer token once into a local secure handoff. The token is shown once; never send it to ChatGPT or store it in a document, command argument, URL or log.
-4. From an interactive elevated PowerShell console, run the packaged worker executable with the `--enroll` option (the worker's supported provisioning command) and enter the token at its hidden prompt. Do not pass the token as a command-line argument.
-5. Confirm enrolment completes without overwriting an existing connector identity.
-6. Restart the Windows connector service if the enrolment script instructs you to do so. Confirm the service is running and the connector becomes online in Tenvik.
-7. If the token is lost, do not attempt to recover it from DPAPI files. Revoke the cloud connector and follow the approved re-enrolment procedure.
+1. Open **Dashboard → Network → Remote** (`/dashboard/network/remote`) in the authenticated tenant.
+2. Under **Enrol a Windows connector**, enter a connector name, choose a token expiry, select only the intended lab router, and create the connector. The screen requires `manageNetwork` permission and verifies router ownership within the tenant.
+3. Copy the one-time bearer token immediately. It cannot be retrieved again. Never send it to ChatGPT or store it in a document, command argument, URL or log.
+4. In the extracted installer package directory, run ` .\\enroll.ps1` from elevated PowerShell. The script stops the service if needed, prompts for the token without echoing it, stores it using DPAPI, and starts the service after successful enrolment. Do not pass the token as a command-line argument.
+5. Confirm the connector appears in the same Remote page and changes from pending/offline to online with a recent check-in and reported runtime version.
+6. If the token is lost, do not attempt to recover it from DPAPI files. Revoke the cloud connector and create a new identity through the UI.
 
 **Stop condition:** If Tenvik does not show the connector online, do not provision a router or attempt operations. Check Windows service status, outbound HTTPS reachability and redacted service diagnostics. Never print the bearer token.
 
@@ -92,7 +91,13 @@ If installation fails, preserve the installer output with secrets redacted and s
 Perform this only after the cloud connector is online and the NAS device UUID/site binding has been checked.
 
 1. Open elevated PowerShell.
-2. Run the packaged `Tenvik.RouterConnector.Worker.exe` with the `--provision-router` option from an interactive elevated PowerShell console. The command prompts for the router ID, private address, API port, username and hidden password.
+2. Run the installed worker executable from the service install directory (the installer copies it to `%ProgramFiles%\\Tenvik\\RouterConnector`):
+
+   ```powershell
+   & "$env:ProgramFiles\\Tenvik\\RouterConnector\\Tenvik.RouterConnector.Worker.exe" --provision-router
+   ```
+
+   The command prompts for the router ID, private address, API port, username and hidden password.
 3. At the interactive prompts, enter:
    - Exact NAS device UUID already bound to this connector in Tenvik.
    - Verified private LAN address of the MikroTik.
@@ -101,7 +106,11 @@ Perform this only after the cloud connector is online and the NAS device UUID/si
    - RouterOS password at the hidden prompt.
 4. Read the transport warning. Type the exact confirmation `TRUSTED-LAN` only if the router is reachable over a trusted private LAN and the operator accepts the plaintext API limitation.
 5. Confirm provisioning reports success. Credentials and mapping must be stored in the DPAPI LocalMachine-protected envelope, not ordinary configuration or logs.
-6. Restart the connector service after provisioning.
+6. Restart the connector service after provisioning:
+
+   ```powershell
+   Restart-Service -Name 'Tenvik RouterOS Connector'
+   ```
 7. Confirm the connector returns online and the local router mapping resolves. Do not change the router address, API service, firewall or credentials to make the test pass; stop and diagnose first.
 
 The runtime rejects public IP targets and port 8729. Do not try to bypass those protections.
@@ -198,9 +207,7 @@ Acceptance is complete only when:
 
 ## 10. Implementation gaps to resolve before declaring production-ready
 
-- A dedicated connector management UI is still absent; the current authenticated management API must be operated carefully until the UI exists.
+- The management UI creates and revokes connector identities, but local Windows installation and router credential provisioning remain operator-run steps.
 - API-SSL/certificate validation is not implemented; plaintext RouterOS API is restricted to explicitly trusted private LANs.
 - Physical acceptance against the lab MikroTik and supported RouterOS versions remains outstanding.
-- Verify how connector offline/stale state and operation outcomes are surfaced in the live tenant dashboard.
-- Confirm the actual Windows artifact name and packaged worker executable path from the selected successful workflow run; do not assume an old artifact filename.
 
