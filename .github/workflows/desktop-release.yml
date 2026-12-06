@@ -193,6 +193,14 @@ jobs:
           Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait
           $appExe = Join-Path $installDir "Tenvik.exe"
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer did not install Tenvik.exe." }
+          $siteRuntimeRoot = Join-Path $env:ProgramFiles "Tenvik\\RouterConnector"
+          foreach ($required in @("Tenvik.RouterConnector.Worker.exe", "node.exe", "collector-agent.mjs", "enroll-site.ps1", "provision-router.ps1")) {
+            if (-not (Test-Path (Join-Path $siteRuntimeRoot $required))) { throw "The single Tenvik installer did not install bundled site runtime file: $required" }
+          }
+          $siteService = Get-Service -Name "Tenvik RouterOS Connector" -ErrorAction Stop
+          if ($siteService.Status -ne "Running") { throw "The bundled Tenvik site service is not running after installation: $($siteService.Status)" }
+          $settingsPath = Join-Path $env:ProgramData "Tenvik\\RouterConnector\\settings.json"
+          if (-not (Test-Path $settingsPath)) { throw "The Tenvik installer did not provision protected site runtime settings." }
           Get-Process -Name Tenvik -ErrorAction SilentlyContinue | Stop-Process -Force
           $app = Start-Process -FilePath $appExe -ArgumentList "--remote-debugging-port=9222 --remote-allow-origins=*" -PassThru
           try {
