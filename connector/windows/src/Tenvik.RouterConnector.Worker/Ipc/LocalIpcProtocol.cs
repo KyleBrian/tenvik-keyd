@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -75,11 +76,17 @@ public static class LocalIpcProtocol
             switch (request.Operation)
             {
                 case "runtime.getStatus":
-                case "setup.begin":
-                case "setup.verify":
-                case "setup.cancel":
                     _ = request.Payload.Deserialize<EmptyPayload>(StrictJson)
                         ?? throw new LocalIpcProtocolException("payload_invalid");
+                    break;
+                case "setup.begin":
+                    ValidateSetupBegin(request.Payload);
+                    break;
+                case "setup.verify":
+                    ValidateSetupVerify(request.Payload);
+                    break;
+                case "setup.cancel":
+                    ValidateOperationId(request.Payload);
                     break;
                 case "network.discover":
                     ValidateNetworkDiscover(request.Payload);
@@ -120,8 +127,50 @@ public static class LocalIpcProtocol
             ?? throw new LocalIpcProtocolException("payload_invalid");
         if (value.OperationId == Guid.Empty || value.Cidrs is null ||
             value.Cidrs.Count is < 1 or > 8 ||
-            value.Cidrs.Any(cidr => string.IsNullOrWhiteSpace(cidr) || cidr.Length > 43))
+            value.Cidrs.Any(cidr => !IsApprovedPrivateIpv4Cidr(cidr)))
             throw new LocalIpcProtocolException("payload_invalid");
+    }
+
+    private static void ValidateSetupBegin(JsonElement payload)
+    {
+        var value = payload.Deserialize<SetupBeginPayload>(StrictJson)
+            ?? throw new LocalIpcProtocolException("payload_invalid");
+        if (value.OperationId == Guid.Empty || value.SiteId == Guid.Empty)
+            throw new LocalIpcProtocolException("payload_invalid");
+    }
+
+    private static void ValidateSetupVerify(JsonElement payload)
+    {
+        var value = payload.Deserialize<SetupVerifyPayload>(StrictJson)
+            ?? throw new LocalIpcProtocolException("payload_invalid");
+        if (value.OperationId == Guid.Empty || value.SiteId == Guid.Empty || value.RouterId == Guid.Empty)
+            throw new LocalIpcProtocolException("payload_invalid");
+    }
+
+    private static bool IsApprovedPrivateIpv4Cidr(string cidr)
+    {
+        if (string.IsNullOrWhiteSpace(cidr) || cidr.Length > 18)
+            return false;
+
+        string[] parts = cidr.Split('/');
+        if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var address) ||
+            address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+            !int.TryParse(parts[1], out int prefix) || prefix is < 8 or > 30)
+            return false;
+
+        byte[] bytes = address.GetAddressBytes();
+        bool privateAddress =
+            bytes[0] == 10 ||
+            (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
+            (bytes[0] == 192 && bytes[1] == 168);
+
+        if (!privateAddress)
+            return false;
+
+        uint mask = prefix == 0 ? 0 : uint.MaxValue << (32 - prefix);
+        uint network = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+        uint hostMask = ~mask;
+        return (network & hostMask) == 0;
     }
 
     private static void ValidateOperationId(JsonElement payload)
@@ -154,7 +203,6 @@ public static class LocalIpcProtocol
             throw new LocalIpcProtocolException("payload_invalid");
     }
 
-    private sealed record EmptyPayload;
 }
 
 public sealed record LocalIpcRequest
@@ -175,6 +223,10 @@ public sealed record LocalIpcResponse
 }
 
 public sealed record OperationIdPayload(Guid OperationId);
+
+public sealed record SetupBeginPayload(Guid OperationId, Guid SiteId);
+
+public sealed record SetupVerifyPayload(Guid OperationId, Guid SiteId, Guid RouterId);
 
 public sealed record NetworkDiscoverPayload(Guid OperationId, IReadOnlyList<string> Cidrs);
 
