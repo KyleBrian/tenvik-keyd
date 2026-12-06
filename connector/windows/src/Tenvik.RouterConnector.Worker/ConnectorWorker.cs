@@ -10,7 +10,7 @@ namespace Tenvik.RouterConnector.Worker;
 
 /// <summary>
 /// Maintains cloud presence, polls one fenced operation at a time and executes
-/// only the two fixed read-only RouterOS handlers.
+/// only the fixed read-only RouterOS handler allowlist.
 /// </summary>
 public sealed class ConnectorWorker(
     ILogger<ConnectorWorker> logger,
