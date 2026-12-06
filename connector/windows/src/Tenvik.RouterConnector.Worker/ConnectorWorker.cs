@@ -257,6 +257,23 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.queue.simple.cleanup-orphans")
+            {
+                var input = operation.Input.Deserialize<QueueCleanupInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty || input.ActiveUsernames is null)
+                    return Failure("unsupported_operation");
+
+                var cleanup = await routerClient.CleanupOrphanFairUseQueuesAsync(
+                    router, input.TenantId, input.ActiveUsernames, stoppingToken);
+                return Success(new
+                {
+                    kind = "simple_queue_cleanup",
+                    removed = cleanup.Removed,
+                    remainingOrphans = cleanup.RemainingOrphans
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
@@ -286,6 +303,10 @@ public sealed class ConnectorWorker(
             return Failure("internal_error");
         }
     }
+
+    private sealed record QueueCleanupInput(
+        Guid TenantId,
+        IReadOnlyList<string> ActiveUsernames);
 
     private sealed record QueueReconcileInput(
         Guid TenantId,
