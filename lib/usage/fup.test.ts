@@ -129,6 +129,15 @@ test("a disconnected subscriber is not held by stale-session enforcement", () =>
 });
 
 
+test("incomplete periods preserve the last verified state even without a live session", () => {
+  assert.equal(shouldPauseFairUseEnforcement({
+    hasLiveSession: false,
+    measured: false,
+    measurementFresh: true,
+    measurementComplete: false,
+  }), true);
+});
+
 test("live usage measurement requires a recent sample and healthy router polling", () => {
   const now = new Date("2026-12-03T10:00:00.000Z");
   const recent = new Date("2026-12-03T09:50:00.000Z");
