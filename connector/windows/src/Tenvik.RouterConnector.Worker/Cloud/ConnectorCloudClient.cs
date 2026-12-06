@@ -96,7 +96,7 @@ public sealed class ConnectorCloudClient(HttpClient httpClient) : IConnectorClou
                 return new ConnectorPollResult(HeartbeatResult.PermanentFailure, null, 5);
 
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (Encoding.UTF8.GetByteCount(body) > 16 * 1024)
+            if (Encoding.UTF8.GetByteCount(body) > 128 * 1024)
                 return new ConnectorPollResult(HeartbeatResult.PermanentFailure, null, 5);
 
             using var document = JsonDocument.Parse(body);
