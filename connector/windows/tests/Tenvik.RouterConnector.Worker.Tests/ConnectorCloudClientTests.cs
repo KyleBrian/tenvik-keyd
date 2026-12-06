@@ -72,8 +72,8 @@ public sealed class ConnectorCloudClientTests
                     fencingGeneration = 1,
                     routerId,
                     operation = "router.system.identity.read",
-                    issuedAt = "2026-12-05T10:00:00.000Z",
-                    expiresAt = "2026-12-05T10:00:20.000Z"
+                    issuedAt = DateTimeOffset.UtcNow.AddSeconds(-1),
+                    expiresAt = DateTimeOffset.UtcNow.AddSeconds(20)
                 },
                 serverTime = "2026-12-05T10:00:00.000Z",
                 pollAfterSeconds = 1
