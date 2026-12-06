@@ -344,11 +344,21 @@ export default async function UsagePage({
                   <span title={row.reason}>
                     <FupStateBadge state={row.state} />
                   </span>
-                  {!row.measurementFresh && (
+                  {row.enforcementPaused ? (
                     <div className="mt-0.5 text-[10px] text-amber-500">
-                      Polling stale · enforcement paused
+                      Enforcement paused · {row.measurementIssue === "no_live_sample"
+                        ? "no live counter sample"
+                        : row.measurementIssue === "sample_stale"
+                          ? "counter sample is stale"
+                          : row.measurementIssue === "router_poll_unhealthy"
+                            ? "router poll failed or is stale"
+                            : "current-period counters pending"}
                     </div>
-                  )}
+                  ) : row.measurementIssue === "source_unresolved" || row.measurementIssue === "source_unavailable" ? (
+                    <div className="mt-0.5 text-[10px] text-amber-500">
+                      Accounting source {row.measurementIssue === "source_unresolved" ? "unresolved" : "unavailable"}
+                    </div>
+                  ) : null}
                   <div className="mt-0.5 text-[11px] text-zinc-500">
                     {decisionDetail(row)}
                   </div>
