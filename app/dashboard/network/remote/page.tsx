@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { listNasDevices } from "@/lib/data";
 import { can } from "@/lib/routes";
 import { PageHeader } from "@/components/ui";
+import { withTenant } from "@/lib/db";
 import { RemoteRouterChecks } from "@/components/remote-router-checks";
 import { NetworkConnectors } from "@/components/network-connectors";
 
@@ -9,7 +10,14 @@ export const dynamic = "force-dynamic";
 
 export default async function RemoteNetworkPage() {
   const session = await requireStaff("/dashboard/network/remote");
-  const devices = await listNasDevices(session);
+  const [devices, sites] = await Promise.all([
+    listNasDevices(session),
+    withTenant(session.tenantId, (tx) => tx.site.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    })),
+  ]);
 
   return (
     <>
@@ -18,6 +26,7 @@ export default async function RemoteNetworkPage() {
         description="Read-only checks executed by the local Windows connector, with results returned to your cloud dashboard."
       />
       <NetworkConnectors
+        sites={sites}
         routers={devices.map((device) => ({
           id: device.id,
           name: device.name,
