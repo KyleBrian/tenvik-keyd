@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using Tenvik.RouterConnector.Worker.Configuration;
 
 namespace Tenvik.RouterConnector.Worker.RouterOs;
@@ -46,7 +47,7 @@ public interface IRouterOsReadClient
         IReadOnlyList<RouterOsSimpleQueueDesired> desired,
         CancellationToken cancellationToken);
     Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
-        RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
+        RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,
         CancellationToken cancellationToken);
 }
 
@@ -228,23 +229,23 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
     public async Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
         RouterCredential router,
         Guid tenantId,
-        IReadOnlyList<string> activeUsernames,
+        IReadOnlyList<string> activeOwnerHashes,
         CancellationToken cancellationToken)
     {
-        if (tenantId == Guid.Empty || activeUsernames.Count > 500 ||
-            activeUsernames.Any(username => string.IsNullOrWhiteSpace(username) || username.Length > 128) ||
-            activeUsernames.Distinct(StringComparer.Ordinal).Count() != activeUsernames.Count)
+        if (tenantId == Guid.Empty || activeOwnerHashes.Count > 6000 ||
+            activeOwnerHashes.Any(hash => !Regex.IsMatch(hash, @"^[A-Za-z0-9_-]{16}$", RegexOptions.CultureInvariant)) ||
+            activeOwnerHashes.Distinct(StringComparer.Ordinal).Count() != activeOwnerHashes.Count)
             throw new InvalidDataException("Fair-use orphan cleanup owner set is invalid.");
 
         string ownershipPrefix = $"tenvik:fup:{tenantId:D}:";
-        var active = activeUsernames.ToHashSet(StringComparer.Ordinal);
+        var active = activeOwnerHashes.ToHashSet(StringComparer.Ordinal);
         var before = await ReadSimpleQueuesAsync(router, cancellationToken);
         int removed = 0;
         foreach (var queue in before)
         {
             if (!queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal))
                 continue;
-            if (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || active.Contains(owner))
+            if (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || active.Contains(HashFairUseOwner(owner)))
                 continue;
 
             await ExecuteWordsAsync(router, [
@@ -257,8 +258,17 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         var after = await ReadSimpleQueuesAsync(router, cancellationToken);
         int remainingOrphans = after.Count(queue =>
             queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) &&
-            (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || !active.Contains(owner)));
+            (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || !active.Contains(HashFairUseOwner(owner))));
         return new RouterOsQueueCleanupResult(removed, remainingOrphans);
+    }
+
+    private static string HashFairUseOwner(string username)
+    {
+        var digest = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(username)))
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+        return digest[..16];
     }
 
     private static bool TryGetFairUseOwner(
