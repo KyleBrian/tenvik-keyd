@@ -137,6 +137,54 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_tenant_scoped_orphan_cleanup_with_active_owner_set()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            activeUsernames = new[] { "subscriber-1", "subscriber-2" }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.queue.simple.cleanup-orphans",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.CleanupCalls);
+        Assert.Equal(new[] { "subscriber-1", "subscriber-2" }, routerClient.CleanupActiveUsernames);
+        Assert.Equal("router.queue.simple.cleanup-orphans", cloud.SubmittedOperation);
+    }
+
+    [Fact]
     public void Settings_reject_unsupported_versions_unsafe_limits_and_non_https_cloud_urls()
     {
         Assert.Throws<InvalidDataException>(() => new ConnectorSettings { SchemaVersion = 2 }.Validate());
@@ -182,6 +230,8 @@ public sealed class ConnectorWorkerTests
     {
         public int PppCalls { get; private set; }
         public int QueueCalls { get; private set; }
+        public int CleanupCalls { get; private set; }
+        public IReadOnlyList<string> CleanupActiveUsernames { get; private set; } = [];
         public string? QueueUsername { get; private set; }
         public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
 
@@ -207,8 +257,12 @@ public sealed class ConnectorWorkerTests
             ReconcileQueuesAsync(tenantId, username, desired);
         public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
             RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
+            CancellationToken cancellationToken)
+        {
+            CleanupCalls++;
+            CleanupActiveUsernames = activeUsernames;
+            return Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
+        }
 
         private Task<RouterOsQueueReconcileResult> ReconcileQueuesAsync(
             Guid tenantId, string username, IReadOnlyList<RouterOsSimpleQueueDesired> desired)
