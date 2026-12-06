@@ -1247,7 +1247,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
 
   const summary =
     `fup_enforce: ${throttled} RADIUS sessions throttled, ${restored} restored, ${alreadyThrottled} already at the throttled rate, ` +
-    `${noLiveSession} with no live session, ${failed} failed; ${localResult.detail}`;
+    `${noLiveSession} with no live session, ${failed} failed, ${orphanCleanupPending} connector orphan-cleanup operation(s) pending; ${localResult.detail}`;
 
   if (problems.length > 0) {
     const detail = `${summary} ${problems.slice(0, 5).join("; ")}`;
@@ -2223,7 +2223,7 @@ async function reconcileConnectorFairUseOrphans(params: {
   bindings: ConnectorFairUseBinding[];
   activeUsernames: string[];
   now: Date;
-}): Promise<{ failed: string[] }> {
+}): Promise<{ failed: string[]; pending: number }> {
   const failed: string[] = [];
   const activeUsernames = [...new Set(params.activeUsernames)].sort((a, b) => a.localeCompare(b));
   if (activeUsernames.length > 500) {
