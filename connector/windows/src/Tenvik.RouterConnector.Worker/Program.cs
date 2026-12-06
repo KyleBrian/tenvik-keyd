@@ -96,6 +96,7 @@ builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15
 builder.Services.AddSingleton<IConnectorCloudClient, ConnectorCloudClient>();
 builder.Services.AddSingleton<IRouterOsReadClient, RouterOsReadClient>();
 builder.Services.AddHostedService<ConnectorWorker>();
+builder.Services.AddHostedService<SiteDiscoveryWorker>();
 await builder.Build().RunAsync();
 
 static void EnsureWindows()
