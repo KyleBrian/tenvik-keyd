@@ -6,11 +6,24 @@ namespace Tenvik.RouterConnector.Worker.RouterOs;
 
 public sealed class RouterOsAuthenticationException(string message) : Exception(message) { }
 
+public sealed record RouterOsActiveSession(
+    string SessionKey,
+    string Username,
+    string Uptime,
+    string BytesIn,
+    string BytesOut,
+    string? MacAddress,
+    string? IpAddress);
+
 public interface IRouterOsReadClient
 {
     Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
         RouterCredential router, CancellationToken cancellationToken);
     Task<string> ReadSystemIdentityAsync(
+        RouterCredential router, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
+        RouterCredential router, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
         RouterCredential router, CancellationToken cancellationToken);
 }
 
@@ -41,8 +54,87 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         return name;
     }
 
+    public async Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
+        RouterCredential router, CancellationToken cancellationToken)
+    {
+        var rows = await ExecuteAsync(
+            router,
+            "/ppp/active/print",
+            cancellationToken,
+            maxRows: 100,
+            propertyList: "=.proplist=.id,name,uptime,bytes,caller-id,address");
+
+        return rows.Select(row =>
+        {
+            var (bytesIn, bytesOut) = ParseBytePair(Required(row, "bytes"));
+            return new RouterOsActiveSession(
+                Required(row, ".id"),
+                Required(row, "name"),
+                Required(row, "uptime"),
+                bytesIn,
+                bytesOut,
+                Optional(row, "caller-id"),
+                Optional(row, "address"));
+        }).ToArray();
+    }
+
+    public async Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
+        RouterCredential router, CancellationToken cancellationToken)
+    {
+        var rows = await ExecuteAsync(
+            router,
+            "/ip/hotspot/active/print",
+            cancellationToken,
+            maxRows: 100,
+            propertyList: "=.proplist=.id,user,uptime,bytes-in,bytes-out,mac-address,address");
+
+        return rows.Select(row => new RouterOsActiveSession(
+            Required(row, ".id"),
+            Required(row, "user"),
+            Required(row, "uptime"),
+            ParseCounter(Required(row, "bytes-in")),
+            ParseCounter(Required(row, "bytes-out")),
+            Optional(row, "mac-address"),
+            Optional(row, "address"))).ToArray();
+    }
+
+    private static string Required(
+        IReadOnlyDictionary<string, string> row, string key)
+    {
+        if (!row.TryGetValue(key, out var value) ||
+            string.IsNullOrWhiteSpace(value) || value.Length > 128)
+            throw new InvalidDataException($"RouterOS active-session response is missing a valid {key} value.");
+        return value;
+    }
+
+    private static string? Optional(IReadOnlyDictionary<string, string> row, string key)
+    {
+        if (!row.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+            return null;
+        return value.Length <= 128 ? value : throw new InvalidDataException($"RouterOS {key} value exceeded its size limit.");
+    }
+
+    private static string ParseCounter(string value)
+    {
+        if (value.Length > 32 || !value.All(char.IsAsciiDigit))
+            throw new InvalidDataException("RouterOS returned an invalid active-session byte counter.");
+        return value;
+    }
+
+    private static (string BytesIn, string BytesOut) ParseBytePair(string value)
+    {
+        var parts = value.Split('/');
+        if (parts.Length != 2)
+            throw new InvalidDataException("RouterOS PPP active session is missing its bytes-in/bytes-out pair.");
+        return (ParseCounter(parts[0]), ParseCounter(parts[1]));
+    }
+
     private static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ExecuteAsync(
-        RouterCredential router, string command, CancellationToken cancellationToken)
+        RouterCredential router,
+        string command,
+        CancellationToken cancellationToken,
+        int maxRows = 32,
+        string? propertyList = null)
     {
         router.Validate();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -58,8 +150,10 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         if (login.Trap is not null || !login.Done)
             throw new RouterOsAuthenticationException("RouterOS rejected the local connector credentials.");
 
-        await WriteSentenceAsync(stream, [command], timeout.Token);
-        var reply = await ReadReplyAsync(stream, timeout.Token);
+        await WriteSentenceAsync(stream,
+            propertyList is null ? [command] : [command, propertyList],
+            timeout.Token);
+        var reply = await ReadReplyAsync(stream, timeout.Token, maxRows);
         if (reply.Trap is not null)
             throw new InvalidOperationException("RouterOS rejected the fixed read-only request.");
 
@@ -71,7 +165,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         bool Done,
         string? Trap);
 
-    private static async Task<Reply> ReadReplyAsync(Stream stream, CancellationToken cancellationToken)
+    private static async Task<Reply> ReadReplyAsync(
+        Stream stream, CancellationToken cancellationToken, int maxRows)
     {
         var rows = new List<IReadOnlyDictionary<string, string>>();
         while (true)
@@ -90,8 +185,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
                         row[word[1..split]] = word[(split + 1)..];
                     }
                     rows.Add(row);
-                    if (rows.Count > 32)
-                        throw new InvalidDataException("RouterOS returned too many rows for a system read.");
+                    if (rows.Count > maxRows)
+                        throw new InvalidDataException("RouterOS response exceeded the bounded row limit.");
                     break;
                 case "!done":
                     return new Reply(rows, true, null);
