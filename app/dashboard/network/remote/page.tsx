@@ -29,6 +29,7 @@ export default async function RemoteNetworkPage() {
         sites={sites}
         routers={devices.map((device) => ({
           id: device.id,
+          siteId: device.siteId,
           name: device.name,
           nasName: device.nasName,
         }))}
