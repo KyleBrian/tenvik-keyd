@@ -264,7 +264,7 @@ export function DeviceDiscovery() {
         body: JSON.stringify({
           scope,
           ...(scope === "seed" ? { seedDeviceId } : {}),
-          ...(scope === "site" ? { siteId } : {}),
+          ...(scope === "site" || scope === "subnet" ? { siteId } : {}),
           ...(scope === "subnet" ? { range } : {}),
         }),
       });
@@ -275,10 +275,60 @@ export function DeviceDiscovery() {
         collectors?: CollectorReport[];
         error?: string;
         detail?: string;
+        jobId?: string;
+        status?: string;
+        message?: string;
       };
 
-      if (!response.ok && !payload.collectors) {
+      if (!response.ok && response.status !== 202 && !payload.collectors) {
         setError(payload.error ?? payload.detail ?? "The discovery did not run.");
+        return;
+      }
+
+      if (response.status === 202 && payload.jobId) {
+        setReport({
+          found: 0,
+          newDevices: 0,
+          collectors: [],
+          error: payload.message ?? "Discovery queued. Waiting for the site collector…",
+        });
+
+        // The collector runs independently of the request. Poll the
+        // persisted job record rather than pretending the queued scan is
+        // already complete.
+        let completed = false;
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          const statusResponse = await fetch("/api/network/discovery", {
+            cache: "no-store",
+          });
+          if (!statusResponse.ok) continue;
+          const statusPayload = (await statusResponse.json()) as DiscoveryPayload;
+          setData(statusPayload);
+          const job = statusPayload.jobs.find((item) => item.id === payload.jobId);
+          if (!job) continue;
+          if (["completed", "partial", "failed"].includes(job.status)) {
+            const diagnostics = job.diagnostics as {
+              collectors?: CollectorReport[];
+            } | null;
+            setReport({
+              found: job.found,
+              newDevices: job.newDevices,
+              collectors: diagnostics?.collectors ?? [],
+              error: job.error ?? null,
+            });
+            completed = true;
+            break;
+          }
+        }
+        if (!completed) {
+          setReport({
+            found: 0,
+            newDevices: 0,
+            collectors: [],
+            error: "The scan is still queued or running. Check the latest discovery job for its status.",
+          });
+        }
         return;
       }
 
@@ -398,10 +448,10 @@ export function DeviceDiscovery() {
             </div>
           )}
 
-          {scope === "site" && sites.length > 0 && (
+          {(scope === "site" || scope === "subnet") && sites.length > 0 && (
             <div className="min-w-[200px] flex-1">
               <Select
-                label="Site"
+                label={scope === "subnet" ? "Site where this network is located" : "Site"}
                 name="siteId"
                 value={siteId}
                 onChange={(event) => setSiteId(event.target.value)}
