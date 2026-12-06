@@ -10,7 +10,7 @@ namespace Tenvik.RouterConnector.Worker;
 
 /// <summary>
 /// Maintains cloud presence, polls one fenced operation at a time and executes
-/// only the two fixed read-only RouterOS handlers.
+/// only the fixed read-only RouterOS handler allowlist.
 /// </summary>
 public sealed class ConnectorWorker(
     ILogger<ConnectorWorker> logger,
@@ -18,7 +18,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.0.0";
+    private const string ConnectorVersion = "1.1.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -189,11 +189,53 @@ public sealed class ConnectorWorker(
                 return Success(new { kind = "system_resource", attributes });
             }
 
+            if (operation.Operation == "router.pppoe.active.read")
+            {
+                var sessions = await routerClient.ReadActivePppSessionsAsync(router, stoppingToken);
+                return Success(new
+                {
+                    kind = "pppoe_sessions",
+                    sessions = sessions.Select(session => new
+                    {
+                        sessionKey = session.SessionKey,
+                        username = session.Username,
+                        uptime = session.Uptime,
+                        bytesIn = session.BytesIn,
+                        bytesOut = session.BytesOut,
+                        macAddress = session.MacAddress,
+                        ipAddress = session.IpAddress
+                    })
+                });
+            }
+
+            if (operation.Operation == "router.hotspot.active.read")
+            {
+                var sessions = await routerClient.ReadActiveHotspotSessionsAsync(router, stoppingToken);
+                return Success(new
+                {
+                    kind = "hotspot_sessions",
+                    sessions = sessions.Select(session => new
+                    {
+                        sessionKey = session.SessionKey,
+                        username = session.Username,
+                        uptime = session.Uptime,
+                        bytesIn = session.BytesIn,
+                        bytesOut = session.BytesOut,
+                        macAddress = session.MacAddress,
+                        ipAddress = session.IpAddress
+                    })
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
         {
             return Failure("authentication_failed");
+        }
+        catch (RouterOsResponseLimitException)
+        {
+            return Failure("response_limit_exceeded");
         }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {

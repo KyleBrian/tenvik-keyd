@@ -36,6 +36,8 @@ export interface NormalisedSession {
   bytesOut: bigint;
   seconds: bigint;
   startedAt: Date;
+  /** Timestamp of this access-type snapshot when sources were polled separately. */
+  sampledAt?: Date;
 }
 
 /**
@@ -251,6 +253,7 @@ export async function recordSessions(
     );
 
     for (const session of sessions) {
+      const sessionSampledAt = session.sampledAt ?? sampledAt;
       const subscriberId = session.username
         ? (options.subscriberIds?.get(session.username.toLowerCase()) ?? null)
         : null;
@@ -322,7 +325,7 @@ export async function recordSessions(
               nasAddress: null,
               sessionKey: session.sessionKey,
               sessionStartedAt: existing.startedAt,
-              sampledAt,
+              sampledAt: sessionSampledAt,
               inputOctets: session.bytesIn,
               outputOctets: session.bytesOut,
               sessionSeconds: session.seconds,
@@ -342,7 +345,7 @@ export async function recordSessions(
         // same session and are marked estimated by the delta calculator.
         await tx.networkSessionLog.update({
           where: { id: existing.id },
-          data: { endedAt: sampledAt },
+          data: { endedAt: sessionSampledAt },
         });
         const previousSourceKey = [
           options.nasDeviceId,
@@ -363,7 +366,7 @@ export async function recordSessions(
         if (lastSample) {
           await tx.usageCounterSample.update({
             where: { id: lastSample.id },
-            data: { sessionEndedAt: sampledAt, isIncomplete: true },
+            data: { sessionEndedAt: sessionSampledAt, isIncomplete: true },
           });
         }
       }
@@ -415,7 +418,7 @@ export async function recordSessions(
             nasAddress: null,
             sessionKey: session.sessionKey,
             sessionStartedAt: created.startedAt,
-            sampledAt,
+            sampledAt: sessionSampledAt,
             inputOctets: session.bytesIn,
             outputOctets: session.bytesOut,
             sessionSeconds: session.seconds,
@@ -494,23 +497,26 @@ export async function recordSessions(
  * PPPoE and hotspot are read from two different endpoints and recorded with
  * their own access type, so a later report can separate them.
  */
-export async function collectRouterSessions(params: {
+/**
+ * Record a complete pair of RouterOS active-session snapshots. The two
+ * access types may have been sampled by separate connector operations, so
+ * each observation keeps its own timestamp while stale-session closure uses
+ * the later snapshot time.
+ */
+export async function recordRouterSessionSnapshots(params: {
   tenantId: string;
-  client: RouterOsClient;
   nasDeviceId: string;
+  pppoeRows: RouterOsReply[];
+  hotspotRows: RouterOsReply[];
+  pppoeSampledAt: Date;
+  hotspotSampledAt: Date;
 }): Promise<{ inserted: number; updated: number; pppoe: number; hotspot: number }> {
-  // Both lists must be read successfully before stale sessions are closed.
-  // If either RouterOS command fails, recordSessions is not called and the
-  // previous snapshot remains intact.
-  const [pppRows, hotspotRows] = await Promise.all([
-    params.client.activePppSessions(),
-    params.client.activeHotspotUsers(),
-  ]);
-
-  const sessions = [
-    ...normaliseRouterOsSessions(pppRows, "pppoe"),
-    ...normaliseRouterOsSessions(hotspotRows, "hotspot"),
-  ];
+  const pppoe = normaliseRouterOsSessions(params.pppoeRows, "pppoe", {
+    now: params.pppoeSampledAt,
+  }).map((session) => ({ ...session, sampledAt: params.pppoeSampledAt }));
+  const hotspot = normaliseRouterOsSessions(params.hotspotRows, "hotspot", {
+    now: params.hotspotSampledAt,
+  }).map((session) => ({ ...session, sampledAt: params.hotspotSampledAt }));
 
   const [subscriptions, tenant] = await Promise.all([
     withTenant(params.tenantId, (tx) =>
@@ -518,9 +524,6 @@ export async function collectRouterSessions(params: {
         select: { id: true, radiusUsername: true },
       }),
     ),
-    // Session collection needs only to know whether the tenant owns a
-    // private RADIUS database. Do not decrypt/connect to RADIUS here: a
-    // RouterOS-local usage poll must remain independent of that service.
     withTenant(params.tenantId, (tx) =>
       tx.tenant.findUnique({
         where: { id: params.tenantId },
@@ -533,17 +536,50 @@ export async function collectRouterSessions(params: {
     subscriptions,
     isSharedRadiusDatabase(tenant?.radiusDatabaseUrl ?? null),
   );
-
-  const result = await recordSessions(params.tenantId, sessions, {
-    nasDeviceId: params.nasDeviceId,
-    subscriberIds,
-  });
+  const sampledAt = params.pppoeSampledAt > params.hotspotSampledAt
+    ? params.pppoeSampledAt
+    : params.hotspotSampledAt;
+  const result = await recordSessions(
+    params.tenantId,
+    [...pppoe, ...hotspot],
+    { nasDeviceId: params.nasDeviceId, subscriberIds, sampledAt },
+  );
 
   return {
     ...result,
-    pppoe: pppRows.length,
-    hotspot: hotspotRows.length,
+    pppoe: params.pppoeRows.length,
+    hotspot: params.hotspotRows.length,
   };
+}
+
+/**
+ * Read live sessions off a MikroTik and record them.
+ *
+ * PPPoE and hotspot are read from two different endpoints and recorded with
+ * their own access type, so a later report can separate them.
+ */
+export async function collectRouterSessions(params: {
+  tenantId: string;
+  client: RouterOsClient;
+  nasDeviceId: string;
+}): Promise<{ inserted: number; updated: number; pppoe: number; hotspot: number }> {
+  // Both lists must be read successfully before stale sessions are closed.
+  // If either RouterOS command fails, recordSessions is not called and the
+  // previous snapshot remains intact.
+  const [pppRows, hotspotRows] = await Promise.all([
+    params.client.activePppSessions(),
+    params.client.activeHotspotUsers(),
+  ]);
+  const sampledAt = new Date();
+
+  return recordRouterSessionSnapshots({
+    tenantId: params.tenantId,
+    nasDeviceId: params.nasDeviceId,
+    pppoeRows: pppRows,
+    hotspotRows: hotspotRows,
+    pppoeSampledAt: sampledAt,
+    hotspotSampledAt: sampledAt,
+  });
 }
 
 /**

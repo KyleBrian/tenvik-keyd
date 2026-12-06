@@ -33,10 +33,14 @@ No request body is required. The endpoint refreshes connector presence and atomi
 
 The claim uses `FOR UPDATE SKIP LOCKED`, increments the fencing generation, creates a short lease (maximum 30 seconds), and stores only the SHA-256 hash of the lease token. The raw lease token is returned once in the operation envelope.
 
-Only these operations are eligible:
+The protocol-v1 read-only operation allowlist is:
 
 - `router.system.resource.read`
 - `router.system.identity.read`
+- `router.pppoe.active.read`
+- `router.hotspot.active.read`
+
+The cloud poll endpoint now queues all four fixed read operations. The Windows runtime executes the active-session handlers locally and returns bounded snapshots. Usage-ingest integration remains a separate dependent change. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
 The input must be the empty JSON object. Hostnames, IP addresses, RouterOS credentials, RouterOS command paths and arbitrary command words are never returned to the connector.
 
@@ -49,7 +53,7 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 - Every new claim increments `fencingGeneration`; the result endpoint verifies operation, connector, lease ID, lease-token hash, generation and lease expiry before accepting a result.
 - A result is accepted only once while the matching lease is still active. The operation ID, connector ID, tenant, operation type, lease ID, lease-token hash, fencing generation, operation expiry and connector revocation state must all match.
 - The server strips the lease token before storing the result. Duplicate submissions and stale generations receive a conflict response.
-- Result payloads are limited to 32 KiB. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
+- Result payloads are limited to 128 KiB to accommodate bounded active-session snapshots. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
 
 ## Result submission
 
@@ -74,6 +78,18 @@ The Windows service now:
 Run the packaged worker executable as an elevated administrator with `--provision-router`. It interactively requests the NAS device UUID, private LAN address or `.local` hostname, RouterOS API port, username and hidden password. The operator must type `TRUSTED-LAN` to approve plaintext RouterOS API transport for that private network. The complete router allowlist is stored as one DPAPI LocalMachine-protected envelope under the protected ProgramData directory.
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
+
+## Usage snapshot reconciliation
+
+For routers with a management connector, the recurring `ingest_usage` worker queues one PPPoE and one hotspot active-session read every 15-minute bucket. It reconciles a pair only after both operations succeed and validates the lease-stripped stored results before converting them into the same normalized session/counter-sample pipeline used by direct RouterOS collection.
+
+Each access type retains its own connector completion timestamp. The router's usage-poll watermark advances only after the complete pair has been stored. Reprocessing an already applied pair is idempotent; a partial or failed pair never closes sessions or replaces the last complete snapshot. Offline/stale connectors set an explicit usage-poll error, which causes local fair-use enforcement to pause rather than treating missing data as zero.
+
+Connector-bound routers are excluded from cloud-side direct RouterOS sync sockets. Their reachability is reported as unknown until a recent remote session snapshot proves the local RouterOS API is reachable.
+
+## Fair-use write boundary
+
+Local-auth fair-use enforcement does not issue direct cloud-side RouterOS writes for a connector-bound router. Until the typed remote simple-queue write/read-back operations are delivered, the worker records an explicit degraded state and leaves existing router queues untouched. Unbound routers retain the existing direct RouterOS path. This prevents the cloud worker from attempting private-LAN access or claiming that a throttle was applied when it was not.
 
 ## Current safety boundary
 

@@ -34,7 +34,7 @@ The administrator enrollment command is explicit and one-time. It refuses to ove
 
 ## Cloud communication
 
-The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. It claims only the two protocol-v1 read operations: system resource and system identity. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
+The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. The Windows runtime has fixed handlers for system resource, system identity, active PPPoE sessions and active hotspot sessions. The cloud poll endpoint queues all four fixed read operations. Each PPPoE or hotspot snapshot is bounded to 100 rows. Larger responses fail closed with a typed error rather than returning a partial snapshot. The cloud returns these snapshots to authorized operators; usage-rollup ingestion is a separate follow-up. Session snapshots are bounded to 100 rows; larger responses fail closed rather than returning a partial snapshot. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
 
 ### RouterOS transport boundary
 

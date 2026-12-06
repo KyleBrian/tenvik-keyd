@@ -23,6 +23,7 @@
  */
 
 import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { withTenant, type TenantClient } from "@/lib/db";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
@@ -38,7 +39,9 @@ import { registerJobHandler } from "@/lib/worker/registry";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radius/username";
 import { resolveRouter } from "@/lib/network/router-target";
-import { RouterOsClient } from "@/lib/network/routeros";
+import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
+import { recordRouterSessionSnapshots } from "@/lib/network/session-log";
+import { ConnectorStoredSessionResultSchema } from "@/lib/network/connector/protocol";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import {
   hasFastTrackDegradation,
@@ -172,6 +175,23 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
     windows[0]!.periods[0]!.periodStart,
   );
 
+  let connectorSnapshots = {
+    queued: 0,
+    processed: 0,
+    offline: 0,
+    failed: 0,
+  };
+  if (routerOsRequired) {
+    try {
+      connectorSnapshots = await syncConnectorSessionSnapshots(ctx.tenantId, now);
+    } catch (error) {
+      return degrade(
+        ctx,
+        `ingest_usage: remote RouterOS session snapshots could not be reconciled: ${message(error)}`,
+      );
+    }
+  }
+
   let sourceRowsRead = 0;
   let radiusRowsWithoutInterim = 0;
   try {
@@ -238,8 +258,280 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
       `ingest_usage: ${sourceRowsRead} FreeRADIUS radacct rows sampled, ${samples.length} source-specific counter observations read, ${writes.length} rollups written ` +
       `(${bytes} bytes), ${plan.unmatchedRows} rows ignored (username not on this tenant), ` +
       `${plan.zeroUsageRows} rows ignored (no usage), ` +
-      `${radiusRowsWithoutInterim} active RADIUS rows without a reliable interim timestamp.`,
+      `${radiusRowsWithoutInterim} active RADIUS rows without a reliable interim timestamp; ` +
+      `${connectorSnapshots.processed} remote session snapshots reconciled, ${connectorSnapshots.queued} operations queued, ` +
+      `${connectorSnapshots.offline} offline connectors, ${connectorSnapshots.failed} failed snapshots.`,
   };
+}
+
+function supportsActiveSessionReads(version: string | null): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 1);
+}
+
+interface ConnectorSessionOperationRow {
+  id: string;
+  connectorId: string;
+  nasDeviceId: string;
+  operation: string;
+  status: string;
+  idempotencyKey: string;
+  result: unknown;
+  errorCode: string | null;
+  completedAt: Date | null;
+  createdAt: Date;
+}
+
+interface ConnectorSessionSnapshotGroup {
+  nasDeviceId: string;
+  bucket: string;
+  pppoe?: ConnectorSessionOperationRow;
+  hotspot?: ConnectorSessionOperationRow;
+}
+
+/**
+ * Reconcile completed local-connector session snapshots, then queue the next
+ * 15-minute pair for every recently online connector. Results are persisted
+ * idempotently using the connector's completion timestamps, so worker retries
+ * cannot invent a new session start or duplicate a counter observation.
+ */
+async function syncConnectorSessionSnapshots(
+  tenantId: string,
+  now: Date,
+): Promise<{ queued: number; processed: number; offline: number; failed: number }> {
+  const stats = { queued: 0, processed: 0, offline: 0, failed: 0 };
+  const historyFrom = new Date(now.getTime() - 2 * DAY_MS);
+  const rows = await withTenant(tenantId, (tx) =>
+    tx.networkConnectorOperation.findMany({
+      where: {
+        tenantId,
+        operation: { in: ["router.pppoe.active.read", "router.hotspot.active.read"] },
+        idempotencyKey: { startsWith: "usage-snapshot:" },
+        createdAt: { gte: historyFrom },
+      },
+      select: {
+        id: true,
+        connectorId: true,
+        nasDeviceId: true,
+        operation: true,
+        status: true,
+        idempotencyKey: true,
+        result: true,
+        errorCode: true,
+        completedAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
+
+  const groups = new Map<string, ConnectorSessionSnapshotGroup>();
+  for (const row of rows) {
+    const parts = row.idempotencyKey.split(":");
+    if (parts.length !== 4 || parts[0] !== "usage-snapshot") continue;
+    const [, routerId, bucket, accessType] = parts;
+    if (routerId !== row.nasDeviceId || !bucket || !["pppoe", "hotspot"].includes(accessType!)) continue;
+    const key = `${routerId}:${bucket}`;
+    const group = groups.get(key) ?? { nasDeviceId: routerId, bucket };
+    if (accessType === "pppoe") group.pppoe = row;
+    if (accessType === "hotspot") group.hotspot = row;
+    groups.set(key, group);
+  }
+
+  const devicePolls = groups.size > 0
+    ? await withTenant(tenantId, (tx) =>
+        tx.nasDevice.findMany({
+          where: { tenantId, id: { in: [...new Set([...groups.values()].map((group) => group.nasDeviceId))] } },
+          select: { id: true, usagePolledAt: true },
+        }),
+      )
+    : [];
+  const lastPollAt = new Map(devicePolls.map((device) => [device.id, device.usagePolledAt]));
+
+  for (const group of groups.values()) {
+    const pppoe = group.pppoe;
+    const hotspot = group.hotspot;
+    if (!pppoe || !hotspot) continue;
+    const lastApplied = lastPollAt.get(group.nasDeviceId);
+    const completedTimes = [pppoe.completedAt, hotspot.completedAt]
+      .filter((value): value is Date => value !== null);
+    const latestCompletedAt = completedTimes.sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    if (latestCompletedAt && lastApplied && latestCompletedAt <= lastApplied) continue;
+    if (pppoe.status === "succeeded" && hotspot.status === "succeeded") {
+      const pppoeResult = ConnectorStoredSessionResultSchema.safeParse(pppoe.result);
+      const hotspotResult = ConnectorStoredSessionResultSchema.safeParse(hotspot.result);
+      if (
+        pppoe.connectorId !== hotspot.connectorId ||
+        !pppoeResult.success ||
+        !hotspotResult.success ||
+        pppoe.operation !== "router.pppoe.active.read" ||
+        hotspot.operation !== "router.hotspot.active.read" ||
+        pppoeResult.data.operation !== "router.pppoe.active.read" ||
+        hotspotResult.data.operation !== "router.hotspot.active.read" ||
+        pppoeResult.data.operationId !== pppoe.id ||
+        hotspotResult.data.operationId !== hotspot.id ||
+        pppoeResult.data.data.kind !== "pppoe_sessions" ||
+        hotspotResult.data.data.kind !== "hotspot_sessions"
+      ) {
+        stats.failed++;
+        await withTenant(tenantId, (tx) =>
+          tx.nasDevice.updateMany({
+            where: { tenantId, id: group.nasDeviceId },
+            data: { usagePollError: "The remote connector returned an invalid session snapshot; no partial snapshot was applied." },
+          }),
+        );
+        continue;
+      }
+
+      const pppoeSampledAt = new Date(pppoeResult.data.completedAt);
+      const hotspotSampledAt = new Date(hotspotResult.data.completedAt);
+      const snapshotAt = pppoeSampledAt > hotspotSampledAt
+        ? pppoeSampledAt
+        : hotspotSampledAt;
+      if (lastApplied && snapshotAt <= lastApplied) continue;
+      const pppoeRows: RouterOsReply[] = pppoeResult.data.data.sessions.map((session) => ({
+        ".id": session.sessionKey,
+        name: session.username,
+        uptime: session.uptime,
+        bytes: `${session.bytesIn}/${session.bytesOut}`,
+        "caller-id": session.macAddress ?? undefined,
+        address: session.ipAddress ?? undefined,
+      }));
+      const hotspotRows: RouterOsReply[] = hotspotResult.data.data.sessions.map((session) => ({
+        ".id": session.sessionKey,
+        user: session.username,
+        uptime: session.uptime,
+        "bytes-in": session.bytesIn,
+        "bytes-out": session.bytesOut,
+        "mac-address": session.macAddress ?? undefined,
+        address: session.ipAddress ?? undefined,
+      }));
+
+      try {
+        await recordRouterSessionSnapshots({
+          tenantId,
+          nasDeviceId: group.nasDeviceId,
+          pppoeRows,
+          hotspotRows,
+          pppoeSampledAt,
+          hotspotSampledAt,
+        });
+        const sampledAt = pppoeSampledAt > hotspotSampledAt
+          ? pppoeSampledAt
+          : hotspotSampledAt;
+        await withTenant(tenantId, (tx) =>
+          tx.nasDevice.updateMany({
+            where: { tenantId, id: group.nasDeviceId },
+            data: { usagePolledAt: sampledAt, usagePollError: null },
+          }),
+        );
+        stats.processed++;
+        lastPollAt.set(group.nasDeviceId, snapshotAt);
+      } catch (error) {
+        stats.failed++;
+        await withTenant(tenantId, (tx) =>
+          tx.nasDevice.updateMany({
+            where: { tenantId, id: group.nasDeviceId },
+            data: { usagePollError: `Remote session snapshot could not be stored: ${message(error)}`.slice(0, 1000) },
+          }),
+        );
+      }
+    } else if (
+      ["failed", "cancelled"].includes(pppoe.status) ||
+      ["failed", "cancelled"].includes(hotspot.status)
+    ) {
+      stats.failed++;
+      const failure = pppoe.errorCode ?? hotspot.errorCode ?? "remote_session_snapshot_failed";
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.updateMany({
+          where: { tenantId, id: group.nasDeviceId },
+          data: { usagePollError: `Remote session snapshot failed: ${failure}` },
+        }),
+      );
+    }
+  }
+
+  const bucket = Math.floor(now.getTime() / (15 * 60 * 1000)).toString();
+  const bindings = await withTenant(tenantId, (tx) =>
+    tx.routerConnectorBinding.findMany({
+      where: { tenantId },
+      select: {
+        connectorId: true,
+        nasDeviceId: true,
+        connector: {
+          select: {
+            status: true,
+            version: true,
+            lastSeenAt: true,
+            tokenExpiresAt: true,
+            revokedAt: true,
+          },
+        },
+      },
+    }),
+  );
+
+  const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = [];
+  for (const binding of bindings) {
+    const connector = binding.connector;
+    const heartbeatFresh =
+      connector.status === "online" &&
+      connector.revokedAt === null &&
+      connector.tokenExpiresAt > now &&
+      connector.lastSeenAt !== null &&
+      now.getTime() - connector.lastSeenAt.getTime() <= 120_000;
+    if (!heartbeatFresh) {
+      stats.offline++;
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.updateMany({
+          where: { tenantId, id: binding.nasDeviceId },
+          data: { usagePollError: "Management connector is offline or stale; no remote session snapshot was requested." },
+        }),
+      );
+      continue;
+    }
+    if (!supportsActiveSessionReads(connector.version)) {
+      stats.failed++;
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.updateMany({
+          where: { tenantId, id: binding.nasDeviceId },
+          data: { usagePollError: "Connector update required: active session snapshots require version 1.1.0 or later." },
+        }),
+      );
+      continue;
+    }
+
+    for (const accessType of ["pppoe", "hotspot"] as const) {
+      operations.push({
+        tenantId,
+        connectorId: binding.connectorId,
+        nasDeviceId: binding.nasDeviceId,
+        operation: accessType === "pppoe"
+          ? "router.pppoe.active.read"
+          : "router.hotspot.active.read",
+        input: {},
+        status: "pending",
+        idempotencyKey: `usage-snapshot:${binding.nasDeviceId}:${bucket}:${accessType}`,
+        maxAttempts: 3,
+        expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+      });
+    }
+  }
+
+  if (operations.length > 0) {
+    const created = await withTenant(tenantId, (tx) =>
+      tx.networkConnectorOperation.createMany({
+        data: operations,
+        skipDuplicates: true,
+      }),
+    );
+    stats.queued = created.count;
+  }
+
+  return stats;
 }
 
 /**
@@ -981,11 +1273,27 @@ async function enforceLocalAuthFairUse(
   state: FupSubscription[],
   preserveQueueOwners: ReadonlySet<string> = new Set(),
 ): Promise<JobResult> {
-  const routerIds = await withTenant(ctx.tenantId, async (tx) =>
-    tx.nasDevice.findMany({
-      where: { isActive: true },
-      select: { id: true },
-    }),
+  const [allRouterIds, connectorBindings] = await Promise.all([
+    withTenant(ctx.tenantId, (tx) =>
+      tx.nasDevice.findMany({
+        where: { isActive: true },
+        select: { id: true },
+      }),
+    ),
+    withTenant(ctx.tenantId, (tx) =>
+      tx.routerConnectorBinding.findMany({
+        where: { tenantId: ctx.tenantId },
+        select: { nasDeviceId: true },
+      }),
+    ),
+  ]);
+  const connectorManagedRouterIds = new Set(
+    connectorBindings.map((binding) => binding.nasDeviceId),
+  );
+  // Until typed remote queue-write operations are delivered, never open a
+  // cloud-side RouterOS socket to a connector-managed private-LAN router.
+  const routerIds = allRouterIds.filter(
+    (router) => !connectorManagedRouterIds.has(router.id),
   );
 
   let throttled = 0;
@@ -1028,7 +1336,7 @@ async function enforceLocalAuthFairUse(
       fairUseAction: subscription.plan.fairUseAction,
     });
     const exceeded = decision.action === "throttle";
-    const liveSessions = exceeded
+    const liveSessions = exceeded || connectorManagedRouterIds.size > 0
       ? await withTenant(ctx.tenantId, (tx) =>
           tx.networkSessionLog.findMany({
             where: {
@@ -1043,6 +1351,26 @@ async function enforceLocalAuthFairUse(
       : [];
 
     if (exceeded && liveSessions.length === 0) noLiveSession++;
+
+    const liveConnectorSession = liveSessions.find(
+      (session) => session.nasDeviceId && connectorManagedRouterIds.has(session.nasDeviceId),
+    );
+    const assignedConnectorRouter = subscription.nasDeviceId !== null &&
+      connectorManagedRouterIds.has(subscription.nasDeviceId);
+    if (assignedConnectorRouter || liveConnectorSession) {
+      const previous = await readAppliedAttributes(ctx.tenantId, subscription.id);
+      const hasLocalQueue = Boolean(
+        previous?.attributes.some((attribute) => attribute.attribute === "Tenvik-Local-Queue"),
+      );
+      if (exceeded || hasLocalQueue) {
+        const reason =
+          "This subscriber is attached to a connector-managed router, but remote fair-use queue writes are not enabled yet. No RouterOS queue was changed; enforcement remains degraded until the remote write workflow is available.";
+        problems.push(`${subscription.radiusUsername}: ${reason}`);
+        failed++;
+        await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, reason);
+      }
+      continue;
+    }
 
     const { byRouter: liveByRouter, invalidCount } =
       collectLocalFupTargets(liveSessions);
@@ -1338,6 +1666,7 @@ async function enforceLocalAuthFairUse(
 /** The subscriptions to check, with their plan and their current usage. */
 interface FupSubscription {
   id: string;
+  nasDeviceId: string | null;
   radiusUsername: string;
   accessType: string;
   accountingSource: "radius" | "routeros";
@@ -1508,6 +1837,7 @@ async function loadFupState(
 
       return {
         id: subscription.id,
+        nasDeviceId: subscription.nasDeviceId,
         radiusUsername: username,
         accessType: subscription.accessType,
         accountingSource,
@@ -1598,6 +1928,37 @@ async function recordThrottle(
         appliedAt,
         state: "applied",
         lastError: null,
+      },
+    });
+  });
+}
+
+/** Record that remote queue writes are not yet available for a connector-managed router. */
+async function recordConnectorFupUnavailable(
+  tenantId: string,
+  subscriptionId: string,
+  reason: string,
+): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const existing = await tx.fairUseEnforcementState.findUnique({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      select: { state: true },
+    });
+    await tx.fairUseEnforcementState.upsert({
+      where: { tenantId_subscriptionId: { tenantId, subscriptionId } },
+      create: {
+        tenantId,
+        subscriptionId,
+        attributes: [],
+        state: "degraded",
+        appliedAt: null,
+        lastError: reason,
+        attempts: 1,
+      },
+      update: {
+        state: existing?.state === "failed" ? "failed" : "degraded",
+        lastError: reason,
+        attempts: { increment: 1 },
       },
     });
   });
