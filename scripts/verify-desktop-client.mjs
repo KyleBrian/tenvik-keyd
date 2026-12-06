@@ -56,6 +56,16 @@ assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package 
 assert.ok(desktopPackage.build.files.includes("main.cjs"), "Desktop package must include its main process entry.");
 assert.ok(desktopPackage.build.files.includes("preload.cjs"), "Desktop package must include its secure preload bridge.");
 assert.ok(desktopPackage.build.files.includes("update-feedback.cjs"), "Desktop package must include tested updater feedback logic.");
+assert.ok(desktopPackage.build.extraResources?.some((resource) => resource.from === "../connector/windows/artifacts/package" && resource.to === "site-runtime"), "Windows Tenvik installer must bundle the site runtime payload.");
+assert.equal(desktopPackage.build.nsis.include, "installer.nsh", "Windows installer must run the integrated site-runtime lifecycle hooks.");
+assert.equal(desktopPackage.build.nsis.perMachine, true, "The integrated Windows site runtime requires a machine-wide installation.");
+assert.equal(desktopPackage.build.nsis.allowElevation, true, "The integrated Windows site runtime must request elevation.");
+assert.ok(existsSync(join("desktop", "installer.nsh")), "The integrated NSIS service lifecycle script must be present.");
+const siteInstaller = readFileSync(join("desktop", "installer.nsh"), "utf8");
+assert.match(siteInstaller, /customInstall[\\s\\S]*?install\\.ps1/, "Tenvik setup must install the bundled site service.");
+assert.match(siteInstaller, /customUnInstall[\\s\\S]*?uninstall\\.ps1/, "Tenvik uninstall must remove the service while preserving its protected data.");
+assert.match(desktopReleaseWorkflow, /dotnet publish connector\\/windows[\\s\\S]*?--self-contained true/, "Windows release must build the self-contained site runtime before packaging.");
+assert.match(desktopReleaseWorkflow, /Copy-Item connector\\/windows\\/installer\\/\\* connector\\/windows\\/artifacts\\/package/, "Windows release must stage the connector installer scripts inside Tenvik.");
 const windowsIconPath = join("desktop", desktopPackage.build.win.icon);
 const linuxIconPath = join("desktop", desktopPackage.build.linux.icon);
 assert.ok(existsSync(windowsIconPath), "Windows application icon must exist.");
