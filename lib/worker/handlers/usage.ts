@@ -1390,28 +1390,33 @@ async function enforceLocalAuthFairUse(
         await recordConnectorFupUnavailable(ctx.tenantId, subscription.id, reason);
         continue;
       }
-      const remote = await reconcileConnectorFairUseQueues({
-        tenantId: ctx.tenantId,
-        subscriptionId: subscription.id,
-        username: subscription.radiusUsername,
-        bindings: connectorBindings,
-        targetsByRouter: liveByRouter,
-        exceeded,
-        downloadKbps: decision.throttleDownloadKbps ?? decision.throttleKbps,
-        uploadKbps: decision.throttleUploadKbps ?? decision.throttleKbps,
-        restoreAttributes: projectPlanToAttributes(
-          {
-            downloadKbps: subscription.plan.downloadKbps,
-            uploadKbps: subscription.plan.uploadKbps,
-            hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
-            accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
-            mikrotikProfile: profileNameFor(subscription.plan),
-            maxDevices: subscription.plan.maxDevices,
-          },
-          vendorOf(subscription.plan),
-        ),
-        now: new Date(),
-      });
+      let remote: { status: "applied" | "pending" | "failed"; reason: string };
+      try {
+        remote = await reconcileConnectorFairUseQueues({
+          tenantId: ctx.tenantId,
+          subscriptionId: subscription.id,
+          username: subscription.radiusUsername,
+          bindings: connectorBindings,
+          targetsByRouter: liveByRouter,
+          exceeded,
+          downloadKbps: decision.throttleDownloadKbps ?? decision.throttleKbps,
+          uploadKbps: decision.throttleUploadKbps ?? decision.throttleKbps,
+          restoreAttributes: projectPlanToAttributes(
+            {
+              downloadKbps: subscription.plan.downloadKbps,
+              uploadKbps: subscription.plan.uploadKbps,
+              hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes,
+              accessType: subscription.accessType === "hotspot" ? "hotspot" : "pppoe",
+              mikrotikProfile: profileNameFor(subscription.plan),
+              maxDevices: subscription.plan.maxDevices,
+            },
+            vendorOf(subscription.plan),
+          ),
+          now: new Date(),
+        });
+      } catch (error) {
+        remote = { status: "failed", reason: message(error) };
+      }
       if (remote.status === "applied") {
         if (exceeded && liveSessions.length > 0) throttled++;
         else restored++;
