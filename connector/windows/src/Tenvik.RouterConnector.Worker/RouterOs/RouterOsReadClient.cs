@@ -28,7 +28,7 @@ public interface IRouterOsReadClient
 }
 
 /// <summary>
-/// Minimal RouterOS API client for two fixed, read-only requests. It deliberately
+/// Minimal RouterOS API client for four fixed, read-only requests. It deliberately
 /// exposes no arbitrary command method and permits plaintext only when the
 /// local administrator explicitly opted in for a private LAN target.
 /// </summary>
