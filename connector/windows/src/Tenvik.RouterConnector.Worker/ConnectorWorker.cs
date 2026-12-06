@@ -261,7 +261,7 @@ public sealed class ConnectorWorker(
             {
                 var input = operation.Input.Deserialize<QueueCleanupInput>(
                     new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                if (input is null || input.TenantId == Guid.Empty || input.ActiveUsernames is null)
+                if (input is null || input.TenantId == Guid.Empty || input.ActiveOwnerHashes is null)
                     return Failure("unsupported_operation");
 
                 var cleanup = await routerClient.CleanupOrphanFairUseQueuesAsync(
@@ -306,7 +306,7 @@ public sealed class ConnectorWorker(
 
     private sealed record QueueCleanupInput(
         Guid TenantId,
-        IReadOnlyList<string> ActiveUsernames);
+        IReadOnlyList<string> ActiveOwnerHashes);
 
     private sealed record QueueReconcileInput(
         Guid TenantId,
