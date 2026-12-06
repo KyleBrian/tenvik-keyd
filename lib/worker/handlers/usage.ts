@@ -565,7 +565,7 @@ async function loadCounterSamples(
       WITH prior AS (
         SELECT DISTINCT ON (source, source_key)
           source_key, username, session_key, session_started_at, sampled_at,
-          session_ended_at, input_octets, output_octets, session_seconds, is_baseline,
+          session_ended_at, input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
           is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
@@ -577,7 +577,7 @@ async function loadCounterSamples(
       current_window AS (
         SELECT
           source_key, username, session_key, session_started_at, sampled_at,
-          input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
+          session_ended_at, input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
           is_freshness_sample
         FROM usage_counter_samples
         WHERE tenant_id = ${tenantId}
