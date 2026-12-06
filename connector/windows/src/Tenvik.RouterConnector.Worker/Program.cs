@@ -29,7 +29,8 @@ if (args.Length == 1 && args[0] == "--provision-router")
     var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
     var routerId = Guid.Parse(ReadRequired("Tenvik router ID"));
     var host = ReadRequired("Private router IP or .local hostname");
-    var portText = ReadRequired("RouterOS API port (8728)");
+    Console.Write("RouterOS API port [8728]: ");
+    var portText = Console.ReadLine()?.Trim();
     var port = string.IsNullOrWhiteSpace(portText) ? 8728 : int.Parse(portText);
     var username = ReadRequired("RouterOS username");
     Console.WriteLine("WARNING: v1 uses the plaintext RouterOS API. Use only on a trusted, isolated private LAN.");
