@@ -251,7 +251,8 @@ export function NetworkConnectors({
             <p>2. Create the site discovery collector in Device Discovery and keep its one-time token. The discovery process is bundled inside the same Tenvik site service and retains its separate, restricted identity.</p>
             <p>3. On the site computer, open PowerShell as Administrator and run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"</code>. Enter the management token shown here and the discovery token when prompted; input is hidden and both are stored separately with DPAPI.</p>
             <p>4. Run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"</code> to bind the local router. Enter its router ID, private LAN address, API port, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
-            <p>5. Return here and wait for the integrated Tenvik site service to check in. The dashboard remains accessible from any internet connection.</p>          </div>
+            <p>5. Return here and wait for the integrated Tenvik site service to check in. The dashboard remains accessible from any internet connection.</p>
+          </div>
         </div>
       )}
 
