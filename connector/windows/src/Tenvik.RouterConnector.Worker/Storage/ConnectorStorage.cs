@@ -65,6 +65,19 @@ public sealed class ConnectorStorage : IConnectorStorage
     }
 
 
+    /// <summary>Loads the independent, least-privilege discovery identity for the site collector.</summary>
+    public string? LoadCloudCollectorSecret()
+    {
+        VerifyRuntimeAndDirectory();
+        string path = Path.Combine(_rootPath, "secrets", "cloud-collector.dpapi.json");
+        if (!File.Exists(path)) return null;
+        StoragePermissions.VerifyFile(path, _serviceSid);
+        string token = _protector.Unprotect(File.ReadAllText(path));
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^isc_[a-f0-9]{64}$"))
+            throw new InvalidDataException("Protected discovery collector identity has an invalid format.");
+        return token;
+    }
+
     public IReadOnlyList<RouterCredential> LoadRouterCredentials()
     {
         string path = Path.Combine(_rootPath, "secrets", "router-credentials.dpapi.json");
@@ -137,6 +150,26 @@ public sealed class ConnectorStorage : IConnectorStorage
         string path = Path.Combine(secretDirectory, "cloud-connector.dpapi.json");
         if (File.Exists(path))
             throw new IOException("A cloud connector identity already exists. Re-enrollment requires explicit credential recovery.");
+
+        WriteAtomic(path, _protector.Protect(token));
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(path);
+        StoragePermissions.VerifyFile(path, _serviceSid);
+    }
+
+    /// <summary>Stores the independent discovery-only token using the same DPAPI and ACL boundary.</summary>
+    public void ProvisionCloudCollectorSecret(string token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^isc_[a-f0-9]{64}$"))
+            throw new ArgumentException("The supplied discovery collector token has an invalid format.", nameof(token));
+
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        string path = Path.Combine(secretDirectory, "cloud-collector.dpapi.json");
+        if (File.Exists(path))
+            throw new IOException("A discovery collector identity already exists. Re-enrollment requires explicit credential recovery.");
 
         WriteAtomic(path, _protector.Protect(token));
         StoragePermissions.SetProvisionedFileOwnerToAdministrators(path);
