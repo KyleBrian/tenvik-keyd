@@ -418,7 +418,7 @@ export async function recordSessions(
             nasAddress: null,
             sessionKey: session.sessionKey,
             sessionStartedAt: created.startedAt,
-            sampledAt,
+            sampledAt: sessionSampledAt,
             inputOctets: session.bytesIn,
             outputOctets: session.bytesOut,
             sessionSeconds: session.seconds,
