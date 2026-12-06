@@ -1,6 +1,6 @@
 # Local RouterOS Connector — Read-Only Design
 
-**Status:** Security and acceptance contract; management schema, enrollment, heartbeat, polling and result APIs are implemented, while the Windows local execution loop and end-to-end router transport remain incomplete.  
+**Status:** Management schema, enrollment, heartbeat, polling, fenced result submission and a Windows read-only execution loop are implemented. Physical RouterOS acceptance and API-SSL support remain outstanding.  
 **Current repository baseline:** See [the cloud-managed network architecture and delivery programme](../tenvik-cloud-network-architecture-roadmap.md).  
 **Initial physical target:** Windows connector + hosted Tenvik on Vercel + physical hAP lite running RouterOS 6.47.9.
 
