@@ -91,7 +91,7 @@ export function RemoteRouterChecks({
       <div>
         <h2 className="text-sm font-semibold text-zinc-100">Remote RouterOS checks</h2>
         <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
-          These checks run on the site's local Windows connector. They work without exposing the router's API to the internet.
+          These checks run on the site&apos;s local Windows connector. They work without exposing the router&apos;s API to the internet.
           Only system identity and system resource reads are enabled in this first release.
         </p>
       </div>
