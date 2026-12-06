@@ -640,7 +640,7 @@ export async function runDiscovery(
       if (seeds.length === 0) {
         throw new Error(
           request.scope === "site"
-            ? "that site has no registered routers to discover from — register one first, or sweep a range"
+            ? "that site has no registered routers to discover from — register one first, or run a private subnet scan through its site collector"
             : "which router should the discovery start from?",
         );
       }
