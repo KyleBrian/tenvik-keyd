@@ -87,6 +87,10 @@ Each access type retains its own connector completion timestamp. The router's us
 
 Connector-bound routers are excluded from cloud-side direct RouterOS sync sockets. Their reachability is reported as unknown until a recent remote session snapshot proves the local RouterOS API is reachable.
 
+## Fair-use write boundary
+
+Local-auth fair-use enforcement does not issue direct cloud-side RouterOS writes for a connector-bound router. Until the typed remote simple-queue write/read-back operations are delivered, the worker records an explicit degraded state and leaves existing router queues untouched. Unbound routers retain the existing direct RouterOS path. This prevents the cloud worker from attempting private-LAN access or claiming that a throttle was applied when it was not.
+
 ## Current safety boundary
 
 The cloud endpoints enqueue, lease and validate operations; the Windows service performs the two fixed read-only RouterOS requests locally. Neither side supports arbitrary RouterOS commands. This release does not configure the router, create subscribers, alter queues, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
