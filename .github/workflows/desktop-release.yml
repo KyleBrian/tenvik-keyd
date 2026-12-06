@@ -139,6 +139,11 @@ jobs:
           New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
           Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
+          $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
+          Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
+          Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs -Force
+          if (-not (Test-Path connector/windows/artifacts/package/payload/node.exe)) { throw "Bundled Node runtime is missing." }
+          if (-not (Test-Path connector/windows/artifacts/package/payload/collector-agent.mjs)) { throw "Bundled discovery agent is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/install.ps1)) { throw "Bundled site runtime installer is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.RouterConnector.Worker.exe)) { throw "Bundled RouterOS runtime executable is missing." }
 
