@@ -79,6 +79,64 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_only_the_typed_queue_reconciliation_payload()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            username = "subscriber-1",
+            desiredQueues = new[] {
+                new {
+                    name = "tenvik-fup-subscriber-1",
+                    target = "192.168.60.10/32",
+                    maxLimit = "2048/1024",
+                    comment = $"tenvik:fup:{tenantId:D}:v2:subscriber-1:192.168.60.10/32"
+                }
+            }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.queue.simple.reconcile",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.QueueCalls);
+        Assert.Equal("subscriber-1", routerClient.QueueUsername);
+        Assert.Single(routerClient.QueueDesired);
+        Assert.Equal("192.168.60.10/32", routerClient.QueueDesired[0].Target);
+        Assert.Equal("router.queue.simple.reconcile", cloud.SubmittedOperation);
+    }
+
+    [Fact]
     public void Settings_reject_unsupported_versions_unsafe_limits_and_non_https_cloud_urls()
     {
         Assert.Throws<InvalidDataException>(() => new ConnectorSettings { SchemaVersion = 2 }.Validate());
@@ -123,6 +181,9 @@ public sealed class ConnectorWorkerTests
     private sealed class StubRouterClient : IRouterOsReadClient
     {
         public int PppCalls { get; private set; }
+        public int QueueCalls { get; private set; }
+        public string? QueueUsername { get; private set; }
+        public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
 
         public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
@@ -143,7 +204,17 @@ public sealed class ConnectorWorkerTests
             RouterCredential router, Guid tenantId, string username,
             IReadOnlyList<RouterOsSimpleQueueDesired> desired,
             CancellationToken cancellationToken) =>
-            Task.FromResult(new RouterOsQueueReconcileResult([], 0));
+            ReconcileQueuesAsync(tenantId, username, desired);
+
+        private Task<RouterOsQueueReconcileResult> ReconcileQueuesAsync(
+            Guid tenantId, string username, IReadOnlyList<RouterOsSimpleQueueDesired> desired)
+        {
+            QueueCalls++;
+            QueueUsername = username;
+            QueueDesired = desired;
+            return Task.FromResult(new RouterOsQueueReconcileResult(
+                desired.Select(queue => new RouterOsSimpleQueue(queue.Name, queue.Target, queue.MaxLimit, queue.Comment, "*1")).ToArray(), 0));
+        }
     }
 
     private sealed class StubCloudClient(
