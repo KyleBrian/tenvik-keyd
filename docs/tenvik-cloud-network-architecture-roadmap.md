@@ -41,30 +41,30 @@ The cloud remains the system of record. The local connector is a site execution 
 | Hosting | Vercel-hosted Next.js application at the production URL above | Serverless routes are not a LAN agent and must not rely on long-lived inbound sockets. |
 | Background work | Hosted worker/job routes and scheduled workflows | Long-running polling/execution belongs in a worker or local agent, not a request held open indefinitely. |
 
-### 2.2 Two existing site-side agents — keep their responsibilities separate
+### 2.2 One installed Windows site service — two isolated capabilities
 
-**A. Site discovery collector**
+The customer-facing Windows deployment is one Tenvik installation and one Windows service named `Tenvik RouterOS Connector`. The service supervises two capabilities while preserving their distinct credentials, API scopes and queues.
 
-- Identity/table: `SiteCollector`.
-- Enrollment/listing: `app/api/network/collectors/route.ts`, `lib/network/discovery/collector.ts`.
-- Work polling: `app/api/network/collectors/jobs/route.ts`.
-- Result ingestion: `app/api/network/collectors/jobs/[id]/result/route.ts`.
-- Runtime: `scripts/collector-agent.mjs`.
-- Responsibility: local subnet probing and discovery observation reporting for its assigned site.
-- It is deliberately a reporter, not a general RouterOS controller.
-
-**B. RouterOS management connector**
+**A. RouterOS management capability**
 
 - Identity/table: `NetworkConnector`; router binding: `RouterConnectorBinding`; operation queue: `NetworkConnectorOperation`.
 - Enrollment/revocation: `app/api/network/connectors/route.ts`, `app/api/network/connectors/[id]/route.ts`.
 - Authentication: `lib/network/connector/auth.ts`.
 - Heartbeat/poll/result routes: `app/api/network/connectors/heartbeat/route.ts`, `app/api/network/connectors/poll/route.ts`, `app/api/network/connectors/operations/[id]/result/route.ts`.
-- Protocol: `lib/network/connector/protocol.ts`.
-- Database migration: `prisma/migrations/0054_network_connector/migration.sql`.
-- Windows runtime project: `connector/windows/`.
-- Responsibility: narrowly authorised RouterOS management requests executed locally against explicitly bound routers.
+- Windows runtime: `connector/windows/src/Tenvik.RouterConnector.Worker/`.
+- Local router credentials remain in a DPAPI-protected allowlist. The worker executes only fixed, tenant-authorised operation types.
 
-These are intentionally separate security identities. Do not reuse a discovery collector token for management or merge their queues.
+**B. Site discovery capability**
+
+- Identity/table: `SiteCollector`; discovery queue and result ingestion remain separate from management operations.
+- Enrollment/listing: `app/api/network/collectors/route.ts`, `lib/network/discovery/collector.ts`.
+- Work polling: `app/api/network/collectors/jobs/route.ts`.
+- Result ingestion: `app/api/network/collectors/jobs/[id]/result/route.ts`.
+- Existing runtime: `scripts/collector-agent.mjs`.
+- The Windows Tenvik package bundles Node and the existing collector script. The Windows service supervises it as a child process; customers do not install Node.js, download the collector script or register a second service.
+- The collector token is stored in a separate DPAPI-protected file and authorises discovery reporting only.
+
+**The boundary is deliberate:** one installer and one service supervisor do not mean one shared credential or one enlarged permission set. Management and discovery identities, queues, endpoint authorization and revocation remain independent. The hosted dashboard remains the system of record; the site service is an outbound-only execution point.
 
 ### 2.3 Management connector implementation status
 
@@ -130,7 +130,7 @@ flowchart TB
   DISC -->|Discovery observations and diagnostics| API
 ```
 
-The two local agents may eventually share an installer or supervisor, but their credentials, permissions, API contracts and queues remain separate unless a future security review explicitly approves a consolidation.
+The Windows Tenvik installer and service supervisor are shared; the management worker and discovery child process retain separate credentials, permissions, API contracts and queues.
 
 ## 4. Algorithms and control-plane contracts to preserve
 
