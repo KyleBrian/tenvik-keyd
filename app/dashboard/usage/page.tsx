@@ -346,7 +346,11 @@ export default async function UsagePage({
                   </span>
                   {row.enforcementPaused ? (
                     <div className="mt-0.5 text-[10px] text-amber-500">
-                      Enforcement paused · {row.measurementIssue === "no_live_sample"
+                      Enforcement paused · {row.measurementIssue === "source_unresolved"
+                        ? "accounting source unresolved"
+                        : row.measurementIssue === "source_unavailable"
+                          ? "accounting source unavailable"
+                          : row.measurementIssue === "no_live_sample"
                         ? "no live counter sample"
                         : row.measurementIssue === "sample_stale"
                           ? "counter sample is stale"
