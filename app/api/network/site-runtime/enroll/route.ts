@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       if (!site) throw new Error("SITE_RUNTIME_SITE_INVALID");
 
       const routers = await tx.nasDevice.findMany({
-        where: { tenantId: session.tenantId, id: { in: routerIds }, isActive: true },
+        where: { tenantId: session.tenantId, siteId, id: { in: routerIds }, isActive: true },
         select: { id: true },
       });
       if (routers.length !== routerIds.length) throw new Error("SITE_RUNTIME_ROUTER_SCOPE_INVALID");
