@@ -98,10 +98,24 @@ export const ConnectorOperationEnvelopeSchema = z
     fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     routerId: z.string().uuid(),
     operation: RouterOsOperationSchema,
+    input: z.unknown(),
     issuedAt: z.string().datetime({ offset: true }),
     expiresAt: z.string().datetime({ offset: true }),
   })
-  .strict();
+  .strict()
+  .superRefine((envelope, context) => {
+    const parsed = RouterOsOperationInputSchema.safeParse({
+      operation: envelope.operation,
+      input: envelope.input,
+    });
+    if (!parsed.success) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["input"],
+        message: "Operation input does not match the fixed operation contract.",
+      });
+    }
+  });
 
 export type ConnectorOperationEnvelope = z.infer<
   typeof ConnectorOperationEnvelopeSchema
