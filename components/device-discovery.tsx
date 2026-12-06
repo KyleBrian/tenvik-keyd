@@ -359,7 +359,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
       }
       setCollectorToken(payload.token);
       setCollectorInstallCommand(
-        `$env:COLLECTOR_TOKEN="${payload.token}"\n$env:COLLECTOR_PLATFORM="${window.location.origin}"\nInvoke-WebRequest -Uri "https://raw.githubusercontent.com/KyleBrian/tenvik-keyd/main/scripts/collector-agent.mjs" -OutFile "collector-agent.mjs"\nnode .\\collector-agent.mjs`,
+        `& "$env:ProgramFiles\\Tenvik\\RouterConnector\\enroll-site.ps1"`,
       );
       await load();
     } catch {
@@ -496,7 +496,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
           <div className="mt-4 rounded-panel border border-amber-500/30 bg-amber-500/5 p-3">
             <p className="text-xs font-semibold text-amber-300">Copy this one-time token now</p>
             <p className="mt-1 text-[11px] leading-5 text-zinc-400">
-              Tenvik stores only its hash. If you close this screen before saving the token on the site computer, enrol a replacement collector.
+              Tenvik stores only its hash. This token belongs to the discovery-only process already bundled into the Tenvik Windows site service. Keep it for integrated site enrollment; do not download collector-agent.mjs or install Node separately.
             </p>
             <code className="mt-2 block break-all rounded bg-zinc-950 p-2 text-[11px] text-zinc-200">{collectorToken}</code>
             <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded bg-zinc-950 p-2 text-[11px] text-zinc-300">{collectorInstallCommand}</pre>
@@ -504,7 +504,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
               void navigator.clipboard.writeText(collectorInstallCommand);
               setCopiedCollectorCommand(true);
             }}>
-              {copiedCollectorCommand ? "Copied install command" : "Copy install command"}
+              {copiedCollectorCommand ? "Copied site enrollment command" : "Copy site enrollment command"}
             </Button>
           </div>
         )}
