@@ -22,9 +22,6 @@ interface ConnectorView {
   routers: RouterOption[];
 }
 
-const CONNECTOR_WORKFLOW =
-  "https://github.com/KyleBrian/tenvik-keyd/actions/workflows/routeros-connector-windows.yml";
-
 export function NetworkConnectors({
   routers,
   canManage,
@@ -250,12 +247,11 @@ export function NetworkConnectors({
             {tokenCopied ? "Copied token" : "Copy token"}
           </Button>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
-            <p>1. Download the latest successful Windows x64 connector package from <a className="text-emerald-400 underline" href={CONNECTOR_WORKFLOW} target="_blank" rel="noreferrer">the connector workflow</a> (artifact: <code>tenvik-routeros-connector-win-x64-installer</code>).</p>
-            <p>2. Extract it on a Windows computer connected to the routers&apos; private LAN. Open PowerShell as Administrator and run <code>.&#92;install.ps1</code>.</p>
-            <p>3. Run <code>.&#92;enroll.ps1</code> and paste the token when prompted. Do not put the token in a command-line argument.</p>
-            <p>4. For each bound router, run <code>.&#92;Tenvik.RouterConnector.Worker.exe --provision-router</code>. Enter the router UUID, private LAN address, API port 8728, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
-            <p>5. Restart the Windows service. Return here and wait for its status to become online.</p>
-          </div>
+            <p>1. Install the normal Tenvik Windows application on one computer connected to the routers&apos; private LAN. The Tenvik installer also installs and starts the background site service; do not download a separate connector or collector.</p>
+            <p>2. Create the site discovery collector in Device Discovery and keep its one-time token. The discovery process is bundled inside the same Tenvik site service and retains its separate, restricted identity.</p>
+            <p>3. On the site computer, open PowerShell as Administrator and run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"</code>. Enter the management token shown here and the discovery token when prompted; input is hidden and both are stored separately with DPAPI.</p>
+            <p>4. Run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"</code> to bind the local router. Enter its router ID, private LAN address, API port, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
+            <p>5. Return here and wait for the integrated Tenvik site service to check in. The dashboard remains accessible from any internet connection.</p>          </div>
         </div>
       )}
 
