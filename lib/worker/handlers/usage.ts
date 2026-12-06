@@ -2225,9 +2225,11 @@ async function reconcileConnectorFairUseOrphans(params: {
   now: Date;
 }): Promise<{ failed: string[]; pending: number }> {
   const failed: string[] = [];
-  const activeUsernames = [...new Set(params.activeUsernames)].sort((a, b) => a.localeCompare(b));
-  if (activeUsernames.length > 500) {
-    return { failed: ["Connector fair-use orphan cleanup was skipped because the active subscriber set exceeds the safe 500-name poll payload limit."], pending: 0 };
+  const activeOwnerHashes = [...new Set(params.activeUsernames.map((username) =>
+    createHash("sha256").update(username).digest("base64url").slice(0, 16),
+  ))].sort((a, b) => a.localeCompare(b));
+  if (activeOwnerHashes.length > 6000) {
+    return { failed: ["Connector fair-use orphan cleanup was skipped because the active owner set exceeds the safe 6,000-hash poll payload limit."], pending: 0 };
   }
 
   const unavailable = params.bindings.find((binding) => {
@@ -2244,7 +2246,7 @@ async function reconcileConnectorFairUseOrphans(params: {
   }
 
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify(activeUsernames))
+    .update(JSON.stringify(activeOwnerHashes))
     .digest("hex")
     .slice(0, 32);
   const baseKeys = params.bindings.map((binding) =>
@@ -2292,7 +2294,7 @@ async function reconcileConnectorFairUseOrphans(params: {
       connectorId: binding.connectorId,
       nasDeviceId: binding.nasDeviceId,
       operation: "router.queue.simple.cleanup-orphans",
-      input: { tenantId: params.tenantId, activeUsernames } as Prisma.InputJsonValue,
+      input: { tenantId: params.tenantId, activeOwnerHashes } as Prisma.InputJsonValue,
       status: "pending",
       idempotencyKey: selectedKeys.get(baseKeys[index]!)!,
       maxAttempts: 3,
