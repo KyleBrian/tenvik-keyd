@@ -273,18 +273,21 @@ jobs:
       - name: Verify desktop configuration and assets
         run: pnpm desktop:verify
 
+      - name: Install the pinned root electron-builder CLI
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
       - name: Install desktop package dependencies
         run: pnpm desktop:install
 
       - name: Build Windows installer
         if: runner.os == 'Windows'
-        run: pnpm --dir desktop exec electron-builder --win nsis --publish never
+        run: pnpm exec electron-builder --projectDir desktop --win nsis --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Build Linux AppImage
         if: runner.os == 'Linux'
-        run: pnpm --dir desktop exec electron-builder --linux AppImage --publish never
+        run: pnpm exec electron-builder --projectDir desktop --linux AppImage --publish never
 
       - name: Generate native macOS application icon
         if: runner.os == 'macOS'
@@ -292,7 +295,7 @@ jobs:
 
       - name: Build universal macOS packages
         if: runner.os == 'macOS'
-        run: pnpm --dir desktop exec electron-builder --mac dmg zip --universal --publish never
+        run: pnpm exec electron-builder --projectDir desktop --mac dmg zip --universal --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
