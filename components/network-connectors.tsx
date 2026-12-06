@@ -164,9 +164,7 @@ export function NetworkConnectors({
                 </div>
                 {canManage && !connector.revokedAt && (
                   <Button
-                    color="danger"
-                    variant="outline"
-                    size="sm"
+                    variant="danger"
                     disabled={revokingId === connector.id}
                     onClick={() => void revoke(connector)}
                   >
@@ -192,15 +190,17 @@ export function NetworkConnectors({
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Input
                   label="Connector name"
+                  name="connectorName"
                   value={name}
-                  onChange={(value) => setName(value)}
+                  onChange={(event) => setName(event.target.value)}
                   placeholder="Main office connector"
                 />
                 <Input
                   label="Token expiry (days)"
-                  inputType="number"
+                  name="expiresInDays"
+                  type="number"
                   value={expiresInDays}
-                  onChange={setExpiresInDays}
+                  onChange={(event) => setExpiresInDays(event.target.value)}
                   placeholder="30"
                 />
               </div>
