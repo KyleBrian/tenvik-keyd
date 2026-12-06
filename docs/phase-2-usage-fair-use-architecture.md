@@ -53,7 +53,7 @@ The remaining enforcement gap is transport: RouterOS-local enforcement still con
 
 ## Additional design risks requiring resolution
 
-1. **Throttle rates are currently scalar and symmetric.** The current calculation derives a single rate from download speed and applies it to both directions. A plan with asymmetric upload/download limits can therefore receive a throttle that is higher than its purchased rate in one direction. Explicit overrides can also exceed the plan rate. The policy must calculate bounded upload and download rates independently.
+1. **Throttle rates — implemented.** The current policy calculates upload and download independently, bounds each direction by the corresponding purchased plan rate, and treats the deployment override as a ceiling request. Regression tests cover asymmetric plans, low-speed floors and invalid values.
 2. **Threshold behaviour has no explicit hysteresis.** A strict `used > cap` comparison is correct for the initial entitlement boundary, but late accounting corrections or reset observations can move usage back and forth around the cap. Define a stable transition policy and do not oscillate queues/CoA on small corrections.
 3. **Enforcement state is subscription-level.** A subscriber can have multiple simultaneous sessions or multiple local IP targets. The state model does not record per-session/per-router acknowledgement. Partial success must remain visible and retries must reconcile all targets without claiming the whole subscriber is enforced.
 4. **Accounting-source changes are not time-versioned.** Ingestion currently selects one source for the entire subscription window from the subscription's current authority. If authority changes mid-period, samples from the previous source can be omitted, and an existing rollup can remain or be overwritten without a traceable source transition. The current `usage_rollups` row has no source provenance or effective interval. Introduce an append-only authority/source timeline and allocate samples against the effective source interval; preserve pre-switch usage and never merge overlapping duplicate sources.
@@ -149,8 +149,8 @@ Calculate upload and download independently. The effective throttle must never e
 
 | PR | Scope | Required evidence |
 |---|---|---|
-| C1 | Per-subscription accounting-source resolution in fair-use state loading and dispatch; bounded asymmetric throttle calculation; regression tests | Mixed RADIUS/local tenant tests; no throttle rate above plan in either direction |
-| C2 | Measurement confidence, billing-boundary reconciliation and late accounting correction | Reset/gap/late-Stop/billing-boundary tests; estimate status preserved |
+| C1 | Per-subscription accounting-source resolution in fair-use state loading and dispatch; bounded asymmetric throttle calculation; regression tests | Implemented in current source; mixed-authority and asymmetric-rate regression tests pass |
+| C2 | Measurement confidence, billing-boundary reconciliation and late accounting correction | Partially implemented: counter deltas, resets, half-open windows, conservation and terminal-incomplete markers are covered; source timeline and late-correction horizon remain |
 | C3 | Fair-use lifecycle and per-target enforcement state/reconciliation | Idempotent transition/retry tests; partial target failure tests |
 | C4 | RouterOS queue hardening and verification | FastTrack, queue collision/order, multi-IP, multi-NAS and restoration tests |
 | C5 | RADIUS CoA lifecycle and mixed-authority integration | Multiple sessions/NAS, ACK/NAK, stale session and restore tests |
