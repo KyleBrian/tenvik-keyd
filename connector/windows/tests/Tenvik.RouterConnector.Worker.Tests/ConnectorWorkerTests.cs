@@ -255,15 +255,6 @@ public sealed class ConnectorWorkerTests
             IReadOnlyList<RouterOsSimpleQueueDesired> desired,
             CancellationToken cancellationToken) =>
             ReconcileQueuesAsync(tenantId, username, desired);
-        public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
-            RouterCredential router, Guid tenantId, IReadOnlyList<string> activeUsernames,
-            CancellationToken cancellationToken)
-        {
-            CleanupCalls++;
-            CleanupActiveUsernames = activeUsernames;
-            return Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
-        }
-
         private Task<RouterOsQueueReconcileResult> ReconcileQueuesAsync(
             Guid tenantId, string username, IReadOnlyList<RouterOsSimpleQueueDesired> desired)
         {
@@ -275,8 +266,12 @@ public sealed class ConnectorWorkerTests
         }
         public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
             RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
+            CancellationToken cancellationToken)
+        {
+            CleanupCalls++;
+            CleanupActiveOwnerHashes = activeOwnerHashes;
+            return Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
+        }
     }
 
     private sealed class StubCloudClient(
