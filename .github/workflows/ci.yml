@@ -247,8 +247,26 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install web workspace dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up .NET 10 for the bundled Windows site runtime
+        if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Stage the integrated Windows site runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
+          New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
+          Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
+          Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
+          $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
+          Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
+          Copy-Item (Join-Path (Split-Path $nodeExecutable -Parent) "LICENSE") connector/windows/artifacts/package/payload/node-LICENSE.txt -Force
+          Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs -Force
+          if (-not (Test-Path connector/windows/artifacts/package/payload/node.exe)) { throw "Bundled Node runtime is missing." }
+          if (-not (Test-Path connector/windows/artifacts/package/payload/collector-agent.mjs)) { throw "Bundled discovery agent is missing." }
 
       - name: Verify desktop configuration and assets
         run: pnpm desktop:verify
