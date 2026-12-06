@@ -150,11 +150,11 @@ export function RemoteRouterChecks({
           {result.errorCode && (
             <p className="mt-3 text-xs text-rose-400">Connector reported: {result.errorCode}</p>
           )}
-          {result.result && (
+          {result.result !== null && result.result !== undefined ? (
             <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950 p-3 text-xs leading-5 text-zinc-300">
               {JSON.stringify(result.result, null, 2)}
             </pre>
-          )}
+          ) : null}
         </div>
       )}
     </section>
