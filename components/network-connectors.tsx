@@ -51,7 +51,7 @@ export function NetworkConnectors({
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/network/site-runtime/enroll", { cache: "no-store" });
+      const response = await fetch("/api/network/connectors", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as {
         connectors?: ConnectorView[];
         error?: string;
@@ -84,7 +84,7 @@ export function NetworkConnectors({
     setManagementCopied(false);
     setDiscoveryCopied(false);
     try {
-      const response = await fetch("/api/network/connectors", {
+      const response = await fetch("/api/network/site-runtime/enroll", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
