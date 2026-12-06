@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Tenvik.RouterConnector.Worker.Cloud;
 using Xunit;
 
@@ -11,8 +12,23 @@ public sealed class ConnectorCloudClientTests
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(
-                """{"connectorId":"a8b4c0d1-6e72-4a5c-9a17-4b6c9f8e1234","status":"online","serverTime":"2026-12-05T10:00:00.000Z","pollAfterSeconds":5}""")
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                operation = new
+                {
+                    protocolVersion = 1,
+                    operationId,
+                    leaseId,
+                    leaseToken = new string('a', 43),
+                    fencingGeneration = 1,
+                    routerId,
+                    operation = "router.system.identity.read",
+                    issuedAt = "2026-12-05T10:00:00.000Z",
+                    expiresAt = "2026-12-05T10:00:20.000Z"
+                },
+                serverTime = "2026-12-05T10:00:00.000Z",
+                pollAfterSeconds = 1
+            }))
         });
         using var http = new HttpClient(handler);
         var client = new ConnectorCloudClient(http);
