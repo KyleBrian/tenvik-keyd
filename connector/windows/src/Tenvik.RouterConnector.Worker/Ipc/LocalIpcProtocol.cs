@@ -32,6 +32,7 @@ public static class LocalIpcProtocol
     private static readonly JsonSerializerOptions StrictJson = new()
     {
         PropertyNameCaseInsensitive = false,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 8
     };
