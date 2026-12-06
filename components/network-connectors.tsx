@@ -270,9 +270,9 @@ export function NetworkConnectors({
             {discoveryCopied ? "Discovery token copied" : "Copy discovery token"}
           </Button>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
-            <p>1. Install Tenvik once on a Windows computer connected to this site's private router LAN. The installer includes the management worker, discovery runtime and their supervisor.</p>
-            <p>2. Open PowerShell as Administrator and run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"</code>. Enter both tokens at the hidden prompts.</p>
-            <p>3. Run <code>&amp; "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"</code> for each router. Enter its ID, private LAN address, API port, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
+            <p>1. Install Tenvik once on a Windows computer connected to this site&apos;s private router LAN. The installer includes the management worker, discovery runtime and their supervisor.</p>
+            <p>2. Open PowerShell as Administrator and run <code>{String.raw`&amp; "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"`}</code>. Enter both tokens at the hidden prompts.</p>
+            <p>3. Run <code>{String.raw`&amp; "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"`}</code> for each router. Enter its ID, private LAN address, API port, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
             <p>4. Return here and wait for the management connector and discovery collector to check in. Your cloud dashboard remains available from anywhere.</p>
           </div>
         </div>
