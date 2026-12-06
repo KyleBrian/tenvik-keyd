@@ -95,6 +95,14 @@ async function recordUsagePollFailure(
  * operator their router is down when the fault is in the platform is
  * exactly the kind of mistake that costs a day.
  */
+function supportsActiveSessionReads(version: string | null): boolean {
+  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 1);
+}
+
 async function syncRouter(
   tenantId: string,
   device: {
@@ -119,6 +127,7 @@ async function syncRouter(
         connector: {
           select: {
             status: true,
+            version: true,
             lastSeenAt: true,
             tokenExpiresAt: true,
             revokedAt: true,
@@ -132,6 +141,7 @@ async function syncRouter(
     const connector = binding.connector;
     const connectorFresh =
       connector.status === "online" &&
+      supportsActiveSessionReads(connector.version) &&
       connector.revokedAt === null &&
       connector.tokenExpiresAt > now &&
       connector.lastSeenAt !== null &&
