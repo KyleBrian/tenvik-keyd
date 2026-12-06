@@ -265,7 +265,7 @@ public sealed class ConnectorWorker(
                     return Failure("unsupported_operation");
 
                 var cleanup = await routerClient.CleanupOrphanFairUseQueuesAsync(
-                    router, input.TenantId, input.ActiveUsernames, stoppingToken);
+                    router, input.TenantId, input.ActiveOwnerHashes, stoppingToken);
                 return Success(new
                 {
                     kind = "simple_queue_cleanup",
