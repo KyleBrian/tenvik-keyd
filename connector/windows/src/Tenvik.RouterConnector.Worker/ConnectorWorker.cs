@@ -267,6 +267,14 @@ public sealed class ConnectorWorker(
         {
             return Failure("response_limit_exceeded");
         }
+        catch (RouterOsQueueConflictException)
+        {
+            return Failure("queue_conflict");
+        }
+        catch (RouterOsQueueReadbackException)
+        {
+            return Failure("queue_readback_mismatch");
+        }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
             if (ex is OperationCanceledException && stoppingToken.IsCancellationRequested) throw;
