@@ -23,6 +23,7 @@ function envelope(overrides: Record<string, unknown> = {}) {
     fencingGeneration: 1,
     routerId: "c8e2b0a6-2f71-4190-ab84-4d0e2c2b6e32",
     operation: "router.system.resource.read",
+    input: {},
     issuedAt: "2026-12-05T14:00:00.000Z",
     expiresAt: "2026-12-05T14:00:20.000Z",
     ...overrides,
