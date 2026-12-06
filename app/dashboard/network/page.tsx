@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
+import { can } from "@/lib/routes";
 import { listNasDevices } from "@/lib/data";
 import { withTenant } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
@@ -77,7 +78,7 @@ export default async function NetworkPage() {
         found. It reports what it found and changes nothing.
       */}
       <div className="mb-4">
-        <DeviceDiscoveryCard />
+        <DeviceDiscoveryCard canManageNetwork={can(session.role, "manageNetwork")} />
       </div>
 
       <NetworkConsole
