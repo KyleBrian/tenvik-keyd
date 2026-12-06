@@ -105,8 +105,65 @@ async function syncRouter(
     routerUsername: string | null;
     routerPassword: string | null;
     siteId: string | null;
+    usagePolledAt: Date | null;
+    usagePollError: string | null;
   },
 ): Promise<{ outcome: SyncOutcome; error: string | null; facts: FactSummary | null }> {
+  // A connector-bound router must never fall back to a cloud-side RouterOS
+  // socket. Its private LAN address and credentials are reachable only from
+  // the enrolled site connector.
+  const binding = await withTenant(tenantId, (tx) =>
+    tx.routerConnectorBinding.findFirst({
+      where: { tenantId, nasDeviceId: device.id },
+      select: {
+        connector: {
+          select: {
+            status: true,
+            lastSeenAt: true,
+            tokenExpiresAt: true,
+            revokedAt: true,
+          },
+        },
+      },
+    }),
+  );
+  if (binding) {
+    const now = new Date();
+    const connector = binding.connector;
+    const connectorFresh =
+      connector.status === "online" &&
+      connector.revokedAt === null &&
+      connector.tokenExpiresAt > now &&
+      connector.lastSeenAt !== null &&
+      now.getTime() - connector.lastSeenAt.getTime() <= 120_000;
+    const usageFresh =
+      device.usagePolledAt !== null &&
+      now.getTime() - device.usagePolledAt.getTime() <= 45 * 60 * 1000 &&
+      device.usagePollError === null;
+    const healthy = connectorFresh && usageFresh;
+    const error = healthy
+      ? null
+      : !connectorFresh
+        ? "Management connector is offline or stale; router reachability is unknown."
+        : device.usagePollError ?? "Waiting for a successful remote session snapshot.";
+    await withTenant(tenantId, (tx) =>
+      tx.nasDevice.updateMany({
+        where: { tenantId, id: device.id },
+        data: {
+          healthStatus: healthy ? "online" : "unknown",
+          healthCheckedAt: now,
+          healthError: error,
+          ...(healthy ? { lastSeenAt: device.usagePolledAt } : {}),
+        },
+      }),
+    );
+    return {
+      outcome: healthy ? "online" : "unknown",
+      error,
+      facts: null,
+    };
+  }
+
   const username =
     device.routerUsername ??
     (device.routerPassword ? null : (process.env.ROUTEROS_USER ?? null));
@@ -267,6 +324,8 @@ export async function syncTenantRouters(tenantId: string): Promise<SyncReport> {
         routerUsername: true,
         routerPassword: true,
         siteId: true,
+        usagePolledAt: true,
+        usagePollError: true,
       },
     }),
   );
