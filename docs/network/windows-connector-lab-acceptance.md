@@ -61,14 +61,14 @@ If RouterOS API is disabled, blocked, or the required account does not exist, st
 5. Run:
 
    ```powershell
-   .\\install.ps1
+   .\install.ps1
    ```
 
 6. Confirm the installer completes successfully. Do not manually copy binaries into Windows system folders or create a second service.
 7. The connector's protected data root is:
 
    ```text
-   %ProgramData%\\Tenvik\\RouterConnector\\
+   %ProgramData%\Tenvik\RouterConnector\
    ```
 
    Settings are stored separately from DPAPI-protected cloud and router credentials. Do not edit the secret envelopes or copy them to another machine.
@@ -80,7 +80,7 @@ If installation fails, preserve the installer output with secrets redacted and s
 1. Open **Dashboard → Network → Remote** (`/dashboard/network/remote`) in the authenticated tenant.
 2. Under **Enrol a Windows connector**, enter a connector name, choose a token expiry, select only the intended lab router, and create the connector. The screen requires `manageNetwork` permission and verifies router ownership within the tenant.
 3. Copy the one-time bearer token immediately. It cannot be retrieved again. Never send it to ChatGPT or store it in a document, command argument, URL or log.
-4. In the extracted installer package directory, run ` .\\enroll.ps1` from elevated PowerShell. The script stops the service if needed, prompts for the token without echoing it, stores it using DPAPI, and starts the service after successful enrolment. Do not pass the token as a command-line argument.
+4. In the extracted installer package directory, run `.\enroll.ps1` from elevated PowerShell. The script stops the service if needed, prompts for the token without echoing it, stores it using DPAPI, and starts the service after successful enrolment. Do not pass the token as a command-line argument.
 5. Confirm the connector appears in the same Remote page and changes from pending/offline to online with a recent check-in and reported runtime version.
 6. If the token is lost, do not attempt to recover it from DPAPI files. Revoke the cloud connector and create a new identity through the UI.
 
@@ -91,10 +91,10 @@ If installation fails, preserve the installer output with secrets redacted and s
 Perform this only after the cloud connector is online and the NAS device UUID/site binding has been checked.
 
 1. Open elevated PowerShell.
-2. Run the installed worker executable from the service install directory (the installer copies it to `%ProgramFiles%\\Tenvik\\RouterConnector`):
+2. Run the installed worker executable from the service install directory (the installer copies it to `%ProgramFiles%\Tenvik\RouterConnector`):
 
    ```powershell
-   & "$env:ProgramFiles\\Tenvik\\RouterConnector\\Tenvik.RouterConnector.Worker.exe" --provision-router
+   & "$env:ProgramFiles\Tenvik\RouterConnector\Tenvik.RouterConnector.Worker.exe" --provision-router
    ```
 
    The command prompts for the router ID, private address, API port, username and hidden password.
