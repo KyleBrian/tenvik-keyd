@@ -41,7 +41,7 @@ import { platformUsernameFor, radiusUsernameFor, tenantPrefix } from "@/lib/radi
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
 import { recordRouterSessionSnapshots } from "@/lib/network/session-log";
-import { ConnectorStoredQueueResultSchema, ConnectorStoredSessionResultSchema } from "@/lib/network/connector/protocol";
+import { ConnectorStoredQueueCleanupResultSchema, ConnectorStoredQueueResultSchema, ConnectorStoredSessionResultSchema } from "@/lib/network/connector/protocol";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
 import {
   hasFastTrackDegradation,
@@ -1675,6 +1675,16 @@ async function enforceLocalAuthFairUse(
     ...state.map((subscription) => subscription.radiusUsername),
     ...preserveQueueOwners,
   ]);
+  if (connectorBindings.length > 0) {
+    const cleanup = await reconcileConnectorFairUseOrphans({
+      tenantId: ctx.tenantId,
+      bindings: connectorBindings,
+      activeUsernames: [...activeUsernames],
+      now: new Date(),
+    });
+    failed += cleanup.failed.length;
+    problems.push(...cleanup.failed);
+  }
   const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
   for (const router of routerIds) {
     const resolved = await resolveRouter(ctx.tenantId, router.id);
@@ -2199,6 +2209,140 @@ async function reconcileConnectorFairUseQueues(params: {
     : params.restoreAttributes;
   await recordThrottle(params.tenantId, params.subscriptionId, attributes, params.now);
   return { status: "applied", reason: "Every connector confirmed the desired fair-use queue set by RouterOS read-back." };
+}
+
+/**
+ * Ask each online site connector to remove only Tenvik fair-use queues whose
+ * tenant-owned subscriber is no longer active. The connector decodes the
+ * owner from the exact comment marker and verifies the remaining orphan count.
+ */
+async function reconcileConnectorFairUseOrphans(params: {
+  tenantId: string;
+  bindings: ConnectorFairUseBinding[];
+  activeUsernames: string[];
+  now: Date;
+}): Promise<{ failed: string[] }> {
+  const failed: string[] = [];
+  const activeUsernames = [...new Set(params.activeUsernames)].sort((a, b) => a.localeCompare(b));
+  if (activeUsernames.length > 500) {
+    return { failed: ["Connector fair-use orphan cleanup was skipped because the active subscriber set exceeds the safe 500-name poll payload limit."] };
+  }
+
+  const unavailable = params.bindings.find((binding) => {
+    const connector = binding.connector;
+    return connector.status !== "online" ||
+      connector.revokedAt !== null ||
+      connector.tokenExpiresAt <= params.now ||
+      connector.lastSeenAt === null ||
+      params.now.getTime() - connector.lastSeenAt.getTime() > 120_000 ||
+      !supportsQueueReconcile(connector.version);
+  });
+  if (unavailable) {
+    return { failed: [`Connector for router ${unavailable.nasDeviceId} is offline, stale or requires v1.2.0; orphan queues were not changed.`] };
+  }
+
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify(activeUsernames))
+    .digest("hex")
+    .slice(0, 32);
+  const baseKeys = params.bindings.map((binding) =>
+    `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}`,
+  );
+  const prior = await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.findMany({
+      where: {
+        tenantId: params.tenantId,
+        OR: baseKeys.map((baseKey) => ({ idempotencyKey: { startsWith: baseKey } })),
+      },
+      select: {
+        id: true,
+        status: true,
+        idempotencyKey: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  );
+  const retryBucket = Math.floor(params.now.getTime() / (15 * 60 * 1000));
+  const selectedKeys = new Map<string, string>();
+  for (const baseKey of baseKeys) {
+    const existing = prior.filter((row) =>
+      row.idempotencyKey === baseKey || row.idempotencyKey.startsWith(`${baseKey}:retry:`),
+    );
+    const latest = existing[0];
+    if (!latest) {
+      selectedKeys.set(baseKey, baseKey);
+    } else if (
+      latest.status === "failed" ||
+      latest.status === "cancelled" ||
+      latest.expiresAt <= params.now
+    ) {
+      selectedKeys.set(baseKey, `${baseKey}:retry:${retryBucket}`);
+    } else {
+      selectedKeys.set(baseKey, latest.idempotencyKey);
+    }
+  }
+
+  const operations: Prisma.NetworkConnectorOperationCreateManyInput[] = params.bindings.map(
+    (binding, index) => ({
+      tenantId: params.tenantId,
+      connectorId: binding.connectorId,
+      nasDeviceId: binding.nasDeviceId,
+      operation: "router.queue.simple.cleanup-orphans",
+      input: { tenantId: params.tenantId, activeUsernames } as Prisma.InputJsonValue,
+      status: "pending",
+      idempotencyKey: selectedKeys.get(baseKeys[index]!)!,
+      maxAttempts: 3,
+      expiresAt: new Date(params.now.getTime() + 10 * 60 * 1000),
+    }),
+  );
+  const keys = operations.map((operation) => operation.idempotencyKey);
+  await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.createMany({ data: operations, skipDuplicates: true }),
+  );
+  const persisted = await withTenant(params.tenantId, (tx) =>
+    tx.networkConnectorOperation.findMany({
+      where: { tenantId: params.tenantId, idempotencyKey: { in: keys } },
+      select: {
+        id: true,
+        operation: true,
+        status: true,
+        idempotencyKey: true,
+        result: true,
+        errorCode: true,
+      },
+    }),
+  );
+  const byKey = new Map(persisted.map((operation) => [operation.idempotencyKey, operation]));
+
+  for (const binding of params.bindings) {
+    const baseKey = `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}`;
+    const key = selectedKeys.get(baseKey) ?? baseKey;
+    const operation = byKey.get(key);
+    if (!operation) {
+      failed.push(`Router ${binding.nasDeviceId}: orphan cleanup operation was not persisted.`);
+      continue;
+    }
+    if (operation.operation !== "router.queue.simple.cleanup-orphans") {
+      failed.push(`Router ${binding.nasDeviceId}: orphan cleanup operation type did not match.`);
+      continue;
+    }
+    if (operation.status === "failed" || operation.status === "cancelled") {
+      failed.push(`Router ${binding.nasDeviceId}: orphan cleanup failed (${operation.errorCode ?? "unknown_error"}).`);
+      continue;
+    }
+    if (operation.status !== "succeeded") continue;
+
+    const parsed = ConnectorStoredQueueCleanupResultSchema.safeParse(operation.result);
+    if (!parsed.success || parsed.data.operationId !== operation.id ||
+        parsed.data.operation !== "router.queue.simple.cleanup-orphans" ||
+        parsed.data.data.remainingOrphans !== 0) {
+      failed.push(`Router ${binding.nasDeviceId}: orphan cleanup read-back did not confirm a clean tenant queue set.`);
+    }
+  }
+
+  return { failed };
 }
 
 async function recordConnectorFupPending(
