@@ -265,6 +265,7 @@ export async function ingestUsage(ctx: JobContext): Promise<JobResult> {
 
 interface ConnectorSessionOperationRow {
   id: string;
+  connectorId: string;
   nasDeviceId: string;
   operation: string;
   status: string;
@@ -304,6 +305,7 @@ async function syncConnectorSessionSnapshots(
       },
       select: {
         id: true,
+        connectorId: true,
         nasDeviceId: true,
         operation: true,
         status: true,
@@ -353,6 +355,7 @@ async function syncConnectorSessionSnapshots(
       const pppoeResult = ConnectorStoredSessionResultSchema.safeParse(pppoe.result);
       const hotspotResult = ConnectorStoredSessionResultSchema.safeParse(hotspot.result);
       if (
+        pppoe.connectorId !== hotspot.connectorId ||
         !pppoeResult.success ||
         !hotspotResult.success ||
         pppoe.operation !== "router.pppoe.active.read" ||
