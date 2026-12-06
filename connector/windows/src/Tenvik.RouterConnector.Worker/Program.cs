@@ -54,6 +54,17 @@ if (args.Length == 1 && args[0] == "--provision-router")
     return;
 }
 
+if (args.Length == 1 && args[0] == "--enroll-discovery")
+{
+    EnsureWindows();
+    var storage = ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    string token = ReadHiddenCollectorToken();
+    storage.ProvisionCloudCollectorSecret(token);
+    token = string.Empty;
+    Console.WriteLine("Discovery collector identity stored securely. Restart the Tenvik RouterOS Connector service.");
+    return;
+}
+
 if (args.Length == 1 && args[0] == "--enroll")
 {
     EnsureWindows();
@@ -127,6 +138,40 @@ static string ReadHiddenSecret(string label)
         }
         Console.WriteLine();
         return new string(buffer, 0, length);
+    }
+    finally { Array.Clear(buffer); }
+}
+
+static string ReadHiddenCollectorToken()
+{
+    if (Console.IsInputRedirected)
+        throw new InvalidOperationException("Discovery enrollment requires an interactive administrator console; redirected input is not accepted.");
+
+    Console.Write("Paste the Tenvik discovery collector token (input hidden): ");
+    var buffer = new char[128];
+    var length = 0;
+    try
+    {
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter) break;
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (length > 0) buffer[--length] = '\\0';
+                continue;
+            }
+            if (!char.IsControl(key.KeyChar))
+            {
+                if (length == buffer.Length) throw new InvalidOperationException("Enrollment token is too long.");
+                buffer[length++] = key.KeyChar;
+            }
+        }
+        Console.WriteLine();
+        string token = new(buffer, 0, length);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token, @"^isc_[a-f0-9]{64}$"))
+            throw new SecurityException("The supplied discovery collector token has an invalid format.");
+        return token;
     }
     finally { Array.Clear(buffer); }
 }
