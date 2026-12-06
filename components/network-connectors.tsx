@@ -153,9 +153,15 @@ export function NetworkConnectors({
                   <p className="mt-1 text-[11px] text-zinc-500">
                     {connector.tokenPrefix} · Runtime {connector.version ?? "not reported"} · Expires {new Date(connector.tokenExpiresAt).toLocaleDateString()}
                   </p>
-                  <p className="mt-1 text-[11px] text-zinc-400">
-                    Routers: {connector.routers.map((router) => router.name).join(", ") || "none"}
-                  </p>
+                  <div className="mt-1 space-y-1 text-[11px] text-zinc-400">
+                    <p>Bound routers:</p>
+                    {connector.routers.map((router) => (
+                      <p key={router.id}>
+                        {router.name} ({router.nasName}) · <code className="break-all text-zinc-500">{router.id}</code>
+                      </p>
+                    ))}
+                    {connector.routers.length === 0 && <p>None</p>}
+                  </div>
                   <p className="mt-1 text-[11px] text-zinc-500">
                     {connector.lastSeenAt
                       ? `Last check-in ${new Date(connector.lastSeenAt).toLocaleString()}`
