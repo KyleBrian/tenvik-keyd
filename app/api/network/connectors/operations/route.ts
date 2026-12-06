@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       where: {
         tenantId: session.tenantId,
         nasDeviceId: parsed.data.routerId,
+        nasDevice: { is: { vendor: "mikrotik" } },
       },
       select: {
         connector: {
