@@ -7,7 +7,9 @@ import {
   ConnectorPollResponseSchema,
   ConnectorOperationResultSchema,
   ConnectorStoredSessionResultSchema,
-  isConnectorOperationFresh,\n  RouterOsOperationInputSchema,\n  ConnectorStoredQueueResultSchema,
+  isConnectorOperationFresh,
+  RouterOsOperationInputSchema,
+  ConnectorStoredQueueResultSchema,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
