@@ -1,11 +1,15 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using Tenvik.RouterConnector.Worker.Configuration;
 
 namespace Tenvik.RouterConnector.Worker.RouterOs;
 
 public sealed class RouterOsAuthenticationException(string message) : Exception(message) { }
 public sealed class RouterOsResponseLimitException(string message) : Exception(message) { }
+public sealed class RouterOsQueueConflictException(string message) : Exception(message) { }
+public sealed class RouterOsQueueReadbackException(string message) : Exception(message) { }
 
 public sealed record RouterOsActiveSession(
     string SessionKey,
@@ -15,6 +19,12 @@ public sealed record RouterOsActiveSession(
     string BytesOut,
     string? MacAddress,
     string? IpAddress);
+
+public sealed record RouterOsSimpleQueueDesired(
+    string Name, string Target, string MaxLimit, string Comment);
+
+public sealed record RouterOsSimpleQueue(
+    string Name, string Target, string MaxLimit, string Comment, string InternalId);
 
 public interface IRouterOsReadClient
 {
@@ -26,6 +36,10 @@ public interface IRouterOsReadClient
         RouterCredential router, CancellationToken cancellationToken);
     Task<IReadOnlyList<RouterOsActiveSession>> ReadActiveHotspotSessionsAsync(
         RouterCredential router, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RouterOsSimpleQueue>> ReconcileSimpleQueuesAsync(
+        RouterCredential router, Guid tenantId, string username,
+        IReadOnlyList<RouterOsSimpleQueueDesired> desired,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -99,6 +113,141 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             Optional(row, "address", 64))).ToArray();
     }
 
+    public async Task<IReadOnlyList<RouterOsSimpleQueue>> ReconcileSimpleQueuesAsync(
+        RouterCredential router,
+        Guid tenantId,
+        string username,
+        IReadOnlyList<RouterOsSimpleQueueDesired> desired,
+        CancellationToken cancellationToken)
+    {
+        if (tenantId == Guid.Empty || string.IsNullOrWhiteSpace(username) || username.Length > 128)
+            throw new InvalidDataException("Fair-use queue owner identity is invalid.");
+        if (desired.Count > 10)
+            throw new InvalidDataException("Fair-use queue target count exceeded its limit.");
+
+        string encodedUsername = Uri.EscapeDataString(username)
+            .Replace("%21", "!", StringComparison.OrdinalIgnoreCase)
+            .Replace("%27", "'", StringComparison.OrdinalIgnoreCase)
+            .Replace("%28", "(", StringComparison.OrdinalIgnoreCase)
+            .Replace("%29", ")", StringComparison.OrdinalIgnoreCase)
+            .Replace("%2A", "*", StringComparison.OrdinalIgnoreCase);
+        string ownershipPrefix = $"tenvik:fup:{tenantId:D}:v2:{encodedUsername}:";
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        var comments = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var queue in desired)
+        {
+            ValidateDesiredQueue(queue, ownershipPrefix);
+            if (!names.Add(queue.Name) || !targets.Add(queue.Target) || !comments.Add(queue.Comment))
+                throw new InvalidDataException("Fair-use queue desired state contains duplicate names, targets or ownership comments.");
+        }
+
+        var before = await ReadSimpleQueuesAsync(router, cancellationToken);
+        foreach (var item in desired)
+        {
+            var existingName = before.FirstOrDefault(queue => queue.Name == item.Name);
+            if (existingName is not null && existingName.Comment != item.Comment)
+                throw new RouterOsQueueConflictException($"Queue name {item.Name} is owned by another configuration.");
+            var targetOwner = before.FirstOrDefault(queue =>
+                queue.Target == item.Target && queue.Comment != item.Comment);
+            if (targetOwner is not null)
+                throw new RouterOsQueueConflictException($"Target {item.Target} is already assigned to another simple queue.");
+        }
+
+        foreach (var item in desired)
+        {
+            var existing = before.FirstOrDefault(queue => queue.Name == item.Name);
+            if (existing is null)
+            {
+                await ExecuteWordsAsync(router, [
+                    "/queue/simple/add",
+                    $"=name={item.Name}",
+                    $"=target={item.Target}",
+                    $"=max-limit={item.MaxLimit}",
+                    $"=comment={item.Comment}",
+                    "=place-before=0"
+                ], cancellationToken, maxRows: 4);
+            }
+            else if (existing.Target != item.Target || existing.MaxLimit != item.MaxLimit)
+            {
+                await ExecuteWordsAsync(router, [
+                    "/queue/simple/set",
+                    $"=.id={existing.InternalId}",
+                    $"=target={item.Target}",
+                    $"=max-limit={item.MaxLimit}"
+                ], cancellationToken, maxRows: 4);
+            }
+        }
+
+        var afterApply = await ReadSimpleQueuesAsync(router, cancellationToken);
+        foreach (var item in desired)
+        {
+            var actual = afterApply.FirstOrDefault(queue => queue.Name == item.Name);
+            if (actual is null || actual.Comment != item.Comment ||
+                actual.Target != item.Target || actual.MaxLimit != item.MaxLimit)
+                throw new RouterOsQueueReadbackException($"Queue {item.Name} did not match its desired state after read-back.");
+        }
+
+        var expectedComments = desired.Select(queue => queue.Comment).ToHashSet(StringComparer.Ordinal);
+        var obsolete = afterApply.Where(queue =>
+            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) &&
+            !expectedComments.Contains(queue.Comment)).ToArray();
+        foreach (var queue in obsolete)
+        {
+            await ExecuteWordsAsync(router, [
+                "/queue/simple/remove",
+                $"=.id={queue.InternalId}"
+            ], cancellationToken, maxRows: 4);
+        }
+
+        var final = await ReadSimpleQueuesAsync(router, cancellationToken);
+        var ownedFinal = final.Where(queue =>
+            queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal)).ToArray();
+        if (ownedFinal.Length != desired.Count ||
+            desired.Any(item => !ownedFinal.Any(actual =>
+                actual.Name == item.Name && actual.Comment == item.Comment &&
+                actual.Target == item.Target && actual.MaxLimit == item.MaxLimit)))
+            throw new RouterOsQueueReadbackException("Final Tenvik fair-use queue set did not match the complete desired state.");
+
+        return ownedFinal;
+    }
+
+    private static void ValidateDesiredQueue(RouterOsSimpleQueueDesired queue, string ownershipPrefix)
+    {
+        if (string.IsNullOrWhiteSpace(queue.Name) || queue.Name.Length > 64 ||
+            !Regex.IsMatch(queue.Name, @"^[A-Za-z0-9_.:-]+$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Fair-use queue name is invalid.");
+        var parts = queue.Target.Split('/');
+        if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var address) ||
+            (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && parts[1] != "32") ||
+            (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && parts[1] != "128") ||
+            (address.AddressFamily is not (System.Net.Sockets.AddressFamily.InterNetwork or System.Net.Sockets.AddressFamily.InterNetworkV6)))
+            throw new InvalidDataException("Fair-use queue target must be a single IPv4 /32 or IPv6 /128 host.");
+        if (!Regex.IsMatch(queue.MaxLimit, @"^[1-9][0-9]{0,5}/[1-9][0-9]{0,5}$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Fair-use queue max-limit is invalid.");
+        if (queue.Comment.Length is < 1 or > 256 ||
+            !queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) ||
+            !queue.Comment.EndsWith(queue.Target, StringComparison.Ordinal))
+            throw new InvalidDataException("Fair-use queue ownership comment does not match the tenant, subscriber and target.");
+    }
+
+    private static async Task<IReadOnlyList<RouterOsSimpleQueue>> ReadSimpleQueuesAsync(
+        RouterCredential router, CancellationToken cancellationToken)
+    {
+        var rows = await ExecuteAsync(
+            router,
+            "/queue/simple/print",
+            cancellationToken,
+            maxRows: 256,
+            propertyList: "=.proplist=.id,name,target,max-limit,comment");
+        return rows.Select(row => new RouterOsSimpleQueue(
+            Required(row, "name", 64),
+            Required(row, "target", 64),
+            Required(row, "max-limit", 32),
+            Optional(row, "comment", 256) ?? "",
+            Required(row, ".id", 64))).ToArray();
+    }
+
     private static string Required(
         IReadOnlyDictionary<string, string> row, string key, int maxLength = 128)
     {
@@ -131,12 +280,23 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         return (ParseCounter(parts[0]), ParseCounter(parts[1]));
     }
 
-    private static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ExecuteAsync(
+    private static Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ExecuteAsync(
         RouterCredential router,
         string command,
         CancellationToken cancellationToken,
         int maxRows = 32,
-        string? propertyList = null)
+        string? propertyList = null) =>
+        ExecuteWordsAsync(
+            router,
+            propertyList is null ? [command] : [command, propertyList],
+            cancellationToken,
+            maxRows);
+
+    private static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ExecuteWordsAsync(
+        RouterCredential router,
+        IReadOnlyList<string> words,
+        CancellationToken cancellationToken,
+        int maxRows = 32)
     {
         router.Validate();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -152,12 +312,10 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         if (login.Trap is not null || !login.Done)
             throw new RouterOsAuthenticationException("RouterOS rejected the local connector credentials.");
 
-        await WriteSentenceAsync(stream,
-            propertyList is null ? [command] : [command, propertyList],
-            timeout.Token);
+        await WriteSentenceAsync(stream, words, timeout.Token);
         var reply = await ReadReplyAsync(stream, timeout.Token, maxRows);
         if (reply.Trap is not null)
-            throw new InvalidOperationException("RouterOS rejected the fixed read-only request.");
+            throw new InvalidOperationException("RouterOS rejected the fixed connector request.");
 
         return reply.Rows;
     }
