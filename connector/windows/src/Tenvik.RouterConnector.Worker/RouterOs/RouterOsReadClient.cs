@@ -46,9 +46,9 @@ public interface IRouterOsReadClient
 }
 
 /// <summary>
-/// Minimal RouterOS API client for four fixed, read-only requests. It deliberately
-/// exposes no arbitrary command method and permits plaintext only when the
-/// local administrator explicitly opted in for a private LAN target.
+/// Minimal RouterOS API client for fixed reads and one typed, ownership-checked
+/// simple-queue reconciliation operation. It exposes no arbitrary command method
+/// and permits plaintext only on an explicitly approved private LAN target.
 /// </summary>
 public sealed class RouterOsReadClient : IRouterOsReadClient
 {
@@ -152,7 +152,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             if (existingName is not null && existingName.Comment != item.Comment)
                 throw new RouterOsQueueConflictException($"Queue name {item.Name} is owned by another configuration.");
             var targetOwner = before.FirstOrDefault(queue =>
-                queue.Target == item.Target && queue.Comment != item.Comment);
+                queue.Target == item.Target &&
+                (queue.Comment != item.Comment || queue.Name != item.Name));
             if (targetOwner is not null)
                 throw new RouterOsQueueConflictException($"Target {item.Target} is already assigned to another simple queue.");
         }
