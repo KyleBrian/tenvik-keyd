@@ -154,7 +154,7 @@ const STATUS_TONES: Record<string, string> = {
   ignored: "bg-zinc-500/15 text-zinc-500",
 };
 
-export function DeviceDiscovery() {
+export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?: boolean }) {
   const router = useRouter();
 
   const [data, setData] = useState<DiscoveryPayload | null>(null);
@@ -458,7 +458,7 @@ export function DeviceDiscovery() {
             ))}
           </ul>
         )}
-        {sites.length > 0 ? (
+        {canManageNetwork && sites.length > 0 ? (
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <div className="min-w-[220px] flex-1">
               <Select
@@ -483,11 +483,11 @@ export function DeviceDiscovery() {
               {enrollingCollector ? "Enrolling…" : "Enrol site collector"}
             </Button>
           </div>
-        ) : (
+        ) : canManageNetwork ? (
           <p className="mt-3 text-xs text-amber-400">
             Create a site before enrolling a collector. <Link className="underline" href="/dashboard/sites">Open sites</Link>.
           </p>
-        )}
+        ) : null}
         {collectorError && <p className="mt-3 text-xs text-rose-400">{collectorError}</p>}
         {collectorToken && collectorInstallCommand && (
           <div className="mt-4 rounded-panel border border-amber-500/30 bg-amber-500/5 p-3">
@@ -962,14 +962,14 @@ function ManualRegistration() {
 }
 
 /** The card the discovery panel lives in. */
-export function DeviceDiscoveryCard() {
+export function DeviceDiscoveryCard({ canManageNetwork = true }: { canManageNetwork?: boolean }) {
   return (
     <Card
       title="Find the equipment on your network"
       description="Discover from managed routers or scan a private site network through its local collector, then choose what to adopt"
       tone="accent"
     >
-      <DeviceDiscovery />
+      <DeviceDiscovery canManageNetwork={canManageNetwork} />
     </Card>
   );
 }
