@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using Tenvik.RouterConnector.Worker.Ipc;
@@ -146,6 +147,43 @@ public sealed class LocalIpcProtocolTests
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
 
         Assert.Equal("payload_invalid", error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Frames_are_length_prefixed_and_round_trip_exactly()
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("{\\"ok\\":true}");
+        await using var stream = new MemoryStream();
+
+        await LocalIpcProtocol.WriteFrameAsync(stream, payload, CancellationToken.None);
+        stream.Position = 0;
+        byte[]? result = await LocalIpcProtocol.ReadFrameAsync(stream, CancellationToken.None);
+
+        Assert.Equal(payload, result);
+    }
+
+    [Fact]
+    public async Task Rejects_oversized_frame_before_allocating_payload()
+    {
+        byte[] header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, LocalIpcProtocol.MaximumRequestBytes + 1);
+        await using var stream = new MemoryStream(header);
+
+        var error = await Assert.ThrowsAsync<LocalIpcProtocolException>(async () =>
+            await LocalIpcProtocol.ReadFrameAsync(stream, CancellationToken.None));
+
+        Assert.Equal("request_size_invalid", error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Rejects_truncated_frame_payload()
+    {
+        byte[] header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 8);
+        await using var stream = new MemoryStream(header.Concat(new byte[] { 1, 2 }).ToArray());
+
+        await Assert.ThrowsAsync<EndOfStreamException>(async () =>
+            await LocalIpcProtocol.ReadFrameAsync(stream, CancellationToken.None));
     }
 
     [Fact]
