@@ -181,3 +181,36 @@ test("a session that began before the chart window contributes only its in-windo
   assert.equal(result[0]!.sessionSeconds, 30n);
   assert.equal(result[0]!.estimated, true);
 });
+
+test("partial window coverage preserves the integer share of covered traffic", () => {
+  const result = allocateCounterInterval(
+    sample(new Date("2026-01-01T00:00:00.000Z"), 0n, 0n, 0n),
+    sample(new Date("2026-01-01T00:00:00.003Z"), 2n, 5n, 2n),
+    [{ periodStart: new Date("2026-01-01T00:00:00.001Z"), periodEnd: new Date("2026-01-01T00:00:00.003Z") }],
+  );
+
+  assert.equal(result.length, 1);
+  // Two thirds of the interval is covered. Integer allocation must retain
+  // the covered share instead of independently flooring it to zero.
+  assert.equal(result[0]!.inputOctets, 1n);
+  assert.equal(result[0]!.outputOctets, 3n);
+  assert.equal(result[0]!.sessionSeconds, 1n);
+  assert.equal(result[0]!.estimated, true);
+});
+
+test("partial coverage distributes its remainder across multiple covered windows", () => {
+  const result = allocateCounterInterval(
+    sample(new Date("2026-01-01T00:00:00.000Z"), 0n, 0n, 0n),
+    sample(new Date("2026-01-01T00:00:00.005Z"), 7n, 11n, 7n),
+    [
+      { periodStart: new Date("2026-01-01T00:00:00.001Z"), periodEnd: new Date("2026-01-01T00:00:00.002Z") },
+      { periodStart: new Date("2026-01-01T00:00:00.003Z"), periodEnd: new Date("2026-01-01T00:00:00.005Z") },
+    ],
+  );
+
+  // Three of five milliseconds are covered; the gap receives no traffic.
+  assert.equal(result.reduce((sum, row) => sum + row.inputOctets, 0n), 4n);
+  assert.equal(result.reduce((sum, row) => sum + row.outputOctets, 0n), 6n);
+  assert.equal(result.reduce((sum, row) => sum + row.sessionSeconds, 0n), 4n);
+  assert.ok(result.every((row) => row.estimated));
+});
