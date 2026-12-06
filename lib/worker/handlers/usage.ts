@@ -1675,6 +1675,7 @@ async function enforceLocalAuthFairUse(
     ...state.map((subscription) => subscription.radiusUsername),
     ...preserveQueueOwners,
   ]);
+  let orphanCleanupPending = 0;
   if (connectorBindings.length > 0) {
     const cleanup = await reconcileConnectorFairUseOrphans({
       tenantId: ctx.tenantId,
@@ -1683,6 +1684,7 @@ async function enforceLocalAuthFairUse(
       now: new Date(),
     });
     failed += cleanup.failed.length;
+    orphanCleanupPending += cleanup.pending;
     problems.push(...cleanup.failed);
   }
   const orphanPrefix = `tenvik:fup:${ctx.tenantId}:`;
@@ -2225,7 +2227,7 @@ async function reconcileConnectorFairUseOrphans(params: {
   const failed: string[] = [];
   const activeUsernames = [...new Set(params.activeUsernames)].sort((a, b) => a.localeCompare(b));
   if (activeUsernames.length > 500) {
-    return { failed: ["Connector fair-use orphan cleanup was skipped because the active subscriber set exceeds the safe 500-name poll payload limit."] };
+    return { failed: ["Connector fair-use orphan cleanup was skipped because the active subscriber set exceeds the safe 500-name poll payload limit."], pending: 0 };
   }
 
   const unavailable = params.bindings.find((binding) => {
@@ -2238,7 +2240,7 @@ async function reconcileConnectorFairUseOrphans(params: {
       !supportsQueueReconcile(connector.version);
   });
   if (unavailable) {
-    return { failed: [`Connector for router ${unavailable.nasDeviceId} is offline, stale or requires v1.2.0; orphan queues were not changed.`] };
+    return { failed: [`Connector for router ${unavailable.nasDeviceId} is offline, stale or requires v1.2.0; orphan queues were not changed.`], pending: 0 };
   }
 
   const fingerprint = createHash("sha256")
@@ -2315,6 +2317,7 @@ async function reconcileConnectorFairUseOrphans(params: {
     }),
   );
   const byKey = new Map(persisted.map((operation) => [operation.idempotencyKey, operation]));
+  let pending = 0;
 
   for (const binding of params.bindings) {
     const baseKey = `fup-orphan-cleanup:${binding.nasDeviceId}:${fingerprint}`;
@@ -2332,7 +2335,10 @@ async function reconcileConnectorFairUseOrphans(params: {
       failed.push(`Router ${binding.nasDeviceId}: orphan cleanup failed (${operation.errorCode ?? "unknown_error"}).`);
       continue;
     }
-    if (operation.status !== "succeeded") continue;
+    if (operation.status !== "succeeded") {
+      pending++;
+      continue;
+    }
 
     const parsed = ConnectorStoredQueueCleanupResultSchema.safeParse(operation.result);
     if (!parsed.success || parsed.data.operationId !== operation.id ||
@@ -2342,7 +2348,7 @@ async function reconcileConnectorFairUseOrphans(params: {
     }
   }
 
-  return { failed };
+  return { failed, pending };
 }
 
 async function recordConnectorFupPending(
