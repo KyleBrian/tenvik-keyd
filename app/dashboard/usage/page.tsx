@@ -297,7 +297,16 @@ export default async function UsagePage({
                   {row.usedBytes === null ? (
                     <span className="font-sans text-zinc-600">not measured</span>
                   ) : (
-                    formatBytes(row.usedBytes)
+                    <>
+                      {formatBytes(row.usedBytes)}
+                      <span className="mt-0.5 block font-sans text-[10px] text-zinc-500">
+                        {row.measurementQuality === "estimated"
+                          ? "Estimated allocation"
+                          : row.measurementQuality === "pending"
+                            ? "Awaiting rollup"
+                            : "Observed counters"}
+                      </span>
+                    </>
                   )}
                 </td>
 
