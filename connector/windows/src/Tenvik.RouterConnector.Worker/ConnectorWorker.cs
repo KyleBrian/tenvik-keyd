@@ -233,7 +233,7 @@ public sealed class ConnectorWorker(
         {
             return Failure("authentication_failed");
         }
-        catch (InvalidDataException)
+        catch (RouterOsResponseLimitException)
         {
             return Failure("response_limit_exceeded");
         }
