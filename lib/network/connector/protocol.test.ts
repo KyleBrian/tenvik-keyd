@@ -10,6 +10,7 @@ import {
   isConnectorOperationFresh,
   RouterOsOperationInputSchema,
   ConnectorStoredQueueResultSchema,
+  ConnectorStoredQueueCleanupResultSchema,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
@@ -430,4 +431,46 @@ test("validates the persisted queue result without a lease token", () => {
     ...stored,
     leaseToken: "must-not-be-persisted",
   }).success, false);
+});
+
+
+test("validates bounded active-owner sets for tenant-scoped orphan cleanup", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const input = {
+    operation: "router.queue.simple.cleanup-orphans",
+    input: { tenantId, activeUsernames: ["subscriber-1", "subscriber-2"] },
+  };
+  assert.equal(RouterOsOperationInputSchema.safeParse(input).success, true);
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(envelope(input)).success,
+    true,
+  );
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...input,
+      input: { tenantId, activeUsernames: ["subscriber-1", "subscriber-1"] },
+    }).success,
+    false,
+  );
+});
+
+test("validates persisted orphan-cleanup result evidence", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.queue.simple.cleanup-orphans",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: { kind: "simple_queue_cleanup", removed: 3, remainingOrphans: 0 },
+  };
+  assert.equal(ConnectorStoredQueueCleanupResultSchema.safeParse(stored).success, true);
+  assert.equal(
+    ConnectorStoredQueueCleanupResultSchema.safeParse({
+      ...stored,
+      data: { kind: "simple_queue_cleanup", removed: 3, remainingOrphans: 1 },
+    }).success,
+    true,
+  );
 });
