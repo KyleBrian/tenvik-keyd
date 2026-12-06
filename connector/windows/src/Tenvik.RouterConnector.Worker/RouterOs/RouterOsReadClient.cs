@@ -4,7 +4,7 @@ using Tenvik.RouterConnector.Worker.Configuration;
 
 namespace Tenvik.RouterConnector.Worker.RouterOs;
 
-public sealed class RouterOsAuthenticationException(string message) : Exception(message);
+public sealed class RouterOsAuthenticationException(string message) : Exception(message) { }
 
 public interface IRouterOsReadClient
 {
