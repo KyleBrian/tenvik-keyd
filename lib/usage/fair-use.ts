@@ -126,6 +126,10 @@ export interface FairUseRow {
   usedBytes: bigint | null;
   /** Whether the current-period total is estimated, directly observed, or awaiting its first rollup. */
   measurementQuality: "estimated" | "observed" | "pending" | "unmeasured";
+  /** A live session is blocked from a new FUP decision until its counters reconcile. */
+  enforcementPaused: boolean;
+  /** Why current measurement or source confidence is limited. */
+  measurementIssue: "source_unresolved" | "source_unavailable" | "no_live_sample" | "sample_stale" | "router_poll_unhealthy" | "no_current_period_sample" | null;
   /** Zero means the plan has no cap. */
   capBytes: bigint;
   /** What is left of the allowance. Negative when the subscriber is over. */
@@ -561,23 +565,38 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
       const liveSessionsForUser = activeSessions.filter(
         (session) => session.username === subscription.radiusUsername,
       );
+      const routerPollsHealthy = accountingSource !== "routeros" || liveSessionsForUser.every((session) => {
+        if (!session.nasDeviceId) return false;
+        const poll = routerPollById.get(session.nasDeviceId);
+        return Boolean(
+          poll?.usagePolledAt &&
+          poll.usagePolledAt.getTime() >= staleBefore &&
+          !poll.usagePollError
+        );
+      });
       const measurementFresh = sourceKnown &&
         (accountingSource !== "radius" || radiusAvailable) &&
         isUsageMeasurementFresh({
-        hasLiveSession,
-        latestSampleAt: latestSampleForFreshness,
-        now: new Date(),
-        maxAgeMs: 45 * 60 * 1000,
-        routerPollsHealthy: accountingSource !== "routeros" || liveSessionsForUser.every((session) => {
-          if (!session.nasDeviceId) return false;
-          const poll = routerPollById.get(session.nasDeviceId);
-          return Boolean(
-            poll?.usagePolledAt &&
-            poll.usagePolledAt.getTime() >= staleBefore &&
-            !poll.usagePollError
-          );
-        }),
-      });
+          hasLiveSession,
+          latestSampleAt: latestSampleForFreshness,
+          now: new Date(),
+          maxAgeMs: 45 * 60 * 1000,
+          routerPollsHealthy,
+        });
+      const enforcementPaused = hasLiveSession && (!measurementFresh || !measured);
+      const measurementIssue: FairUseRow["measurementIssue"] = !sourceKnown
+        ? "source_unresolved"
+        : accountingSource === "radius" && !radiusAvailable
+          ? "source_unavailable"
+          : hasLiveSession && !measurement?.latestLiveSampleAt
+            ? "no_live_sample"
+            : hasLiveSession && measurement.latestLiveSampleAt.getTime() < staleBefore
+              ? "sample_stale"
+              : hasLiveSession && !routerPollsHealthy
+                ? "router_poll_unhealthy"
+                : hasLiveSession && !measured
+                  ? "no_current_period_sample"
+                  : null;
       const measurementQuality = periodRollups.length > 0
         ? (periodRollups.some((rollup) => rollup.estimated) ? "estimated" : "observed")
         : latestSampleAt !== null
@@ -654,8 +673,18 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         overBytes = decision.overBytes;
       }
 
-      if (!measurementFresh) {
-        reason += " Usage polling is stale; enforcement is paused until counters reconcile.";
+      if (enforcementPaused) {
+        reason += measurementIssue === "no_live_sample"
+          ? " A live session has no reliable counter sample; fair-use enforcement is paused."
+          : measurementIssue === "sample_stale"
+            ? " The live session's latest counter sample is stale; fair-use enforcement is paused."
+            : measurementIssue === "router_poll_unhealthy"
+              ? " The router usage poll is stale or failed; fair-use enforcement is paused."
+              : " Current-period counters have not reconciled; fair-use enforcement is paused.";
+      } else if (measurementIssue === "source_unresolved") {
+        reason += " The accounting source could not be resolved; verify the subscriber's authentication configuration.";
+      } else if (measurementIssue === "source_unavailable") {
+        reason += " The FreeRADIUS accounting database is unavailable; new live-session enforcement will wait for it to recover.";
       }
 
       const percent =
@@ -680,6 +709,8 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         periodEnd: subscription.currentPeriodEnd,
         usedBytes,
         measurementQuality,
+        enforcementPaused,
+        measurementIssue,
         capBytes,
         remainingBytes,
         overBytes,
