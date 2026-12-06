@@ -52,8 +52,8 @@ public interface IRouterOsReadClient
 }
 
 /// <summary>
-/// Minimal RouterOS API client for fixed reads and one typed, ownership-checked
-/// simple-queue reconciliation operation. It exposes no arbitrary command method
+/// Minimal RouterOS API client for fixed reads and two typed, ownership-checked
+/// fair-use simple-queue operations. It exposes no arbitrary command method
 /// and permits plaintext only on an explicitly approved private LAN target.
 /// </summary>
 public sealed class RouterOsReadClient : IRouterOsReadClient
