@@ -23,8 +23,8 @@ public sealed record RouterCredential
         if (string.IsNullOrWhiteSpace(Host) || Host.Length > 253 ||
             Host.Contains('/') || Host.Contains('\\') || Host.Contains('@'))
             throw new InvalidDataException("Router host is invalid.");
-        if (Port is < 1 or > 65535)
-            throw new InvalidDataException("Router API port is invalid.");
+        if (Port is < 1 or > 65535 || Port == 8729)
+            throw new InvalidDataException("Router API port is invalid; API-SSL is not supported by connector protocol v1.");
         if (string.IsNullOrWhiteSpace(Username) || Username.Length > 128 ||
             string.IsNullOrWhiteSpace(Password) || Password.Length > 512)
             throw new InvalidDataException("RouterOS credentials are invalid.");
