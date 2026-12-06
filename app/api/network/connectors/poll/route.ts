@@ -5,7 +5,7 @@ import {
   readNetworkConnectorBearer,
   withNetworkConnector,
 } from "@/lib/network/connector/auth";
-import { CONNECTOR_PROTOCOL_VERSION } from "@/lib/network/connector/protocol";
+import { CONNECTOR_PROTOCOL_VERSION, RouterOsOperationInputSchema } from "@/lib/network/connector/protocol";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
@@ -26,7 +26,7 @@ function hashLeaseToken(token: string): string {
 }
 
 /**
- * Return at most one short-lived, fenced, read-only RouterOS operation.
+ * Return at most one short-lived, fenced, typed RouterOS operation.
  * Claiming is atomic: concurrent polls use FOR UPDATE SKIP LOCKED, and a
  * lease token hash is persisted instead of the bearer value returned here.
  */
@@ -120,7 +120,6 @@ export async function POST(request: Request) {
               'router.pppoe.active.read',
               'router.hotspot.active.read',
               'router.queue.simple.reconcile',
-              'router.queue.simple.cleanup-orphans'
             )
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
