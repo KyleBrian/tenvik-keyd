@@ -127,6 +127,14 @@ export async function POST(
     return json({ error: "that collector job is no longer awaiting a result" }, { status: 409 });
   }
 
+  const reports = Array.isArray(body.devices) ? body.devices : [];
+  if (reports.length > MAX_REPORTED_DEVICES) {
+    return json(
+      { error: `a report may carry at most ${MAX_REPORTED_DEVICES} devices` },
+      { status: 400 },
+    );
+  }
+
   const claimed = await withTenant(collector.tenantId, (tx) =>
     tx.discoveryJob.updateMany({
       where: {
@@ -147,20 +155,10 @@ export async function POST(
   const durationMs = job.startedAt
     ? Math.max(0, Date.now() - job.startedAt.getTime())
     : 0;
-  const reports = Array.isArray(body.devices) ? body.devices : [];
   const collectorError =
     typeof body.error === "string" && body.error.length > 0
       ? body.error
       : null;
-
-  if (reports.length > MAX_REPORTED_DEVICES) {
-    return json(
-      {
-        error: `a report may carry at most ${MAX_REPORTED_DEVICES} devices`,
-      },
-      { status: 400 },
-    );
-  }
 
   const observations: DeviceObservation[] = [];
 
