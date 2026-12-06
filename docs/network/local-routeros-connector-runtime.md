@@ -33,16 +33,18 @@ No request body is required. The endpoint refreshes connector presence and atomi
 
 The claim uses `FOR UPDATE SKIP LOCKED`, increments the fencing generation, creates a short lease (maximum 30 seconds), and stores only the SHA-256 hash of the lease token. The raw lease token is returned once in the operation envelope.
 
-The protocol-v1 read-only operation allowlist is:
+The protocol-v1 fixed operation allowlist is:
 
 - `router.system.resource.read`
 - `router.system.identity.read`
 - `router.pppoe.active.read`
 - `router.hotspot.active.read`
+- `router.queue.simple.reconcile`
+- `router.queue.simple.cleanup-orphans`
 
 The cloud poll endpoint queues fixed system identity/resource reads, active PPPoE/hotspot snapshots, and typed fair-use queue operations. Session snapshots are validated and ingested only as complete pairs; missing or stale data pauses new fair-use decisions. Queue writes require exact Tenvik ownership, full desired-state read-back and verified cleanup. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
-The input must be the empty JSON object. Hostnames, IP addresses, RouterOS credentials, RouterOS command paths and arbitrary command words are never returned to the connector.
+System and active-session read operations require an empty JSON object. Queue reconciliation accepts only a strict tenant ID, subscriber username and at most ten desired queue records; orphan cleanup accepts only a tenant ID and unique compact hashes of active subscriber owners. No operation contains a host, port, RouterOS credential, command path or arbitrary command word.
 
 An idle poll returns `operation: null` and a five-second recommended poll interval. A claimed operation returns the strict protocol-v1 envelope and a one-second recommended interval.
 
