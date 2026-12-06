@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Tenvik.RouterConnector.Worker.Cloud;
 
 public enum HeartbeatResult
@@ -26,7 +28,8 @@ public sealed record ConnectorOperationEnvelope(
     Guid RouterId,
     string Operation,
     DateTimeOffset IssuedAt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    JsonElement Input);
 
 public sealed record ConnectorPollResult(
     HeartbeatResult Status,
