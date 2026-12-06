@@ -260,7 +260,7 @@ export default async function SetupPage() {
         </Card>
         <Card title="Need help with the next step?">
           <p className="text-sm leading-6 text-zinc-400">
-            Work through the guide in order. Keep router credentials and shared secrets inside Tenvik's
+            Work through the guide in order. Keep router credentials and shared secrets inside Tenvik&apos;s
             configuration screens; do not paste them into chat or support messages.
           </p>
           <Link
