@@ -121,10 +121,6 @@ interface DiscoveryPayload {
   jobs: DiscoveryJob[];
   collectors: Collector[];
   routers: SeedRouter[];
-  /** The private networks the platform is on, offered as a one-click start. */
-  localNetworks: Array<{ cidr: string; address: string; interface: string }>;
-  /** The ranges to offer when the platform cannot see its own network. */
-  suggestedRanges: string[];
 }
 
 const CAPABILITY_NAMES: Record<string, string> = {
@@ -167,14 +163,24 @@ export function DeviceDiscovery() {
   const [scope, setScope] = useState<"seed" | "site" | "subnet">("seed");
   const [seedDeviceId, setSeedDeviceId] = useState("");
   const [siteId, setSiteId] = useState("");
-  const [range, setRange] = useState("192.168.1.0/24");
+  const [range, setRange] = useState("");
   const [running, setRunning] = useState(false);
+  const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [report, setReport] = useState<{
+    jobId?: string;
+    status: string;
     found: number;
     newDevices: number;
     collectors: CollectorReport[];
     error: string | null;
   } | null>(null);
+
+  const [collectorName, setCollectorName] = useState("Site collector");
+  const [enrollingCollector, setEnrollingCollector] = useState(false);
+  const [collectorError, setCollectorError] = useState<string | null>(null);
+  const [collectorToken, setCollectorToken] = useState<string | null>(null);
+  const [collectorInstallCommand, setCollectorInstallCommand] = useState<string | null>(null);
+  const [copiedCollectorCommand, setCopiedCollectorCommand] = useState(false);
 
   const [chosen, setChosen] = useState<DiscoveredDevice | null>(null);
   const [username, setUsername] = useState("admin");
@@ -191,7 +197,7 @@ export function DeviceDiscovery() {
 
   const [showManual, setShowManual] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<DiscoveryPayload | null> => {
     try {
       const response = await fetch("/api/network/discovery", {
         cache: "no-store",
@@ -201,12 +207,14 @@ export function DeviceDiscovery() {
         | { error?: string };
       if (!response.ok) {
         setError((payload as { error?: string }).error ?? "Could not load.");
-        return;
+        return null;
       }
       setData(payload as DiscoveryPayload);
       setError(null);
+      return payload as DiscoveryPayload;
     } catch {
       setError("The platform could not be reached. Check the server.");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -235,19 +243,37 @@ export function DeviceDiscovery() {
     }
   }, [data, seedDeviceId]);
 
-  // With no router to discover from, the sweep is the only way in — so
-  // the sweep starts on a network the platform can already see. The
-  // technician picks it with a click instead of typing a subnet.
   useEffect(() => {
-    if (!data) return;
-    const firstLocal = data.localNetworks[0];
-    if (firstLocal) {
-      setRange(firstLocal.cidr);
-      return;
-    }
-    const suggested = data.suggestedRanges[0];
-    if (suggested) setRange(suggested);
-  }, [data]);
+    if (!data || siteId) return;
+    if (data.sites.length === 1) setSiteId(data.sites[0]!.id);
+  }, [data, siteId]);
+
+  useEffect(() => {
+    if (!pendingJobId) return;
+    let active = true;
+    const poll = async () => {
+      const latest = await load();
+      if (!active || !latest) return;
+      const job = latest.jobs.find((item) => item.id === pendingJobId);
+      if (!job || job.status === "pending" || job.status === "running") return;
+      const diagnostics = job.diagnostics as { collectors?: CollectorReport[] } | null;
+      setReport({
+        jobId: job.id,
+        status: job.status,
+        found: job.found,
+        newDevices: job.newDevices,
+        collectors: Array.isArray(diagnostics?.collectors) ? diagnostics.collectors : [],
+        error: job.error,
+      });
+      setPendingJobId(null);
+    };
+    const interval = window.setInterval(() => void poll(), 3000);
+    void poll();
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [pendingJobId, load]);
 
   async function discover() {
     setRunning(true);
@@ -265,7 +291,7 @@ export function DeviceDiscovery() {
           scope,
           ...(scope === "seed" ? { seedDeviceId } : {}),
           ...(scope === "site" ? { siteId } : {}),
-          ...(scope === "subnet" ? { range } : {}),
+          ...(scope === "subnet" ? { siteId, range } : {}),
         }),
       });
 
@@ -275,6 +301,8 @@ export function DeviceDiscovery() {
         collectors?: CollectorReport[];
         error?: string;
         detail?: string;
+        jobId?: string;
+        status?: string;
       };
 
       if (!response.ok && !payload.collectors) {
@@ -283,17 +311,59 @@ export function DeviceDiscovery() {
       }
 
       setReport({
+        jobId: payload.jobId,
+        status: payload.status ?? "completed",
         found: payload.found ?? 0,
         newDevices: payload.newDevices ?? 0,
         collectors: payload.collectors ?? [],
         error: payload.error ?? null,
       });
+      if (payload.jobId && payload.status === "pending") {
+        setPendingJobId(payload.jobId);
+      }
 
       await load();
     } catch {
       setError("The platform could not be reached. Check the server.");
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function enrollCollector() {
+    if (!siteId || !collectorName.trim()) {
+      setCollectorError("Choose a site and give the collector a name.");
+      return;
+    }
+    setEnrollingCollector(true);
+    setCollectorError(null);
+    setCollectorToken(null);
+    setCollectorInstallCommand(null);
+    setCopiedCollectorCommand(false);
+    try {
+      const response = await fetch("/api/network/collectors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ siteId, name: collectorName.trim() }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+        collector?: { name: string };
+      };
+      if (!response.ok || !payload.token) {
+        setCollectorError(payload.error ?? "The site collector could not be enrolled.");
+        return;
+      }
+      setCollectorToken(payload.token);
+      setCollectorInstallCommand(
+        `$env:COLLECTOR_TOKEN="${payload.token}"\n$env:COLLECTOR_PLATFORM="${window.location.origin}"\nInvoke-WebRequest -Uri "https://raw.githubusercontent.com/KyleBrian/tenvik-keyd/main/scripts/collector-agent.mjs" -OutFile "collector-agent.mjs"\nnode .\\collector-agent.mjs`,
+      );
+      await load();
+    } catch {
+      setCollectorError("The platform could not be reached. Check the server.");
+    } finally {
+      setEnrollingCollector(false);
     }
   }
 
@@ -349,9 +419,93 @@ export function DeviceDiscovery() {
   const pending = devices.filter((d) => d.status === "discovered");
   const routers = data?.routers ?? [];
   const sites = data?.sites ?? [];
+  const collectors = data?.collectors ?? [];
+  const selectedSiteCollectors = collectors.filter((collector) => collector.siteId === siteId);
+  const selectedSiteOnline = selectedSiteCollectors.some((collector) =>
+    collector.status === "online" &&
+    collector.lastSeenAt !== null &&
+    Date.now() - new Date(collector.lastSeenAt).getTime() <= 120_000
+  );
 
   return (
     <div className="space-y-4">
+      <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-medium text-zinc-100">Site collectors</h3>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
+              A lightweight Node.js agent runs on a computer inside your ISP network. It can discover local devices and report them to Tenvik over outbound HTTPS. It does not change router settings or manage subscribers.
+            </p>
+          </div>
+          <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+        </div>
+        {collectors.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {collectors.map((collector) => (
+              <li key={collector.id} className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-zinc-800 px-3 py-2">
+                <div>
+                  <p className="text-xs font-medium text-zinc-200">{collector.name}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    {sites.find((site) => site.id === collector.siteId)?.name ?? "Unknown site"} · {collector.tokenPrefix}
+                    {collector.lastSeenAt ? ` · Last check-in ${new Date(collector.lastSeenAt).toLocaleString()}` : " · Never checked in"}
+                  </p>
+                </div>
+                <span className={`rounded-md px-2 py-1 text-[10px] ${collector.status === "online" ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-400"}`}>
+                  {collector.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {sites.length > 0 ? (
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <div className="min-w-[220px] flex-1">
+              <Select
+                label="Site"
+                value={siteId}
+                onChange={(event) => setSiteId(event.target.value)}
+                options={[
+                  { value: "", label: "Choose a site…" },
+                  ...sites.map((site) => ({ value: site.id, label: site.name })),
+                ]}
+              />
+            </div>
+            <div className="min-w-[200px] flex-1">
+              <Input
+                label="Collector name"
+                value={collectorName}
+                onChange={(event) => setCollectorName(event.target.value)}
+                placeholder="Main office collector"
+              />
+            </div>
+            <Button onClick={enrollCollector} disabled={enrollingCollector || !siteId || !collectorName.trim()}>
+              {enrollingCollector ? "Enrolling…" : "Enrol site collector"}
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-amber-400">
+            Create a site before enrolling a collector. <a className="underline" href="/dashboard/sites">Open sites</a>.
+          </p>
+        )}
+        {collectorError && <p className="mt-3 text-xs text-rose-400">{collectorError}</p>}
+        {collectorToken && collectorInstallCommand && (
+          <div className="mt-4 rounded-panel border border-amber-500/30 bg-amber-500/5 p-3">
+            <p className="text-xs font-semibold text-amber-300">Copy this one-time token now</p>
+            <p className="mt-1 text-[11px] leading-5 text-zinc-400">
+              Tenvik stores only its hash. If you close this screen before saving the token on the site computer, enrol a replacement collector.
+            </p>
+            <code className="mt-2 block break-all rounded bg-zinc-950 p-2 text-[11px] text-zinc-200">{collectorToken}</code>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded bg-zinc-950 p-2 text-[11px] text-zinc-300">{collectorInstallCommand}</pre>
+            <Button onClick={() => {
+              void navigator.clipboard.writeText(collectorInstallCommand);
+              setCopiedCollectorCommand(true);
+            }}>
+              {copiedCollectorCommand ? "Copied install command" : "Copy install command"}
+            </Button>
+          </div>
+        )}
+      </div>
+
       {/* Step one — find them. */}
       <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
         {loading ? (
@@ -398,7 +552,7 @@ export function DeviceDiscovery() {
             </div>
           )}
 
-          {scope === "site" && sites.length > 0 && (
+          {(scope === "site" || scope === "subnet") && sites.length > 0 && (
             <div className="min-w-[200px] flex-1">
               <Select
                 label="Site"
@@ -422,41 +576,24 @@ export function DeviceDiscovery() {
                 <input
                   value={range}
                   onChange={(event) => setRange(event.target.value)}
-                  placeholder="192.168.1.0/24"
+                  placeholder="192.168.50.0/24"
                   className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </label>
               <p className="mt-1 text-[12px] text-zinc-500">
-                A private range on your own network. Nothing outside it is
-                scanned.
+                Enter a private IPv4 range at the selected site (maximum /24).
+                The scan runs on that site's local collector, never on Tenvik's cloud server.
               </p>
-
-              {(data?.localNetworks.length ?? 0) > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-[12px] text-zinc-500">
-                    Networks this platform can see:
-                  </span>
-                  {data!.localNetworks.map((network) => (
-                    <button
-                      key={network.cidr}
-                      type="button"
-                      onClick={() => setRange(network.cidr)}
-                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] ${
-                        range === network.cidr
-                          ? "border-emerald-600/60 bg-emerald-500/10 text-emerald-400"
-                          : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700"
-                      }`}
-                    >
-                      {network.cidr}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <p className={`mt-2 text-[12px] ${selectedSiteOnline ? "text-emerald-400" : "text-amber-400"}`}>
+                {selectedSiteOnline
+                  ? "A collector is online at this site."
+                  : "No collector is currently online at this site. Enrol and start one below before scanning."}
+              </p>
             </div>
           )}
           <Button
             onClick={discover}
-            disabled={running || (scope === "seed" && !seedDeviceId)}
+            disabled={running || (scope === "seed" && !seedDeviceId) || ((scope === "site" || scope === "subnet") && !siteId) || (scope === "subnet" && (!range.trim() || !selectedSiteOnline))}
           >
             {running ? "Looking…" : "Find the equipment"}
           </Button>
@@ -464,9 +601,7 @@ export function DeviceDiscovery() {
         )}
 
         <p className="mt-3 text-[12px] text-zinc-500">
-          The platform asks the routers it already manages what is around
-          them. No address to type, no MAC to type, nothing changed on the
-          network.
+          Router-neighbour discovery starts from a router you already manage. Private subnet scans run from an enrolled collector inside the selected site, because the cloud server cannot reach your local LAN.
         </p>
 
         {error && (
@@ -478,11 +613,13 @@ export function DeviceDiscovery() {
         {report && (
           <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-900 p-3">
             <p className="text-xs text-zinc-300">
-              Found {report.found} device{report.found === 1 ? "" : "s"}
-              {report.newDevices > 0
+              {report.status === "pending" || report.status === "running"
+                ? "Scan queued — waiting for the site collector"
+                : `Scan ${report.status}. Found ${report.found} device${report.found === 1 ? "" : "s"}`}
+              {report.status !== "pending" && report.status !== "running" && report.newDevices > 0
                 ? ` — ${report.newDevices} new`
                 : ""}
-              .
+              {report.status === "pending" || report.status === "running" ? "…" : "."}
             </p>
 
             {report.collectors.length > 0 && (
