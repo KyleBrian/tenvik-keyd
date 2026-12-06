@@ -134,9 +134,14 @@ export function NetworkConnectorManagement({
             Bind each router to one connector. RouterOS credentials stay on the local machine.
           </p>
         </div>
-        <span className="rounded border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-400">
-          {connectors.length} enrolled
-        </span>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" disabled={loading || busy} onClick={() => void load()}>
+            Refresh status
+          </Button>
+          <span className="rounded border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-400">
+            {connectors.length} enrolled
+          </span>
+        </div>
       </div>
 
       {error && (
