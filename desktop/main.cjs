@@ -1,6 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs/promises");
-const { randomBytes, createHash } = require("node:crypto");
+const { randomBytes, createHash, randomUUID } = require("node:crypto");
+const net = require("node:net");
 const { fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
@@ -347,6 +348,96 @@ function getReleaseNotes(notes) {
   return "";
 }
 
+function isTrustedMainFrameSender(event) {
+  if (!isTrustedSender(event)) return false;
+  return event.senderFrame === event.sender.mainFrame;
+}
+
+function getSiteRuntimeStatus() {
+  if (process.platform !== "win32") {
+    return Promise.reject(new Error("The local site runtime is available only on Windows."));
+  }
+
+  const pipePath = "\\\\\\\\.\\\\pipe\\\\tenvik-site-runtime-v1";
+  const requestId = randomUUID();
+  const request = Buffer.from(JSON.stringify({
+    protocolVersion: 1,
+    requestId,
+    operation: "runtime.getStatus",
+    payload: {},
+  }), "utf8");
+
+  if (request.length < 1 || request.length > 64 * 1024) {
+    return Promise.reject(new Error("The local site-runtime request is invalid."));
+  }
+
+  const frame = Buffer.allocUnsafe(4 + request.length);
+  frame.writeInt32LE(request.length, 0);
+  request.copy(frame, 4);
+
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection(pipePath);
+    let received = Buffer.alloc(0);
+    let expectedLength = null;
+    let settled = false;
+
+    const fail = (message) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(new Error(message));
+    };
+
+    socket.setTimeout(10000, () => fail("The Tenvik site service did not respond in time."));
+
+    socket.once("connect", () => socket.write(frame));
+    socket.on("data", (chunk) => {
+      if (settled) return;
+      received = Buffer.concat([received, chunk]);
+      if (expectedLength === null && received.length >= 4) {
+        expectedLength = received.readInt32LE(0);
+        if (expectedLength < 1 || expectedLength > 64 * 1024) {
+          fail("The Tenvik site service returned an invalid response.");
+          return;
+        }
+      }
+      if (expectedLength !== null && received.length >= expectedLength + 4) {
+        try {
+          const response = JSON.parse(received.subarray(4, expectedLength + 4).toString("utf8"));
+          if (
+            response.protocolVersion !== 1 ||
+            response.requestId !== requestId ||
+            typeof response.ok !== "boolean"
+          ) {
+            throw new Error("Invalid response envelope.");
+          }
+          if (!response.ok) {
+            throw new Error(response.errorCode || "site_runtime_request_failed");
+          }
+          if (
+            !response.data ||
+            response.data.state !== "running" ||
+            typeof response.data.configured !== "boolean" ||
+            !Number.isInteger(response.data.routerCount) ||
+            typeof response.data.managementEnrolled !== "boolean"
+          ) {
+            throw new Error("Invalid runtime status payload.");
+          }
+          settled = true;
+          socket.end();
+          resolve(response.data);
+        } catch {
+          fail("The Tenvik site service returned an invalid status response.");
+        }
+      }
+    });
+    socket.once("error", () => fail("The Tenvik site service is not available. Complete setup or start the service, then try again."));
+    socket.once("end", () => {
+      if (!settled) fail("The Tenvik site service closed the connection before responding.");
+    });
+  });
+}
+
 function isTrustedSender(event) {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
     return false;
@@ -473,6 +564,13 @@ autoUpdater.on("error", (error) => {
   });
   manualUpdateCheck = false;
   console.error("Tenvik desktop update error:", error);
+});
+
+ipcMain.handle("tenvik:site-runtime-status", async (event) => {
+  if (!isTrustedMainFrameSender(event)) {
+    throw new Error("Untrusted Tenvik desktop IPC sender.");
+  }
+  return getSiteRuntimeStatus();
 });
 
 ipcMain.on("tenvik:native-login", (event, mode, selectAccount = false) => {
