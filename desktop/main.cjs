@@ -379,17 +379,11 @@ async function openWindowsSetupBroker() {
 
   // No credentials or user-controlled arguments cross this boundary. The
   // broker's embedded manifest requests UAC elevation and owns its own UI.
+  const command = `Start-Process -FilePath '${brokerPath.replace(/'/g, "''")}' -Verb RunAs`;
+  const encodedCommand = Buffer.from(command, "utf16le").toString("base64");
   await execFileAsync(
     "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
-      "Start-Process -FilePath $args[0] -Verb RunAs",
-      brokerPath,
-    ],
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodedCommand],
     { windowsHide: true, timeout: 15000 },
   );
 }
