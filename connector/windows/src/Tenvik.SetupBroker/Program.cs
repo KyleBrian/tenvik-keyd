@@ -1,0 +1,279 @@
+using System.ServiceProcess;
+using Tenvik.RouterConnector.Worker.Configuration;
+using Tenvik.RouterConnector.Worker.RouterOs;
+using Tenvik.RouterConnector.Worker.Security;
+using Tenvik.RouterConnector.Worker.Storage;
+
+namespace Tenvik.SetupBroker;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        ApplicationConfiguration.Initialize();
+        Application.Run(new SetupForm());
+    }
+}
+
+internal sealed class SetupForm : Form
+{
+    private const string ServiceName = "Tenvik RouterOS Connector";
+    private readonly TextBox _managementToken = SecretBox();
+    private readonly TextBox _discoveryToken = SecretBox();
+    private readonly TextBox _routerId = new() { PlaceholderText = "Router UUID", Width = 310 };
+    private readonly TextBox _host = new() { PlaceholderText = "Private router IP or .local hostname", Width = 310 };
+    private readonly TextBox _port = new() { Text = "8728", Width = 90 };
+    private readonly TextBox _username = new() { PlaceholderText = "RouterOS username", Width = 310 };
+    private readonly TextBox _password = SecretBox();
+    private readonly CheckBox _trustedLan = new() { Text = "I understand port 8728 is plaintext and this router is on a trusted, isolated LAN.", AutoSize = true };
+    private readonly Label _serviceState = new() { AutoSize = true, ForeColor = Color.LightGreen };
+    private readonly Button _enrollButton = new() { Text = "Enroll site", AutoSize = true };
+    private readonly Button _routerButton = new() { Text = "Validate and save router", AutoSize = true };
+    private readonly Button _restartButton = new() { Text = "Restart service", AutoSize = true };
+
+    public SetupForm()
+    {
+        Text = "Tenvik Setup Assistant";
+        Width = 620;
+        Height = 760;
+        MinimumSize = new Size(600, 700);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(15, 20, 18);
+        ForeColor = Color.FromArgb(238, 244, 240);
+        Font = new Font("Segoe UI", 9F);
+        Padding = new Padding(22);
+
+        var root = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            BackColor = BackColor,
+            Padding = new Padding(4)
+        };
+        Controls.Add(root);
+
+        root.Controls.Add(Heading("Tenvik setup assistant"));
+        root.Controls.Add(Paragraph("This administrator-approved tool configures the local Windows site service. Credentials are stored directly in the protected local store; they are not sent through the dashboard or command line."));
+        root.Controls.Add(Heading("Site enrollment"));
+        root.Controls.Add(Paragraph("Paste the two one-time credentials generated for this site in Tenvik. The management and discovery identities are stored separately."));
+        root.Controls.Add(Field("Management token", _managementToken));
+        root.Controls.Add(Field("Discovery token", _discoveryToken));
+        StyleButton(_enrollButton);
+        _enrollButton.Click += async (_, _) => await EnrollSiteAsync();
+        root.Controls.Add(_enrollButton);
+
+        root.Controls.Add(Heading("Add a MikroTik router"));
+        root.Controls.Add(Paragraph("Use the router UUID assigned to this site in Tenvik. Credentials are validated with a read-only RouterOS identity request before they are saved."));
+        root.Controls.Add(Field("Router UUID", _routerId));
+        root.Controls.Add(Field("Private IP / .local hostname", _host));
+        root.Controls.Add(Field("RouterOS API port", _port));
+        root.Controls.Add(Field("RouterOS username", _username));
+        root.Controls.Add(Field("RouterOS password", _password));
+        _trustedLan.ForeColor = Color.FromArgb(226, 190, 118);
+        root.Controls.Add(_trustedLan);
+        StyleButton(_routerButton);
+        _routerButton.Click += async (_, _) => await ValidateAndSaveRouterAsync();
+        root.Controls.Add(_routerButton);
+
+        root.Controls.Add(Heading("Local service"));
+        root.Controls.Add(_serviceState);
+        StyleButton(_restartButton);
+        _restartButton.Click += (_, _) => RestartService();
+        root.Controls.Add(_restartButton);
+
+        Shown += (_, _) => RefreshServiceStatus();
+    }
+
+    private Task EnrollSiteAsync()
+    {
+        string management = _managementToken.Text.Trim();
+        string discovery = _discoveryToken.Text.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(management, @"^tnv_conn_[A-Za-z0-9_-]{43}$") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$"))
+        {
+            MessageBox.Show(this, "The management or discovery token format is invalid.", "Enrollment not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return Task.CompletedTask;
+        }
+
+        SetBusy(_enrollButton, true);
+        string managementPath = Path.Combine(GetSecretsDirectory(), "cloud-connector.dpapi.json");
+        string discoveryPath = Path.Combine(GetSecretsDirectory(), "cloud-collector.dpapi.json");
+        try
+        {
+            var storage = CreateStorage();
+            if (File.Exists(managementPath) || File.Exists(discoveryPath))
+                throw new IOException("A site identity already exists. Use the documented credential recovery procedure instead of overwriting it.");
+
+            bool managementCreated = false;
+            bool discoveryCreated = false;
+            try
+            {
+                storage.ProvisionCloudConnectorSecret(management);
+                managementCreated = true;
+                storage.ProvisionCloudCollectorSecret(discovery);
+                discoveryCreated = true;
+            }
+            catch
+            {
+                if (managementCreated) { try { File.Delete(managementPath); } catch { } }
+                if (discoveryCreated) { try { File.Delete(discoveryPath); } catch { } }
+                throw;
+            }
+
+            _managementToken.Clear();
+            _discoveryToken.Clear();
+            bool restarted = RestartService();
+            MessageBox.Show(this, restarted
+                ? "The site management and discovery identities were stored separately. The service is running again."
+                : "The site identities were stored, but the service did not restart. Use the Local service section to retry.",
+                "Site enrollment", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, SafeMessage(error), "Enrollment failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            management = string.Empty;
+            discovery = string.Empty;
+            SetBusy(_enrollButton, false);
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task ValidateAndSaveRouterAsync()
+    {
+        if (!_trustedLan.Checked)
+        {
+            MessageBox.Show(this, "Confirm that RouterOS API plaintext is restricted to a trusted, isolated LAN.", "Approval required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (!Guid.TryParse(_routerId.Text.Trim(), out Guid routerId) ||
+            !int.TryParse(_port.Text.Trim(), out int port))
+        {
+            MessageBox.Show(this, "Enter a valid router UUID and API port.", "Router details invalid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var credential = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = _host.Text.Trim(),
+            Port = port,
+            Username = _username.Text.Trim(),
+            Password = _password.Text,
+            AllowPlaintextApi = true
+        };
+
+        try { credential.Validate(); }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, SafeMessage(error), "Router details invalid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        SetBusy(_routerButton, true);
+        try
+        {
+            string identity = await new RouterOsReadClient().ReadSystemIdentityAsync(credential, CancellationToken.None);
+            var approval = MessageBox.Show(this,
+                $"Read-only authentication succeeded. Router identity: {identity}\n\nSave this router credential for the selected Tenvik router?",
+                "Confirm router binding", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (approval != DialogResult.Yes) return;
+
+            CreateStorage().ProvisionRouterCredential(credential);
+            _password.Clear();
+            bool restarted = RestartService();
+            MessageBox.Show(this, restarted
+                ? "The router credential was stored in the DPAPI-protected local allowlist. The service is running again."
+                : "The router credential was stored, but the service did not restart. Use the Local service section to retry.",
+                "Router saved", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, SafeMessage(error), "Router validation failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            credential = credential with { Password = string.Empty };
+            SetBusy(_routerButton, false);
+        }
+    }
+
+    private bool RestartService()
+    {
+        try
+        {
+            using var service = new ServiceController(ServiceName);
+            if (service.Status != ServiceControllerStatus.Stopped)
+            {
+                service.Stop();
+                service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
+            }
+            service.Start();
+            service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
+            RefreshServiceStatus();
+            return true;
+        }
+        catch (Exception error)
+        {
+            _serviceState.Text = "Service restart failed. Check Windows Services.";
+            _serviceState.ForeColor = Color.Orange;
+            MessageBox.Show(this, SafeMessage(error), "Service restart failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
+    private void RefreshServiceStatus()
+    {
+        try
+        {
+            using var service = new ServiceController(ServiceName);
+            _serviceState.Text = $"Service: {service.Status}";
+            _serviceState.ForeColor = service.Status == ServiceControllerStatus.Running ? Color.LightGreen : Color.Orange;
+        }
+        catch
+        {
+            _serviceState.Text = "Service: not installed or unavailable";
+            _serviceState.ForeColor = Color.Orange;
+        }
+    }
+
+    private static ConnectorStorage CreateStorage() => ConnectorStorage.CreateDefault(new DpapiSecretProtector());
+    private static string GetSecretsDirectory() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tenvik", "RouterConnector", "secrets");
+    private static string SafeMessage(Exception error) => error is UnauthorizedAccessException
+        ? "Administrator approval is required and protected storage must pass its ACL checks."
+        : error.Message;
+
+    private static TextBox SecretBox() => new() { Width = 430, UseSystemPasswordChar = true };
+    private static Control Heading(string value) => new Label { Text = value, AutoSize = true, Font = new Font("Segoe UI Semibold", 12F), ForeColor = Color.FromArgb(114, 230, 188), Margin = new Padding(0, 18, 0, 6) };
+    private static Control Paragraph(string value) => new Label { Text = value, AutoSize = true, MaximumSize = new Size(530, 0), ForeColor = Color.FromArgb(177, 190, 182), Margin = new Padding(0, 0, 0, 10) };
+    private static Control Field(string label, Control input)
+    {
+        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0, 4, 0, 6) };
+        panel.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Color.FromArgb(206, 218, 211) });
+        panel.Controls.Add(input);
+        return panel;
+    }
+    private static void StyleButton(Button button)
+    {
+        button.BackColor = Color.FromArgb(35, 64, 52);
+        button.ForeColor = Color.White;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderColor = Color.FromArgb(80, 130, 105);
+        button.Padding = new Padding(12, 7, 12, 7);
+        button.Margin = new Padding(0, 10, 0, 14);
+    }
+    private void SetBusy(Button button, bool busy)
+    {
+        button.Enabled = !busy;
+        UseWaitCursor = busy;
+    }
+}

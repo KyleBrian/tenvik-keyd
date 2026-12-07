@@ -8,7 +8,7 @@
 
 A customer installs Tenvik once and completes setup through a graphical, guided experience. The Windows installer owns deployment of the desktop shell and the integrated site runtime. The customer must not download a connector separately, install Node separately, paste service tokens, or run PowerShell.
 
-The product remains one Tenvik application with distinct internal processes and trust boundaries. “One product” does not mean collapsing security identities or privileges.
+The final customer path must not require a separate connector download, a separate Node installation, manual copying of long-lived service credentials, or PowerShell. This first broker increment temporarily accepts the existing one-time management/discovery tokens as a transition; a short-lived device-authorization grant must replace manual token transfer before the unified onboarding milestone is release-ready. The product remains one Tenvik application with distinct internal processes and trust boundaries. “One product” does not mean collapsing security identities or privileges.
 
 ## 2. Target customer journey
 
@@ -73,36 +73,30 @@ Android does not host or administer the Windows site runtime.
 - Renderer receives status and safe result DTOs only. It never receives management/discovery tokens, DPAPI envelopes, router passwords, or service filesystem paths.
 - Do not trust a renderer-supplied tenant, site, router, role or authorization decision. The cloud API is authoritative.
 
-### 4.2 Electron-to-service IPC
+### 4.2 Local status IPC and elevated setup broker
 
-Use a local Windows named pipe; do not add a localhost TCP listener.
+The Electron-to-service named pipe remains status-only. Its current DACL grants LocalService and the Windows Interactive group access; it is **not authentication of the intended Tenvik desktop executable**. The only implemented operation is read-only `runtime.getStatus`. All setup, enrollment, discovery-control and router-credential operations remain unavailable through that pipe. Do not add privileged operations to it.
 
-**Verified implementation today (main at `bcce440`):**
-- The service creates the fixed pipe `tenvik-site-runtime-v1`.
-- The pipe DACL grants access to the LocalService identity and the Windows Interactive group.
-- The server handles one bounded, versioned request per connection and applies a 10-second request timeout.
-- The only implemented operation is read-only `runtime.getStatus`.
-- All other protocol operations are rejected by the request handler with `operation_not_available`.
-- The service deliberately does not call `RunAsClient()`; this broke the Node named-pipe client transport in the Windows smoke test.
-- Therefore, the current DACL is a broad local-interactive access boundary, **not authentication of the intended Tenvik desktop executable**. Do not describe this transport as authenticated.
+For machine-level setup, use a separate **Tenvik Setup Assistant** executable installed under the protected Program Files runtime directory:
 
-**Release-blocking work before any privileged setup operation is enabled:**
-- Replace the broad Interactive-group trust model with a verified client-authentication design. A claimed PID, pipe name, renderer origin or caller-supplied executable path is not authentication.
-- Do not reintroduce `RunAsClient()` without proving compatibility with the actual Node named-pipe transport and standard-user installation.
-- Obtain client process identity from the connected pipe handle using the Windows API, then validate process ownership, session, executable path and installed-file trust against a protected installer-registered identity. The design must account for configurable install locations and unsigned builds; do not assume Authenticode is available.
-- Reject remote clients, anonymous identities, unexpected sessions and untrusted processes. Verify behavior under standard-user, elevated-user, different-user, SYSTEM/service and remote-client test cases.
-- Until that proof exists, keep IPC read-only and expose no setup, enrollment, credential, discovery-control or router-write operation.
-- Keep strict framing, payload limits, operation allowlists, timeouts, cancellation, rate limits and structured errors. Never log request bodies or secrets.
+- The broker has an embedded Windows manifest requesting `requireAdministrator`; Windows presents the UAC consent prompt before it runs elevated.
+- Electron main launches the fixed installed executable through the Windows `runas` elevation verb. It passes no cloud token, router password, tenant ID, router ID, or other setup secret on the command line, environment, or temporary files.
+- The broker owns its own native UI and obtains credentials directly from the operator after elevation. No renderer-to-broker secret IPC exists.
+- The broker validates token formats and router fields locally, performs a read-only RouterOS identity check before saving a router credential, and asks for explicit confirmation of the router binding.
+- The broker writes only through the existing `ConnectorStorage` APIs. Those APIs require an elevated administrator/SYSTEM identity, verify the service SID and protected ProgramData ACLs, use DPAPI LocalMachine protection, and refuse to overwrite existing site identities.
+- The broker restarts the existing Tenvik RouterOS Connector service after successful storage operations. It does not register a second service or expose arbitrary commands.
+- The broker is installed by the same Tenvik installer as the Electron app and service. The customer sees one product; internal process separation preserves privilege boundaries.
 
-The pipe's current ability to return runtime status is not evidence that privileged desktop-to-service setup is safe. Security integration tests on Windows are mandatory before enabling mutations.
+This removes the need to authenticate a privileged Electron-to-service pipe. The existing status pipe is still not a trusted authorization channel and must remain read-only. A broker launch failure, missing broker binary, UAC cancellation, invalid token, unsafe ACL or service restart failure must be shown as a recoverable error.
 
 ### 4.3 Secret handling
 
-- Cloud issues management and discovery credentials as distinct capabilities with distinct API scopes and expiry/revocation policies.
-- Electron main receives one-time cloud credentials only for the duration of the enrollment transaction, forwards them over the authenticated pipe, and clears references promptly. Renderer never sees them.
-- Service validates token format and enrollment state, stores each token separately using DPAPI and existing protected storage ACLs, then zeroes mutable buffers where practical.
-- Router password is sent only over the authenticated local pipe and retained only in the service's protected credential store. It is never submitted to Tenvik cloud, browser storage, logs, telemetry or crash reports.
-- Avoid claiming that managed strings can be reliably zeroed; minimize their lifetime and use mutable buffers for sensitive transport where practical.
+- Cloud issues management and discovery credentials as distinct capabilities. The existing tenant-scoped enrollment API remains authoritative for site ownership and router membership.
+- The operator pastes the two one-time tokens directly into the elevated broker UI. The renderer never receives them, and they are never passed as process arguments, environment variables, temporary plaintext files, logs, telemetry or crash-report fields.
+- The broker validates both token formats before writing either identity. If the second write fails, it removes the first newly-created token file and reports failure; it never overwrites a pre-existing identity.
+- Router password is entered into a masked broker field, used for a read-only RouterOS identity request, and persisted only through the DPAPI-protected local credential store after explicit operator confirmation.
+- The broker never sends router passwords to Tenvik cloud. RouterOS plaintext API on port 8728 is allowed only after explicit confirmation that the router is on a trusted, isolated private LAN.
+- Clear UI fields after use and minimize secret lifetime. .NET managed strings cannot be reliably zeroed; do not claim otherwise.
 - Never log request bodies, credentials, tokens, authorization headers or raw discovery output. Keep and test redaction.
 
 ### 4.4 Cloud enrollment transaction
@@ -115,19 +109,20 @@ The pipe's current ability to return runtime status is not evidence that privile
 
 ## 5. Windows service API (version 1)
 
-The local pipe protocol exposes only these typed operations:
+The service's local named pipe currently exposes one operation:
 
-- `runtime.getStatus`: service/runtime versions, service state, enrollment state, safe health checks.
-- `setup.begin`: create/return a short-lived setup transaction bound to the authenticated desktop session.
-- `network.discover`: start discovery for operator-approved private CIDR ranges; return operation ID.
-- `network.discoveryStatus`: paginated/sanitized discovery results and progress.
-- `router.validateCredentials`: test the supplied router credentials without persisting them.
-- `router.saveConnection`: persist an approved router connection to the DPAPI store.
-- `cloud.enroll`: store separate management/discovery capabilities after cloud authorization.
-- `setup.verify`: verify local service, identities, router reachability and cloud check-in.
-- `setup.cancel`: cancel a transient operation safely.
+- `runtime.getStatus`: service state, configuration presence, local router count and management-enrollment status. It returns no secrets or filesystem paths.
 
-No arbitrary command, file read/write, process launch, service restart, raw HTTP proxy or generic RouterOS command is exposed. Router writes remain a separate explicitly approved workflow with a narrowly typed operation contract.
+All other currently listed protocol operations (`setup.begin`, `network.discover`, `network.discoveryStatus`, `router.validateCredentials`, `router.saveConnection`, `cloud.enroll`, `setup.verify`, `setup.cancel`) remain fail-closed and unavailable on the service pipe.
+
+The elevated setup broker is a separate Windows GUI process. Its first implementation supports:
+- one-time site enrollment using the two distinct cloud-issued credentials;
+- read-only RouterOS identity validation;
+- explicit operator confirmation before storing a router credential;
+- DPAPI-protected storage through the existing `ConnectorStorage` APIs; and
+- controlled restart of the existing Windows service.
+
+It exposes no generic IPC, arbitrary process launch, arbitrary file access or arbitrary RouterOS command surface. Network discovery and end-to-end cloud verification are subsequent implementation steps; the broker must not claim them as complete.
 
 ## 6. Setup state machine
 

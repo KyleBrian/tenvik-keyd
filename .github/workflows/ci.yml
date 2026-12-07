@@ -260,13 +260,16 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
+          dotnet publish connector/windows/src/Tenvik.SetupBroker/Tenvik.SetupBroker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/broker-x64
           New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
           Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
+          Copy-Item connector/windows/artifacts/broker-x64/Tenvik.SetupBroker.exe connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe -Force
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
           $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
           Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
           Copy-Item (Join-Path (Split-Path $nodeExecutable -Parent) "LICENSE") connector/windows/artifacts/package/payload/node-LICENSE.txt -Force
           Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs -Force
+          if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe)) { throw "Bundled elevated setup assistant is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/payload/node.exe)) { throw "Bundled Node runtime is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/payload/collector-agent.mjs)) { throw "Bundled discovery agent is missing." }
 
@@ -305,6 +308,7 @@ jobs:
         run: |
           $installers = Get-ChildItem -Path release -Filter "*.exe" -File
           if (-not $installers) { throw "No Windows installer was produced." }
+          if (-not (Test-Path "release/win-unpacked/resources/site-runtime/payload/Tenvik.SetupBroker.exe")) { throw "The Windows desktop installer did not bundle the elevated setup assistant." }
           foreach ($installer in $installers) {
             Get-FileHash -Path $installer.FullName -Algorithm SHA256
           }

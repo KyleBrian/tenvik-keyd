@@ -2,6 +2,9 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { randomBytes, createHash, randomUUID } = require("node:crypto");
 const net = require("node:net");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 const { fileURLToPath } = require("node:url");
 const { app, BrowserWindow, shell, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
@@ -353,6 +356,38 @@ function isTrustedMainFrameSender(event) {
   return event.senderFrame === event.sender.mainFrame;
 }
 
+
+async function openWindowsSetupBroker() {
+  if (process.platform !== "win32") {
+    throw new Error("The local setup assistant is available on Windows only.");
+  }
+
+  const programFiles = process.env.ProgramW6432 || process.env.ProgramFiles;
+  if (!programFiles) throw new Error("The Windows Program Files directory could not be resolved.");
+
+  const installRoot = path.resolve(programFiles, "Tenvik", "RouterConnector");
+  const brokerPath = path.resolve(installRoot, "Tenvik.SetupBroker.exe");
+  if (!brokerPath.startsWith(installRoot + path.sep)) {
+    throw new Error("The setup assistant path is invalid.");
+  }
+
+  try {
+    await fs.access(brokerPath);
+  } catch {
+    throw new Error("The Tenvik setup assistant is missing. Repair the Tenvik desktop installation and try again.");
+  }
+
+  // No credentials or user-controlled arguments cross this boundary. The
+  // broker's embedded manifest requests UAC elevation and owns its own UI.
+  const command = `Start-Process -FilePath '${brokerPath.replace(/'/g, "''")}' -Verb RunAs`;
+  const encodedCommand = Buffer.from(command, "utf16le").toString("base64");
+  await execFileAsync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodedCommand],
+    { windowsHide: true, timeout: 15000 },
+  );
+}
+
 function getSiteRuntimeStatus() {
   if (process.platform !== "win32") {
     return Promise.resolve(null);
@@ -564,6 +599,14 @@ autoUpdater.on("error", (error) => {
   });
   manualUpdateCheck = false;
   console.error("Tenvik desktop update error:", error);
+});
+
+ipcMain.handle("tenvik:open-setup-broker", async (event) => {
+  if (!isTrustedMainFrameSender(event)) {
+    throw new Error("Untrusted Tenvik desktop IPC sender.");
+  }
+  await openWindowsSetupBroker();
+  return { opened: true };
 });
 
 ipcMain.handle("tenvik:site-runtime-status", async (event) => {
