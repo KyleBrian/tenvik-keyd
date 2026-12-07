@@ -1,4 +1,6 @@
 using System.ServiceProcess;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.RouterOs;
 using Tenvik.RouterConnector.Worker.Security;
@@ -22,8 +24,7 @@ internal static class Program
 internal sealed class SetupForm : Form
 {
     private const string ServiceName = "Tenvik RouterOS Connector";
-    private readonly TextBox _managementToken = SecretBox();
-    private readonly TextBox _discoveryToken = SecretBox();
+    private readonly TextBox _deviceCode = SecretBox();
     private readonly TextBox _routerId = new() { PlaceholderText = "Router UUID", Width = 310 };
     private readonly TextBox _host = new() { PlaceholderText = "Private router IP or .local hostname", Width = 310 };
     private readonly TextBox _port = new() { Text = "8728", Width = 90 };
@@ -61,9 +62,8 @@ internal sealed class SetupForm : Form
         root.Controls.Add(Heading("Tenvik setup assistant"));
         root.Controls.Add(Paragraph("This administrator-approved tool configures the local Windows site service. Credentials are stored directly in the protected local store; they are not sent through the dashboard or command line."));
         root.Controls.Add(Heading("Site enrollment"));
-        root.Controls.Add(Paragraph("Paste the two one-time credentials generated for this site in Tenvik. The management and discovery identities are stored separately."));
-        root.Controls.Add(Field("Management token", _managementToken));
-        root.Controls.Add(Field("Discovery token", _discoveryToken));
+        root.Controls.Add(Paragraph("Create a one-time setup code in the Tenvik dashboard for the selected site and router scope. Enter that short-lived code here. The assistant exchanges it directly with Tenvik and stores the two service identities separately in protected Windows storage."));
+        root.Controls.Add(Field("One-time setup code", _deviceCode));
         StyleButton(_enrollButton);
         _enrollButton.Click += async (_, _) => await EnrollSiteAsync();
         root.Controls.Add(_enrollButton);
@@ -90,18 +90,18 @@ internal sealed class SetupForm : Form
         Shown += (_, _) => RefreshServiceStatus();
     }
 
-    private Task EnrollSiteAsync()
+    private async Task EnrollSiteAsync()
     {
-        string management = _managementToken.Text.Trim();
-        string discovery = _discoveryToken.Text.Trim();
-        if (!System.Text.RegularExpressions.Regex.IsMatch(management, @"^tnv_conn_[A-Za-z0-9_-]{43}$") ||
-            !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$"))
+        string userCode = _deviceCode.Text.Trim().Replace("-", string.Empty).ToUpperInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(userCode, @"^[A-F0-9]{12}$"))
         {
-            MessageBox.Show(this, "The management or discovery token format is invalid.", "Enrollment not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return Task.CompletedTask;
+            MessageBox.Show(this, "Enter the 12-character one-time setup code shown in Tenvik.", "Enrollment code invalid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
         }
 
         SetBusy(_enrollButton, true);
+        string? management = null;
+        string? discovery = null;
         string managementPath = Path.Combine(GetSecretsDirectory(), "cloud-connector.dpapi.json");
         string discoveryPath = Path.Combine(GetSecretsDirectory(), "cloud-collector.dpapi.json");
         try
@@ -109,6 +109,30 @@ internal sealed class SetupForm : Form
             var storage = CreateStorage();
             if (File.Exists(managementPath) || File.Exists(discoveryPath))
                 throw new IOException("A site identity already exists. Use the documented credential recovery procedure instead of overwriting it.");
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            using var response = await client.PostAsJsonAsync(
+                "https://tenvik-keyd.vercel.app/api/network/site-runtime/device-authorizations/exchange",
+                new { userCode });
+
+            if (!response.IsSuccessStatusCode)
+            {
+                string message = response.StatusCode == System.Net.HttpStatusCode.Gone
+                    ? "This setup code has expired or has already been used. Create a new code in Tenvik."
+                    : "Tenvik could not authorize this setup. Check the internet connection and try again.";
+                throw new InvalidOperationException(message);
+            }
+
+            using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            management = document.RootElement.GetProperty("managementToken").GetString();
+            discovery = document.RootElement.GetProperty("discoveryToken").GetString();
+            if (string.IsNullOrWhiteSpace(management) ||
+                string.IsNullOrWhiteSpace(discovery) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(management, @"^tnv_conn_[A-Za-z0-9_-]{43}$") ||
+                !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$"))
+            {
+                throw new InvalidDataException("Tenvik returned an invalid enrollment response. No credentials were stored.");
+            }
 
             bool managementCreated = false;
             bool discoveryCreated = false;
@@ -126,13 +150,16 @@ internal sealed class SetupForm : Form
                 throw;
             }
 
-            _managementToken.Clear();
-            _discoveryToken.Clear();
+            _deviceCode.Clear();
             bool restarted = RestartService();
             MessageBox.Show(this, restarted
-                ? "The site management and discovery identities were stored separately. The service is running again."
-                : "The site identities were stored, but the service did not restart. Use the Local service section to retry.",
+                ? "Tenvik authorized this computer. The separate management and discovery identities are protected locally, and the service is running."
+                : "The identities were stored, but the service did not restart. Use the Local service section to retry.",
                 "Site enrollment", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (HttpRequestException)
+        {
+            MessageBox.Show(this, "Tenvik could not be reached. Check the internet connection. If the code was already exchanged, create a new code after checking connector status.", "Enrollment connection failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         catch (Exception error)
         {
@@ -140,11 +167,11 @@ internal sealed class SetupForm : Form
         }
         finally
         {
+            userCode = string.Empty;
             management = string.Empty;
             discovery = string.Empty;
             SetBusy(_enrollButton, false);
         }
-        return Task.CompletedTask;
     }
 
     private async Task ValidateAndSaveRouterAsync()
