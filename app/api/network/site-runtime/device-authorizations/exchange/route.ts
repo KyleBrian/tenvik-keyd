@@ -87,7 +87,7 @@ export async function POST(request: Request) {
       data: {
         tenantId: grant.tenant_id,
         name: grant.name,
-        tokenHash: hashSiteRuntimeDeviceCode(managementToken).replace(/^[\s\S]*$/, ""),
+        tokenHash: hashToken(managementToken),
         tokenPrefix: managementToken.slice(0, 16),
         status: "pending",
         tokenExpiresAt,
