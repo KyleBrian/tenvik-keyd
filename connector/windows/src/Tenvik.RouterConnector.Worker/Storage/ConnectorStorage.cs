@@ -169,11 +169,11 @@ public sealed class ConnectorStorage : IConnectorStorage
             if (allowlist.SiteId == Guid.Empty || allowlist.RouterIds is null ||
                 allowlist.RouterIds.Length is < 1 or > 25 ||
                 !allowlist.RouterIds.Contains(credential.RouterId))
-                throw new UnauthorizedAccessException("This router is outside the site's approved cloud binding.");
+                throw new InvalidOperationException("This router is outside the site's approved cloud binding. Select a router included in the setup authorization.");
         }
         else if (File.Exists(connectorSecretPath))
         {
-            throw new UnauthorizedAccessException("A management connector has no verified router allowlist. Re-enrol the site before adding router credentials.");
+            throw new InvalidOperationException("A management connector has no verified router allowlist. Re-enrol the site before adding router credentials.");
         }
 
         string path = Path.Combine(secretDirectory, "router-credentials.dpapi.json");
