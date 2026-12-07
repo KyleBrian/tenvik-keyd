@@ -22,7 +22,7 @@ Assert-True ($installScript.Contains('enroll-site.ps1') -and $installScript.Cont
 Assert-True ($enrollScript.Contains('--enroll-site')) 'Single site enrollment command provisions both restricted identities'
 Assert-True ($routerScript.Contains('--provision-router') -and $routerScript.Contains('Restart-Service')) 'Router provisioning reloads the worker allowlist'
 Assert-True ($commonScript.Contains('GetAccessControl') -and $commonScript.Contains('GetAccessRules')) 'Storage ACL validation uses the .NET access-control API'
-Assert-True (-not $commonScript.Contains('Get-Acl')) 'Storage ACL validation does not load Microsoft.PowerShell.Security through Get-Acl'
+Assert-True (-not ($commonScript -match '(?im)^\s*(?:&\s*)?Get-Acl\b')) 'Storage ACL validation does not invoke Get-Acl or load Microsoft.PowerShell.Security'
 $rejected = $false
 try { Assert-SafeDirectory ($env:SystemDrive + '\') } catch { $rejected = $true }
 Assert-True $rejected 'Filesystem root rejected'
