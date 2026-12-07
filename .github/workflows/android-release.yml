@@ -16,6 +16,7 @@ on:
       - "lib/**"
       - "public/**"
       - "android/**"
+      - ".github/workflows/android-release.yml"
       - "capacitor.config.*"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -32,6 +33,7 @@ on:
       - "lib/**"
       - "public/**"
       - "android/**"
+      - ".github/workflows/android-release.yml"
       - "capacitor.config.*"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -187,7 +189,7 @@ jobs:
 
   release:
     name: Build, sign and publish Android release
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && (contains(github.event.head_commit.added, 'android/release.json') || contains(github.event.head_commit.modified, 'android/release.json')))
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish Android release:'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
