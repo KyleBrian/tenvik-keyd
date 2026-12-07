@@ -675,6 +675,17 @@ function createWindow() {
       return;
     }
 
+    if (target.protocol === "file:") {
+      try {
+        // The packaged offline page is the one intentional local navigation.
+        // Do not let the general external-navigation guard block the fallback.
+        if (fileURLToPath(target) === offlinePagePath) return;
+      } catch {
+        event.preventDefault();
+        return;
+      }
+    }
+
     if (target.origin === trustedOrigin) {
       showingOfflinePage = false;
       return;
