@@ -495,7 +495,7 @@ function RegisterRouterForm({
         </div>
       )}
       <p className="text-xs leading-5 text-zinc-500">
-        This saves the router's identity only. The Windows setup assistant will verify it and store its password securely on this computer.
+        This saves the router&apos;s identity only. The Windows setup assistant will verify it and store its password securely on this computer.
       </p>
       {error && <p role="alert" className="rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{error}</p>}
       <Button type="submit" disabled={busy || sites.length === 0}>
