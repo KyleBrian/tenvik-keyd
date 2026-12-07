@@ -124,6 +124,28 @@ try {
   );
   assert.equal(pageState.protocol, "file:", "Offline fallback must be loaded from the locally packaged file.");
   assert.equal(pageState.desktopBridgeAvailable, true, "The packaged desktop preload bridge must be available in the renderer.");
+
+  let localRuntimeStatus = null;
+  let lastIpcError = null;
+  const ipcDeadline = Date.now() + 15_000;
+  while (!localRuntimeStatus && Date.now() < ipcDeadline) {
+    try {
+      localRuntimeStatus = await evaluate("window.tenvikDesktop.getSiteRuntimeStatus()");
+    } catch (error) {
+      lastIpcError = error;
+      await sleep(500);
+    }
+  }
+  assert.ok(
+    localRuntimeStatus,
+    `Electron could not obtain local service status over named-pipe IPC: ${lastIpcError instanceof Error ? lastIpcError.message : "no response"}`,
+  );
+  assert.equal(localRuntimeStatus.state, "running", "The local site service must answer the desktop IPC status request.");
+  assert.equal(localRuntimeStatus.configured, true, "The installed service must load its provisioned settings.");
+  assert.equal(localRuntimeStatus.routerCount, 0, "A clean installation must not invent local router credentials.");
+  assert.equal(localRuntimeStatus.managementEnrolled, false, "A clean installation must not claim a cloud management identity.");
+  assert.equal("token" in localRuntimeStatus, false, "The local status response must never expose connector tokens.");
+  assert.equal("password" in localRuntimeStatus, false, "The local status response must never expose router passwords.");
   assert.equal(pageState.updateCentreAvailable, true, "The desktop update centre must render over the bundled offline fallback.");
   assert.match(pageState.updateToggleText, /Updates/, "The desktop update centre must expose its persistent Updates control.");
   await evaluate('document.getElementById("tenvik-update-toggle")?.click()');
