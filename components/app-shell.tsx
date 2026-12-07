@@ -160,7 +160,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="relative min-h-[calc(100vh-68px)] overflow-hidden px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
+        <main className="relative min-h-[calc(100vh-68px)] overflow-x-clip px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
           <div aria-hidden className="pointer-events-none absolute -right-48 -top-48 h-[520px] w-[520px] rounded-full bg-[#8bdc5c]/[.045] blur-[110px]" />
           <div className="relative mx-auto w-full max-w-[1680px]">{children}</div>
         </main>
