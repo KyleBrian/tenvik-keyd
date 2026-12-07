@@ -446,7 +446,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
                   </span>
                 </li>
               );
-            })}}
+            })}
           </ul>
         )}
         {canManageNetwork && (
