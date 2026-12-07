@@ -677,13 +677,19 @@ function createWindow() {
 
     if (target.protocol === "file:") {
       try {
-        // The packaged offline page is the one intentional local navigation.
-        // Do not let the general external-navigation guard block the fallback.
-        if (fileURLToPath(target) === offlinePagePath) return;
-      } catch {
-        event.preventDefault();
-        return;
+        // Permit only the exact offline fallback bundled with this application.
+        const requestedLocalPath = path.resolve(fileURLToPath(target));
+        const bundledOfflinePath = path.resolve(offlinePagePath);
+        if (requestedLocalPath === bundledOfflinePath) return;
+        console.error("Blocked unexpected local Tenvik navigation:", {
+          requestedLocalPath,
+          bundledOfflinePath,
+        });
+      } catch (error) {
+        console.error("Unable to resolve local navigation target:", error);
       }
+      event.preventDefault();
+      return;
     }
 
     if (target.origin === trustedOrigin) {
