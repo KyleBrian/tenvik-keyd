@@ -337,6 +337,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           deviceId: chosen.id,
+          siteId: chosen.siteId ?? (siteId || null),
           username,
           password,
           applyRadius,
