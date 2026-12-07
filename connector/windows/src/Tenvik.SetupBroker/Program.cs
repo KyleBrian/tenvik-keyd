@@ -98,7 +98,7 @@ internal sealed class SetupForm : Form
             !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$"))
         {
             MessageBox.Show(this, "The management or discovery token format is invalid.", "Enrollment not saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return Task.CompletedTask;
         }
 
         SetBusy(_enrollButton, true);
@@ -110,15 +110,19 @@ internal sealed class SetupForm : Form
             if (File.Exists(managementPath) || File.Exists(discoveryPath))
                 throw new IOException("A site identity already exists. Use the documented credential recovery procedure instead of overwriting it.");
 
+            bool managementCreated = false;
+            bool discoveryCreated = false;
             try
             {
                 storage.ProvisionCloudConnectorSecret(management);
+                managementCreated = true;
                 storage.ProvisionCloudCollectorSecret(discovery);
+                discoveryCreated = true;
             }
             catch
             {
-                try { File.Delete(managementPath); } catch { }
-                try { File.Delete(discoveryPath); } catch { }
+                if (managementCreated) { try { File.Delete(managementPath); } catch { } }
+                if (discoveryCreated) { try { File.Delete(discoveryPath); } catch { } }
                 throw;
             }
 
