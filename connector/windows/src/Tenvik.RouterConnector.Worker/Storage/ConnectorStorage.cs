@@ -177,6 +177,61 @@ public sealed class ConnectorStorage : IConnectorStorage
     }
 
     /// <summary>
+    /// Provisions both cloud identities as one recoverable local enrollment.
+    /// A non-secret authorization-code hash marker allows the same exchange
+    /// to safely resume after a process interruption between the two files.
+    /// A different authorization cannot overwrite a partial or existing setup.
+    /// </summary>
+    public void ProvisionSiteCredentials(string managementToken, string discoveryToken, string authorizationCodeHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(managementToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(discoveryToken);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(managementToken, @"^tnv_conn_[A-Za-z0-9_-]{43}$"))
+            throw new ArgumentException("The supplied connector token has an invalid format.", nameof(managementToken));
+        if (!System.Text.RegularExpressions.Regex.IsMatch(discoveryToken, @"^isc_[a-f0-9]{64}$"))
+            throw new ArgumentException("The supplied discovery token has an invalid format.", nameof(discoveryToken));
+        if (!System.Text.RegularExpressions.Regex.IsMatch(authorizationCodeHash, @"^[a-f0-9]{64}$"))
+            throw new ArgumentException("The setup authorization marker is invalid.", nameof(authorizationCodeHash));
+
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+
+        string managementPath = Path.Combine(secretDirectory, "cloud-connector.dpapi.json");
+        string discoveryPath = Path.Combine(secretDirectory, "cloud-collector.dpapi.json");
+        string markerPath = Path.Combine(secretDirectory, "site-enrollment.pending");
+
+        if (File.Exists(markerPath))
+        {
+            string existingHash = File.ReadAllText(markerPath, Encoding.UTF8).Trim();
+            if (!string.Equals(existingHash, authorizationCodeHash, StringComparison.Ordinal))
+                throw new IOException("A different site enrollment is already being recovered. Existing credentials were not changed.");
+        }
+        else if (File.Exists(managementPath) || File.Exists(discoveryPath))
+        {
+            throw new IOException("A site identity already exists. Re-enrollment requires explicit credential recovery.");
+        }
+        else
+        {
+            WriteAtomic(markerPath, authorizationCodeHash);
+        }
+
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(markerPath);
+        StoragePermissions.VerifyFile(markerPath, _serviceSid);
+
+        WriteAtomic(managementPath, _protector.Protect(managementToken));
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(managementPath);
+        StoragePermissions.VerifyFile(managementPath, _serviceSid);
+
+        WriteAtomic(discoveryPath, _protector.Protect(discoveryToken));
+        StoragePermissions.SetProvisionedFileOwnerToAdministrators(discoveryPath);
+        StoragePermissions.VerifyFile(discoveryPath, _serviceSid);
+
+        File.Delete(markerPath);
+    }
+
+    /// <summary>
     /// Creates the first settings file during elevated installation. This is
     /// deliberately one-time; normal updates require the registered service SID.
     /// </summary>
