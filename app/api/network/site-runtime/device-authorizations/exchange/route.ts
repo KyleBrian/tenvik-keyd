@@ -140,7 +140,7 @@ export async function POST(request: Request) {
       })),
     });
 
-    const recoveryExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const recoveryExpiresAt = new Date(now.getTime() + 30 * 60 * 1000);
     await tx.siteRuntimeDeviceAuthorization.update({
       where: { id: grant.id },
       data: {
