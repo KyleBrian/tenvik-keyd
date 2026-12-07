@@ -15,6 +15,31 @@ public sealed class ConnectorStorage : IConnectorStorage
 
     private sealed record RouterAllowlistDocument(Guid SiteId, Guid[] RouterIds);
 
+    /// <summary>Checks a cloud-confirmed router binding against the immutable local enrollment scope.</summary>
+    public void VerifyRouterBindingScope(Guid routerId, Guid siteId)
+    {
+        StoragePermissions.VerifyCurrentProcessIsProvisioner();
+        StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        string path = Path.Combine(secretDirectory, "router-allowlist.json");
+        if (!File.Exists(path))
+            throw new InvalidOperationException("The approved site scope is missing. Re-enrol before binding a router.");
+        StoragePermissions.VerifyFile(path, _serviceSid);
+        RouterAllowlistDocument? scope;
+        try
+        {
+            scope = JsonSerializer.Deserialize<RouterAllowlistDocument>(File.ReadAllText(path, Encoding.UTF8), ConnectorSettings.JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("The protected site scope is invalid.", ex);
+        }
+        if (scope is null || scope.SiteId == Guid.Empty || scope.RouterIds is null ||
+            scope.RouterIds.Length is < 1 or > 25 || scope.SiteId != siteId || !scope.RouterIds.Contains(routerId))
+            throw new UnauthorizedAccessException("The cloud router binding does not match the locally approved site and router scope.");
+    }
+
     public ConnectorStorage(string rootPath, SecurityIdentifier serviceSid, ISecretProtector protector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
@@ -104,6 +129,16 @@ public sealed class ConnectorStorage : IConnectorStorage
         string path = Path.Combine(_rootPath, "secrets", "router-credentials.dpapi.json");
         if (!File.Exists(path)) return [];
         string json = OpenSecrets().LoadRouterCredential();
+        try
+        {
+            string enrollmentMarker = Path.Combine(_rootPath, "secrets", "site-enrollment.pending");
+            if (File.Exists(enrollmentMarker))
+                throw new InvalidDataException("Site enrollment is incomplete. Complete recovery before loading router credentials.");
+        }
+        catch (IOException ex) when (ex is not InvalidDataException)
+        {
+            throw;
+        }
         try
         {
             var routers = JsonSerializer.Deserialize<List<RouterCredential>>(
