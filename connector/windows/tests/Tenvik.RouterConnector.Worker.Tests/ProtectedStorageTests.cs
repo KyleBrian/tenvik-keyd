@@ -112,9 +112,13 @@ public sealed class ProtectedStorageTests
             // first credential file were written.
             File.WriteAllText(marker, authorizationHash);
             File.WriteAllText(managementPath, "partial-write");
-            StoragePermissions.SetProvisionedFileOwnerToAdministrators(marker);
+            var markerSecurity = new FileInfo(marker).GetAccessControl(AccessControlSections.Owner);
+            markerSecurity.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+            new FileInfo(marker).SetAccessControl(markerSecurity);
             StoragePermissions.VerifyFile(marker, serviceSid);
-            StoragePermissions.SetProvisionedFileOwnerToAdministrators(managementPath);
+            var managementSecurity = new FileInfo(managementPath).GetAccessControl(AccessControlSections.Owner);
+            managementSecurity.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+            new FileInfo(managementPath).SetAccessControl(managementSecurity);
             StoragePermissions.VerifyFile(managementPath, serviceSid);
 
             var protector = new DpapiSecretProtector();
