@@ -538,7 +538,21 @@ jobs:
               }
               throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Review the diagnostic files listed above."
             }
-            if (-not (Test-Path $installerLog)) {
+            if (-not (Test-Path -LiteralPath $installerLog -PathType Leaf)) {
+              Write-Host "NSIS installer log was not created. Capturing the launcher and Task Scheduler state before failing."
+              if (Test-Path -LiteralPath $wrapperLog -PathType Leaf) {
+                Write-Host "Installer launcher log:"
+                Get-Content -LiteralPath $wrapperLog -Tail 100
+              } else {
+                Write-Host "Installer launcher log was not created: $wrapperLog"
+              }
+              $taskInfo | Format-List * | Out-String | Write-Host
+              Write-Host "Installer target directory state:"
+              if (Test-Path -LiteralPath $installDir -PathType Container) {
+                Get-ChildItem -LiteralPath $installDir -Force | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
+              } else {
+                Write-Host "Installer target directory was not created: $installDir"
+              }
               throw "Task Scheduler reported success but the NSIS installer log was not created: $installerLog"
             }
           } finally {
