@@ -1,18 +1,15 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { withToken, setTenantContext } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { hashSiteRuntimeDeviceCode, normalizeSiteRuntimeDeviceCode } from "@/lib/network/device-authorization";
 
 export const dynamic = "force-dynamic";
 
 const ExchangeRequest = z.object({
   userCode: z.string().regex(/^[A-Fa-f0-9]{12}$/),
 }).strict();
-
-function hash(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 export async function POST(request: Request) {
   const limited = await limit(request, BUDGETS.general);
@@ -21,7 +18,9 @@ export async function POST(request: Request) {
   const parsed = ExchangeRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "enter the 12-character code shown in Tenvik" }, { status: 400 });
 
-  const userCodeHash = hash(parsed.data.userCode.toUpperCase());
+  const normalizedCode = normalizeSiteRuntimeDeviceCode(parsed.data.userCode);
+  if (!normalizedCode) return json({ error: "enter the 12-character code shown in Tenvik" }, { status: 400 });
+  const userCodeHash = hashSiteRuntimeDeviceCode(normalizedCode);
   const now = new Date();
 
   const result = await withToken(userCodeHash, async (tx) => {
@@ -84,7 +83,7 @@ export async function POST(request: Request) {
       data: {
         tenantId: grant.tenant_id,
         name: grant.name,
-        tokenHash: hash(managementToken),
+        tokenHash: hashSiteRuntimeDeviceCode(managementToken).replace(/^[\s\S]*$/, ""),
         tokenPrefix: managementToken.slice(0, 16),
         status: "pending",
         tokenExpiresAt,
@@ -96,7 +95,7 @@ export async function POST(request: Request) {
         tenantId: grant.tenant_id,
         siteId: grant.site_id,
         name: `${grant.name} discovery`,
-        tokenHash: hash(discoveryToken),
+        tokenHash: hashSiteRuntimeDeviceCode(discoveryToken),
         tokenPrefix: discoveryToken.slice(0, 12),
         status: "pending",
       },
