@@ -70,6 +70,7 @@ test("portal balances and usage formatting use exact integer amounts", () => {
         subtotalMinor: 10000n,
         vatMinor: 0n,
         totalMinor: 10000n,
+        amountPaidMinor: 0n,
         currency: "KES",
       },
     ],
