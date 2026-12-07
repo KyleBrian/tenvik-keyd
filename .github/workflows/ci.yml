@@ -466,7 +466,45 @@ jobs:
               } catch {
                 Write-Host "Could not read Task Scheduler operational events: $($_.Exception.Message)"
               }
-              if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 100 }\n              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
+              if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 100 }
+              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
+              Write-Host "Relevant installer and service process tree:"
+              $processes = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+              $rootProcesses = @($processes | Where-Object {
+                $_.ExecutablePath -eq $installer.FullName -or
+                $_.CommandLine -like "*$wrapperPath*" -or
+                $_.CommandLine -like "*$($installer.FullName)*"
+              })
+              $pendingProcessIds = [System.Collections.Generic.Queue[int]]::new()
+              foreach ($rootProcess in $rootProcesses) { $pendingProcessIds.Enqueue([int]$rootProcess.ProcessId) }
+              $processTree = [System.Collections.Generic.List[object]]::new()
+              $processTree.AddRange([object[]]$rootProcesses)
+              while ($pendingProcessIds.Count -gt 0) {
+                $parentProcessId = $pendingProcessIds.Dequeue()
+                foreach ($child in $processes | Where-Object { $_.ParentProcessId -eq $parentProcessId }) {
+                  $processTree.Add($child)
+                  $pendingProcessIds.Enqueue([int]$child.ProcessId)
+                }
+              }
+              if ($processTree.Count -gt 0) {
+                $processTree | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine | Format-List | Out-String | Write-Host
+              } else {
+                Write-Host "No installer process tree could be resolved; relevant processes follow."
+                $processes | Where-Object { $_.Name -match "Tenvik|powershell|pwsh|sc.exe" } |
+                  Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine | Format-List | Out-String | Write-Host
+              }
+              Write-Host "Tenvik service registration:"
+              Get-CimInstance Win32_Service -Filter "Name='Tenvik RouterOS Connector'" -ErrorAction SilentlyContinue |
+                Select-Object Name, State, StartName, PathName, ProcessId, ExitCode, ServiceSpecificExitCode |
+                Format-List | Out-String | Write-Host
+              Write-Host "Recent Service Control Manager events:"
+              try {
+                Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = $taskStartedAt.AddMinutes(-2); Id = @(7000, 7009, 7011, 7036) } -MaxEvents 50 -ErrorAction Stop |
+                  Where-Object { $_.Message -match "Tenvik|RouterOS Connector" } |
+                  Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List | Out-String | Write-Host
+              } catch {
+                Write-Host "Could not read service-control events: $($_.Exception.Message)"
+              }
               Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
               throw "The elevated Windows installer task never recorded a completed launch. State: $($task.State); LastRunTime: $($taskInfo.LastRunTime); LastTaskResult: $($taskInfo.LastTaskResult); Installer log: $installerLog"
             }
@@ -482,7 +520,8 @@ jobs:
           } finally {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
           }
-          if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 60 }\n          if (Test-Path $installerLog) { Get-Content $installerLog -Tail 60 }
+          if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 60 }
+          if (Test-Path $installerLog) { Get-Content $installerLog -Tail 60 }
 
           $appExe = Join-Path $installDir "Tenvik.exe"
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer exited successfully but did not install Tenvik.exe." }
