@@ -10,34 +10,14 @@ import { NetworkConnectors } from "@/components/network-connectors";
 export const dynamic = "force-dynamic";
 
 /**
- * The network.
+ * The first-run network journey:
  *
- * THE ROUTER COMES FIRST
+ * 1. Add the router identity to its site.
+ * 2. Generate the one-time site-runtime code and enrol the Windows client.
+ * 3. Validate the router locally, then use the site collector for discovery.
  *
- * Tenvik bills the subscribers. The MikroTik decides whether they can
- * connect. So the router is the first thing an operator does, and this
- * page is the shortest thing they can be asked to do.
- *
- * FIND IT. ADOPT IT.
- *
- * The sweep looks across the operator's own private range for something
- * that answers the MikroTik API, and reports what it found. Nothing is
- * changed by looking. The operator picks the box, gives the password, and
- * the platform registers it against the site it was found at.
- *
- * THAT IS THE WHOLE PROCEDURE
- *
- * There was a five-step explanation here once, describing what the
- * platform writes into the router and what each failing check means. It
- * was accurate, and it was the reason people did not finish: five
- * paragraphs of mechanism in front of a technician who needs to type one
- * password.
- *
- * The wiring still happens — the packages become profiles, the accounts
- * become secrets, the CoA listener is opened — and the console still
- * reports it line by line when something did not take. But it is reported
- * AFTER the router is adopted, in the place where an operator who has a
- * problem goes looking for it, instead of before they have started.
+ * Advanced RouterOS checks live behind a disclosure so the first connection
+ * stays short and understandable.
  */
 export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
