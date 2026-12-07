@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return json({ error: "enter the 16-character code shown in Tenvik" }, { status: 400 });
 
   const normalizedCode = normalizeSiteRuntimeDeviceCode(parsed.data.userCode);
-  if (!normalizedCode) return json({ error: "enter the 12-character code shown in Tenvik" }, { status: 400 });
+  if (!normalizedCode) return json({ error: "enter the 16-character code shown in Tenvik" }, { status: 400 });
   const userCodeHash = hashSiteRuntimeDeviceCode(normalizedCode);
   const now = new Date();
 
