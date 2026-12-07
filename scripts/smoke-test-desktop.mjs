@@ -60,6 +60,23 @@ function evaluateOnce(expression) {
         reject(new Error(message.error.message));
         return;
       }
+
+      // CDP represents rejected promises and renderer exceptions in
+      // exceptionDetails. Error objects are non-enumerable, so
+      // returnByValue can otherwise reduce them to an empty object and hide
+      // the actual IPC failure behind a misleading status-shape assertion.
+      const exceptionDetails = message.result?.exceptionDetails;
+      if (exceptionDetails) {
+        const exception = exceptionDetails.exception;
+        const description =
+          exception?.description ??
+          exceptionDetails.text ??
+          exception?.value ??
+          "The desktop renderer evaluation failed.";
+        reject(new Error(String(description)));
+        return;
+      }
+
       resolve(message.result?.result?.value);
     };
 
