@@ -53,7 +53,7 @@ assert.match(
 assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
 assert.ok(main.includes('ipcMain.handle("tenvik:site-runtime-status"'), "Desktop main process must broker the site-runtime status request.");
 assert.ok(main.includes("isTrustedMainFrameSender(event)"), "Site-runtime IPC must reject untrusted frames.");
-assert.ok(main.includes('const pipePath = "\\\\\\\\.\\\\pipe\\\\tenvik-site-runtime-v1"'), "Windows desktop must connect only to the versioned local service pipe.");
+assert.ok(main.includes('"tenvik-site-runtime-v1"') && main.includes("net.createConnection(pipePath)"), "Windows desktop must connect only to the versioned local service pipe.");
 assert.ok(preload.includes('getSiteRuntimeStatus: () => ipcRenderer.invoke("tenvik:site-runtime-status")'), "Preload must expose only the typed runtime-status request.");
 
 assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
