@@ -42,13 +42,11 @@ export function NetworkConnectors({
   const [selectedRouterIds, setSelectedRouterIds] = useState<string[]>([]);
   const [selectedSiteId, setSelectedSiteId] = useState(sites[0]?.id ?? "");
   const [name, setName] = useState("Main site connector");
-  const [expiresInDays, setExpiresInDays] = useState("30");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [siteTokens, setSiteTokens] = useState<{ management: string; discovery: string } | null>(null);
-  const [managementCopied, setManagementCopied] = useState(false);
-  const [discoveryCopied, setDiscoveryCopied] = useState(false);
+  const [deviceCode, setDeviceCode] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const siteRouters = routers.filter((router) => router.siteId === selectedSiteId);
 
@@ -83,30 +81,28 @@ export function NetworkConnectors({
     if (!canManage || !name.trim() || !selectedSiteId || selectedRouterIds.length === 0) return;
     setBusy(true);
     setError(null);
-    setSiteTokens(null);
-    setManagementCopied(false);
-    setDiscoveryCopied(false);
+    setDeviceCode(null);
+    setCodeCopied(false);
     try {
-      const response = await fetch("/api/network/site-runtime/enroll", {
+      const response = await fetch("/api/network/site-runtime/device-authorizations", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           siteId: selectedSiteId,
           name: name.trim(),
           routerIds: selectedRouterIds,
-          expiresInDays: Number(expiresInDays),
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
-        managementToken?: string;
-        discoveryToken?: string;
+        userCode?: string;
+        expiresAt?: string;
         error?: string;
         message?: string;
       };
-      if (!response.ok || !payload.managementToken || !payload.discoveryToken) {
+      if (!response.ok || !payload.userCode || !payload.expiresAt) {
         throw new Error(payload.message ?? payload.error ?? "The Tenvik site runtime could not be enrolled.");
       }
-      setSiteTokens({ management: payload.managementToken, discovery: payload.discoveryToken });
+      setDeviceCode({ code: payload.userCode, expiresAt: payload.expiresAt });
       setSelectedRouterIds([]);
       await load();
     } catch (err) {
@@ -200,7 +196,7 @@ export function NetworkConnectors({
         <div className="mt-5 border-t border-zinc-800 pt-4">
           <h3 className="text-sm font-medium text-zinc-100">Set up one Tenvik site runtime</h3>
           <p className="mt-1 text-xs leading-5 text-zinc-500">
-            Create the management and discovery identities together, bind the routers, and use one Tenvik Windows installation for both capabilities. Their security credentials remain separate.
+            Approve a short-lived setup code for this site and router scope. The Windows assistant exchanges it directly for separate protected service identities; long-lived credentials are never shown in this dashboard.
           </p>
           {sites.length === 0 ? (
             <p className="mt-3 text-xs text-amber-400">Create an active site before setting up its Tenvik runtime.</p>
@@ -222,14 +218,6 @@ export function NetworkConnectors({
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Main office"
                 />
-                <Input
-                  label="Management token expiry (days)"
-                  name="expiresInDays"
-                  type="number"
-                  value={expiresInDays}
-                  onChange={(event) => setExpiresInDays(event.target.value)}
-                  placeholder="30"
-                />
               </div>
               <div className="mt-3">
                 <p className="mb-2 text-xs font-medium text-zinc-400">Routers this connector may manage</p>
@@ -249,7 +237,7 @@ export function NetworkConnectors({
               </div>
               <div className="mt-3">
                 <Button onClick={() => void enrol()} disabled={busy || !name.trim() || !selectedSiteId || selectedRouterIds.length === 0}>
-                  {busy ? "Setting up…" : "Create site runtime and show both tokens"}
+                  {busy ? "Creating approval code…" : "Create one-time setup code"}
                 </Button>
               </div>
             </>
@@ -257,25 +245,20 @@ export function NetworkConnectors({
         </div>
       )}
 
-      {siteTokens && (
-        <div className="mt-4 rounded-panel border border-amber-500/30 bg-amber-500/5 p-4">
-          <p className="text-xs font-semibold text-amber-300">Save both one-time credentials now</p>
-          <p className="mt-1 text-[11px] leading-5 text-zinc-400">These tokens cannot be retrieved again. They remain separate permissions, but the single Tenvik site service consumes both.</p>
-          <p className="mt-3 text-xs font-medium text-zinc-300">RouterOS management token</p>
-          <code className="mt-1 block break-all rounded bg-zinc-950 p-3 text-xs text-zinc-200">{siteTokens.management}</code>
-          <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(siteTokens.management); setManagementCopied(true); }}>
-            {managementCopied ? "Management token copied" : "Copy management token"}
-          </Button>
-          <p className="mt-4 text-xs font-medium text-zinc-300">Site discovery token</p>
-          <code className="mt-1 block break-all rounded bg-zinc-950 p-3 text-xs text-zinc-200">{siteTokens.discovery}</code>
-          <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(siteTokens.discovery); setDiscoveryCopied(true); }}>
-            {discoveryCopied ? "Discovery token copied" : "Copy discovery token"}
+      {deviceCode && (
+        <div className="mt-4 rounded-panel border border-emerald-500/30 bg-emerald-500/5 p-4">
+          <p className="text-xs font-semibold text-emerald-300">One-time Windows setup code</p>
+          <p className="mt-1 text-[11px] leading-5 text-zinc-400">
+            This code is bound to the selected site and router allowlist. It expires at {new Date(deviceCode.expiresAt).toLocaleTimeString()} and can be exchanged once.
+          </p>
+          <code className="mt-3 block rounded bg-zinc-950 p-3 text-center text-xl font-semibold tracking-[0.2em] text-zinc-100">{deviceCode.code.match(/.{1,4}/g)?.join("-")}</code>
+          <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(deviceCode.code); setCodeCopied(true); }}>
+            {codeCopied ? "Setup code copied" : "Copy setup code"}
           </Button>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
-            <p>1. Install Tenvik once on a Windows computer connected to this site&apos;s private router LAN. The installer includes the management worker, discovery runtime and their supervisor.</p>
-            <p>2. Open PowerShell as Administrator and run <code>{String.raw`& "$env:ProgramFiles\Tenvik\RouterConnector\enroll-site.ps1"`}</code>. Enter both tokens at the hidden prompts.</p>
-            <p>3. Run <code>{String.raw`& "$env:ProgramFiles\Tenvik\RouterConnector\provision-router.ps1"`}</code> for each router. Enter its ID, private LAN address, API port, username and password, then confirm <code>TRUSTED-LAN</code>.</p>
-            <p>4. Return here and wait for the management connector and discovery collector to check in. Your cloud dashboard remains available from anywhere.</p>
+            <p>1. Open the Tenvik Windows desktop application on the computer connected to this site&apos;s LAN.</p>
+            <p>2. Open the elevated setup assistant and enter this code. The assistant exchanges it directly with Tenvik and stores the two service identities in protected Windows storage.</p>
+            <p>3. Continue with guided router validation and discovery. Do not share this code; anyone holding it can complete this one-time enrollment during its validity window.</p>
           </div>
         </div>
       )}
