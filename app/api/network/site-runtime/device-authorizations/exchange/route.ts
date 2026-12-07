@@ -12,7 +12,7 @@ function hashToken(token: string): string {
 }
 
 const ExchangeRequest = z.object({
-  userCode: z.string().regex(/^[A-Fa-f0-9]{12}$/),
+  userCode: z.string().regex(/^[A-Fa-f0-9]{16}$/),
 }).strict();
 
 export async function POST(request: Request) {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (limited) return limited;
 
   const parsed = ExchangeRequest.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return json({ error: "enter the 12-character code shown in Tenvik" }, { status: 400 });
+  if (!parsed.success) return json({ error: "enter the 16-character code shown in Tenvik" }, { status: 400 });
 
   const normalizedCode = normalizeSiteRuntimeDeviceCode(parsed.data.userCode);
   if (!normalizedCode) return json({ error: "enter the 12-character code shown in Tenvik" }, { status: 400 });
