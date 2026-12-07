@@ -56,7 +56,13 @@ import {
   subscriberSeries,
   voucherSummary,
 } from "@/lib/analytics";
-import { Card, PageHeader, EmptyState, splitCurrency } from "@/components/ui";
+import {
+  Card,
+  PageHeader,
+  EmptyState,
+  Table,
+  splitCurrency,
+} from "@/components/ui";
 import { BarChart, HorizontalBarChart } from "@/components/charts";
 import {
   CashMeter,
@@ -238,6 +244,14 @@ export default async function DashboardPage({
   const isNewOperator =
     network.routers.length === 0 && states.active === 0;
 
+  const wiredRouters = network.routers.filter(
+    (router) => router.wiringStatus === "wired",
+  ).length;
+  const provisionedOk =
+    provisioning.find((entry) => entry.state === "applied")?.itemCount ?? 0;
+  const provisionedBad =
+    provisioning.find((entry) => entry.state === "failed")?.itemCount ?? 0;
+
   const stateSegments = [
     { label: "Paying", value: states.active, className: "bg-emerald-500" },
     { label: "On trial", value: states.trial, className: "bg-zinc-400" },
@@ -400,100 +414,137 @@ export default async function DashboardPage({
         </div>
       </section>
 
+      {/* OPERATIONS.
+          Money is the first question a dashboard answers. The second is
+          whether the network is up, and it used to be five screens down
+          under the charts. Four counts, one row, each one a link to the
+          screen that can fix it. */}
+      {!isNewOperator && (
+        <section className="mb-8 grid gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 shadow-console sm:grid-cols-2 lg:grid-cols-4">
+          <OpsCell
+            href="/dashboard/network"
+            label="Routers"
+            value={String(network.routers.length)}
+            hint={
+              wiredRouters === network.routers.length
+                ? "All wired"
+                : `${wiredRouters} of ${network.routers.length} wired`
+            }
+            tone={wiredRouters === network.routers.length ? "good" : "warn"}
+          />
+          <OpsCell
+            href="/dashboard/provisioning"
+            label="Provisioned"
+            value={String(provisionedOk)}
+            hint={
+              provisionedBad > 0
+                ? `${provisionedBad} failed`
+                : "Nothing failing"
+            }
+            tone={provisionedBad > 0 ? "bad" : "good"}
+          />
+          <OpsCell
+            href="/dashboard/usage"
+            label="Live sessions"
+            value={String(network.liveSessions)}
+            hint={`${usage.subscribers} metered`}
+          />
+          <OpsCell
+            href="/dashboard/tickets"
+            label="Open tickets"
+            value={String(network.openTickets)}
+            hint={
+              counts.expiringSoon > 0
+                ? `${counts.expiringSoon} expiring soon`
+                : "Nothing expiring"
+            }
+            tone={counts.expiringSoon > 0 ? "warn" : "neutral"}
+          />
+        </section>
+      )}
+
       {/* ----------------------------------------------------------------
-          THE BOOK
+          SOLD, AND WHO IS ASKING
 
-          Registrations, package sales, hotspot sales and the accounts that
-          ask the platform to prove who they are most often. These used to
-          sit on the subscribers list, as four panels above the table the
-          operator came for — three screens of scrolling above the work.
-          They belong here, with the rest of the business.
+          Three cards, one per product, each repeating the same four time
+          windows: three panels for four numbers. It is one table now —
+          windows down the side, products across — with the sign-in
+          leaderboard beside it instead of on a row of its own.
           ---------------------------------------------------------------- */}
-      <SectionLabel>The book</SectionLabel>
+      <SectionLabel>Sold</SectionLabel>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <Card title="Registrations" description="New accounts, by window">
-          <dl className="divide-y divide-zinc-800">
-            {SALES_WINDOWS.map((window) => (
-              <div
-                key={window.key}
-                className="flex items-baseline justify-between gap-3 py-2"
-              >
-                <dt className="text-[13px] text-zinc-500">{window.label}</dt>
-                <dd className="text-[15px] font-medium tabular text-zinc-100">
-                  {registrationsInWindow(facts, window.key, now).toLocaleString(
-                    "en-KE",
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
-
-        <Card title="Package sales" description="Paid for, by window">
-          <dl className="divide-y divide-zinc-800">
-            {SALES_WINDOWS.map((window) => {
-              const sold = salesInWindow(sales.packages, window.key, now);
-              return (
-                <div
-                  key={window.key}
-                  className="flex items-baseline justify-between gap-3 py-2"
-                >
-                  <dt className="text-[13px] text-zinc-500">{window.label}</dt>
-                  <dd className="text-[13px] tabular text-zinc-300">
-                    {sold.count.toLocaleString("en-KE")} ·{" "}
-                    {splitCurrency(formatMoney(sold.amountMinor))}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </Card>
-
-        <Card title="Hotspot sales" description="Vouchers used, by window">
-          <dl className="divide-y divide-zinc-800">
-            {SALES_WINDOWS.map((window) => {
-              const sold = salesInWindow(sales.hotspot, window.key, now);
-              return (
-                <div
-                  key={window.key}
-                  className="flex items-baseline justify-between gap-3 py-2"
-                >
-                  <dt className="text-[13px] text-zinc-500">{window.label}</dt>
-                  <dd className="text-[13px] tabular text-zinc-300">
-                    {sold.count.toLocaleString("en-KE")} ·{" "}
-                    {splitCurrency(formatMoney(sold.amountMinor))}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </Card>
-      </div>
-
-      <div className="mb-4">
+      <div className="mb-8 grid gap-4 lg:grid-cols-3">
         <Card
-          title="Max login requests"
-          description="The accounts that have asked the platform to prove who they are most often"
+          title="By window"
+          description="Registrations, package sales and hotspot vouchers"
+          className="lg:col-span-2"
         >
-          <ol className="divide-y divide-zinc-800">
-            {topLoginRequests(facts, 5).map(({ facts: subscriber, requests }) => (
-              <li
-                key={subscriber.id}
-                className="flex items-center justify-between gap-3 py-2"
-              >
-                <span className="min-w-0 truncate text-[13px] text-zinc-200">
-                  {subscriber.name}
-                  <span className="ml-2 font-mono text-[12px] text-zinc-500">
-                    {subscriber.accountNumber}
-                  </span>
-                </span>
-                <span className="text-[15px] font-medium tabular text-zinc-100">
-                  {requests.toLocaleString("en-KE")}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <Table
+            headers={["Window", "Registered", "Packages", "Hotspot"]}
+            columns={[
+              {},
+              { align: "right", numeric: true },
+              { align: "right", numeric: true },
+              { align: "right", numeric: true },
+            ]}
+          >
+            {SALES_WINDOWS.map((window) => {
+              const packages = salesInWindow(sales.packages, window.key, now);
+              const hotspot = salesInWindow(sales.hotspot, window.key, now);
+              return (
+                <tr key={window.key}>
+                  <td className="px-3 py-2 text-zinc-400">{window.label}</td>
+                  <td className="px-3 py-2 text-right text-zinc-100 tabular">
+                    {registrationsInWindow(facts, window.key, now).toLocaleString(
+                      "en-KE",
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right text-zinc-300 tabular">
+                    {packages.count.toLocaleString("en-KE")}
+                    <span className="ml-1.5 text-[11.5px] text-zinc-500">
+                      {splitCurrency(formatMoney(packages.amountMinor))}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-right text-zinc-300 tabular">
+                    {hotspot.count.toLocaleString("en-KE")}
+                    <span className="ml-1.5 text-[11.5px] text-zinc-500">
+                      {splitCurrency(formatMoney(hotspot.amountMinor))}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+        </Card>
+
+        <Card
+          title="Sign-in attempts"
+          description="Accounts asked to prove themselves most often"
+        >
+          {topLoginRequests(facts, 5).length === 0 ? (
+            <EmptyState message="No sign-in attempts recorded yet." />
+          ) : (
+            <ol className="divide-y divide-zinc-800">
+              {topLoginRequests(facts, 5).map(
+                ({ facts: subscriber, requests }) => (
+                  <li
+                    key={subscriber.id}
+                    className="flex items-center justify-between gap-3 py-2"
+                  >
+                    <span className="min-w-0 truncate text-[13px] text-zinc-200">
+                      {subscriber.name}
+                      <span className="ml-2 font-mono text-[12px] text-zinc-500">
+                        {subscriber.accountNumber}
+                      </span>
+                    </span>
+                    <span className="text-[15px] font-medium text-zinc-100 tabular">
+                      {requests.toLocaleString("en-KE")}
+                    </span>
+                  </li>
+                ),
+              )}
+            </ol>
+          )}
         </Card>
       </div>
 
@@ -1062,6 +1113,48 @@ export default async function DashboardPage({
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * One count in the operations row.
+ *
+ * It is a link because every one of these numbers has a screen that can
+ * change it, and a number an operator cannot act on is decoration.
+ */
+function OpsCell({
+  href,
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  href: string;
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "neutral" | "good" | "warn" | "bad";
+}) {
+  const toneClass =
+    tone === "good"
+      ? "text-emerald-400"
+      : tone === "warn"
+        ? "text-amber-500"
+        : tone === "bad"
+          ? "text-rose-400"
+          : "text-zinc-500";
+
+  return (
+    <Link
+      href={href}
+      className="bg-zinc-900 px-4 py-3 transition-colors hover:bg-zinc-800/60"
+    >
+      <span className="block text-[11.5px] text-zinc-500">{label}</span>
+      <span className="mt-1 block font-mono text-[22px] leading-none text-zinc-100 tabular">
+        {value}
+      </span>
+      <span className={`mt-1.5 block text-[11.5px] ${toneClass}`}>{hint}</span>
+    </Link>
   );
 }
 
