@@ -397,7 +397,8 @@ export type SettingsSection =
   | "plan_defaults"
   | "mpesa"
   | "support"
-  | "access";
+  | "access"
+  | "setup";
 
 const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   trial: DEFAULT_TRIAL,
@@ -412,6 +413,10 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   mpesa: DEFAULT_MPESA,
   support: DEFAULT_SUPPORT,
   access: DEFAULT_ACCESS,
+  // The setup run: where the operator got to, and when they declared
+  // themselves done. It is a setting rather than a table because it is one
+  // small document per organisation and nothing queries it from SQL.
+  setup: { completedAt: null, mpesaSkipped: false },
 };
 
 /**

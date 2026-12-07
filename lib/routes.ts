@@ -624,21 +624,12 @@ export const ROUTES: RouteDef[] = [
 
   // System
   {
-    path: "/dashboard/setup",
-    label: "Setup guide",
-    group: "System",
-    access: "authenticated",
-    roles: ["admin", "manager", "technician"],
-    description: "A guided path to your first working MikroTik and subscriber",
-  },
-  {
     path: "/dashboard",
     label: "Dashboard",
     group: "System",
     access: "authenticated",
     description: "Revenue, subscriber and network health at a glance",
   },
-  // Settings is always the last row in the sidebar.
   {
     path: "/dashboard/settings",
     label: "Settings",
@@ -646,6 +637,18 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin", "manager"],
     description: "Payments, support, device policy and staff",
+  },
+  // Setup sits last. It is a one-time act, and a permanent row near the top
+  // of the sidebar makes every operator look like they have not finished.
+  // A new organisation gets it as the floating guide instead; this row is
+  // the way back to it afterwards.
+  {
+    path: "/dashboard/setup",
+    label: "Setup guide",
+    group: "System",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "Connect your router, add a customer, take payments",
   },
 ];
 
@@ -662,6 +665,7 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/plans", label: "Plans collection", access: "authenticated" },
   { path: "/api/subscriptions", label: "Subscriptions collection", access: "authenticated" },
   { path: "/api/subscriptions/[id]/plan", label: "Change plan", access: "authenticated", dynamic: true },
+  { path: "/api/setup/state", label: "Setup run", access: "authenticated" },
   { path: "/api/payments/stk/initiate", label: "STK push", access: "authenticated" },
   { path: "/api/payments/stk/callback", label: "STK callback", access: "public" },
   { path: "/api/payments/c2b/validate", label: "C2B validation", access: "public" },

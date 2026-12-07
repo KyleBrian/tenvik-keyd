@@ -1047,51 +1047,31 @@ export default async function DashboardPage({
           </div>
         </Card>
 
-        {isNewOperator ? (
-          <Card
-            title="Getting started"
-            description="Order of operations for a new operator"
-            action={
-              <Link
-                href="/dashboard/setup"
-                className="text-xs text-emerald-400 transition hover:text-emerald-400"
-              >
-                Open setup guide
-              </Link>
-            }
-          >
-            <ol className="space-y-1.5 text-sm text-zinc-400">
-              <li>1. Configure M-Pesa in Settings</li>
-              <li>2. Register the router as a RADIUS client</li>
-              <li>3. Create plans with RADIUS groups</li>
-              <li>4. Add subscribers, optionally on a free trial</li>
-              <li>5. Test connectivity from Network</li>
-            </ol>
-          </Card>
-        ) : (
-          <Card
-            title="Trials and tickets"
-            description="What is still running on the platform"
-            action={
-              <Link
-                href="/dashboard/subscriptions"
-                className="text-xs text-zinc-400 transition hover:text-emerald-400"
-              >
-                Open
-              </Link>
-            }
-          >
-            <dl className="space-y-2.5 text-sm">
-              <Row label="In trial" value={String(states.trial)} />
-              <Row label="Usage records" value={String(network.liveSessions)} />
-              <Row label="Open tickets" value={String(network.openTickets)} />
-              <Row
-                label="Expiring within 7 days"
-                value={String(counts.expiringSoon)}
-              />
-            </dl>
-          </Card>
-        )}
+        {/* There used to be a second, five-step "Getting started" card
+            here that disagreed with the setup page. The floating guide and
+            /dashboard/setup own that job now. */}
+        <Card
+          title="Trials and tickets"
+          description="What is still running on the platform"
+          action={
+            <Link
+              href="/dashboard/subscriptions"
+              className="text-xs text-zinc-400 transition hover:text-emerald-400"
+            >
+              Open
+            </Link>
+          }
+        >
+          <dl className="space-y-2.5 text-sm">
+            <Row label="In trial" value={String(states.trial)} />
+            <Row label="Usage records" value={String(network.liveSessions)} />
+            <Row label="Open tickets" value={String(network.openTickets)} />
+            <Row
+              label="Expiring within 7 days"
+              value={String(counts.expiringSoon)}
+            />
+          </dl>
+        </Card>
       </div>
 
       {/* The screens that answer a question this page can only summarise. */}

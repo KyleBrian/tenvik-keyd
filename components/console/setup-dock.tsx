@@ -16,7 +16,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { SetupProgress } from "@/lib/console/setup-progress";
+import type { SetupState } from "@/lib/console/setup-state";
 
 const STORAGE_KEY = "tenvik.setupDock";
 
@@ -24,7 +24,7 @@ export function SetupDock() {
   const pathname = usePathname();
   const [hidden, setHidden] = useState(true);
   const [open, setOpen] = useState(false);
-  const [progress, setProgress] = useState<SetupProgress | null>(null);
+  const [progress, setProgress] = useState<SetupState | null>(null);
 
   useEffect(() => {
     try {
@@ -35,10 +35,14 @@ export function SetupDock() {
     setHidden(false);
 
     let cancelled = false;
-    fetch("/api/setup/progress", { headers: { accept: "application/json" } })
+    fetch("/api/setup/state", { headers: { accept: "application/json" } })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: SetupProgress | null) => {
-        if (!cancelled && body) setProgress(body);
+      .then((body: SetupState | null) => {
+        if (cancelled || !body) return;
+        setProgress(body);
+        // A brand-new organisation gets the guide open, not a closed pill.
+        // Once they have done anything, it collapses and waits to be asked.
+        if (body.done === 0 && body.act === "router") setOpen(true);
       })
       .catch(() => {
         // No dock if the count cannot be read.
@@ -60,7 +64,7 @@ export function SetupDock() {
 
   // The full guide is already on screen there.
   if (hidden || !progress || pathname === "/dashboard/setup") return null;
-  if (progress.done >= progress.total) return null;
+  if (progress.act === "done" || progress.completedAt) return null;
 
   const pct = Math.round((progress.done / Math.max(progress.total, 1)) * 100);
 
