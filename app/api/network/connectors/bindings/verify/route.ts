@@ -50,7 +50,17 @@ export async function POST(request: Request) {
         },
       },
     });
-    return row?.nasDevice ?? null;
+    if (!row?.nasDevice.siteId) return null;
+    const site = await tx.site.findFirst({
+      where: {
+        id: row.nasDevice.siteId,
+        tenantId: connector.tenantId,
+        isActive: true,
+      },
+      select: { id: true, name: true },
+    });
+    if (!site) return null;
+    return { ...row.nasDevice, siteName: site.name };
   });
 
   if (!binding) {
