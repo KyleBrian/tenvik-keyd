@@ -150,12 +150,30 @@ internal sealed class SetupForm : Form
                 throw;
             }
 
+            bool cloudConfirmed = false;
+            try
+            {
+                using var confirmation = await client.PostAsJsonAsync(
+                    "https://tenvik-keyd.vercel.app/api/network/site-runtime/device-authorizations/confirm",
+                    new { userCode });
+                cloudConfirmed = confirmation.IsSuccessStatusCode;
+            }
+            catch (HttpRequestException)
+            {
+                // The local credentials are already safely stored. The server
+                // retains only an encrypted, time-limited retry copy.
+            }
+
             _deviceCode.Clear();
             bool restarted = RestartService();
-            MessageBox.Show(this, restarted
+            string message = restarted
                 ? "Tenvik authorized this computer. The separate management and discovery identities are protected locally, and the service is running."
-                : "The identities were stored, but the service did not restart. Use the Local service section to retry.",
-                "Site enrollment", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                : "The identities were stored, but the service did not restart. Use the Local service section to retry.";
+            if (!cloudConfirmed)
+                message += Environment.NewLine + Environment.NewLine +
+                    "Cloud confirmation is still pending. The encrypted recovery copy will expire automatically; check the service status before attempting enrollment again.";
+            MessageBox.Show(this, message, "Site enrollment", MessageBoxButtons.OK,
+                restarted && cloudConfirmed ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (HttpRequestException)
         {
