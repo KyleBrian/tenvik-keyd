@@ -137,6 +137,68 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_only_the_typed_access_account_payload()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var subscriptionId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            subscriptionId,
+            accessType = "pppoe",
+            profile = new
+            {
+                name = "gold-10m",
+                rateLimit = "10M/10M",
+                sessionTimeoutSeconds = 3600,
+                sharedUsers = 1
+            },
+            account = new { username = "subscriber-1", state = "present" },
+            password = "subscriber-secret"
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.access-account.reconcile",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.AccessAccountCalls);
+        Assert.Equal(tenantId, routerClient.AccessAccountTenantId);
+        Assert.Equal(subscriptionId, routerClient.AccessAccountSubscriptionId);
+        Assert.Equal("present", routerClient.AccessAccountState);
+        Assert.Equal("subscriber-secret", routerClient.AccessAccountPassword);
+        Assert.Equal("router.access-account.reconcile", cloud.SubmittedOperation);
+    }
+
+    [Fact]
     public async Task Worker_executes_tenant_scoped_orphan_cleanup_with_active_owner_set()
     {
         var routerId = Guid.NewGuid();
@@ -234,6 +296,11 @@ public sealed class ConnectorWorkerTests
         public IReadOnlyList<string> CleanupActiveOwnerHashes { get; private set; } = [];
         public string? QueueUsername { get; private set; }
         public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
+        public int AccessAccountCalls { get; private set; }
+        public Guid AccessAccountTenantId { get; private set; }
+        public Guid AccessAccountSubscriptionId { get; private set; }
+        public string? AccessAccountState { get; private set; }
+        public string? AccessAccountPassword { get; private set; }
 
         public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
             RouterCredential router, CancellationToken cancellationToken) =>
@@ -263,6 +330,29 @@ public sealed class ConnectorWorkerTests
             QueueDesired = desired;
             return Task.FromResult(new RouterOsQueueReconcileResult(
                 desired.Select(queue => new RouterOsSimpleQueue(queue.Name, queue.Target, queue.MaxLimit, queue.Comment, "*1")).ToArray(), 0));
+        }
+        public Task<RouterOsAccessAccountReconcileResult> ReconcileAccessAccountAsync(
+            RouterCredential router, Guid tenantId, Guid subscriptionId,
+            string accessType, RouterOsAccessProfileDesired? profile,
+            string username, string state, string? password,
+            CancellationToken cancellationToken)
+        {
+            AccessAccountCalls++;
+            AccessAccountTenantId = tenantId;
+            AccessAccountSubscriptionId = subscriptionId;
+            AccessAccountState = state;
+            AccessAccountPassword = password;
+            return Task.FromResult(new RouterOsAccessAccountReconcileResult(
+                profile is null
+                    ? null
+                    : new RouterOsAccessProfile(
+                        profile.Name, profile.RateLimit, profile.SessionTimeoutSeconds, profile.SharedUsers),
+                state == "absent"
+                    ? null
+                    : new RouterOsAccessAccountReadback(
+                        username,
+                        state == "disabled",
+                        $"tenvik:sub:{tenantId:D}:{subscriptionId:D}")));
         }
         public Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
             RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,

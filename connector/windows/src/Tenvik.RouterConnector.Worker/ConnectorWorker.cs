@@ -19,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.2.0";
+    private const string ConnectorVersion = "1.3.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -228,6 +228,61 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.access-account.reconcile")
+            {
+                var input = operation.Input.Deserialize<AccessAccountInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty ||
+                    input.SubscriptionId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(input.AccessType) ||
+                    input.Account is null ||
+                    (input.Profile is null && input.Account.State == "present"))
+                    return Failure("unsupported_operation");
+
+                var reconciled = await routerClient.ReconcileAccessAccountAsync(
+                    router,
+                    input.TenantId,
+                    input.SubscriptionId,
+                    input.AccessType,
+                    input.Profile is null
+                        ? null
+                        : new RouterOsAccessProfileDesired(
+                            input.Profile.Name,
+                            input.Profile.RateLimit,
+                            input.Profile.SessionTimeoutSeconds,
+                            input.Profile.SharedUsers),
+                    input.Account.Username,
+                    input.Account.State,
+                    input.Password,
+                    stoppingToken);
+
+                object? profileData = reconciled.Profile is null
+                    ? null
+                    : new
+                    {
+                        name = reconciled.Profile.Name,
+                        rateLimit = reconciled.Profile.RateLimit,
+                        sessionTimeoutSeconds = reconciled.Profile.SessionTimeoutSeconds,
+                        sharedUsers = reconciled.Profile.SharedUsers
+                    };
+                object? accountData = reconciled.Account is null
+                    ? null
+                    : new
+                    {
+                        username = reconciled.Account.Username,
+                        disabled = reconciled.Account.Disabled,
+                        comment = reconciled.Account.Comment
+                    };
+
+                return Success(new
+                {
+                    kind = "access_account_reconcile",
+                    accessType = input.AccessType,
+                    profile = profileData,
+                    account = accountData
+                });
+            }
+
             if (operation.Operation == "router.queue.simple.reconcile")
             {
                 var input = operation.Input.Deserialize<QueueReconcileInput>(
@@ -292,6 +347,14 @@ public sealed class ConnectorWorker(
         {
             return Failure("queue_readback_mismatch");
         }
+        catch (RouterOsAccessAccountConflictException)
+        {
+            return Failure("access_account_conflict");
+        }
+        catch (RouterOsAccessAccountReadbackException)
+        {
+            return Failure("access_account_readback_mismatch");
+        }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
             if (ex is OperationCanceledException && stoppingToken.IsCancellationRequested) throw;
@@ -307,6 +370,19 @@ public sealed class ConnectorWorker(
     private sealed record QueueCleanupInput(
         Guid TenantId,
         IReadOnlyList<string> ActiveOwnerHashes);
+
+    private sealed record AccessAccountInput(
+        Guid TenantId,
+        Guid SubscriptionId,
+        string AccessType,
+        AccessProfileInput? Profile,
+        AccessAccountDesiredInput Account,
+        string? Password);
+
+    private sealed record AccessProfileInput(
+        string Name, string RateLimit, int SessionTimeoutSeconds, int SharedUsers);
+
+    private sealed record AccessAccountDesiredInput(string Username, string State);
 
     private sealed record QueueReconcileInput(
         Guid TenantId,

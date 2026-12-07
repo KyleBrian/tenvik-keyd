@@ -41,10 +41,13 @@ The protocol-v1 fixed operation allowlist is:
 - `router.hotspot.active.read`
 - `router.queue.simple.reconcile`
 - `router.queue.simple.cleanup-orphans`
+- `router.access-account.reconcile`
 
 The cloud poll endpoint queues fixed system identity/resource reads, active PPPoE/hotspot snapshots, and typed fair-use queue operations. Session snapshots are validated and ingested only as complete pairs; missing or stale data pauses new fair-use decisions. Queue writes require exact Tenvik ownership, full desired-state read-back and verified cleanup. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
-System and active-session read operations require an empty JSON object. Queue reconciliation accepts only a strict tenant ID, subscriber username and at most ten desired queue records; orphan cleanup accepts only a tenant ID and unique compact hashes of active subscriber owners. No operation contains a host, port, RouterOS credential, command path or arbitrary command word.
+System and active-session read operations require an empty JSON object. Queue reconciliation accepts only a strict tenant ID, subscriber username and at most ten desired queue records; orphan cleanup accepts only a tenant ID and unique compact hashes of active subscriber owners. Access-account reconciliation accepts a tenant and subscription ID, access type, an optional plan profile and one desired account state. No operation contains a host, port, RouterOS credential, command path or arbitrary command word.
+
+The subscriber password is not part of any persisted operation. The poll endpoint reads the subscription, decrypts the stored credential in memory and adds it to the envelope for a live account over the authenticated HTTPS channel; a lease whose stored input already contains a password is failed rather than executed.
 
 An idle poll returns `operation: null` and a five-second recommended poll interval. A claimed operation returns the strict protocol-v1 envelope and a one-second recommended interval.
 
@@ -71,6 +74,7 @@ The Windows service now:
 - Validates protocol version, operation identity, lease identity, fencing generation and the short operation expiry before execution.
 - Resolves the NAS device ID only against a locally provisioned router allowlist. Cloud jobs never carry a host, port or RouterOS credential.
 - Executes fixed system-resource, system-identity, active PPPoE and active hotspot reads through a dedicated client that exposes no arbitrary command method.
+- Executes the typed `router.access-account.reconcile` operation: it reconciles the plan profile, then adds, updates, disables or removes one subscriber account whose comment carries the exact `tenvik:sub:{tenantId}:{subscriptionId}` ownership marker. A same-name account with any other comment is a conflict and is never modified. Every write is followed by a read-back of the profile and account; a mismatch is reported as a failure. See [the access-account contract](./connector-access-account-write-contract.md).
 - Executes the typed `router.queue.simple.reconcile` and `router.queue.simple.cleanup-orphans` operations. Reconciliation accepts a complete tenant/subscriber desired state, changes only queues with the exact ownership comment, verifies every desired queue by read-back, and removes obsolete owned queues only after the desired set is confirmed. Orphan cleanup receives a bounded set of compact SHA-256 hashes for active subscriber owners, removes only tenant-owned queues whose decoded owner hash is absent, then verifies the remaining orphan count. The cloud does not send the full subscriber list to the local agent.
 - Normalizes every result to the protocol's fixed schemas and bounded row, field and response sizes.
 - Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
@@ -82,8 +86,8 @@ Run the packaged worker executable as an elevated administrator with `--provisio
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
-The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. The cloud worker checks the reported version before queuing queue writes, so older runtimes are never sent unsupported operations.
+The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. Local access-account reconciliation requires connector version `1.3.0` or later. The cloud checks the reported version before queuing these writes, so older runtimes are never sent unsupported operations.
 
 ## Current safety boundary
 
-The cloud endpoints enqueue, lease and validate typed operations; the Windows service performs the fixed reads and ownership-checked simple-queue reconciliation locally. Neither side supports arbitrary RouterOS commands. This release does not create subscribers, alter firewall rules, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.
+The cloud endpoints enqueue, lease and validate typed operations; the Windows service performs the fixed reads, ownership-checked simple-queue reconciliation and ownership-checked access-account reconciliation locally. Neither side supports arbitrary RouterOS commands. This release does not alter firewall rules, disconnect sessions, or invoke RADIUS CoA. The Windows runner still requires physical lab acceptance against the target RouterOS versions, and its initial transport supports explicitly approved plaintext API only on trusted private LANs.

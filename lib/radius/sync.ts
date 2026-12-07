@@ -51,6 +51,7 @@ import { removeAccount, setAccountEnabled, writeAccount } from "@/lib/radius/rou
 import { RouterOsClient } from "@/lib/network/routeros";
 import { resolveRouter } from "@/lib/network/router-target";
 import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
+import { reconcileAccessAccountThroughConnector } from "@/lib/network/connector/access-account";
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
 
 export {
@@ -123,6 +124,7 @@ export function scopedGroupName(
  */
 async function removeLocalRouterAccount(
   tenantId: string,
+  subscriptionId: string,
   nasDeviceId: string | null,
   username: string,
   accessType: string,
@@ -130,6 +132,24 @@ async function removeLocalRouterAccount(
   if (!nasDeviceId) {
     return { ok: false, reason: "The central-RADIUS subscriber has no assigned NAS for local-account cleanup." };
   }
+
+  // The same rule as provisioning: a connector-bound router is reached
+  // only through its connector, including when a local account is removed
+  // as part of moving the subscriber to central RADIUS.
+  const viaConnector = await reconcileAccessAccountThroughConnector({
+    tenantId,
+    subscriptionId,
+    nasDeviceId,
+    accessType: accessType === "hotspot" ? "hotspot" : "pppoe",
+    account: { username, state: "absent" },
+  });
+  if (viaConnector.status !== "unmanaged") {
+    return {
+      ok: viaConnector.status === "applied",
+      reason: viaConnector.status === "applied" ? null : viaConnector.detail,
+    };
+  }
+
   const resolved = await resolveRouter(tenantId, nasDeviceId);
   if (!resolved.ok) return { ok: false, reason: resolved.error };
 
@@ -308,6 +328,7 @@ export async function syncSubscriptionToRadius(
     if (policy.nasDeviceId && policy.nasDeviceId !== target.routerId) {
       const oldNasCleanup = await removeLocalRouterAccount(
         tenantId,
+        subscriptionId,
         policy.nasDeviceId,
         policy.radiusUsername,
         policy.accessType,
@@ -368,6 +389,7 @@ export async function syncSubscriptionToRadius(
     for (const cleanupNasId of cleanupNasIds) {
       const localCleanup = await removeLocalRouterAccount(
         tenantId,
+        subscriptionId,
         cleanupNasId,
         subscription.radiusUsername,
         subscription.accessType,
@@ -394,6 +416,7 @@ export async function syncSubscriptionToRadius(
   for (const cleanupNasId of cleanupNasIds) {
     const localCleanup = await removeLocalRouterAccount(
       tenantId,
+      subscriptionId,
       cleanupNasId,
       subscription.radiusUsername,
       subscription.accessType,
@@ -445,6 +468,93 @@ export async function syncSubscriptionToRadius(
   const result = { ok: true, username, reason: null };
   await recordProvisioningOutcome(tenantId, subscriptionId, target.nasDeviceId, result, accessTarget.authority, accessTarget.accountingSource);
   return result;
+}
+
+/**
+ * Write a subscription onto a connector-bound MikroTik.
+ *
+ * Returns null when the router has no management connector, so the caller
+ * keeps the direct path for routers the platform can reach itself.
+ */
+async function syncSubscriptionThroughConnector(params: {
+  tenantId: string;
+  subscriptionId: string;
+  subscription: {
+    radiusUsername: string;
+    radiusPassword: string | null;
+    accessType: string;
+    status: string;
+    plan: {
+      name: string;
+      downloadKbps: number;
+      uploadKbps: number;
+      radiusGroup: string | null;
+      slug: string | null;
+      sessionTimeoutSeconds: number;
+      maxDevices: number;
+    };
+  };
+  target: Extract<ProvisioningTarget, { kind: "router" }>;
+}): Promise<RadiusSyncResult | null> {
+  const username = params.subscription.radiusUsername;
+  const kind =
+    params.subscription.accessType === "hotspot" ? "hotspot" : "pppoe";
+  const inService =
+    params.subscription.status === "active" ||
+    params.subscription.status === "grace";
+
+  // The connector needs the subscriber's password to create a usable
+  // login. It is never stored on the operation: only the subscription
+  // reference is persisted, and the poll endpoint decrypts this value in
+  // memory at claim time.
+  const password = readCredential(
+    params.tenantId,
+    "radius_password",
+    params.subscription.radiusPassword,
+  );
+  if (inService && !password) {
+    return {
+      ok: false,
+      username,
+      reason:
+        `Subscriber ${username} has no password set. Set one before ` +
+        "provisioning.",
+    };
+  }
+
+  const outcome = await reconcileAccessAccountThroughConnector({
+    tenantId: params.tenantId,
+    subscriptionId: params.subscriptionId,
+    nasDeviceId: params.target.routerId,
+    accessType: kind,
+    profile: {
+      name: profileNameFor(params.subscription.plan),
+      rateLimit: toMikrotikRateLimit(
+        params.subscription.plan.downloadKbps,
+        params.subscription.plan.uploadKbps,
+      ),
+      sessionTimeoutSeconds: Math.max(
+        0,
+        Math.min(86_400, Math.round(params.subscription.plan.sessionTimeoutSeconds)),
+      ),
+      sharedUsers: Math.max(1, Math.min(64, Math.floor(params.subscription.plan.maxDevices))),
+    },
+    account: { username, state: inService ? "present" : "disabled" },
+  });
+
+  if (outcome.status === "unmanaged") return null;
+
+  if (outcome.status === "applied") {
+    await withTenant(params.tenantId, (tx) =>
+      tx.subscription.updateMany({
+        where: { id: params.subscriptionId, tenantId: params.tenantId },
+        data: { nasDeviceId: params.target.routerId },
+      }),
+    );
+    return { ok: true, username, reason: null };
+  }
+
+  return { ok: false, username, reason: outcome.detail };
 }
 
 /**
@@ -503,6 +613,17 @@ async function syncSubscriptionToRouter(
       };
     }
   }
+
+  // A router with a site connector is written through that connector. The
+  // platform cannot reach a private LAN address, and falling back to a
+  // direct socket here is exactly the failure this path exists to prevent.
+  const viaConnector = await syncSubscriptionThroughConnector({
+    tenantId,
+    subscriptionId,
+    subscription,
+    target,
+  });
+  if (viaConnector) return viaConnector;
 
   const client = new RouterOsClient({
     host: target.host,
@@ -677,6 +798,20 @@ export async function suspendSubscriptionInRadius(
 
 
     for (const row of routers) {
+      const viaConnector = await reconcileAccessAccountThroughConnector({
+        tenantId,
+        subscriptionId,
+        nasDeviceId: row.id,
+        accessType: kind,
+        account: { username: subscription.radiusUsername, state: "disabled" },
+      });
+      if (viaConnector.status !== "unmanaged") {
+        if (viaConnector.status !== "applied") {
+          failures.push(`${row.name}: ${viaConnector.detail}`);
+        }
+        continue;
+      }
+
       const resolved = await resolveRouter(tenantId, row.id);
       if (!resolved.ok) {
         failures.push(`${row.name}: ${resolved.error}`);
@@ -728,6 +863,7 @@ export async function suspendSubscriptionInRadius(
   for (const cleanupNasId of cleanupNasIds) {
     const localCleanup = await removeLocalRouterAccount(
       tenantId,
+      subscriptionId,
       cleanupNasId,
       subscription.radiusUsername,
       subscription.accessType,

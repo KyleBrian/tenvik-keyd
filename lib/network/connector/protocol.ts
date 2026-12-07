@@ -22,7 +22,75 @@ export const RouterOsOperationSchema = z.enum([
   "router.hotspot.active.read",
   "router.queue.simple.reconcile",
   "router.queue.simple.cleanup-orphans",
+  "router.access-account.reconcile",
 ]);
+
+/**
+ * The state a subscriber's local access account should be in.
+ *
+ * `present` means the account exists and can authenticate, `disabled`
+ * means it exists but is switched off, and `absent` means no
+ * Tenvik-owned account should remain on the router.
+ */
+export const AccessAccountStateSchema = z.enum(["present", "disabled", "absent"]);
+export const AccessAccountTypeSchema = z.enum(["pppoe", "hotspot"]);
+
+/**
+ * The persisted desired state of one subscriber's local RouterOS account.
+ *
+ * A password is deliberately not part of this object. It is added to the
+ * operation envelope in memory by the poll endpoint, after the subscription
+ * row has been read and the stored credential decrypted, so the operation
+ * table never holds a subscriber secret.
+ */
+/** The plan profile the subscriber's account points at. */
+const AccessProfileDesiredSchema = z
+  .object({
+    name: z.string().min(1).max(64).regex(/^[A-Za-z0-9 ._:-]+$/),
+    rateLimit: z
+      .string()
+      .max(32)
+      .regex(/^(?:0|[1-9]\d{0,5})(?:k|M)\/(?:0|[1-9]\d{0,5})(?:k|M)$/),
+    sessionTimeoutSeconds: z.number().int().min(0).max(86_400),
+    sharedUsers: z.number().int().min(1).max(64),
+  })
+  .strict();
+
+const AccessAccountDesiredSchema = z
+  .object({
+    username: z.string().min(1).max(128).regex(/^[A-Za-z0-9@._+-]+$/),
+    state: AccessAccountStateSchema,
+  })
+  .strict();
+
+const AccessAccountInputFields = {
+  tenantId: z.string().uuid(),
+  subscriptionId: z.string().uuid(),
+  accessType: AccessAccountTypeSchema,
+  // Required to create or disable an account; omitted for a pure removal.
+  profile: AccessProfileDesiredSchema.optional(),
+  account: AccessAccountDesiredSchema,
+} as const;
+
+export const AccessAccountOperationInputSchema = z
+  .object(AccessAccountInputFields)
+  .strict();
+
+export type AccessAccountOperationInput = z.infer<
+  typeof AccessAccountOperationInputSchema
+>;
+
+/**
+ * The exact ownership marker the connector requires before it changes or
+ * removes a local account. It is derived from the two identifiers a cloud
+ * caller cannot forge independently, and never from the username.
+ */
+export function accessAccountOwnershipComment(
+  tenantId: string,
+  subscriptionId: string,
+): string {
+  return `tenvik:sub:${tenantId}:${subscriptionId}`;
+}
 
 export const RouterOsReadOperationSchema = RouterOsOperationSchema;
 
@@ -71,6 +139,24 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
         });
       }
     }),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.access-account.reconcile"),
+    input: z
+      .object({
+        ...AccessAccountInputFields,
+        // Added in memory by the poll endpoint for `present`; never stored.
+        password: z
+          .string()
+          .min(1)
+          .max(128)
+          .refine(
+            (value) => !/[\u0000-\u001f\u007f]/.test(value),
+            "A subscriber password must not contain control characters.",
+          )
+          .optional(),
+      })
+      .strict(),
   }).strict(),
   z.object({
     operation: z.literal("router.queue.simple.reconcile"),
@@ -137,6 +223,28 @@ export const ConnectorOperationEnvelopeSchema = z
         path: ["input"],
         message: "Operation input does not match the fixed operation contract.",
       });
+      return;
+    }
+
+    // The connector cannot create or re-enable a local login without the
+    // subscriber's password. It is hydrated in memory by the poll endpoint
+    // and must never reach the persisted operation row.
+    if (parsed.data.operation === "router.access-account.reconcile") {
+      const desired = parsed.data.input;
+      if (desired.account.state === "present" && !desired.profile) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["input", "profile"],
+          message: "Creating or re-enabling an account requires the plan profile.",
+        });
+      }
+      if (desired.account.state === "present" && !desired.password) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["input", "password"],
+          message: "An access-account reconcile for a live account requires the subscriber password.",
+        });
+      }
     }
   });
 
@@ -155,6 +263,9 @@ export const ConnectorOperationErrorSchema = z.enum([
   "response_limit_exceeded",
   "queue_conflict",
   "queue_readback_mismatch",
+  "access_account_conflict",
+  "access_account_readback_mismatch",
+  "access_account_profile_missing",
 ]);
 
 const RouterOsResourceAttributeSchema = z.enum([
@@ -230,6 +341,31 @@ const SimpleQueueCleanupDataSchema = z.object({
   remainingOrphans: z.number().int().min(0).max(256),
 }).strict();
 
+/**
+ * The RouterOS row the connector read back after reconciling one access
+ * account. `account` is null only when the desired state was `absent` and
+ * no Tenvik-owned row remained.
+ */
+const AccessProfileReadbackSchema = z.object({
+  name: z.string().min(1).max(64),
+  rateLimit: z.string().min(1).max(32),
+  sessionTimeoutSeconds: z.number().int().min(0).max(86_400),
+  sharedUsers: z.number().int().min(1).max(64),
+}).strict();
+
+const AccessAccountReadbackSchema = z.object({
+  username: z.string().min(1).max(128),
+  disabled: z.boolean(),
+  comment: z.string().min(1).max(256),
+}).strict();
+
+const AccessAccountReconcileDataSchema = z.object({
+  kind: z.literal("access_account_reconcile"),
+  accessType: AccessAccountTypeSchema,
+  profile: AccessProfileReadbackSchema.nullable(),
+  account: AccessAccountReadbackSchema.nullable(),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -249,6 +385,7 @@ export const ConnectorOperationResultSchema = z
           HotspotSessionsDataSchema,
           SimpleQueueReconcileDataSchema,
           SimpleQueueCleanupDataSchema,
+          AccessAccountReconcileDataSchema,
         ]),
       })
       .strict(),
@@ -280,7 +417,9 @@ export const ConnectorOperationResultSchema = z
               ? "hotspot_sessions"
               : result.operation === "router.queue.simple.reconcile"
                 ? "simple_queue_reconcile"
-                : "simple_queue_cleanup";
+                : result.operation === "router.queue.simple.cleanup-orphans"
+                  ? "simple_queue_cleanup"
+                  : "access_account_reconcile";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
@@ -364,6 +503,21 @@ export const ConnectorStoredQueueCleanupResultSchema = z.object({
 
 export type ConnectorStoredQueueCleanupResult = z.infer<
   typeof ConnectorStoredQueueCleanupResultSchema
+>;
+
+export const ConnectorStoredAccessAccountResultSchema = z.object({
+  ok: z.literal(true),
+  protocolVersion: z.literal(CONNECTOR_PROTOCOL_VERSION),
+  operationId: z.string().uuid(),
+  leaseId: z.string().uuid(),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  operation: z.literal("router.access-account.reconcile"),
+  completedAt: z.string().datetime({ offset: true }),
+  data: AccessAccountReconcileDataSchema,
+}).strict();
+
+export type ConnectorStoredAccessAccountResult = z.infer<
+  typeof ConnectorStoredAccessAccountResultSchema
 >;
 
 /**

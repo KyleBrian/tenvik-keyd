@@ -11,6 +11,8 @@ public sealed class RouterOsAuthenticationException(string message) : Exception(
 public sealed class RouterOsResponseLimitException(string message) : Exception(message) { }
 public sealed class RouterOsQueueConflictException(string message) : Exception(message) { }
 public sealed class RouterOsQueueReadbackException(string message) : Exception(message) { }
+public sealed class RouterOsAccessAccountConflictException(string message) : Exception(message) { }
+public sealed class RouterOsAccessAccountReadbackException(string message) : Exception(message) { }
 
 public sealed record RouterOsActiveSession(
     string SessionKey,
@@ -32,6 +34,24 @@ public sealed record RouterOsQueueReconcileResult(
 
 public sealed record RouterOsQueueCleanupResult(int Removed, int RemainingOrphans);
 
+/// <summary>The plan profile an account points at, as the platform asked for it.</summary>
+public sealed record RouterOsAccessProfileDesired(
+    string Name, string RateLimit, int SessionTimeoutSeconds, int SharedUsers);
+
+/// <summary>The profile RouterOS reported after reconciliation.</summary>
+public sealed record RouterOsAccessProfile(
+    string Name, string RateLimit, int SessionTimeoutSeconds, int SharedUsers);
+
+/// <summary>The account row RouterOS reported after reconciliation.</summary>
+public sealed record RouterOsAccessAccountReadback(string Username, bool Disabled, string Comment);
+
+public sealed record RouterOsAccessAccountReconcileResult(
+    RouterOsAccessProfile? Profile, RouterOsAccessAccountReadback? Account);
+
+/// <summary>One account row read from /ppp secret or /ip hotspot user.</summary>
+public sealed record RouterOsAccessAccountRow(
+    string InternalId, string Name, string Profile, bool Disabled, string Comment);
+
 public interface IRouterOsReadClient
 {
     Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
@@ -48,6 +68,11 @@ public interface IRouterOsReadClient
         CancellationToken cancellationToken);
     Task<RouterOsQueueCleanupResult> CleanupOrphanFairUseQueuesAsync(
         RouterCredential router, Guid tenantId, IReadOnlyList<string> activeOwnerHashes,
+        CancellationToken cancellationToken);
+    Task<RouterOsAccessAccountReconcileResult> ReconcileAccessAccountAsync(
+        RouterCredential router, Guid tenantId, Guid subscriptionId,
+        string accessType, RouterOsAccessProfileDesired? profile,
+        string username, string state, string? password,
         CancellationToken cancellationToken);
 }
 
@@ -260,6 +285,270 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             queue.Comment.StartsWith(ownershipPrefix, StringComparison.Ordinal) &&
             (!TryGetFairUseOwner(queue.Comment, ownershipPrefix, out var owner) || !active.Contains(HashFairUseOwner(owner))));
         return new RouterOsQueueCleanupResult(removed, remainingOrphans);
+    }
+
+    /// <summary>
+    /// Reconcile one plan profile and one subscriber account on the router.
+    ///
+    /// Ownership is proven by the exact comment marker; an account that
+    /// carries any other comment is never changed or removed. Every write is
+    /// followed by a read-back of the same row, and a mismatch is a failure.
+    /// </summary>
+    public async Task<RouterOsAccessAccountReconcileResult> ReconcileAccessAccountAsync(
+        RouterCredential router,
+        Guid tenantId,
+        Guid subscriptionId,
+        string accessType,
+        RouterOsAccessProfileDesired? profile,
+        string username,
+        string state,
+        string? password,
+        CancellationToken cancellationToken)
+    {
+        if (tenantId == Guid.Empty || subscriptionId == Guid.Empty)
+            throw new InvalidDataException("Access-account ownership identifiers are invalid.");
+        if (accessType is not ("pppoe" or "hotspot"))
+            throw new InvalidDataException("Access-account type is invalid.");
+        if (string.IsNullOrWhiteSpace(username) || username.Length > 128 ||
+            !Regex.IsMatch(username, @"^[A-Za-z0-9@._+-]+$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Access-account username is invalid.");
+        if (state is not ("present" or "disabled" or "absent"))
+            throw new InvalidDataException("Access-account desired state is invalid.");
+        if (state == "present" &&
+            (string.IsNullOrEmpty(password) || password.Length > 128 ||
+             password.Any(char.IsControl)))
+            throw new InvalidDataException("A live access account requires its subscriber password.");
+        if (state == "present" && profile is null)
+            throw new InvalidDataException("Creating or re-enabling an account requires a plan profile.");
+
+        bool hotspot = accessType == "hotspot";
+        string accountPath = hotspot ? "/ip/hotspot/user" : "/ppp/secret";
+        string ownershipComment = $"tenvik:sub:{tenantId:D}:{subscriptionId:D}";
+
+        RouterOsAccessProfile? profileReadback = profile is null
+            ? null
+            : await ReconcileAccessProfileAsync(router, hotspot, profile, cancellationToken);
+
+        var before = await ReadAccessAccountsAsync(router, accountPath, cancellationToken);
+        var existing = before.FirstOrDefault(row => row.Name == username);
+        if (existing is not null && existing.Comment != ownershipComment)
+            throw new RouterOsAccessAccountConflictException(
+                $"Account {username} exists on the router but is not owned by this subscription.");
+
+        if (state == "absent")
+        {
+            if (existing is not null)
+                await ExecuteWordsAsync(router,
+                    [$"{accountPath}/remove", $"=.id={existing.InternalId}"],
+                    cancellationToken, maxRows: 4);
+        }
+        else
+        {
+            var words = new List<string>();
+            if (existing is null)
+            {
+                words.Add($"{accountPath}/add");
+                words.Add($"=name={username}");
+            }
+            else
+            {
+                words.Add($"{accountPath}/set");
+                words.Add($"=.id={existing.InternalId}");
+            }
+            if (profile is not null) words.Add($"=profile={profile.Name}");
+            words.Add($"=comment={ownershipComment}");
+            words.Add($"=disabled={(state == "disabled" ? "yes" : "no")}");
+            if (state == "present") words.Add($"=password={password}");
+            await ExecuteWordsAsync(router, words, cancellationToken, maxRows: 4);
+        }
+
+        var after = await ReadAccessAccountsAsync(router, accountPath, cancellationToken);
+        var final = after.FirstOrDefault(row => row.Name == username);
+
+        if (state == "absent")
+        {
+            if (final is not null)
+                throw new RouterOsAccessAccountReadbackException(
+                    "The access account still exists after it was removed.");
+            return new RouterOsAccessAccountReconcileResult(profileReadback, null);
+        }
+
+        // Disabling an account the router does not have is nothing to do,
+        // and matches the direct path's behaviour for a suspended
+        // subscriber who was never provisioned locally.
+        if (final is null && state == "disabled")
+            return new RouterOsAccessAccountReconcileResult(profileReadback, null);
+
+        if (final is null ||
+            final.Comment != ownershipComment ||
+            (profile is not null && final.Profile != profile.Name) ||
+            final.Disabled != (state == "disabled"))
+            throw new RouterOsAccessAccountReadbackException(
+                "The access account did not match its desired state after read-back.");
+
+        return new RouterOsAccessAccountReconcileResult(
+            profileReadback,
+            new RouterOsAccessAccountReadback(final.Name, final.Disabled, final.Comment));
+    }
+
+    private static async Task<RouterOsAccessProfile> ReconcileAccessProfileAsync(
+        RouterCredential router,
+        bool hotspot,
+        RouterOsAccessProfileDesired desired,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(desired.Name) || desired.Name.Length > 64 ||
+            !Regex.IsMatch(desired.Name, @"^[A-Za-z0-9 ._:-]+$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Plan profile name is invalid.");
+        if (!Regex.IsMatch(desired.RateLimit,
+                @"^(?:0|[1-9][0-9]{0,5})(?:k|M)/(?:0|[1-9][0-9]{0,5})(?:k|M)$",
+                RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Plan profile rate limit is invalid.");
+        if (desired.SessionTimeoutSeconds is < 0 or > 86400 || desired.SharedUsers is < 1 or > 64)
+            throw new InvalidDataException("Plan profile timeout or shared-user count is invalid.");
+
+        string path = hotspot ? "/ip/hotspot/user/profile" : "/ppp/profile";
+        string properties = hotspot
+            ? "=.proplist=.id,name,rate-limit,session-timeout,shared-users"
+            : "=.proplist=.id,name,rate-limit,idle-timeout";
+
+        var rows = await ExecuteAsync(router, $"{path}/print", cancellationToken,
+            maxRows: 256, propertyList: properties);
+        var existing = rows.FirstOrDefault(row =>
+            row.TryGetValue("name", out var name) && name == desired.Name);
+
+        var words = new List<string>();
+        if (existing is null)
+        {
+            words.Add($"{path}/add");
+            words.Add($"=name={desired.Name}");
+        }
+        else
+        {
+            if (!existing.TryGetValue(".id", out var id) || string.IsNullOrWhiteSpace(id))
+                throw new RouterOsAccessAccountReadbackException(
+                    "RouterOS returned a plan profile without an id.");
+            words.Add($"{path}/set");
+            words.Add($"=.id={id}");
+        }
+        words.Add($"=rate-limit={desired.RateLimit}");
+        if (hotspot)
+        {
+            words.Add($"=session-timeout={desired.SessionTimeoutSeconds}s");
+            words.Add($"=shared-users={desired.SharedUsers}");
+        }
+        else
+        {
+            words.Add($"=idle-timeout={desired.SessionTimeoutSeconds}s");
+            words.Add("=only-one=yes");
+        }
+        await ExecuteWordsAsync(router, words, cancellationToken, maxRows: 4);
+
+        var after = await ExecuteAsync(router, $"{path}/print", cancellationToken,
+            maxRows: 256, propertyList: properties);
+        var row = after.FirstOrDefault(candidate =>
+            candidate.TryGetValue("name", out var name) && name == desired.Name);
+
+        if (row is null ||
+            !row.TryGetValue("rate-limit", out var rate) ||
+            rate != desired.RateLimit)
+            throw new RouterOsAccessAccountReadbackException(
+                "The plan profile rate limit did not match after read-back.");
+
+        string timeoutProperty = hotspot ? "session-timeout" : "idle-timeout";
+        int timeout = 0;
+        if (row.TryGetValue(timeoutProperty, out var timeoutValue))
+        {
+            if (!TryParseRouterOsDuration(timeoutValue, out timeout))
+                throw new RouterOsAccessAccountReadbackException(
+                    "The plan profile timeout could not be read back.");
+        }
+        else if (desired.SessionTimeoutSeconds != 0)
+        {
+            throw new RouterOsAccessAccountReadbackException(
+                "The plan profile timeout was missing from the read-back.");
+        }
+
+        if (timeout != desired.SessionTimeoutSeconds)
+            throw new RouterOsAccessAccountReadbackException(
+                "The plan profile timeout did not match after read-back.");
+
+        int sharedUsers = desired.SharedUsers;
+        if (hotspot)
+        {
+            // RouterOS omits properties left at their default, so a missing
+            // shared-users means one device rather than a missing read-back.
+            if (row.TryGetValue("shared-users", out var shared) && !int.TryParse(shared, out sharedUsers))
+                throw new RouterOsAccessAccountReadbackException(
+                    "The hotspot shared-user count could not be read back.");
+            if (sharedUsers != desired.SharedUsers)
+                throw new RouterOsAccessAccountReadbackException(
+                    "The hotspot shared-user count did not match after read-back.");
+        }
+
+        return new RouterOsAccessProfile(
+            desired.Name, rate, desired.SessionTimeoutSeconds, sharedUsers);
+    }
+
+    private static async Task<IReadOnlyList<RouterOsAccessAccountRow>> ReadAccessAccountsAsync(
+        RouterCredential router, string accountPath, CancellationToken cancellationToken)
+    {
+        var rows = await ExecuteAsync(router, $"{accountPath}/print", cancellationToken,
+            maxRows: 256,
+            propertyList: "=.proplist=.id,name,profile,disabled,comment");
+
+        return rows.Select(row => new RouterOsAccessAccountRow(
+            Required(row, ".id", 128),
+            Required(row, "name", 128),
+            Optional(row, "profile", 64) ?? "default",
+            string.Equals(Optional(row, "disabled", 8) ?? "no", "yes", StringComparison.OrdinalIgnoreCase),
+            Optional(row, "comment", 256) ?? "")).ToArray();
+    }
+
+    /// <summary>
+    /// RouterOS echoes durations as combinations of w/d/h/m/s, or as a bare
+    /// number of seconds. Anything else is not a duration this connector can
+    /// verify, and verification is the point of the read-back.
+    /// </summary>
+    private static bool TryParseRouterOsDuration(string value, out int seconds)
+    {
+        seconds = 0;
+        string trimmed = value.Trim();
+        if (trimmed.Length == 0 || trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        int total = 0;
+        int number = 0;
+        bool hasNumber = false;
+        foreach (char ch in trimmed)
+        {
+            if (char.IsAsciiDigit(ch))
+            {
+                number = number * 10 + (ch - '0');
+                if (number > 10_000_000) return false;
+                hasNumber = true;
+                continue;
+            }
+
+            if (!hasNumber) return false;
+            int multiplier = char.ToLowerInvariant(ch) switch
+            {
+                's' => 1,
+                'm' => 60,
+                'h' => 3600,
+                'd' => 86400,
+                'w' => 604800,
+                _ => 0
+            };
+            if (multiplier == 0) return false;
+            total += number * multiplier;
+            number = 0;
+            hasNumber = false;
+        }
+
+        if (hasNumber) total += number;
+        seconds = total;
+        return true;
     }
 
     private static string HashFairUseOwner(string username)

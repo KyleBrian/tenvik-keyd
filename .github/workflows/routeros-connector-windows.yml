@@ -1,13 +1,14 @@
 name: RouterOS Connector — Windows
 
+# Any branch that touches the connector gets compiled and tested, not just
+# main. The connector is C# that no other workflow builds, so a broken change
+# used to reach a pull request unseen.
 on:
   pull_request:
-    branches: [main]
     paths:
       - "connector/windows/**"
       - ".github/workflows/routeros-connector-windows.yml"
   push:
-    branches: [main]
     paths:
       - "connector/windows/**"
       - ".github/workflows/routeros-connector-windows.yml"

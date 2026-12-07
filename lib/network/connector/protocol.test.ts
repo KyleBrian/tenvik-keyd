@@ -11,6 +11,8 @@ import {
   RouterOsOperationInputSchema,
   ConnectorStoredQueueResultSchema,
   ConnectorStoredQueueCleanupResultSchema,
+  ConnectorStoredAccessAccountResultSchema,
+  accessAccountOwnershipComment,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
@@ -471,6 +473,152 @@ test("validates persisted orphan-cleanup result evidence", () => {
       ...stored,
       data: { kind: "simple_queue_cleanup", removed: 3, remainingOrphans: 1 },
     }).success,
+    true,
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Connector-mediated local access accounts
+// ---------------------------------------------------------------------------
+
+const accessTenantId = "d1f4b2c7-3a80-4e71-8f21-5a6b7c8d9e0f";
+const accessSubscriptionId = "e2a5c3d8-4b91-4f82-9a32-6b7c8d9e0f10";
+
+function accessAccountInput(overrides: Record<string, unknown> = {}) {
+  return {
+    tenantId: accessTenantId,
+    subscriptionId: accessSubscriptionId,
+    accessType: "pppoe",
+    profile: {
+      name: "gold-10m",
+      rateLimit: "10M/10M",
+      sessionTimeoutSeconds: 3600,
+      sharedUsers: 1,
+    },
+    account: { username: "subscriber-1", state: "present" },
+    ...overrides,
+  };
+}
+
+function accessAccountEnvelope(overrides: Record<string, unknown> = {}) {
+  return envelope({
+    operation: "router.access-account.reconcile",
+    input: { ...accessAccountInput(), password: "subscriber-secret" },
+    ...overrides,
+  });
+}
+
+test("accepts a persisted access-account desired state without a password", () => {
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      operation: "router.access-account.reconcile",
+      input: accessAccountInput(),
+    }).success,
+    true,
+  );
+});
+
+test("rejects hosts, RouterOS paths and unknown fields in an access-account operation", () => {
+  for (const extra of [
+    { host: "192.168.50.1" },
+    { port: 8728 },
+    { command: ["/system/reboot"] },
+    { routerUsername: "admin" },
+  ]) {
+    assert.equal(
+      RouterOsOperationInputSchema.safeParse({
+        operation: "router.access-account.reconcile",
+        input: accessAccountInput(extra),
+      }).success,
+      false,
+      JSON.stringify(extra),
+    );
+  }
+});
+
+test("rejects malformed account names, profiles, rates and states", () => {
+  const cases = [
+    accessAccountInput({ account: { username: "has space", state: "present" } }),
+    accessAccountInput({ account: { username: "ok", state: "live" } }),
+    accessAccountInput({ profile: { name: "", rateLimit: "10M/10M", sessionTimeoutSeconds: 0, sharedUsers: 1 } }),
+    accessAccountInput({ profile: { name: "gold", rateLimit: "10Mbps", sessionTimeoutSeconds: 0, sharedUsers: 1 } }),
+    accessAccountInput({ profile: { name: "gold", rateLimit: "10M/10M", sessionTimeoutSeconds: -1, sharedUsers: 1 } }),
+    accessAccountInput({ profile: { name: "gold", rateLimit: "10M/10M", sessionTimeoutSeconds: 0, sharedUsers: 0 } }),
+  ];
+  for (const input of cases) {
+    assert.equal(
+      RouterOsOperationInputSchema.safeParse({
+        operation: "router.access-account.reconcile",
+        input,
+      }).success,
+      false,
+      JSON.stringify(input),
+    );
+  }
+});
+
+test("requires the hydrated password on a live access-account envelope", () => {
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(
+      envelope({
+        operation: "router.access-account.reconcile",
+        input: accessAccountInput(),
+      }),
+    ).success,
+    false,
+  );
+  assert.equal(ConnectorOperationEnvelopeSchema.safeParse(accessAccountEnvelope()).success, true);
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(
+      accessAccountEnvelope({ input: accessAccountInput({ account: { username: "subscriber-1", state: "absent" } }) }),
+    ).success,
+    true,
+  );
+});
+
+test("derives the account ownership marker from tenant and subscription only", () => {
+  assert.equal(
+    accessAccountOwnershipComment(accessTenantId, accessSubscriptionId),
+    `tenvik:sub:${accessTenantId}:${accessSubscriptionId}`,
+  );
+});
+
+test("accepts persisted access-account result evidence and rejects a mismatched kind", () => {
+  const stored = {
+    ok: true,
+    protocolVersion: 1,
+    operationId: "a6c0f8e4-0d5f-4f8e-8f62-2b8c0a0f4c10",
+    leaseId: "b7d1a9f5-1e60-408f-9a73-3c9d1b1a5d21",
+    fencingGeneration: 1,
+    operation: "router.access-account.reconcile",
+    completedAt: "2026-12-05T14:00:02.000Z",
+    data: {
+      kind: "access_account_reconcile",
+      accessType: "pppoe",
+      profile: {
+        name: "gold-10m",
+        rateLimit: "10M/10M",
+        sessionTimeoutSeconds: 3600,
+        sharedUsers: 1,
+      },
+      account: {
+        username: "subscriber-1",
+        disabled: false,
+        comment: accessAccountOwnershipComment(accessTenantId, accessSubscriptionId),
+      },
+    },
+  };
+
+  assert.equal(ConnectorStoredAccessAccountResultSchema.safeParse(stored).success, true);
+  assert.equal(
+    ConnectorStoredAccessAccountResultSchema.safeParse({
+      ...stored,
+      data: { ...stored.data, kind: "pppoe_sessions", sessions: [] },
+    }).success,
+    false,
+  );
+  assert.equal(
+    ConnectorOperationResultSchema.safeParse({ ...stored, leaseToken: "l".repeat(64) }).success,
     true,
   );
 });

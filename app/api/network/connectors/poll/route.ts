@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { json } from "@/lib/http";
+import { readCredential } from "@/lib/credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import {
   readNetworkConnectorBearer,
@@ -17,7 +18,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans" | "router.access-account.reconcile";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
@@ -123,7 +124,8 @@ export async function POST(request: Request) {
               'router.pppoe.active.read',
               'router.hotspot.active.read',
               'router.queue.simple.reconcile',
-              'router.queue.simple.cleanup-orphans'
+              'router.queue.simple.cleanup-orphans',
+              'router.access-account.reconcile'
             )
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
@@ -154,7 +156,10 @@ export async function POST(request: Request) {
       parsedInput.success && "tenantId" in parsedInput.data.input
         ? parsedInput.data.input.tenantId
         : undefined;
-    if (!parsedInput.success || (inputTenantId !== undefined && inputTenantId !== connector.tenantId)) {
+
+    // A leased operation the cloud will not execute is failed with a safe
+    // code instead of being handed to the connector half-validated.
+    const failLease = async (errorCode: string) => {
       await tx.networkConnectorOperation.updateMany({
         where: {
           id: operation.id,
@@ -165,7 +170,7 @@ export async function POST(request: Request) {
         },
         data: {
           status: "failed",
-          errorCode: "invalid_operation_input",
+          errorCode,
           completedAt: new Date(),
           leaseId: null,
           leaseTokenHash: null,
@@ -177,6 +182,56 @@ export async function POST(request: Request) {
         serverTime: issuedAt,
         pollAfterSeconds: 1,
       };
+    };
+
+    if (!parsedInput.success || (inputTenantId !== undefined && inputTenantId !== connector.tenantId)) {
+      return await failLease("invalid_operation_input");
+    }
+
+    let envelopeInput: unknown = parsedInput.data.input;
+
+    if (parsedInput.data.operation === "router.access-account.reconcile") {
+      const desired = parsedInput.data.input;
+
+      // The operation row is not allowed to carry a subscriber secret. If a
+      // password was persisted by any writer, refuse to execute the lease
+      // rather than forwarding a stored credential from the wrong place.
+      const persisted = operation.input as Record<string, unknown>;
+      if (persisted !== null && typeof persisted === "object" && "password" in persisted) {
+        return await failLease("invalid_operation_input");
+      }
+
+      // Only a live account needs the secret. Suspending or removing an
+      // account must never depend on the password still being readable —
+      // that is exactly the case where an operator needs the switch-off to
+      // work.
+      if (desired.account.state === "present") {
+        const subscription = await tx.subscription.findFirst({
+          where: { id: desired.subscriptionId, tenantId: connector.tenantId },
+          select: { radiusPassword: true },
+        });
+
+        let password: string | null = null;
+        if (subscription?.radiusPassword) {
+          try {
+            password = readCredential(
+              connector.tenantId,
+              "radius_password",
+              subscription.radiusPassword,
+            );
+          } catch {
+            // A credential written with another key cannot be sent.
+            password = null;
+          }
+        }
+
+        // No password means nothing the connector can write that would let
+        // the subscriber dial in. Fail the operation instead of sending a
+        // blank secret to the router.
+        if (!password) return await failLease("subscriber_password_unavailable");
+
+        envelopeInput = { ...desired, password };
+      }
     }
 
     return {
@@ -188,7 +243,7 @@ export async function POST(request: Request) {
         fencingGeneration,
         routerId: operation.nas_device_id,
         operation: operation.operation,
-        input: parsedInput.data.input,
+        input: envelopeInput,
         issuedAt,
         expiresAt: operation.lease_expires_at.toISOString(),
       },

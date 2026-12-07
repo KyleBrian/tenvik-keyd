@@ -58,6 +58,11 @@ yarn-error.log*
 # Local redesign workspace
 .gitignore.local
 
+# .NET build output from the Windows connector
+connector/windows/**/bin/
+connector/windows/**/obj/
+connector/windows/artifacts/
+
 # Native Android build output
 android/.gradle/
 android/build/
