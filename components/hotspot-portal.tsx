@@ -869,7 +869,7 @@ export function HotspotPortalPreview({
               </div>
               {shelf.length > 0 && (
                 <p className="mt-4 text-center text-[12px] text-site-faint">
-                  No code? <span style={{ color: accent }}>Buy a package</span>
+                  No code? <span style={{ color: accent }}>{canBuyOnline ? "Buy a package" : "View packages"}</span>
                 </p>
               )}
             </div>
