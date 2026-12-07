@@ -3,6 +3,7 @@ import { z } from "zod";
 import { json } from "@/lib/http";
 import { withToken, setTenantContext } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { encryptSecret, decryptSecret } from "@/lib/crypto";
 import { hashSiteRuntimeDeviceCode, normalizeSiteRuntimeDeviceCode } from "@/lib/network/device-authorization";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +12,27 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function credentialContext(authorizationId: string, purpose: "management" | "discovery"): string {
+  return `site-runtime-device-authorization:${authorizationId}:${purpose}`;
+}
+
 const ExchangeRequest = z.object({
   userCode: z.string().regex(/^[A-Fa-f0-9]{16}$/),
 }).strict();
+
+type AuthorizationRow = {
+  id: string;
+  tenant_id: string;
+  site_id: string;
+  name: string;
+  router_ids: string[];
+  expires_at: Date;
+  consumed_at: Date | null;
+  management_token_ciphertext: string | null;
+  discovery_token_ciphertext: string | null;
+  recovery_expires_at: Date | null;
+  confirmed_at: Date | null;
+};
 
 export async function POST(request: Request) {
   const limited = await limit(request, BUDGETS.general);
@@ -28,24 +47,41 @@ export async function POST(request: Request) {
   const now = new Date();
 
   const result = await withToken(userCodeHash, async (tx) => {
-    const rows = await tx.$queryRaw<Array<{
-      id: string;
-      tenant_id: string;
-      site_id: string;
-      name: string;
-      router_ids: string[];
-    }>>`
-      UPDATE public.site_runtime_device_authorizations
-      SET consumed_at = ${now}
+    const rows = await tx.$queryRaw<AuthorizationRow[]>`
+      SELECT id, tenant_id, site_id, name, router_ids, expires_at, consumed_at,
+             management_token_ciphertext, discovery_token_ciphertext,
+             recovery_expires_at, confirmed_at
+      FROM public.site_runtime_device_authorizations
       WHERE user_code_hash = ${userCodeHash}
-        AND consumed_at IS NULL
-        AND expires_at > ${now}
-      RETURNING id, tenant_id, site_id, name, router_ids
+        AND (
+          (consumed_at IS NULL AND expires_at > ${now})
+          OR
+          (consumed_at IS NOT NULL AND confirmed_at IS NULL AND recovery_expires_at > ${now})
+        )
+      LIMIT 1
+      FOR UPDATE
     `;
     const grant = rows[0];
     if (!grant) return null;
 
     await setTenantContext(tx, grant.tenant_id);
+
+    // If the first HTTP response was lost, return the same credentials rather
+    // than minting another connector or consuming a second router binding.
+    if (grant.consumed_at) {
+      if (!grant.management_token_ciphertext || !grant.discovery_token_ciphertext ||
+          !grant.recovery_expires_at || grant.recovery_expires_at <= now || grant.confirmed_at) {
+        return null;
+      }
+      return {
+        managementToken: decryptSecret(grant.management_token_ciphertext, {
+          context: credentialContext(grant.id, "management"),
+        }),
+        discoveryToken: decryptSecret(grant.discovery_token_ciphertext, {
+          context: credentialContext(grant.id, "discovery"),
+        }),
+      };
+    }
 
     const site = await tx.site.findFirst({
       where: { id: grant.site_id, tenantId: grant.tenant_id, isActive: true },
@@ -104,21 +140,28 @@ export async function POST(request: Request) {
       })),
     });
 
-    return {
-      site,
-      connector,
-      collector,
-      managementToken,
-      discoveryToken,
-    };
+    const recoveryExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await tx.siteRuntimeDeviceAuthorization.update({
+      where: { id: grant.id },
+      data: {
+        consumedAt: now,
+        managementTokenCiphertext: encryptSecret(managementToken, {
+          context: credentialContext(grant.id, "management"),
+        }),
+        discoveryTokenCiphertext: encryptSecret(discoveryToken, {
+          context: credentialContext(grant.id, "discovery"),
+        }),
+        recoveryExpiresAt,
+      },
+    });
+
+    return { managementToken, discoveryToken, site, connector, collector };
   });
 
-  if (!result) return json({ error: "this code is invalid, expired, or has already been used; create a new code in Tenvik" }, { status: 410 });
+  if (!result) return json({ error: "this code is invalid, expired, already confirmed, or outside its recovery window; create a new code in Tenvik" }, { status: 410 });
 
   return json({
-    site: result.site,
-    connector: result.connector,
-    collector: result.collector,
+    ...( "site" in result ? { site: result.site, connector: result.connector, collector: result.collector } : {} ),
     managementToken: result.managementToken,
     discoveryToken: result.discoveryToken,
   }, { status: 201 });
