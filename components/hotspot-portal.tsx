@@ -432,6 +432,42 @@ export function HotspotPortal({
     <div className="site-grain min-h-screen bg-site-ground text-site-ink">
       <PortalHeader branding={branding} accent={accent} />
 
+      <section
+        className="relative isolate overflow-hidden border-y border-white/10"
+        style={{
+          backgroundImage: `radial-gradient(circle at 78% 48%, ${accent}66 0, transparent 24rem), radial-gradient(circle at 12% 110%, #315f8b88 0, transparent 25rem), linear-gradient(115deg, #101b2b 0%, #10151f 52%, #171329 100%)`,
+        }}
+      >
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-5 px-gutter py-7 sm:py-10">
+          <div className="max-w-xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.28em]" style={{ color: accent }}>
+              WELCOME TO {branding.portalTitle}
+            </p>
+            <h2 className="display mt-3 max-w-[15ch] text-[27px] leading-[1.08] text-white sm:text-[38px]">
+              Your connection starts here.
+            </h2>
+            <p className="mt-3 max-w-[38ch] text-[13px] leading-relaxed text-white/65 sm:text-[14px]">
+              {branding.tagline || "Simple, reliable Wi-Fi. Get online in a few moments."}
+            </p>
+          </div>
+          <div className="relative hidden h-36 w-36 shrink-0 items-center justify-center sm:flex md:h-48 md:w-48" aria-hidden="true">
+            <div className="absolute inset-0 rounded-full blur-2xl" style={{ background: `${accent}55` }} />
+            <div className="absolute inset-2 rounded-full border border-white/15" />
+            <div className="absolute inset-7 rounded-full border border-white/20" />
+            <div className="absolute inset-12 rounded-full border border-white/25" />
+            <svg viewBox="0 0 160 160" className="relative h-full w-full" fill="none">
+              <circle cx="80" cy="80" r="5" fill="white" />
+              <path d="M54 67a38 38 0 0 1 52 0M42 53a55 55 0 0 1 76 0M30 39a72 72 0 0 1 100 0" stroke="white" strokeWidth="5" strokeLinecap="round" opacity=".9" />
+              <path d="M54 93a38 38 0 0 0 52 0M42 107a55 55 0 0 0 76 0" stroke={accent} strokeWidth="4" strokeLinecap="round" opacity=".9" />
+            </svg>
+            <span className="absolute bottom-1 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-white/80 backdrop-blur">
+              Wi-Fi access
+            </span>
+          </div>
+        </div>
+        <div className="pointer-events-none absolute inset-0 opacity-[0.12]" aria-hidden="true" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)", backgroundSize: "42px 42px", maskImage: "linear-gradient(90deg, transparent, black)" }} />
+      </section>
+
       <main className="mx-auto max-w-lg px-gutter pb-16 pt-10 sm:pt-14">
         {error && (
           <div
