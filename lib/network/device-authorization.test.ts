@@ -14,7 +14,7 @@ test("creates a high-entropy, fixed-length setup code", () => {
 
 test("normalizes grouped and lower-case code entry", () => {
   assert.equal(normalizeSiteRuntimeDeviceCode("ab12-cd34-ef56-7890"), "AB12CD34EF567890");
-  assert.equal(normalizeSiteRuntimeDeviceCode("AB12CDEF34567890"), "AB12CDEF3456");
+  assert.equal(normalizeSiteRuntimeDeviceCode("AB12CDEF34567890"), "AB12CDEF34567890");
 });
 
 test("rejects malformed and short setup codes", () => {
@@ -24,9 +24,9 @@ test("rejects malformed and short setup codes", () => {
 });
 
 test("hashes normalized codes deterministically without retaining the code", () => {
-  const hash = hashSiteRuntimeDeviceCode("ab12-cd34-ef56");
+  const hash = hashSiteRuntimeDeviceCode("ab12-cd34-ef56-7890");
   assert.match(hash, /^[a-f0-9]{64}$/);
-  assert.equal(hash, hashSiteRuntimeDeviceCode("AB12CD34EF56"));
-  assert.notEqual(hash, "AB12CD34EF56");
+  assert.equal(hash, hashSiteRuntimeDeviceCode("AB12CD34EF567890"));
+  assert.notEqual(hash, "AB12CD34EF567890");
   assert.throws(() => hashSiteRuntimeDeviceCode("bad"));
 });
