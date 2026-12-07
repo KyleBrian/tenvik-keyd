@@ -337,92 +337,100 @@ export function NetworkConsole({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-panel border border-zinc-800">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-800 bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
-            <tr>
-              <th className="px-3 py-2 font-medium">Router</th>
-              <th className="px-3 py-2 font-medium">Address</th>
-              <th className="px-3 py-2 font-medium">Credentials</th>
-              <th className="px-3 py-2 font-medium">Wiring</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800/70">
-            {devices.map((d) => (
-              <tr key={d.id}>
-                <td className="px-3 py-2">
-                  <div className="text-zinc-200">{d.name}</div>
-                  <div className="font-mono text-[12px] text-zinc-500">
-                    {d.nasName}
-                  </div>
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-400">
-                  {d.ipAddress ?? d.nasName}
-                </td>
-                <td className="px-3 py-2 text-xs text-zinc-400">
-                  {d.hasRouterPassword ? (
-                    <span className="text-emerald-400">RouterOS credential saved</span>
-                  ) : (
-                    <span className="text-zinc-400">Set up in Windows assistant</span>
-                  )}
-                  {d.hasRadiusSecret ? (
-                    <span className="ml-2 text-emerald-400">RADIUS secret saved</span>
-                  ) : (
-                    <span className="ml-2 text-zinc-500">RADIUS optional</span>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <WiringStatus status={d.wiringStatus} />
-                  {d.lastVerifiedAt && (
-                    <div className="mt-0.5 font-mono text-[12px] text-zinc-500">
-                      {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
-                    </div>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="primary"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "apply")}
-                    >
-                      {report.kind === "running" && report.deviceId === d.id
-                        ? "Working…"
-                        : "Apply"}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "verify")}
-                    >
-                      Verify
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "test")}
-                    >
-                      Test
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {devices.length === 0 && (
+      <details className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900/50 p-3">
+        <summary className="cursor-pointer text-sm font-medium text-zinc-300">
+          Advanced router checks and live sessions
+        </summary>
+        <div className="mt-4">
+        <div className="overflow-hidden rounded-panel border border-zinc-800">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-zinc-800 bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-sm text-zinc-500">
-                  No routers registered yet. Register one to start.
-                </td>
+                <th className="px-3 py-2 font-medium">Router</th>
+                <th className="px-3 py-2 font-medium">Address</th>
+                <th className="px-3 py-2 font-medium">Credentials</th>
+                <th className="px-3 py-2 font-medium">Wiring</th>
+                <th className="px-3 py-2 font-medium">Actions</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <LiveSessions />
-
-      <RadiusAccessTest devices={devices} />
+            </thead>
+            <tbody className="divide-y divide-zinc-800/70">
+              {devices.map((d) => (
+                <tr key={d.id}>
+                  <td className="px-3 py-2">
+                    <div className="text-zinc-200">{d.name}</div>
+                    <div className="font-mono text-[12px] text-zinc-500">
+                      {d.nasName}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs text-zinc-400">
+                    {d.ipAddress ?? d.nasName}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-zinc-400">
+                    {d.hasRouterPassword ? (
+                      <span className="text-emerald-400">RouterOS credential saved</span>
+                    ) : (
+                      <span className="text-zinc-400">Set up in Windows assistant</span>
+                    )}
+                    {d.hasRadiusSecret ? (
+                      <span className="ml-2 text-emerald-400">RADIUS secret saved</span>
+                    ) : (
+                      <span className="ml-2 text-zinc-500">RADIUS optional</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <WiringStatus status={d.wiringStatus} />
+                    {d.lastVerifiedAt && (
+                      <div className="mt-0.5 font-mono text-[12px] text-zinc-500">
+                        {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="primary"
+                        disabled={report.kind === "running"}
+                        onClick={() => wire(d.id, "apply")}
+                      >
+                        {report.kind === "running" && report.deviceId === d.id
+                          ? "Working…"
+                          : "Apply"}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={report.kind === "running"}
+                        onClick={() => wire(d.id, "verify")}
+                      >
+                        Verify
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={report.kind === "running"}
+                        onClick={() => wire(d.id, "test")}
+                      >
+                        Test
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {devices.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-3 py-8 text-center text-sm text-zinc-500">
+                    No routers registered yet. Register one to start.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+  
+        <LiveSessions />
+  
+        <RadiusAccessTest devices={devices} />
+  
+        </div>
+      </details>
     </>
   );
 }
