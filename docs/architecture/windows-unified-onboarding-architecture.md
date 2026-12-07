@@ -46,7 +46,7 @@ A user who is already signed in or has already configured a site should skip com
 |  | origin + schema      |                               |
 |  | validation           |                               |
 |  +----------+-----------+   |                               |
-|             | authenticated Windows named pipe             |
+|             | local Windows named pipe (status-only; client authentication remains a release gate)             |
 |  +----------v-------------------------------------------+   |
 |  | Tenvik RouterOS site Windows service (LocalService)  |   |
 |  |                                                      |   |
@@ -77,17 +77,24 @@ Android does not host or administer the Windows site runtime.
 
 Use a local Windows named pipe; do not add a localhost TCP listener.
 
-- The service creates a fixed, versioned pipe endpoint at startup and rejects remote clients.
-- Pipe DACL grants access only to the intended local interactive-user class plus SYSTEM, Administrators and the service SID as required for recovery. The final ACL must be verified on Windows in tests; do not rely on a permissive default.
-- The server impersonates the pipe client for each connection and validates that the caller is a local interactive user in the same Windows session. It must reject remote/network logons, anonymous identities and unexpected integrity/session contexts.
-- Validate the connecting process image path, Authenticode publisher/signature and expected installed Tenvik executable identity before accepting privileged setup commands. Do not treat a pipe name or a claimed client PID as authentication by itself; obtain PID from the pipe API and verify process ownership/session.
-- Use a challenge-response handshake bound to the pipe connection and protocol version. Protect against replay, stale challenges and concurrent enrollment. The protocol must not put long-lived service secrets in command-line arguments, environment variables, logs or temporary files.
-- Apply strict message framing, maximum payload sizes, operation allowlists, timeouts, cancellation, per-client rate limits and structured error codes. Reject unknown protocol versions and unknown operations.
-- Only permit setup operations while the service is in an eligible state. Do not create a generic remote shell or arbitrary service-control API.
-- The service independently validates every field, local network address, router identifier and state transition. It stores credentials through its existing DPAPI-backed store and returns only opaque operation IDs and safe status.
-- Pipe disconnection cancels transient work where safe; persisted enrollment remains recoverable and idempotent.
+**Verified implementation today (main at `bcce440`):**
+- The service creates the fixed pipe `tenvik-site-runtime-v1`.
+- The pipe DACL grants access to the LocalService identity and the Windows Interactive group.
+- The server handles one bounded, versioned request per connection and applies a 10-second request timeout.
+- The only implemented operation is read-only `runtime.getStatus`.
+- All other protocol operations are rejected by the request handler with `operation_not_available`.
+- The service deliberately does not call `RunAsClient()`; this broke the Node named-pipe client transport in the Windows smoke test.
+- Therefore, the current DACL is a broad local-interactive access boundary, **not authentication of the intended Tenvik desktop executable**. Do not describe this transport as authenticated.
 
-**Important implementation gate:** Windows named-pipe ACL and client-authentication behavior must be proven with tests running as a standard interactive user, a different local user, an unelevated process, an elevated process, SYSTEM/service context and a remote client. Do not ship based only on unit tests or assumptions about Windows ACL semantics.
+**Release-blocking work before any privileged setup operation is enabled:**
+- Replace the broad Interactive-group trust model with a verified client-authentication design. A claimed PID, pipe name, renderer origin or caller-supplied executable path is not authentication.
+- Do not reintroduce `RunAsClient()` without proving compatibility with the actual Node named-pipe transport and standard-user installation.
+- Obtain client process identity from the connected pipe handle using the Windows API, then validate process ownership, session, executable path and installed-file trust against a protected installer-registered identity. The design must account for configurable install locations and unsigned builds; do not assume Authenticode is available.
+- Reject remote clients, anonymous identities, unexpected sessions and untrusted processes. Verify behavior under standard-user, elevated-user, different-user, SYSTEM/service and remote-client test cases.
+- Until that proof exists, keep IPC read-only and expose no setup, enrollment, credential, discovery-control or router-write operation.
+- Keep strict framing, payload limits, operation allowlists, timeouts, cancellation, rate limits and structured errors. Never log request bodies or secrets.
+
+The pipe's current ability to return runtime status is not evidence that privileged desktop-to-service setup is safe. Security integration tests on Windows are mandatory before enabling mutations.
 
 ### 4.3 Secret handling
 
@@ -203,10 +210,10 @@ A calm, premium network operations product — dark graphite foundation, restrai
 - Add threat-focused tests before connecting UI.
 
 ### Phase B — Windows service IPC
-- Implement named-pipe server in the existing service.
-- Enforce DACL, remote-client rejection, impersonation, session/process/publisher checks and challenge-response.
-- Add standard-user integration tests and service lifecycle tests.
-- Prove the service can securely provision DPAPI secrets without weakening existing storage ACLs.
+- Retain the current read-only status endpoint while designing the client-authentication boundary against the actual Electron/Node named-pipe transport.
+- Implement and test process/session identity validation and an appropriately restricted DACL. Do not require Authenticode unless Windows signing is configured as a release prerequisite.
+- Add standard-user, different-user, elevated-user, SYSTEM/service and remote-client integration tests.
+- Only after those tests pass, implement narrowly scoped setup operations and prove secure DPAPI provisioning without weakening existing storage ACLs.
 
 ### Phase C — Electron broker
 - Add narrow preload methods and main-process broker.
