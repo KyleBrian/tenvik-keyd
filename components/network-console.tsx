@@ -362,14 +362,14 @@ export function NetworkConsole({
                 </td>
                 <td className="px-3 py-2 text-xs text-zinc-400">
                   {d.hasRouterPassword ? (
-                    <span className="text-emerald-400">RouterOS</span>
+                    <span className="text-emerald-400">RouterOS credential saved</span>
                   ) : (
-                    <span className="text-zinc-500">RouterOS missing</span>
+                    <span className="text-zinc-400">Set up in Windows assistant</span>
                   )}
                   {d.hasRadiusSecret ? (
-                    <span className="ml-2 text-emerald-400">secret</span>
+                    <span className="ml-2 text-emerald-400">RADIUS secret saved</span>
                   ) : (
-                    <span className="ml-2 text-zinc-500">secret missing</span>
+                    <span className="ml-2 text-zinc-500">RADIUS optional</span>
                   )}
                 </td>
                 <td className="px-3 py-2">
