@@ -86,14 +86,24 @@ export function LocalSiteRuntimeStatus() {
             Local service health is checked directly on this Windows computer. It is separate from the cloud connector&apos;s last check-in.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void check()}
-          disabled={loading}
-          className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
-        >
-          {loading ? "Checking…" : "Check again"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void openSetupAssistant()}
+            disabled={openingBroker || !(window as DesktopWindow).tenvikDesktop?.openSetupBroker}
+            className="rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-900/50 disabled:opacity-50"
+          >
+            {openingBroker ? "Opening…" : "Open setup assistant"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void check()}
+            disabled={loading}
+            className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
+          >
+            {loading ? "Checking…" : "Check again"}
+          </button>
+        </div>
       </div>
 
       {status ? (
@@ -115,7 +125,7 @@ export function LocalSiteRuntimeStatus() {
         </div>
       ) : error ? (
         <p role="status" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">
-          {error} This check does not change router settings or credentials.
+          {error}
         </p>
       ) : (
         <p className="mt-3 text-xs text-zinc-500">
