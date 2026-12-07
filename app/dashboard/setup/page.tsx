@@ -254,7 +254,7 @@ export default async function SetupPage() {
         </summary>
         <ul className="mt-3 space-y-2 text-sm text-zinc-400">
           <li>Test a real subscriber login through the selected authentication method.</li>
-          <li>Compare live usage with the router's counters.</li>
+          <li>Compare live usage with the router&apos;s counters.</li>
           <li>Verify fair-use changes on the router before reporting them as applied.</li>
           <li>Test remote management from another internet connection.</li>
         </ul>
