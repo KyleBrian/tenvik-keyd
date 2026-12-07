@@ -57,7 +57,7 @@ export default async function NetworkPage() {
         title={firstRun ? "Connect your router" : "Network"}
         description={
           firstRun
-            ? "Find the MikroTik on your network, give the platform the password, and it takes it from there."
+            ? "Add your MikroTik, connect the Windows client and verify the router. Tenvik guides you through it."
             : "The MikroTik routers that serve your subscribers."
         }
       />
