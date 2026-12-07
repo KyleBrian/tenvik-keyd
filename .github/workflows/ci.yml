@@ -468,6 +468,8 @@ jobs:
               }
               if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 100 }
               if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
+              $siteRuntimeInstallLog = Join-Path $installDir "site-runtime-install.log"
+              if (Test-Path $siteRuntimeInstallLog) { Write-Host "Tenvik site runtime install log:"; Get-Content $siteRuntimeInstallLog -Tail 100 }
               Write-Host "Relevant installer and service process tree:"
               $processes = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
               $rootProcesses = @($processes | Where-Object {
