@@ -57,12 +57,14 @@ export function HotspotSettings({
   branding,
   plans,
   routers,
+  canBuyOnline,
 }: {
   portalUrl: string;
   operatorName: string;
   branding: Branding;
   plans: PlanRow[];
   routers: RouterRow[];
+  canBuyOnline: boolean;
 }) {
   const router = useRouter();
   const [form, setForm] = useState(branding);
@@ -277,6 +279,7 @@ export function HotspotSettings({
               supportEmail: form.supportEmail.trim() || null,
               showPackages: form.showPackages,
             }}
+            canBuyOnline={canBuyOnline}
             packages={plans
               .filter((plan) => plan.isActive && plan.isHotspot)
               .map((plan) => ({
