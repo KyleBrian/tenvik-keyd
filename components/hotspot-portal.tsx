@@ -859,13 +859,13 @@ export function HotspotPortalPreview({
                 Enter the voucher code from your provider, or choose a package below.
               </p>
               <div className="mt-5 rounded-xl border border-site-rule bg-site-panel px-4 py-3 text-[13px] text-site-faint">
-                ABCD-2345
+                Enter voucher code
               </div>
               <div
                 className="mt-3 rounded-xl px-4 py-3 text-center text-[13px] font-semibold text-white"
                 style={{ background: accent }}
               >
-                Connect me
+                Connect
               </div>
               {shelf.length > 0 && (
                 <p className="mt-4 text-center text-[12px] text-site-faint">
