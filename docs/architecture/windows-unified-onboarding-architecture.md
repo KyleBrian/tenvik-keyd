@@ -8,7 +8,7 @@
 
 A customer installs Tenvik once and completes setup through a graphical, guided experience. The Windows installer owns deployment of the desktop shell and the integrated site runtime. The customer must not download a connector separately, install Node separately, paste service tokens, or run PowerShell.
 
-The product remains one Tenvik application with distinct internal processes and trust boundaries. “One product” does not mean collapsing security identities or privileges.
+The final customer path must not require a separate connector download, a separate Node installation, manual copying of long-lived service credentials, or PowerShell. This first broker increment temporarily accepts the existing one-time management/discovery tokens as a transition; a short-lived device-authorization grant must replace manual token transfer before the unified onboarding milestone is release-ready. The product remains one Tenvik application with distinct internal processes and trust boundaries. “One product” does not mean collapsing security identities or privileges.
 
 ## 2. Target customer journey
 
