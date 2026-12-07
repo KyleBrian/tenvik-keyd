@@ -1,5 +1,6 @@
 using System.ServiceProcess;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -124,17 +125,25 @@ internal sealed class SetupForm : Form
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
             management = document.RootElement.GetProperty("managementToken").GetString();
             discovery = document.RootElement.GetProperty("discoveryToken").GetString();
+            Guid siteId = Guid.Parse(document.RootElement.GetProperty("siteId").GetString() ?? string.Empty);
+            Guid[] approvedRouterIds = document.RootElement.GetProperty("routerIds")
+                .EnumerateArray()
+                .Select(item => Guid.Parse(item.GetString() ?? string.Empty))
+                .Distinct()
+                .ToArray();
             if (string.IsNullOrWhiteSpace(management) ||
                 string.IsNullOrWhiteSpace(discovery) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(management, @"^tnv_conn_[A-Za-z0-9_-]{43}$") ||
-                !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$"))
+                !System.Text.RegularExpressions.Regex.IsMatch(discovery, @"^isc_[a-f0-9]{64}$") ||
+                siteId == Guid.Empty ||
+                approvedRouterIds.Length is < 1 or > 25)
             {
-                throw new InvalidDataException("Tenvik returned an invalid enrollment response. No credentials were stored.");
+                throw new InvalidDataException("Tenvik returned an invalid site or router authorization scope. No credentials were stored.");
             }
 
             string authorizationCodeHash = Convert.ToHexString(
                 SHA256.HashData(Encoding.UTF8.GetBytes(userCode))).ToLowerInvariant();
-            storage.ProvisionSiteCredentials(management, discovery, authorizationCodeHash);
+            storage.ProvisionSiteCredentials(management, discovery, authorizationCodeHash, siteId, approvedRouterIds);
 
             bool cloudConfirmed = false;
             try
@@ -214,12 +223,19 @@ internal sealed class SetupForm : Form
         try
         {
             string identity = await new RouterOsReadClient().ReadSystemIdentityAsync(credential, CancellationToken.None);
+            var storage = CreateStorage();
+            string managementToken = storage.LoadProvisionerCloudConnectorSecret()
+                ?? throw new InvalidOperationException("The management connector identity is unavailable. Complete site enrollment first.");
+            var cloudBinding = await VerifyCloudRouterBindingAsync(managementToken, routerId);
             var approval = MessageBox.Show(this,
-                $"Read-only authentication succeeded. Router identity: {identity}\n\nSave this router credential for the selected Tenvik router?",
+                $"Read-only RouterOS authentication succeeded. Local identity: {identity}\n" +
+                $"Tenvik confirms router: {cloudBinding.RouterName}\n" +
+                $"Approved site: {cloudBinding.SiteId}\n\n" +
+                "Save this credential? It will be stored only for this approved router.",
                 "Confirm router binding", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (approval != DialogResult.Yes) return;
 
-            CreateStorage().ProvisionRouterCredential(credential);
+            storage.ProvisionRouterCredential(credential);
             _password.Clear();
             bool restarted = RestartService();
             MessageBox.Show(this, restarted
@@ -236,6 +252,34 @@ internal sealed class SetupForm : Form
             credential = credential with { Password = string.Empty };
             SetBusy(_routerButton, false);
         }
+    }
+
+    private static async Task<(string RouterName, Guid SiteId)> VerifyCloudRouterBindingAsync(
+        string managementToken,
+        Guid routerId)
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managementToken);
+        using var response = await client.PostAsJsonAsync(
+            "https://tenvik-keyd.vercel.app/api/network/connectors/bindings/verify",
+            new { routerId });
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new UnauthorizedAccessException("Tenvik does not confirm this router as bound to the approved site connector. No local credential was saved.");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException("Tenvik could not verify the router's cloud binding. No local credential was saved.");
+
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        if (!document.RootElement.TryGetProperty("bound", out var bound) || !bound.GetBoolean())
+            throw new UnauthorizedAccessException("Tenvik did not confirm the router binding. No local credential was saved.");
+
+        var router = document.RootElement.GetProperty("router");
+        string name = router.GetProperty("name").GetString() ?? routerId.ToString();
+        Guid siteId = Guid.Parse(router.GetProperty("siteId").GetString() ?? string.Empty);
+        if (siteId == Guid.Empty)
+            throw new InvalidDataException("Tenvik returned an invalid site binding.");
+
+        return (name, siteId);
     }
 
     private bool RestartService()
