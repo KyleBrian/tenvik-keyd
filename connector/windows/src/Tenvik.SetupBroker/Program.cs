@@ -93,9 +93,9 @@ internal sealed class SetupForm : Form
     private async Task EnrollSiteAsync()
     {
         string userCode = _deviceCode.Text.Trim().Replace("-", string.Empty).ToUpperInvariant();
-        if (!System.Text.RegularExpressions.Regex.IsMatch(userCode, @"^[A-F0-9]{12}$"))
+        if (!System.Text.RegularExpressions.Regex.IsMatch(userCode, @"^[A-F0-9]{16}$"))
         {
-            MessageBox.Show(this, "Enter the 12-character one-time setup code shown in Tenvik.", "Enrollment code invalid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Enter the 16-character one-time setup code shown in Tenvik.", "Enrollment code invalid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
