@@ -13,7 +13,7 @@ interface SiteRuntimeStatus {
 
 type DesktopWindow = Window & {
   tenvikDesktop?: {
-    getSiteRuntimeStatus?: () => Promise<SiteRuntimeStatus>;
+    getSiteRuntimeStatus?: () => Promise<SiteRuntimeStatus | null>;
   };
 };
 
@@ -31,6 +31,10 @@ export function LocalSiteRuntimeStatus() {
     setError(null);
     try {
       const result = await bridge.getSiteRuntimeStatus();
+      if (!result) {
+        setSupported(false);
+        return;
+      }
       setStatus(result);
     } catch (failure) {
       setStatus(null);
