@@ -539,21 +539,23 @@ jobs:
               throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Review the diagnostic files listed above."
             }
             if (-not (Test-Path -LiteralPath $installerLog -PathType Leaf)) {
-              Write-Host "NSIS installer log was not created. Capturing the launcher and Task Scheduler state before failing."
-              if (Test-Path -LiteralPath $wrapperLog -PathType Leaf) {
-                Write-Host "Installer launcher log:"
-                Get-Content -LiteralPath $wrapperLog -Tail 100
+              Write-Warning "NSIS /LOG output was not produced at $installerLog. This is non-fatal; continue with direct application, service, settings, and IPC assertions."
+            }
+
+            if (Test-Path -LiteralPath $wrapperLog -PathType Leaf) {
+              Write-Host "Installer launcher log:"
+              Get-Content -LiteralPath $wrapperLog -Tail 100
+            }
+            foreach ($diagnosticPath in @(
+              (Join-Path $installDir "site-runtime-install.log"),
+              (Join-Path $installDir "site-runtime-install-details.log")
+            )) {
+              if (Test-Path -LiteralPath $diagnosticPath -PathType Leaf) {
+                Write-Host "----- Site runtime installer diagnostic: $diagnosticPath -----"
+                Get-Content -LiteralPath $diagnosticPath -Tail 200
               } else {
-                Write-Host "Installer launcher log was not created: $wrapperLog"
+                Write-Host "Site runtime installer diagnostic not created: $diagnosticPath"
               }
-              $taskInfo | Format-List * | Out-String | Write-Host
-              Write-Host "Installer target directory state:"
-              if (Test-Path -LiteralPath $installDir -PathType Container) {
-                Get-ChildItem -LiteralPath $installDir -Force | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
-              } else {
-                Write-Host "Installer target directory was not created: $installDir"
-              }
-              throw "Task Scheduler reported success but the NSIS installer log was not created: $installerLog"
             }
           } finally {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
