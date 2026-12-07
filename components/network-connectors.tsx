@@ -247,7 +247,7 @@ export function NetworkConnectors({
                 </>
               )}
             </>
-          )}}
+          )}
         </div>
       )}
 
