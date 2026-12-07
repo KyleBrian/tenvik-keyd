@@ -101,30 +101,15 @@ export default async function HotspotPortalPage() {
 
       <div className="mt-4">
         <Card title="What the customer sees">
-          <ul className="space-y-2 text-sm text-zinc-400">
+          <ul className="space-y-1.5 text-sm text-zinc-400">
+            <li>Voucher code from the counter → access.</li>
             <li>
-              <span className="text-zinc-200">Use a voucher.</span> The
-              customer enters the code from the counter. The portal confirms
-              that the router has applied access before it says the customer
-              is ready to connect.
-            </li>
-            <li>
-              <span className="text-zinc-200">{canBuyOnline ? "Buy a package." : "Choose a package."}</span>{" "}
               {canBuyOnline
-                ? "Customers approve the M-Pesa prompt; access appears after settlement and router provisioning are confirmed."
-                : "Customers ask the provider for a voucher. Online payments can be enabled later."}
+                ? "Package → M-Pesa prompt → access."
+                : "Package → voucher from the provider."}
             </li>
+            <li>Phone-number recovery: not available yet.</li>
           </ul>
-          <p className="mt-3 text-xs text-zinc-500">
-            Phone-only account recovery is not enabled yet. Ownership must be
-            verified before an existing service can be restored by phone
-            number; customers can use a voucher, buy a new package, or contact
-            the provider&apos;s support team.
-          </p>
-          <p className="mt-3 text-xs text-zinc-500">
-            On a router with mac-cookie switched on, a customer who comes back
-            to the wifi is logged in without being asked for anything at all.
-          </p>
         </Card>
       </div>
     </>

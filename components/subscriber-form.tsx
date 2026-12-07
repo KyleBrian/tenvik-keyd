@@ -356,7 +356,7 @@ export function SubscriberForm({
               { value: "freeradius", label: "Central FreeRADIUS" },
               { value: "router_local", label: "Local MikroTik" },
             ]}
-            hint="Automatic uses FreeRADIUS when configured, except HotSpot subscribers assigned to a NAS or using cumulative online-time limits, which use local RouterOS."
+            hint="Automatic chooses. Local MikroTik writes the account on the router."
           />
         </div>
       </Section>
@@ -450,7 +450,7 @@ export function SubscriberForm({
               checked={trial}
               onChange={(event) => setTrial(event.target.checked)}
               title={`Start a ${trialDays}-day free trial`}
-              description="The subscriber gets real connectivity on the trial RADIUS profile. When the trial ends it either converts to the paid plan automatically or is suspended."
+              description={`Full service for ${trialDays} days, then converts or suspends.`}
             />
 
             <div className="mt-3">

@@ -178,7 +178,7 @@ function PlanFields({
         type="number"
         defaultValue={plan?.fairUseThrottleKbps ?? ""}
         placeholder="Automatic (25% of package speed)"
-        hint="Applied independently to upload and download, never above the package speed in either direction. Leave empty to use the proportional default."
+        hint="Leave empty for 25% of package speed. Never above it."
       />
       <Input
         label="Session timeout (minutes)"
@@ -194,7 +194,7 @@ function PlanFields({
         type="number"
         defaultValue={plan?.onlineTimeLimitHours ?? 0}
         placeholder="Unlimited"
-        hint="Cumulative connected time across sessions on local MikroTik HotSpot authentication. FreeRADIUS requires its own cumulative-session counter policy. Use 0 for unlimited."
+        hint="Total connected time across sessions. 0 = unlimited."
       />
       <Input
         label="Maximum simultaneous devices"

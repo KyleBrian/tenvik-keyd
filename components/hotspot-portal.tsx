@@ -145,7 +145,7 @@ export function HotspotPortal({
     } & Record<string, unknown>;
     if (!response.ok) {
       throw Object.assign(
-        new Error(payload.error ?? "that did not work. try again."),
+        new Error(payload.error ?? "That did not work. Try again."),
         { reason: payload.reason, status: response.status },
       );
     }
@@ -212,7 +212,7 @@ export function HotspotPortal({
         setError(
           err instanceof Error
             ? err.message
-            : "we do not have a package on that number yet",
+            : "We do not have a package on that number yet.",
         );
         setPhone(input);
         setStep("buy");
@@ -227,7 +227,7 @@ export function HotspotPortal({
         return;
       }
 
-      setError(err instanceof Error ? err.message : "that did not work.");
+      setError(err instanceof Error ? err.message : "That did not work.");
     } finally {
       setBusy(false);
     }
@@ -246,7 +246,7 @@ export function HotspotPortal({
         routerId,
       });
       const intentId = String(payload.intentId ?? "");
-      if (!intentId) throw new Error("the payment request could not be tracked.");
+      if (!intentId) throw new Error("The payment request could not be tracked.");
       setPendingIntentId(intentId);
       try {
         window.sessionStorage.setItem(pendingPaymentStorageKey, intentId);
@@ -279,7 +279,7 @@ export function HotspotPortal({
         );
         setStep("payment_pending");
       } else {
-        setError(err instanceof Error ? err.message : "the payment could not start.");
+        setError(err instanceof Error ? err.message : "The payment could not start.");
         setStep("buy");
       }
     } finally {
@@ -382,7 +382,7 @@ export function HotspotPortal({
         return;
       }
       if (payload.status === "failed") {
-        setError("the payment was rejected. You can try again.");
+        setError("The payment was rejected. You can try again.");
         setPendingIntentId(null);
         try {
           window.sessionStorage.removeItem(pendingPaymentStorageKey);
@@ -434,41 +434,11 @@ export function HotspotPortal({
     <div className="site-grain min-h-screen bg-site-ground text-site-ink">
       <PortalHeader branding={branding} accent={accent} />
 
-      <section
-        className="relative isolate overflow-hidden border-y border-white/10"
-        style={{
-          backgroundImage: `radial-gradient(circle at 78% 48%, ${accent}66 0, transparent 24rem), radial-gradient(circle at 12% 110%, #315f8b88 0, transparent 25rem), linear-gradient(115deg, #101b2b 0%, #10151f 52%, #171329 100%)`,
-        }}
-      >
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-5 px-gutter py-7 sm:py-10">
-          <div className="max-w-xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.28em]" style={{ color: accent }}>
-              WELCOME TO {branding.portalTitle}
-            </p>
-            <h2 className="display mt-3 max-w-[15ch] text-[27px] leading-[1.08] text-white sm:text-[38px]">
-              Your connection starts here.
-            </h2>
-            <p className="mt-3 max-w-[38ch] text-[13px] leading-relaxed text-white/65 sm:text-[14px]">
-              {branding.tagline || "Simple, reliable Wi-Fi. Get online in a few moments."}
-            </p>
-          </div>
-          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center sm:h-36 sm:w-36 md:h-48 md:w-48" aria-hidden="true">
-            <div className="absolute inset-0 rounded-full blur-2xl" style={{ background: `${accent}55` }} />
-            <div className="absolute inset-2 rounded-full border border-white/15" />
-            <div className="absolute inset-7 rounded-full border border-white/20" />
-            <div className="absolute inset-12 rounded-full border border-white/25" />
-            <svg viewBox="0 0 160 160" className="relative h-full w-full" fill="none">
-              <circle cx="80" cy="80" r="5" fill="white" />
-              <path d="M54 67a38 38 0 0 1 52 0M42 53a55 55 0 0 1 76 0M30 39a72 72 0 0 1 100 0" stroke="white" strokeWidth="5" strokeLinecap="round" opacity=".9" />
-              <path d="M54 93a38 38 0 0 0 52 0M42 107a55 55 0 0 0 76 0" stroke={accent} strokeWidth="4" strokeLinecap="round" opacity=".9" />
-            </svg>
-            <span className="absolute bottom-1 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-white/80 backdrop-blur">
-              Wi-Fi access
-            </span>
-          </div>
-        </div>
-        <div className="pointer-events-none absolute inset-0 opacity-[0.12]" aria-hidden="true" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)", backgroundSize: "42px 42px", maskImage: "linear-gradient(90deg, transparent, black)" }} />
-      </section>
+      <HotspotHero
+        title={branding.portalTitle}
+        tagline={branding.tagline}
+        accent={accent}
+      />
 
       <main className="mx-auto max-w-lg px-gutter pb-16 pt-10 sm:pt-14">
         {error && (
@@ -505,10 +475,6 @@ export function HotspotPortal({
             <h1 className="display mt-3 text-[32px] leading-[1.1] sm:text-[40px]">
               Get online.
             </h1>
-            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-site-muted">
-              Enter the voucher code from your provider, or choose a package
-              below and pay with M-Pesa.
-            </p>
 
             <label className="mt-8 block">
               <span className="mb-2 block text-[13px] text-site-faint">
@@ -576,11 +542,6 @@ export function HotspotPortal({
             <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
               Pick one.
             </h1>
-            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-site-muted">
-              {canBuyOnline
-                ? "Choose a package and approve the payment prompt on your phone."
-                : "Choose a package, then ask your provider for a voucher to activate it."}
-            </p>
 
             {shelf.length === 0 ? (
               <p className="mt-8 rounded-xl border border-site-rule bg-site-panel px-4 py-5 text-[14px] text-site-muted">
@@ -608,6 +569,7 @@ export function HotspotPortal({
                       <PortalPackageCardContent
                         pack={pack}
                         selected={chosen?.id === pack.id}
+                        accent={accent}
                       />
                     </button>
                   </li>
@@ -832,22 +794,29 @@ export function HotspotPortalPreview({
 
       <div className="site-grain overflow-hidden rounded-2xl border border-site-hair bg-site-ground text-site-ink">
         <PortalHeader branding={branding} accent={accent} />
-        <div
-          className="relative isolate overflow-hidden border-y border-white/10 px-5 py-5"
-          style={{ backgroundImage: `radial-gradient(circle at 82% 45%, ${accent}66 0, transparent 13rem), linear-gradient(115deg, #101b2b, #171329)` }}
-        >
-          <div className="relative flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.22em]" style={{ color: accent }}>WELCOME</p>
-              <p className="display mt-2 max-w-[16ch] text-[21px] leading-tight text-white">Your connection starts here.</p>
-              <p className="mt-2 text-[11px] text-white/60">{branding.tagline || "Simple, reliable Wi-Fi."}</p>
-            </div>
-            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5">
-              <svg viewBox="0 0 100 100" className="h-16 w-16" fill="none" aria-hidden="true">
-                <circle cx="50" cy="54" r="4" fill="white" />
-                <path d="M29 43a30 30 0 0 1 42 0M20 33a43 43 0 0 1 60 0M36 65a20 20 0 0 0 28 0" stroke="white" strokeWidth="4" strokeLinecap="round" />
-              </svg>
-            </div>
+        <div className="relative h-32 overflow-hidden border-y border-white/10">
+          <div
+            className="absolute inset-0 bg-cover bg-center"
+            style={{ backgroundImage: "url('/hotspot-hero.jpg')" }}
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(90deg, rgba(8,12,20,0.95) 0%, rgba(8,12,20,0.55) 70%, rgba(8,12,20,0.2) 100%), radial-gradient(circle at 90% 20%, ${accent}33 0, transparent 60%)`,
+            }}
+            aria-hidden="true"
+          />
+          <div className="relative flex h-full flex-col justify-center px-5">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.22em]" style={{ color: accent }}>
+              WELCOME
+            </p>
+            <p className="display mt-2 max-w-[16ch] text-[21px] leading-tight text-white">
+              Your connection starts here.
+            </p>
+            <p className="mt-1 max-w-[28ch] text-[11px] text-white/60">
+              {branding.tagline || "Simple, reliable Wi-Fi."}
+            </p>
           </div>
         </div>
         <div className="mx-auto max-w-lg px-5 pb-7 pt-7">
@@ -896,6 +865,7 @@ export function HotspotPortalPreview({
                       <PortalPackageCardContent
                         pack={pack}
                         selected={false}
+                        accent={accent}
                       />
                     </li>
                   ))}
@@ -916,6 +886,55 @@ export function HotspotPortalPreview({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The welcome band.
+ *
+ * A photograph, not a diagram: the customer arrived from a captive portal
+ * on a phone and has about two seconds of patience. The image is fixed and
+ * the operator's shape and colour sit on top of it, so every provider gets
+ * the same quality of first screen without having to supply artwork.
+ */
+function HotspotHero({
+  title,
+  tagline,
+  accent,
+}: {
+  title: string;
+  tagline: string;
+  accent: string;
+}) {
+  return (
+    <section className="relative isolate overflow-hidden border-y border-white/10">
+      <div
+        className="absolute inset-0 -z-10 bg-cover bg-center"
+        style={{ backgroundImage: "url('/hotspot-hero.jpg')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="absolute inset-0 -z-10"
+        style={{
+          background: `linear-gradient(90deg, rgba(8,12,20,0.95) 0%, rgba(8,12,20,0.76) 45%, rgba(8,12,20,0.28) 100%), radial-gradient(circle at 86% 28%, ${accent}44 0, transparent 52%)`,
+        }}
+        aria-hidden="true"
+      />
+      <div className="relative mx-auto max-w-6xl px-gutter py-12 sm:py-16">
+        <p
+          className="text-[10px] font-semibold uppercase tracking-[0.28em]"
+          style={{ color: accent }}
+        >
+          WELCOME TO {title}
+        </p>
+        <h2 className="display mt-3 max-w-[15ch] text-[28px] leading-[1.06] text-white sm:text-[40px]">
+          Your connection starts here.
+        </h2>
+        <p className="mt-3 max-w-[38ch] text-[13.5px] leading-relaxed text-white/70 sm:text-[15px]">
+          {tagline || "Simple, reliable Wi-Fi. Get online in a few moments."}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -960,31 +979,88 @@ function PortalHeader({
 function PortalPackageCardContent({
   pack,
   selected,
+  accent,
 }: {
   pack: PortalPackage;
   selected: boolean;
+  accent: string;
 }) {
-  const detailColor = selected ? "#EAF6F1" : "#7A8391";
+  const muted = selected ? "rgba(255,255,255,0.72)" : "#8A93A0";
+  const gigabytes = Number(pack.dataCapBytes) > 0
+    ? (Number(pack.dataCapBytes) / 1024 ** 3).toFixed(1)
+    : null;
+
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[16px] font-semibold">{pack.name}</span>
-        <span className="font-mono text-[16px] font-semibold">
-          {formatPortalMoney(pack.priceMinor)}
-        </span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[15.5px] font-semibold leading-tight">
+              {pack.name}
+            </span>
+            {selected && (
+              <span
+                className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
+              >
+                Selected
+              </span>
+            )}
+          </div>
+          {pack.description && (
+            <p className="mt-1 line-clamp-2 text-[12px] leading-snug" style={{ color: muted }}>
+              {pack.description}
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="font-mono text-[17px] font-semibold leading-none">
+            {formatPortalMoney(pack.priceMinor)}
+          </div>
+          <div className="mt-1 text-[10px] uppercase tracking-[0.12em]" style={{ color: muted }}>
+            {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"}
+          </div>
+        </div>
       </div>
-      {pack.description && (
-        <p className="mt-1 text-[13px]" style={{ color: detailColor }}>
-          {pack.description}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2 text-[11px]" style={{ color: detailColor }}>
-        <span className="rounded-full border border-current/20 px-2.5 py-1">↓ {formatPortalRate(pack.downloadKbps)}</span>
-        <span className="rounded-full border border-current/20 px-2.5 py-1">↑ {formatPortalRate(pack.uploadKbps)}</span>
-        <span className="rounded-full border border-current/20 px-2.5 py-1">{pack.validityDays} {pack.validityDays === 1 ? "day" : "days"}</span>
-        {Number(pack.dataCapBytes) > 0 && (
-          <span className="rounded-full border border-current/20 px-2.5 py-1">{(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB</span>
-        )}
+
+      {/* The four things a customer compares, as figures rather than
+          sentences: speed down, speed up, data, devices. */}
+      <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11.5px]">
+        <span
+          className="rounded-lg px-2.5 py-1.5"
+          style={{
+            background: selected ? "rgba(255,255,255,0.16)" : `${accent}14`,
+            color: selected ? "#fff" : "#C9D1DA",
+          }}
+        >
+          ↓ {formatPortalRate(pack.downloadKbps)}
+        </span>
+        <span
+          className="rounded-lg px-2.5 py-1.5"
+          style={{
+            background: selected ? "rgba(255,255,255,0.16)" : `${accent}14`,
+            color: selected ? "#fff" : "#C9D1DA",
+          }}
+        >
+          ↑ {formatPortalRate(pack.uploadKbps)}
+        </span>
+        <span
+          className="rounded-lg px-2.5 py-1.5"
+          style={{
+            background: selected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.05)",
+            color: selected ? "#fff" : "#C9D1DA",
+          }}
+        >
+          {gigabytes ? `${gigabytes} GB` : "Unlimited"}
+        </span>
+        <span
+          className="rounded-lg px-2.5 py-1.5"
+          style={{
+            background: selected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.05)",
+            color: selected ? "#fff" : "#C9D1DA",
+          }}
+        >
+          {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
+        </span>
       </div>
     </>
   );

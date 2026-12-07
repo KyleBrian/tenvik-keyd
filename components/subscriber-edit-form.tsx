@@ -254,7 +254,7 @@ export function SubscriberEditForm({
           { value: "freeradius", label: "Central FreeRADIUS" },
           { value: "router_local", label: "Local MikroTik" },
         ]}
-        hint="Changing authority queues a provisioning refresh. HotSpot subscribers assigned to a NAS or using cumulative online-time limits use local MikroTik authentication under the automatic policy."
+        hint="Changing this re-provisions the subscriber."
       />
 
       <div className="flex gap-2">

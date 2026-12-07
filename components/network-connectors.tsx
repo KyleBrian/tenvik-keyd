@@ -136,7 +136,7 @@ export function NetworkConnectors({
   return (
     <Card
       title="Site management connectors"
-      description="A Windows service inside the ISP network keeps an outbound HTTPS connection to Tenvik. It lets the cloud dashboard manage bound routers without exposing RouterOS API ports to the public internet."
+      description="A Windows service on your network keeps an outbound HTTPS link, so bound routers never expose RouterOS to the internet."
     >
       <LocalSiteRuntimeStatus />
       {loading ? (

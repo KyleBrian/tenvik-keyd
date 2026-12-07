@@ -400,11 +400,6 @@ export default async function OrganisationAnalyticsPage({
                   </div>
                 </div>
               ))}
-              <p className="border-t border-zinc-800 pt-3 text-[12.5px] leading-relaxed text-zinc-500">
-                PPPoE is a contracted subscriber on a wired link. Hotspot is
-                somebody on the wifi with a code. An operator who cannot tell
-                them apart cannot price them apart either.
-              </p>
             </div>
           )}
         </Card>
@@ -435,11 +430,6 @@ export default async function OrganisationAnalyticsPage({
               </p>
             </div>
           </div>
-          <p className="mt-5 border-t border-zinc-800 pt-4 text-[13px] leading-relaxed text-zinc-500">
-            A code that is made and never sold is either stock on the shelf
-            or a price nobody wants. Both are worth knowing before the
-            next batch.
-          </p>
         </Card>
       </div>
 

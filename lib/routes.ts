@@ -346,13 +346,10 @@ export const ROUTES: RouteDef[] = [
   },
 
   // Overview
-  {
-    path: "/dashboard",
-    label: "Dashboard",
-    group: "Overview",
-    access: "authenticated",
-    description: "Revenue, subscriber and network health at a glance",
-  },
+  //
+  // The dashboard is deliberately NOT the first row of the sidebar. It sits
+  // at the bottom, directly above Settings, so the console opens on the work
+  // an operator does rather than on a summary of it.
   {
     path: "/dashboard/attention",
     label: "Action centre",
@@ -627,20 +624,28 @@ export const ROUTES: RouteDef[] = [
 
   // System
   {
-    path: "/dashboard/settings",
-    label: "Settings",
-    group: "System",
-    access: "authenticated",
-    roles: ["admin", "manager"],
-    description: "Payments, support, device policy and staff",
-  },
-  {
     path: "/dashboard/setup",
     label: "Setup guide",
     group: "System",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     description: "A guided path to your first working MikroTik and subscriber",
+  },
+  {
+    path: "/dashboard",
+    label: "Dashboard",
+    group: "System",
+    access: "authenticated",
+    description: "Revenue, subscriber and network health at a glance",
+  },
+  // Settings is always the last row in the sidebar.
+  {
+    path: "/dashboard/settings",
+    label: "Settings",
+    group: "System",
+    access: "authenticated",
+    roles: ["admin", "manager"],
+    description: "Payments, support, device policy and staff",
   },
 ];
 

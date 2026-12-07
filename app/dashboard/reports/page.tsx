@@ -548,11 +548,11 @@ export default async function ReportsPage() {
                 }
               />
             </div>
-            <p className="mt-3 text-[12px] leading-relaxed text-zinc-500">
-              {advanced.lifetime.acquisitionTracked
-                ? "Acquisition cost is tracked, so the payback period is measured against it."
-                : "Acquisition cost is not tracked on this platform, so there is no honest payback figure to show — only what the customer pays."}
-            </p>
+            {!advanced.lifetime.acquisitionTracked && (
+              <p className="mt-3 text-[12px] text-zinc-500">
+                Acquisition cost is not tracked, so payback is not shown.
+              </p>
+            )}
           </Card>
 
           <Card
@@ -589,12 +589,9 @@ export default async function ReportsPage() {
                 ))}
               </Table>
             )}
-            <p className="mt-3 text-[12px] leading-relaxed text-zinc-500">
-              Committed is what the platform will bill from the subscriptions
-              that exist now. At risk is the ceiling if every subscriber
-              renewed. Projected applies the measured churn rate to the
-              committed figure — it is a projection, not a promise, and it is
-              labelled as one.
+            <p className="mt-3 text-[12px] text-zinc-500">
+              Projected applies measured churn. It is a projection, not a
+              promise.
             </p>
           </Card>
         </div>
@@ -604,12 +601,9 @@ export default async function ReportsPage() {
         title="More of this"
         description="The same figures, as a file"
       >
-        <p className="text-[13px] leading-relaxed text-zinc-400">
-          Every export is the same query the panel above is built from, so a
-          file and a screen can never disagree. Money goes out in minor
-          units — the header says which — because a cell with{" "}
-          <span className="font-mono text-zinc-300">&quot;KES 1,500.00&quot;</span> in
-          it is a cell a spreadsheet cannot sum.
+        <p className="text-[13px] text-zinc-400">
+          Same query as the panel above. Money is exported in minor units so a
+          spreadsheet can sum it.
         </p>
         <div className="mt-3">
           <ExportLinks bare />

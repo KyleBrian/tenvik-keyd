@@ -100,7 +100,6 @@ export function MobileNav({
             <div className="truncate text-[14px] font-semibold text-zinc-100">
               {tenantName}
             </div>
-            <div className="text-[11px] text-zinc-500">Billing platform</div>
           </div>
           <button
             type="button"

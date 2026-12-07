@@ -137,17 +137,6 @@ export default async function NetworkingPage() {
               </Badge>
             }
           >
-            {feature.mechanics ? (
-              <div className="rounded-panel border border-zinc-800 bg-zinc-950 p-4">
-                <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
-                  How it works
-                </p>
-                <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
-                  {feature.mechanics}
-                </p>
-              </div>
-            ) : null}
-
             {feature.toLive ? (
               <div className="mt-3 rounded-panel border border-amber-300/20 bg-amber-300/[0.05] p-4">
                 <p className="text-[11px] uppercase tracking-[0.14em] text-amber-500/80">
@@ -155,17 +144,6 @@ export default async function NetworkingPage() {
                 </p>
                 <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
                   {feature.toLive}
-                </p>
-              </div>
-            ) : null}
-
-            {feature.caveat ? (
-              <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
-                <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
-                  Worth knowing
-                </p>
-                <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
-                  {feature.caveat}
                 </p>
               </div>
             ) : null}

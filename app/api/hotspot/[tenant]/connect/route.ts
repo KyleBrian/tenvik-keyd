@@ -34,7 +34,7 @@ export async function POST(
   const { tenant: slug } = await params;
   const tenant = await resolveHotspotTenant(slug);
   if (!tenant) {
-    return json({ error: "this portal is not set up" }, { status: 404 });
+    return json({ error: "This portal is not set up." }, { status: 404 });
   }
 
   const limited = await limit(req, BUDGETS.voucherRedeem, {
@@ -46,7 +46,7 @@ export async function POST(
   const parsed = Body.safeParse(body);
   if (!parsed.success) {
     return json(
-      { error: "enter your code or your phone number" },
+      { error: "Enter your code or your phone number." },
       { status: 400 },
     );
   }

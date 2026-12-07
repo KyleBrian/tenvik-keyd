@@ -243,15 +243,9 @@ export default async function SitesPage({
           <SiteDetail site={selected} />
         ) : (
           <Card title="A site">
-            <p className="text-sm leading-relaxed text-zinc-400">
-              Pick a site to see its routers, their state, and the traffic
+            <p className="text-sm text-zinc-400">
+              Pick a site to see its routers, their state and the traffic
               through them.
-            </p>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-              A router that the platform cannot reach is still shown here,
-              marked offline. It is registered and it is at this site —
-              the platform just cannot talk to it right now, which is a
-              different problem from not having set it up at all.
             </p>
           </Card>
         )}

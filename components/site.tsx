@@ -56,11 +56,11 @@ export function SiteHeader({
     // legible over the moving visual behind it.
     <header className="sticky top-0 z-50 border-b border-site-hair bg-site-ground/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-site items-center justify-between gap-6 px-gutter">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5">
+        {/* The mark alone. A wordmark next to the mark said the name twice
+            in the first 60 pixels of every page; the mark is the home link
+            and it is enough. */}
+        <Link href="/" aria-label="Tenvik home" className="flex shrink-0 items-center">
           <TenvikMark />
-          <span className="text-[15px] font-semibold tracking-tight text-site-ink">
-            Tenvik
-          </span>
         </Link>
 
         <SiteNav items={NAV} showAuth={showAuth} />
