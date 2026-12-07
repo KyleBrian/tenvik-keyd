@@ -100,6 +100,7 @@ export default async function SubscribersPage({
   return (
     <>
       <PageHeader
+        eyebrow="CUSTOMER OPERATIONS"
         title="Subscribers"
         description={
           metricLabel
@@ -405,6 +406,15 @@ function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
             {expiry.label}
           </span>
         ) : null}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-3">
+        <span className="text-[12px] text-zinc-500">Quick account controls</span>
+        <SubscriberRowActions
+          subscriptionId={s.id}
+          status={s.status}
+          suspendReason={s.suspendReason}
+        />
       </div>
     </li>
   );
