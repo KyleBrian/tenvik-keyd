@@ -8,9 +8,4 @@
       </requestedPrivileges>
     </security>
   </trustInfo>
-  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
-    <application>
-      <supportedOS Id="{4f476546-937d-4f6b-9d5f-1b2c1c2e4f7a}" />
-    </application>
-  </compatibility>
 </assembly>
