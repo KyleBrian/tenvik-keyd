@@ -54,6 +54,8 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { throw ($errors | Out-String) }
           }
+      - name: Publish elevated setup broker
+        run: dotnet publish connector/windows/src/Tenvik.SetupBroker/Tenvik.SetupBroker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/broker-x64
       - name: Publish self-contained Windows x64
         run: dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
       - name: Package installer
@@ -61,7 +63,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
           Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
+          Copy-Item connector/windows/artifacts/broker-x64/Tenvik.SetupBroker.exe connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe -Force
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
+          if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe)) { throw "Elevated setup broker is missing from the package." }
           $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
           Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
           Copy-Item (Join-Path (Split-Path $nodeExecutable -Parent) "LICENSE") connector/windows/artifacts/package/payload/node-LICENSE.txt -Force
