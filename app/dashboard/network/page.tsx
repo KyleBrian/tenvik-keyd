@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/routes";
 import { listNasDevices } from "@/lib/data";
