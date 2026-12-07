@@ -813,7 +813,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 
         {showManual && (
           <div className="border-t border-zinc-800 px-4 py-3">
-            <ManualRegistration />
+            <ManualRegistration sites={sites} />
           </div>
         )}
       </div>
@@ -828,7 +828,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
  * that the advanced path is one disclosure away rather than a different
  * page, because the technician who needs it is usually in a hurry too.
  */
-function ManualRegistration() {
+function ManualRegistration({ sites }: { sites: Site[] }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -871,6 +871,12 @@ function ManualRegistration() {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[13px] text-zinc-500">Site</span>
+          <select name="siteId" required disabled={sites.length === 0} defaultValue={sites[0]?.id ?? ""} className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console">
+            {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+          </select>
+        </label>
         <Input label="Name" name="name" required placeholder="Westlands Core" />
         <Input
           label="Address"
@@ -901,7 +907,7 @@ function ManualRegistration() {
       </div>
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || sites.length === 0}>
           {busy ? "Registering…" : "Register it"}
         </Button>
         {message && <span className="text-xs text-emerald-400">{message}</span>}
