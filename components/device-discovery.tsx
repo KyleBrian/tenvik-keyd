@@ -385,6 +385,14 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
     Date.now() - new Date(collector.lastSeenAt).getTime() <= 120_000
   );
 
+  // When the site service has just been enrolled, keep the collector card
+  // current without requiring the operator to reload the page manually.
+  useEffect(() => {
+    if (loading || selectedSiteOnline) return;
+    const interval = window.setInterval(() => void load(), 10_000);
+    return () => window.clearInterval(interval);
+  }, [loading, selectedSiteOnline, load]);
+
   return (
     <div className="space-y-4">
       <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
@@ -395,7 +403,16 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
               The Tenvik Windows installation includes the site discovery process inside its background service. It discovers local devices over outbound HTTPS; its cloud identity remains separate from RouterOS management permissions.
             </p>
           </div>
-          <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="text-[11px] text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+            >
+              Refresh status
+            </button>
+          </div>
         </div>
         {collectors.length > 0 && (
           <ul className="mt-3 space-y-2">
@@ -407,6 +424,9 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
                     {sites.find((site) => site.id === collector.siteId)?.name ?? "Unknown site"} · {collector.tokenPrefix}
                     {collector.lastSeenAt ? ` · Last check-in ${new Date(collector.lastSeenAt).toLocaleString()}` : " · Never checked in"}
                   </p>
+                  {collector.lastError && (
+                    <p className="mt-1 text-[11px] text-rose-400">{collector.lastError}</p>
+                  )}
                 </div>
                 <span className={`rounded-md px-2 py-1 text-[10px] ${collector.status === "online" ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-400"}`}>
                   {collector.status}
