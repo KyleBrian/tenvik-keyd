@@ -41,6 +41,13 @@ jobs:
         run: dotnet build connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-restore
       - name: Test
         run: dotnet test connector/windows/Tenvik.RouterConnector.sln --configuration Release --no-build --logger "trx;LogFileName=connector-tests.trx"
+      - name: Verify setup broker elevation manifest
+        shell: pwsh
+        run: |
+          $manifest = Get-Content connector/windows/src/Tenvik.SetupBroker/app.manifest -Raw
+          if ($manifest -notmatch 'requestedExecutionLevel level="requireAdministrator"') {
+            throw "The setup broker must require administrator elevation."
+          }
       - name: Test installer scripts
         shell: pwsh
         run: ./connector/windows/installer/tests/Installer.Tests.ps1
