@@ -6,6 +6,7 @@ import { withTenant } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { NetworkConsole } from "@/components/network-console";
 import { DeviceDiscoveryCard } from "@/components/device-discovery";
+import { NetworkConnectors } from "@/components/network-connectors";
 
 export const dynamic = "force-dynamic";
 
@@ -51,13 +52,6 @@ export default async function NetworkPage() {
   ]);
   const firstRun = devices.length === 0;
 
-  const tenant = await withTenant(session.tenantId, (tx) =>
-    tx.tenant.findUnique({
-      where: { id: session.tenantId },
-      select: { radiusServerIp: true },
-    }),
-  );
-
   return (
     <>
       <PageHeader
@@ -67,26 +61,7 @@ export default async function NetworkPage() {
             ? "Find the MikroTik on your network, give the platform the password, and it takes it from there."
             : "The MikroTik routers that serve your subscribers."
         }
-        action={
-          <Link
-            href="/dashboard/settings"
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
-          >
-            RADIUS server settings
-          </Link>
-        }
       />
-
-      {/*
-        The scanner comes first, always. It sweeps the operator's own
-        private range for anything that answers the MikroTik API, and it
-        also asks the routers the platform already manages what is around
-        them — so a box in a room the platform cannot route to is still
-        found. It reports what it found and changes nothing.
-      */}
-      <div className="mb-4">
-        <DeviceDiscoveryCard canManageNetwork={can(session.role, "manageNetwork")} />
-      </div>
 
       <NetworkConsole
         sites={sites}
@@ -96,8 +71,22 @@ export default async function NetworkPage() {
             ? d.lastVerifiedAt.toISOString()
             : null,
         }))}
-        tenantRadiusServerIp={tenant?.radiusServerIp ?? null}
       />
+
+      <div className="my-4">
+        <NetworkConnectors
+          sites={sites}
+          routers={devices.map((device) => ({
+            id: device.id,
+            siteId: device.siteId,
+            name: device.name,
+            nasName: device.nasName,
+          }))}
+          canManage={can(session.role, "manageNetwork")}
+        />
+      </div>
+
+      <DeviceDiscoveryCard canManageNetwork={can(session.role, "manageNetwork")} />
     </>
   );
 }
