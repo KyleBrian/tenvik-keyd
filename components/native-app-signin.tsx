@@ -16,7 +16,7 @@ declare global {
         managementEnrolled: boolean;
         cloudBaseUrl: string;
         pollIntervalSeconds: number;
-      }>;
+      } | null>;
     };
   }
 }
