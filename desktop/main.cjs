@@ -355,7 +355,7 @@ function isTrustedMainFrameSender(event) {
 
 function getSiteRuntimeStatus() {
   if (process.platform !== "win32") {
-    return Promise.reject(new Error("The local site runtime is available only on Windows."));
+    return Promise.resolve(null);
   }
 
   const pipePath = "\\\\.\\pipe\\tenvik-site-runtime-v1";
