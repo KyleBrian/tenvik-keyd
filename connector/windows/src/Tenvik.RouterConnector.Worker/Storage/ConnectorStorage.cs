@@ -129,16 +129,9 @@ public sealed class ConnectorStorage : IConnectorStorage
         string path = Path.Combine(_rootPath, "secrets", "router-credentials.dpapi.json");
         if (!File.Exists(path)) return [];
         string json = OpenSecrets().LoadRouterCredential();
-        try
-        {
-            string enrollmentMarker = Path.Combine(_rootPath, "secrets", "site-enrollment.pending");
-            if (File.Exists(enrollmentMarker))
-                throw new InvalidDataException("Site enrollment is incomplete. Complete recovery before loading router credentials.");
-        }
-        catch (IOException ex) when (ex is not InvalidDataException)
-        {
-            throw;
-        }
+        string enrollmentMarker = Path.Combine(_rootPath, "secrets", "site-enrollment.pending");
+        if (File.Exists(enrollmentMarker))
+            throw new InvalidDataException("Site enrollment is incomplete. Complete recovery before loading router credentials.");
         try
         {
             var routers = JsonSerializer.Deserialize<List<RouterCredential>>(
