@@ -102,7 +102,8 @@ export default async function SetupPage() {
   const subscribersSaved =
     counts.customers > 0 && counts.activeSubscriptions > 0;
   const mpesaConfigured = Boolean(
-    mpesa.paybill.trim() &&
+    mpesa.environment === "production" &&
+      mpesa.paybill.trim() &&
       mpesa.consumerKey.trim() &&
       mpesa.hasConsumerSecret &&
       mpesa.hasPasskey,
@@ -178,8 +179,10 @@ export default async function SetupPage() {
       description: "Optional. Add M-Pesa when you are ready to automate collections. You can record payments manually first.",
       detail: [
         mpesaConfigured
-          ? "M-Pesa account and required STK Push credentials are saved"
-          : "M-Pesa automation is not fully configured",
+          ? "Live M-Pesa credentials are saved"
+          : mpesa.environment === "sandbox"
+            ? "Sandbox only — live payments are not enabled"
+            : "Live M-Pesa is not configured",
         mpesa.hasInitiatorPassword
           ? "Initiator password is saved"
           : "Initiator password is not saved (only needed for supported payout flows)",
