@@ -10,7 +10,7 @@
   FileWrite $R0 "Starting Tenvik site runtime installation.$\r$\n"
   FileClose $R0
 
-  ExecWait '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade' $0
+  ExecWait '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"' $0
 
   FileOpen $R0 "$INSTDIR\site-runtime-install.log" a
   FileWrite $R0 "install.ps1 exit code: $0$\r$\n"
