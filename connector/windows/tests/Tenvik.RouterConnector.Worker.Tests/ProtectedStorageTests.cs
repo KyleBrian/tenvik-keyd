@@ -85,6 +85,58 @@ public sealed class ProtectedStorageTests
     }
 
     [Fact]
+    public void Site_credential_provisioning_resumes_only_for_the_same_authorization()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            return;
+
+        string path = Path.Combine(Path.GetTempPath(), $"tenvik-site-credentials-{Guid.NewGuid():N}");
+        var serviceSid = new SecurityIdentifier("S-1-5-80-123456789-123456789-123456789-123456789-123456789");
+        const string management = "tnv_conn_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string discovery = "isc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string authorizationHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        try
+        {
+            StoragePermissions.ProvisionDirectory(path, serviceSid);
+            string secrets = Path.Combine(path, "secrets");
+            Directory.CreateDirectory(secrets);
+            StoragePermissions.ProvisionDirectory(secrets, serviceSid);
+            string marker = Path.Combine(secrets, "site-enrollment.pending");
+            string managementPath = Path.Combine(secrets, "cloud-connector.dpapi.json");
+
+            // Simulate interruption after the authorization marker and the
+            // first credential file were written.
+            File.WriteAllText(marker, authorizationHash);
+            File.WriteAllText(managementPath, "partial-write");
+            StoragePermissions.SetProvisionedFileOwnerToAdministrators(marker);
+            StoragePermissions.VerifyFile(marker, serviceSid);
+            StoragePermissions.SetProvisionedFileOwnerToAdministrators(managementPath);
+            StoragePermissions.VerifyFile(managementPath, serviceSid);
+
+            var protector = new DpapiSecretProtector();
+            var storage = new ConnectorStorage(path, serviceSid, protector);
+            storage.ProvisionSiteCredentials(management, discovery, authorizationHash);
+
+            Assert.False(File.Exists(marker));
+            Assert.Equal(management, protector.Unprotect(File.ReadAllText(managementPath)));
+            Assert.Equal(discovery, protector.Unprotect(File.ReadAllText(Path.Combine(secrets, "cloud-collector.dpapi.json"))));
+            Assert.Throws<IOException>(() => storage.ProvisionSiteCredentials(management, discovery, new string('c', 64)));
+        }
+        finally
+        {
+            if (Directory.Exists(path))
+            {
+                try { Directory.Delete(path, recursive: true); }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    [Fact]
     public void Directory_acl_is_protected_and_contains_only_approved_principals()
     {
         if (!OperatingSystem.IsWindows())
