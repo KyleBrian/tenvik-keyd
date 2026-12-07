@@ -14,6 +14,7 @@ interface SiteRuntimeStatus {
 type DesktopWindow = Window & {
   tenvikDesktop?: {
     getSiteRuntimeStatus?: () => Promise<SiteRuntimeStatus | null>;
+    openSetupBroker?: () => Promise<{ opened: boolean }>;
   };
 };
 
@@ -22,6 +23,21 @@ export function LocalSiteRuntimeStatus() {
   const [status, setStatus] = useState<SiteRuntimeStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openingBroker, setOpeningBroker] = useState(false);
+
+  const openSetupAssistant = useCallback(async () => {
+    const bridge = (window as DesktopWindow).tenvikDesktop;
+    if (!bridge?.openSetupBroker) return;
+    setOpeningBroker(true);
+    setError(null);
+    try {
+      await bridge.openSetupBroker();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The Tenvik setup assistant could not be opened.");
+    } finally {
+      setOpeningBroker(false);
+    }
+  }, []);
 
   const check = useCallback(async () => {
     const bridge = (window as DesktopWindow).tenvikDesktop;
