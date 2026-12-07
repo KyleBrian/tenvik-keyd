@@ -56,11 +56,11 @@ function Set-ServiceRecovery {
     if ($LASTEXITCODE -ne 0) { throw 'Service failure flag configuration failed.' }
 }
 function Assert-StorageAcl([string]$Path) {
-    # Windows PowerShell 5.1 can encounter duplicate ObjectSecurity type data
-    # when the security module is autoloaded by a scheduled/system installer.
-    # Reset that formatting/type metadata before explicitly loading Get-Acl.
-    Remove-TypeData -TypeName 'System.Security.AccessControl.ObjectSecurity' -ErrorAction SilentlyContinue
-    Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+    # Let Windows PowerShell autoload Microsoft.PowerShell.Security once.
+    # Removing ObjectSecurity type data and explicitly importing the module on
+    # every invocation breaks the second ACL check: the module attempts to add
+    # type members that are already registered. This function is called for
+    # both the data root and its secrets directory during one installation.
     $acl = Get-Acl -LiteralPath $Path
     if (-not $acl.AreAccessRulesProtected) { throw "ACL inheritance enabled: $Path" }
     $allowed = @($script:ServiceSidName, 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
