@@ -409,21 +409,54 @@ jobs:
             Start-ScheduledTask -TaskName $taskName
 
             $deadline = (Get-Date).AddSeconds(180)
+            $fallbackLaunchRequested = $false
             do {
               Start-Sleep -Seconds 2
               $task = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
               $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
               if ($taskInfo.LastRunTime -ge $taskStartedAt -and $task.State -ne "Running") { break }
+
+              # Some hosted Windows runners acknowledge Start-ScheduledTask but
+              # do not dispatch the action. Ask Task Scheduler through schtasks
+              # once, then retain the original hard timeout and inspect its logs.
+              if (-not $fallbackLaunchRequested -and (Get-Date) -ge $taskStartedAt.AddSeconds(15) -and $taskInfo.LastRunTime -lt $taskStartedAt) {
+                $fallbackLaunchRequested = $true
+                Write-Host "Task has not recorded a run after 15 seconds; requesting launch through schtasks.exe."
+                $schtasksOutput = & schtasks.exe /run /tn $taskName 2>&1
+                $schtasksExitCode = $LASTEXITCODE
+                Write-Host "schtasks /run exit code: $schtasksExitCode"
+                $schtasksOutput | ForEach-Object { Write-Host $_ }
+              }
             } while ((Get-Date) -lt $deadline)
 
+            $task = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
             if ($task.State -eq "Running" -or $taskInfo.LastRunTime -lt $taskStartedAt) {
+              Write-Host "Scheduled task diagnostic:"
+              $task | Format-List TaskName, State, Actions, Principal, Settings | Out-String | Write-Host
+              $taskInfo | Format-List * | Out-String | Write-Host
+              & schtasks.exe /query /tn $taskName /v /fo list 2>&1 | ForEach-Object { Write-Host $_ }
+              Write-Host "Recent Task Scheduler operational events for this task:"
+              try {
+                Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-TaskScheduler/Operational"; StartTime = $taskStartedAt.AddMinutes(-2) } -MaxEvents 100 -ErrorAction Stop |
+                  Where-Object { $_.Message -like "*$taskName*" } |
+                  Select-Object TimeCreated, Id, LevelDisplayName, Message |
+                  Format-List | Out-String | Write-Host
+              } catch {
+                Write-Host "Could not read Task Scheduler operational events: $($_.Exception.Message)"
+              }
               if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
               Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-              throw "The elevated Windows installer did not finish within 180 seconds. Task state: $($task.State). Installer log: $installerLog"
+              throw "The elevated Windows installer task never recorded a completed launch. State: $($task.State); LastRunTime: $($taskInfo.LastRunTime); LastTaskResult: $($taskInfo.LastTaskResult); Installer log: $installerLog"
             }
             if ($taskInfo.LastTaskResult -ne 0) {
+              Write-Host "Scheduled task completed with a non-zero result:"
+              $taskInfo | Format-List * | Out-String | Write-Host
               if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
               throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Installer log: $installerLog"
+            }
+            if (-not (Test-Path $installerLog)) {
+              throw "Task Scheduler reported success but the NSIS installer log was not created: $installerLog"
             }
           } finally {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
