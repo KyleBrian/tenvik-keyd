@@ -2,21 +2,13 @@ import { requireStaff } from "@/lib/auth";
 import { listNasDevices } from "@/lib/data";
 import { can } from "@/lib/routes";
 import { PageHeader } from "@/components/ui";
-import { withTenant } from "@/lib/db";
 import { RemoteRouterChecks } from "@/components/remote-router-checks";
 
 export const dynamic = "force-dynamic";
 
 export default async function RemoteNetworkPage() {
   const session = await requireStaff("/dashboard/network/remote");
-  const [devices, sites] = await Promise.all([
-    listNasDevices(session),
-    withTenant(session.tenantId, (tx) => tx.site.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    })),
-  ]);
+  const devices = await listNasDevices(session);
 
   return (
     <>
