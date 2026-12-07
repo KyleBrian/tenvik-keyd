@@ -91,6 +91,12 @@ export async function POST(req: Request) {
       return { error: "M-Pesa is not configured for this operator." };
     }
 
+    // Capture narrowed configuration values in the transaction result. The
+    // Prisma relation remains nullable at its declared type after returning
+    // from this callback, even though the guard above has already passed.
+    const consumerKey = invoice.tenant.mpesaConsumerKey;
+    const shortCode = invoice.tenant.mpesaShortCode;
+
     const intent = await tx.paymentIntent.create({
       data: {
         tenantId: session.tenantId,
@@ -109,7 +115,7 @@ export async function POST(req: Request) {
       select: { id: true, amountMinor: true },
     });
 
-    return { invoice, intent };
+    return { invoice, intent, consumerKey, shortCode };
   });
 
   if (!context) {
@@ -132,20 +138,20 @@ export async function POST(req: Request) {
     );
   }
 
-  const { invoice, intent } = context;
+  const { invoice, intent, consumerKey, shortCode } = context;
   const tenant = invoice.tenant;
 
   // The secret and the passkey are decrypted on the way out. They are
   // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
   // column, so a value copied into another operator's row cannot be read.
   const creds: DarajaCredentials = {
-    consumerKey: tenant.mpesaConsumerKey,
+    consumerKey,
     consumerSecret: readCredential(
       tenant.id,
       "mpesa_consumer_secret",
       tenant.mpesaConsumerSecret,
     )!,
-    shortCode: tenant.mpesaShortCode,
+    shortCode,
     passkey:
       readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
       undefined,
