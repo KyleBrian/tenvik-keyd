@@ -230,7 +230,7 @@ internal sealed class SetupForm : Form
             var approval = MessageBox.Show(this,
                 $"Read-only RouterOS authentication succeeded. Local identity: {identity}\n" +
                 $"Tenvik confirms router: {cloudBinding.RouterName}\n" +
-                $"Approved site: {cloudBinding.SiteId}\n\n" +
+                $"Approved site: {cloudBinding.SiteName} ({cloudBinding.SiteId})\n\n" +
                 "Save this credential? It will be stored only for this approved router.",
                 "Confirm router binding", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (approval != DialogResult.Yes) return;
