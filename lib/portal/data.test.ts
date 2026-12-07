@@ -58,6 +58,77 @@ test("portal overview reads each resource only for the session tenant and custom
   assert.ok(calls.every((call) => call.endsWith(":tenant-a:customer-a")));
 });
 
+
+test("a fully settled invoice does not turn its payment into false account credit", () => {
+  const balance = computeBalance(
+    [
+      {
+        id: "invoice-paid",
+        number: "INV-PAID",
+        status: "paid",
+        issuedAt: new Date("2026-01-01T00:00:00Z"),
+        dueAt: new Date("2026-01-31T00:00:00Z"),
+        subtotalMinor: 10000n,
+        vatMinor: 0n,
+        totalMinor: 10000n,
+        amountPaidMinor: 10000n,
+        currency: "KES",
+      },
+    ],
+    [
+      {
+        id: "payment-paid",
+        amountMinor: 10000n,
+        status: "success",
+        createdAt: new Date("2026-01-02T00:00:00Z"),
+        settledAt: new Date("2026-01-02T00:00:00Z"),
+        mpesaReceiptNumber: "RCP-PAID",
+      },
+    ],
+  );
+
+  assert.deepEqual(balance, {
+    dueMinor: 0n,
+    creditMinor: 0n,
+    paidMinor: 10000n,
+  });
+});
+
+test("part-paid invoices retain only their unpaid account balance", () => {
+  const balance = computeBalance(
+    [
+      {
+        id: "invoice-part",
+        number: "INV-PART",
+        status: "open",
+        issuedAt: new Date("2026-01-01T00:00:00Z"),
+        dueAt: new Date("2026-01-31T00:00:00Z"),
+        subtotalMinor: 10000n,
+        vatMinor: 0n,
+        totalMinor: 10000n,
+        amountPaidMinor: 4000n,
+        currency: "KES",
+      },
+    ],
+    [
+      {
+        id: "payment-part",
+        amountMinor: 4000n,
+        status: "success",
+        createdAt: new Date("2026-01-02T00:00:00Z"),
+        settledAt: new Date("2026-01-02T00:00:00Z"),
+        mpesaReceiptNumber: "RCP-PART",
+      },
+    ],
+  );
+
+  assert.deepEqual(balance, {
+    dueMinor: 6000n,
+    creditMinor: 0n,
+    paidMinor: 4000n,
+  });
+});
+
 test("portal balances and usage formatting use exact integer amounts", () => {
   const balance = computeBalance(
     [
