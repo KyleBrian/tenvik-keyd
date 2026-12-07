@@ -822,6 +822,24 @@ export function HotspotPortalPreview({
 
       <div className="site-grain overflow-hidden rounded-2xl border border-site-hair bg-site-ground text-site-ink">
         <PortalHeader branding={branding} accent={accent} />
+        <div
+          className="relative isolate overflow-hidden border-y border-white/10 px-5 py-5"
+          style={{ backgroundImage: `radial-gradient(circle at 82% 45%, ${accent}66 0, transparent 13rem), linear-gradient(115deg, #101b2b, #171329)` }}
+        >
+          <div className="relative flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.22em]" style={{ color: accent }}>WELCOME</p>
+              <p className="display mt-2 max-w-[16ch] text-[21px] leading-tight text-white">Your connection starts here.</p>
+              <p className="mt-2 text-[11px] text-white/60">{branding.tagline || "Simple, reliable Wi-Fi."}</p>
+            </div>
+            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/5">
+              <svg viewBox="0 0 100 100" className="h-16 w-16" fill="none" aria-hidden="true">
+                <circle cx="50" cy="54" r="4" fill="white" />
+                <path d="M29 43a30 30 0 0 1 42 0M20 33a43 43 0 0 1 60 0M36 65a20 20 0 0 0 28 0" stroke="white" strokeWidth="4" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
         <div className="mx-auto max-w-lg px-5 pb-7 pt-7">
           {view === "connect" ? (
             <div>
@@ -895,7 +913,7 @@ function PortalHeader({
 }) {
   return (
     <header className="border-b border-site-hair">
-      <div className="mx-auto flex max-w-lg items-center gap-3 px-gutter py-4">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-gutter py-4">
         {branding.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -945,24 +963,14 @@ function PortalPackageCardContent({
           {pack.description}
         </p>
       )}
-      <p className="mt-2 text-[12px]" style={{ color: detailColor }}>
-        {formatPortalRate(pack.downloadKbps)} down ·{" "}
-        {formatPortalRate(pack.uploadKbps)} up ·{" "}
-        {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
-        {Number(pack.dataCapBytes) > 0
-          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use`
-          : "no fair-use cap"} ·{" "}
-        {pack.sessionTimeoutSeconds > 0
-          ? `${Math.round(pack.sessionTimeoutSeconds / 60)}m session`
-          : "no session timeout"} ·{" "}
-        {pack.onlineTimeLimitSeconds > 0
-          ? `${(pack.onlineTimeLimitSeconds / 3600).toFixed(1)}h total online`
-          : "unlimited online time"} ·{" "}
-        {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
-        {Number(pack.hotspotDataLimitBytes) > 0
-          ? ` · ${(Number(pack.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB hard cap`
-          : ""}
-      </p>
+      <div className="mt-3 flex flex-wrap gap-2 text-[11px]" style={{ color: detailColor }}>
+        <span className="rounded-full border border-current/20 px-2.5 py-1">↓ {formatPortalRate(pack.downloadKbps)}</span>
+        <span className="rounded-full border border-current/20 px-2.5 py-1">↑ {formatPortalRate(pack.uploadKbps)}</span>
+        <span className="rounded-full border border-current/20 px-2.5 py-1">{pack.validityDays} {pack.validityDays === 1 ? "day" : "days"}</span>
+        {Number(pack.dataCapBytes) > 0 && (
+          <span className="rounded-full border border-current/20 px-2.5 py-1">{(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB</span>
+        )}
+      </div>
     </>
   );
 }
