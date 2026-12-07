@@ -227,6 +227,7 @@ internal sealed class SetupForm : Form
             string managementToken = storage.LoadProvisionerCloudConnectorSecret()
                 ?? throw new InvalidOperationException("The management connector identity is unavailable. Complete site enrollment first.");
             var cloudBinding = await VerifyCloudRouterBindingAsync(managementToken, routerId);
+            storage.VerifyRouterBindingScope(routerId, cloudBinding.SiteId);
             var approval = MessageBox.Show(this,
                 $"Read-only RouterOS authentication succeeded. Local identity: {identity}\n" +
                 $"Tenvik confirms router: {cloudBinding.RouterName}\n" +
@@ -236,6 +237,7 @@ internal sealed class SetupForm : Form
             if (approval != DialogResult.Yes) return;
 
             var finalBinding = await VerifyCloudRouterBindingAsync(managementToken, routerId);
+            storage.VerifyRouterBindingScope(routerId, finalBinding.SiteId);
             if (finalBinding.SiteId != cloudBinding.SiteId ||
                 !string.Equals(finalBinding.RouterName, cloudBinding.RouterName, StringComparison.Ordinal))
                 throw new InvalidOperationException("The cloud router binding changed during confirmation. No local credential was saved.");
