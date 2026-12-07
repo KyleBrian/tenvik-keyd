@@ -55,6 +55,7 @@ assert.ok(main.includes('ipcMain.handle("tenvik:site-runtime-status"'), "Desktop
 assert.ok(main.includes("isTrustedMainFrameSender(event)"), "Site-runtime IPC must reject untrusted frames.");
 assert.ok(main.includes('"tenvik-site-runtime-v1"') && main.includes("net.createConnection(pipePath)"), "Windows desktop must connect only to the versioned local service pipe.");
 assert.ok(preload.includes('getSiteRuntimeStatus: () => ipcRenderer.invoke("tenvik:site-runtime-status")'), "Preload must expose only the typed runtime-status request.");
+assert.ok(readFileSync(smokeTestPath, "utf8").includes('typeof window.tenvikDesktop.getSiteRuntimeStatus === "function"'), "Installed desktop smoke test must verify the site-runtime preload bridge.");
 
 assert.ok(existsSync(smokeTestPath), "Desktop install smoke test must be present.");
 assert.ok(desktopPackage.build.files.includes("offline.html"), "Desktop package must include its offline page.");
