@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Input } from "@/components/ui";
+import { LocalSiteRuntimeStatus } from "@/components/local-site-runtime-status";
 
 interface RouterOption {
   id: string;
@@ -139,6 +140,7 @@ export function NetworkConnectors({
       title="Site management connectors"
       description="A Windows service inside the ISP network keeps an outbound HTTPS connection to Tenvik. It lets the cloud dashboard manage bound routers without exposing RouterOS API ports to the public internet."
     >
+      <LocalSiteRuntimeStatus />
       {loading ? (
         <p className="text-xs text-zinc-500">Loading connectors…</p>
       ) : connectors.length === 0 ? (
