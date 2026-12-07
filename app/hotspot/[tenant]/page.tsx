@@ -103,6 +103,7 @@ export default async function HotspotPortalPage({
     readMpesaSettings(tenant.id),
   ]);
   const canBuyOnline = Boolean(
+    mpesa.environment === "production" &&
     mpesa.paybill.trim() && mpesa.consumerKey.trim() && mpesa.hasConsumerSecret && mpesa.hasPasskey,
   );
 
