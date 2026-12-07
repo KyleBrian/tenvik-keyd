@@ -107,6 +107,12 @@ export function LocalSiteRuntimeStatus() {
         </div>
       </div>
 
+      {brokerError ? (
+        <p role="status" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">
+          {brokerError}
+        </p>
+      ) : null}
+
       {status ? (
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
