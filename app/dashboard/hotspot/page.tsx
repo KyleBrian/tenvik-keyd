@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { listNasDevices, listPlans } from "@/lib/data";
 import { withTenant } from "@/lib/db";
 import { hotspotBranding, portalUrlOrNull } from "@/lib/hotspot/portal";
+import { readMpesaSettings } from "@/lib/mpesa-settings";
 import { Card, PageHeader } from "@/components/ui";
 import { HotspotSettings } from "@/components/hotspot-settings";
 
@@ -23,7 +24,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function HotspotPortalPage() {
   const session = await requireStaff("/dashboard/hotspot");
-  const [devices, plans, branding, tenant] = await Promise.all([
+  const [devices, plans, branding, tenant, mpesa] = await Promise.all([
     listNasDevices(session),
     listPlans(session),
     hotspotBranding(session.tenantId),
@@ -33,7 +34,11 @@ export default async function HotspotPortalPage() {
         select: { slug: true, name: true },
       }),
     ),
+    readMpesaSettings(session.tenantId),
   ]);
+  const canBuyOnline = Boolean(
+    mpesa.paybill.trim() && mpesa.consumerKey.trim() && mpesa.hasConsumerSecret && mpesa.hasPasskey,
+  );
 
   const portal = portalUrlOrNull(tenant?.slug ?? "");
 
@@ -102,10 +107,10 @@ export default async function HotspotPortalPage() {
               is ready to connect.
             </li>
             <li>
-              <span className="text-zinc-200">Buy a package.</span> The
-              customer selects an active hotspot package and approves the
-              M-Pesa prompt. Access is shown only after settlement and network
-              provisioning are confirmed.
+              <span className="text-zinc-200">{canBuyOnline ? "Buy a package." : "Choose a package."}</span>{" "}
+              {canBuyOnline
+                ? "Customers approve the M-Pesa prompt; access appears after settlement and router provisioning are confirmed."
+                : "Customers ask the provider for a voucher. Online payments can be enabled later."}
             </li>
           </ul>
           <p className="mt-3 text-xs text-zinc-500">
