@@ -358,7 +358,7 @@ function getSiteRuntimeStatus() {
     return Promise.reject(new Error("The local site runtime is available only on Windows."));
   }
 
-  const pipePath = "\\\\\\\\.\\\\pipe\\\\tenvik-site-runtime-v1";
+  const pipePath = "\\.\pipe\tenvik-site-runtime-v1";
   const requestId = randomUUID();
   const request = Buffer.from(JSON.stringify({
     protocolVersion: 1,
