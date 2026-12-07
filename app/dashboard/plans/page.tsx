@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { listPlans } from "@/lib/data";
 import { formatMoney } from "@/lib/analytics";
 import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
-import { Badge, PageHeader, EmptyState } from "@/components/ui";
+import { Badge, PageHeader } from "@/components/ui";
 import { PlanCreateForm, PlanRowActions } from "@/components/plan-forms";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +20,9 @@ export default async function PlansPage() {
         title="Service catalogue"
         description="Define the services you sell, the network profile behind each one, and where each package is available."
         action={
-          <a href="#create-package" className="inline-flex items-center gap-2 rounded-xl bg-[#b7f36b] px-4 py-2.5 text-[13px] font-semibold text-[#122018] transition hover:bg-[#c8fa88]">
+          <Link href="#create-package" className="inline-flex items-center gap-2 rounded-xl bg-[#b7f36b] px-4 py-2.5 text-[13px] font-semibold text-[#122018] transition hover:bg-[#c8fa88]">
             <span className="text-base leading-none">＋</span> Create package
-          </a>
+          </Link>
         }
       />
 
