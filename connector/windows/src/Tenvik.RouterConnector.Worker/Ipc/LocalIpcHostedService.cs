@@ -56,7 +56,6 @@ public sealed class LocalIpcHostedService(
     private static NamedPipeServerStream CreateServer()
     {
         var localServiceSid = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
-        var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var interactiveSid = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
 
         var security = new PipeSecurity();
@@ -64,8 +63,6 @@ public sealed class LocalIpcHostedService(
         security.SetOwner(localServiceSid);
         security.AddAccessRule(new PipeAccessRule(
             localServiceSid, PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(
-            systemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(
             interactiveSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
@@ -88,7 +85,11 @@ public sealed class LocalIpcHostedService(
     {
         try
         {
-            AuthorizeInteractiveClient(pipe);
+            // The pipe ACL is the authorization boundary: only the service
+            // identity and interactive users can connect. Do not impersonate
+            // the client here; clients such as Node's named-pipe transport may
+            // not request an impersonation-capable token, which would make the
+            // server close an otherwise authorized connection before replying.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(ConnectionTimeoutSeconds));
 
@@ -115,10 +116,6 @@ public sealed class LocalIpcHostedService(
             byte[] payload = LocalIpcProtocol.SerializeResponse(response);
             await LocalIpcProtocol.WriteFrameAsync(pipe, payload, timeout.Token);
         }
-        catch (UnauthorizedAccessException)
-        {
-            logger.LogWarning("Rejected a local IPC client that did not have an interactive Windows identity.");
-        }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
             logger.LogWarning("Local IPC request exceeded its time limit.");
@@ -127,25 +124,5 @@ public sealed class LocalIpcHostedService(
         {
             logger.LogWarning("Local IPC stream ended unexpectedly ({FailureType}).", error.GetType().Name);
         }
-    }
-
-    private static void AuthorizeInteractiveClient(NamedPipeServerStream pipe)
-    {
-        bool authorized = false;
-        pipe.RunAsClient(() =>
-        {
-            using WindowsIdentity? identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
-            if (identity?.User is null || !identity.IsAuthenticated || identity.IsSystem ||
-                identity.User.IsWellKnown(WellKnownSidType.AnonymousSid))
-                return;
-
-            var interactiveSid = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
-            authorized = identity.Groups?
-                .OfType<SecurityIdentifier>()
-                .Any(group => group.Equals(interactiveSid)) == true;
-        });
-
-        if (!authorized)
-            throw new UnauthorizedAccessException("Local IPC requires an authenticated interactive Windows user.");
     }
 }
