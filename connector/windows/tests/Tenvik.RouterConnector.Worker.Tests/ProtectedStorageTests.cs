@@ -142,6 +142,9 @@ public sealed class ProtectedStorageTests
                 AllowPlaintextApi = true
             };
             storage.ProvisionRouterCredential(allowedCredential);
+            storage.VerifyRouterBindingScope(approvedRouterId, siteId);
+            Assert.Throws<UnauthorizedAccessException>(() => storage.VerifyRouterBindingScope(approvedRouterId, Guid.NewGuid()));
+            Assert.Throws<UnauthorizedAccessException>(() => storage.VerifyRouterBindingScope(Guid.NewGuid(), siteId));
 
             var unapprovedCredential = allowedCredential with { RouterId = Guid.NewGuid() };
             Assert.Throws<InvalidOperationException>(() => storage.ProvisionRouterCredential(unapprovedCredential));
