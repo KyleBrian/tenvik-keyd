@@ -235,6 +235,11 @@ internal sealed class SetupForm : Form
                 "Confirm router binding", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (approval != DialogResult.Yes) return;
 
+            var finalBinding = await VerifyCloudRouterBindingAsync(managementToken, routerId);
+            if (finalBinding.SiteId != cloudBinding.SiteId ||
+                !string.Equals(finalBinding.RouterName, cloudBinding.RouterName, StringComparison.Ordinal))
+                throw new InvalidOperationException("The cloud router binding changed during confirmation. No local credential was saved.");
+
             storage.ProvisionRouterCredential(credential);
             _password.Clear();
             bool restarted = RestartService();
