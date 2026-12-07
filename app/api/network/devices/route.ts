@@ -92,6 +92,7 @@ export async function POST(req: Request) {
 
   const form = await req.formData();
   const name = form.get("name");
+  const siteId = form.get("siteId");
   const nasName = hostField(form.get("nasName"));
   const routerUsername = hostField(form.get("routerUsername"));
   const routerPassword = form.get("routerPassword");
@@ -102,6 +103,14 @@ export async function POST(req: Request) {
   if (typeof name !== "string" || name.trim().length === 0) {
     return json({ error: "the router needs a name" }, { status: 400 });
   }
+  if (typeof siteId !== "string" || !/^[0-9a-f-]{36}$/i.test(siteId)) {
+    return json({ error: "choose the site this router belongs to" }, { status: 400 });
+  }
+  const site = await withTenant(session.tenantId, (tx) =>
+    tx.site.findFirst({ where: { id: siteId, tenantId: session.tenantId, isActive: true }, select: { id: true } }),
+  );
+  if (!site) return json({ error: "that active site does not belong to this organisation" }, { status: 404 });
+
   if (!nasName) {
     return json(
       { error: "the router needs an address or a hostname" },
@@ -136,6 +145,7 @@ export async function POST(req: Request) {
       tx.nasDevice.create({
         data: {
           tenantId,
+          siteId,
           name: name.trim(),
           nasName,
           shortName: null,
