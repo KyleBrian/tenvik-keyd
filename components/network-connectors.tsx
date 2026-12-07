@@ -45,7 +45,7 @@ export function NetworkConnectors({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [deviceCode, setDeviceCode] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [deviceCode, setDeviceCode] = useState<{ code: string; expiresAt: string; siteName: string; routerIds: string[] } | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const siteRouters = routers.filter((router) => router.siteId === selectedSiteId);
@@ -96,14 +96,14 @@ export function NetworkConnectors({
       const payload = (await response.json().catch(() => ({}))) as {
         userCode?: string;
         expiresAt?: string;
+        site?: { id: string; name: string };
         error?: string;
         message?: string;
       };
       if (!response.ok || !payload.userCode || !payload.expiresAt) {
         throw new Error(payload.message ?? payload.error ?? "The Tenvik site runtime could not be enrolled.");
       }
-      setDeviceCode({ code: payload.userCode, expiresAt: payload.expiresAt });
-      setSelectedRouterIds([]);
+      setDeviceCode({ code: payload.userCode, expiresAt: payload.expiresAt, siteName: payload.site?.name ?? "Selected site", routerIds: [...selectedRouterIds] });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The connector could not be enrolled.");
@@ -249,7 +249,10 @@ export function NetworkConnectors({
         <div className="mt-4 rounded-panel border border-emerald-500/30 bg-emerald-500/5 p-4">
           <p className="text-xs font-semibold text-emerald-300">One-time Windows setup code</p>
           <p className="mt-1 text-[11px] leading-5 text-zinc-400">
-            This code is bound to the selected site and router allowlist. It expires at {new Date(deviceCode.expiresAt).toLocaleTimeString()} and can be exchanged once.
+            This code is bound to {deviceCode.siteName} and the router allowlist below. It expires at {new Date(deviceCode.expiresAt).toLocaleTimeString()} and can be exchanged once, with a short encrypted retry window if the response is interrupted.
+          </p>
+          <p className="mt-2 text-[11px] text-zinc-300">
+            Approved routers: {deviceCode.routerIds.map((id) => routers.find((router) => router.id === id)?.name ?? id).join(", ")}
           </p>
           <code className="mt-3 block rounded bg-zinc-950 p-3 text-center text-xl font-semibold tracking-[0.2em] text-zinc-100">{deviceCode.code.match(/.{1,4}/g)?.join("-")}</code>
           <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(deviceCode.code); setCodeCopied(true); }}>
