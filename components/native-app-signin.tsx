@@ -9,6 +9,14 @@ declare global {
     tenvikDesktop?: {
       startNativeLogin: (mode?: "login" | "signup", selectAccount?: boolean) => void;
       onNativeLoginError: (callback: (message: string) => void) => () => void;
+      getSiteRuntimeStatus: () => Promise<{
+        state: "running";
+        configured: boolean;
+        routerCount: number;
+        managementEnrolled: boolean;
+        cloudBaseUrl: string;
+        pollIntervalSeconds: number;
+      } | null>;
     };
   }
 }

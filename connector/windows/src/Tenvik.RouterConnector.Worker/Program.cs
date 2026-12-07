@@ -6,6 +6,7 @@ using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
 using Tenvik.RouterConnector.Worker.RouterOs;
+using Tenvik.RouterConnector.Worker.Ipc;
 
 if (args.Length == 1 && args[0] == "--provision-settings")
 {
@@ -132,6 +133,7 @@ builder.Services.AddSingleton<IConnectorCloudClient, ConnectorCloudClient>();
 builder.Services.AddSingleton<IRouterOsReadClient, RouterOsReadClient>();
 builder.Services.AddHostedService<ConnectorWorker>();
 builder.Services.AddHostedService<SiteDiscoveryWorker>();
+builder.Services.AddHostedService<LocalIpcHostedService>();
 await builder.Build().RunAsync();
 
 static void EnsureWindows()
