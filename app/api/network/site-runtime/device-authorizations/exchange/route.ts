@@ -15,7 +15,7 @@ function hash(value: string): string {
 }
 
 export async function POST(request: Request) {
-  const limited = await limit(request, BUDGETS.general, { tenantId: "device-authorization" });
+  const limited = await limit(request, BUDGETS.general);
   if (limited) return limited;
 
   const parsed = ExchangeRequest.safeParse(await request.json().catch(() => null));
