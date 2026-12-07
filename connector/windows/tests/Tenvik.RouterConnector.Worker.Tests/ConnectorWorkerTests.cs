@@ -211,7 +211,7 @@ public sealed class ConnectorWorkerTests
             .Build();
 
         await host.StartAsync();
-        await Task.Delay(100);
+        await client.HeartbeatCalled.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
         Assert.Equal(1, client.Calls);
     }
@@ -280,6 +280,8 @@ public sealed class ConnectorWorkerTests
     {
         private bool _operationReturned;
         public int Calls { get; private set; }
+        public TaskCompletionSource HeartbeatCalled { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Submitted { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? SubmittedOperation { get; private set; }
@@ -289,6 +291,7 @@ public sealed class ConnectorWorkerTests
             string cloudBaseUrl, string token, string version, CancellationToken cancellationToken)
         {
             Calls++;
+            HeartbeatCalled.TrySetResult();
             return Task.FromResult(result);
         }
 
