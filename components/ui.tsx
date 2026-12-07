@@ -788,7 +788,10 @@ export function PageHeader({
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1.5 text-[12px] text-zinc-500">{eyebrow}</div>}
-        <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50 sm:text-[24px] lg:text-[26px]">
+        {/* The page title is the one place the display face appears inside
+            the console. Everything below it is the interface sans, so the
+            title reads as the name of the page rather than another label. */}
+        <h1 className="font-display text-[23px] font-semibold leading-[1.15] tracking-[-0.02em] text-zinc-50 sm:text-[26px] lg:text-[29px]">
           {title}
         </h1>
         {description && <p className="mt-1.5 text-[13px] text-zinc-500">{description}</p>}

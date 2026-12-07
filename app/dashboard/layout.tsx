@@ -1,5 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
+import { SetupDock } from "@/components/console/setup-dock";
 
 /**
  * Every dashboard page renders inside this layout, so the auth check and the
@@ -21,6 +22,7 @@ export default async function DashboardLayout({
       fullName={session.fullName}
     >
       {children}
+      <SetupDock />
     </AppShell>
   );
 }

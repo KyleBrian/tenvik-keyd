@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Figtree, IBM_Plex_Mono, Outfit } from "next/font/google";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 import { NetworkStatus } from "@/components/network-status";
@@ -25,6 +26,40 @@ import { SessionContinuity } from "@/components/session-continuity";
  * use it, and the customer portal keeps its own SMS PIN because a
  * subscriber is not an operator.
  */
+
+/**
+ * THE THREE FACES, SELF-HOSTED.
+ *
+ * Outfit is the statement face, Figtree the interface sans and IBM Plex
+ * Mono the figures. They used to arrive through a Google Fonts <link> in
+ * the head: a render-blocking request to a third-party origin before the
+ * first paint, and one more host that has to answer before the console
+ * can show a page.
+ *
+ * `next/font` fetches them at build time, serves them from this origin,
+ * subsets them, and generates a fallback with matching metrics so the
+ * text does not jump when the real face arrives.
+ */
+const display = Outfit({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const sans = Figtree({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const mono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   viewportFit: "cover",
@@ -93,40 +128,24 @@ export default function RootLayout({
     // The attribute is deliberately limited to this one element: the rest of
     // the document is still checked, so a real mismatch anywhere else is
     // still reported.
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${display.variable} ${sans.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/*
-          The fonts are loaded here, in the layout's head, rather than in
-          a _document.js — because this is the App Router, where there is
-          no _document.js and the layout's head is the only place a
-          document-wide link belongs. The lint rule that complains about
-          this is about the Pages Router and does not apply, so it is
-          turned off for this line.
-
           THE THREE FACES.
 
-          Outfit is the statement face. It is a plain grotesk at its normal
-          width, which is the point: a headline set in a condensed face
-          reads as a display treatment, and a page of display treatments
-          reads as a template. Outfit at 600 is the ordinary weight of an
-          ordinary good headline, and it is what makes the rest of the
-          page look deliberate rather than dressed up.
+          Outfit is the statement face: page titles and the site's
+          headlines. Figtree is the interface sans — names, labels,
+          buttons, body copy. IBM Plex Mono is for the figures, because a
+          column of amounts has to be scanned, not read.
 
-          Figtree is the product's interface sans: names, labels, buttons,
-          body copy. It is quiet at 12px, which is the size the console
-          runs its labels at.
-
-          IBM Plex Mono is for the figures — account numbers, RADIUS
-          attributes, amounts, anything that has to be scanned down a
-          column.
+          They are declared at the top of this file with `next/font`, so
+          there is no font link here and no request to Google before the
+          first paint.
         */}
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
         {/*
           The theme is settled before the first paint.
 

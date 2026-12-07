@@ -349,7 +349,12 @@ const config: Config = {
         // choice available and that is why it is the right one: it reads
         // as a sentence, it sets a long line without turning ragged, and
         // it does not ask the reader to admire the typeface.
-        display: ["Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
+        //
+        // Self-hosted through next/font, so these read the CSS variables the
+        // layout sets. A Google Fonts <link> is a render-blocking request to
+        // another origin before the first paint; the variable is the same
+        // face, served from here, with a metric-matched fallback.
+        display: ["var(--font-display)", "Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
 
         // FIGTREE FOR THE WORDS, IBM PLEX MONO FOR THE FIGURES.
         //
@@ -361,8 +366,8 @@ const config: Config = {
         // the size this console runs its labels at. It replaced IBM Plex
         // Sans, which read as a document face rather than an interface
         // face. Outfit is the statement face on the marketing site.
-        sans: ['"Figtree"', "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ['"IBM Plex Mono"', "ui-monospace", "Menlo", "monospace"],
+        sans: ["var(--font-sans)", '"Figtree"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", '"IBM Plex Mono"', "ui-monospace", "Menlo", "monospace"],
       },
 
       boxShadow: {
