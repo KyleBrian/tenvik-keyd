@@ -45,3 +45,28 @@ CREATE POLICY site_runtime_device_authorizations_update
   );
 
 GRANT SELECT, INSERT, UPDATE ON public.site_runtime_device_authorizations TO app_user;
+
+-- Keep an encrypted, short-lived exchange receipt so the desktop can safely
+-- retry if the HTTP response is lost after the server commits enrollment.
+ALTER TABLE public.site_runtime_device_authorizations
+  ADD COLUMN IF NOT EXISTS management_token_ciphertext text,
+  ADD COLUMN IF NOT EXISTS discovery_token_ciphertext text,
+  ADD COLUMN IF NOT EXISTS recovery_expires_at timestamptz(6),
+  ADD COLUMN IF NOT EXISTS confirmed_at timestamptz(6);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'site_runtime_device_authorizations_credential_pair_check'
+      AND conrelid = 'public.site_runtime_device_authorizations'::regclass
+  ) THEN
+    ALTER TABLE public.site_runtime_device_authorizations
+      ADD CONSTRAINT site_runtime_device_authorizations_credential_pair_check
+      CHECK (
+        (management_token_ciphertext IS NULL AND discovery_token_ciphertext IS NULL)
+        OR
+        (management_token_ciphertext IS NOT NULL AND discovery_token_ciphertext IS NOT NULL)
+      );
+  END IF;
+END $$;
