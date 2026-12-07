@@ -145,7 +145,11 @@ public sealed class ConnectorStorage : IConnectorStorage
             string connectorSecretPath = Path.Combine(_rootPath, "secrets", "cloud-connector.dpapi.json");
             if (File.Exists(connectorSecretPath))
             {
-                string allowlistPath = Path.Combine(_rootPath, "secrets", "router-allowlist.json");
+                string secretDirectory = Path.Combine(_rootPath, "secrets");
+                string allowlistPath = Path.Combine(secretDirectory, "router-allowlist.json");
+                string scopeRequiredPath = Path.Combine(secretDirectory, "site-scope-required");
+                if (!File.Exists(allowlistPath) && File.Exists(scopeRequiredPath))
+                    throw new InvalidDataException("The enrolled site's router allowlist is missing. Restore the approved scope or complete explicit recovery.");
                 if (File.Exists(allowlistPath))
                 {
                     StoragePermissions.VerifyFile(allowlistPath, _serviceSid);
@@ -158,10 +162,10 @@ public sealed class ConnectorStorage : IConnectorStorage
                     if (routers.Any(router => !allowlist.RouterIds.Contains(router.RouterId)))
                         throw new UnauthorizedAccessException("Local router credentials contain a router outside the approved site scope.");
                 }
-                // Existing installations created before local scope files were
-                // introduced remain operational: cloud polling still joins
-                // every operation to router_connector_bindings. New local
-                // credential provisioning remains fail-closed without a scope file.
+                // Legacy installs without a scope-required marker retain their
+                // existing cloud-authorized operation path. New enrollments
+                // persist this marker so deleting the allowlist cannot downgrade
+                // them into legacy compatibility mode.
             }
 
             return routers;
@@ -344,6 +348,14 @@ public sealed class ConnectorStorage : IConnectorStorage
         WriteAtomic(discoveryPath, _protector.Protect(discoveryToken));
         StoragePermissions.SetProvisionedFileOwnerToAdministrators(discoveryPath);
         StoragePermissions.VerifyFile(discoveryPath, _serviceSid);
+
+        string scopeRequiredPath = Path.Combine(secretDirectory, "site-scope-required");
+        if (!File.Exists(scopeRequiredPath))
+        {
+            WriteAtomic(scopeRequiredPath, "1");
+            StoragePermissions.SetProvisionedFileOwnerToAdministrators(scopeRequiredPath);
+        }
+        StoragePermissions.VerifyFile(scopeRequiredPath, _serviceSid);
 
         string allowlistPath = Path.Combine(secretDirectory, "router-allowlist.json");
         WriteAtomic(allowlistPath, JsonSerializer.Serialize(
