@@ -74,7 +74,7 @@ public sealed class LocalIpcHostedService(
             PipeDirection.InOut,
             maxNumberOfServerInstances: 1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+            PipeOptions.Asynchronous | PipeOptions.WriteThrough | PipeOptions.FirstPipeInstance,
             inBufferSize: LocalIpcProtocol.MaximumRequestBytes,
             outBufferSize: LocalIpcProtocol.MaximumResponseBytes,
             security,
