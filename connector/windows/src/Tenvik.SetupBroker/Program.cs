@@ -1,6 +1,8 @@
 using System.ServiceProcess;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Tenvik.RouterConnector.Worker.Configuration;
 using Tenvik.RouterConnector.Worker.RouterOs;
 using Tenvik.RouterConnector.Worker.Security;
@@ -102,13 +104,9 @@ internal sealed class SetupForm : Form
         SetBusy(_enrollButton, true);
         string? management = null;
         string? discovery = null;
-        string managementPath = Path.Combine(GetSecretsDirectory(), "cloud-connector.dpapi.json");
-        string discoveryPath = Path.Combine(GetSecretsDirectory(), "cloud-collector.dpapi.json");
         try
         {
             var storage = CreateStorage();
-            if (File.Exists(managementPath) || File.Exists(discoveryPath))
-                throw new IOException("A site identity already exists. Use the documented credential recovery procedure instead of overwriting it.");
 
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             using var response = await client.PostAsJsonAsync(
@@ -134,21 +132,9 @@ internal sealed class SetupForm : Form
                 throw new InvalidDataException("Tenvik returned an invalid enrollment response. No credentials were stored.");
             }
 
-            bool managementCreated = false;
-            bool discoveryCreated = false;
-            try
-            {
-                storage.ProvisionCloudConnectorSecret(management);
-                managementCreated = true;
-                storage.ProvisionCloudCollectorSecret(discovery);
-                discoveryCreated = true;
-            }
-            catch
-            {
-                if (managementCreated) { try { File.Delete(managementPath); } catch { } }
-                if (discoveryCreated) { try { File.Delete(discoveryPath); } catch { } }
-                throw;
-            }
+            string authorizationCodeHash = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(userCode))).ToLowerInvariant();
+            storage.ProvisionSiteCredentials(management, discovery, authorizationCodeHash);
 
             bool cloudConfirmed = false;
             try
