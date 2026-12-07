@@ -46,6 +46,7 @@ import { redirect } from "next/navigation";
 import { getPrisma } from "./db";
 import type { StaffRole } from "./routes";
 import { renewSessionRecord, sessionExpiryFrom } from "./session-policy";
+import { isPlatformPermissionAllowed } from "./platform/permissions";
 
 const SESSION_COOKIE = "isp_session";
 
@@ -510,7 +511,7 @@ export async function apiPermission(
   }
 
   const { can } = await import("./routes");
-  if (session.platform === "android" && permission === "manageNetwork") {
+  if (!isPlatformPermissionAllowed(session.platform, permission)) {
     return { ok: false, status: 403, error: "platform_restricted" };
   }
 
