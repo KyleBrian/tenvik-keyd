@@ -433,7 +433,8 @@ jobs:
           $appExe = Join-Path $installDir "Tenvik.exe"
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer exited successfully but did not install Tenvik.exe." }
 
-          $siteRuntimeRoot = Join-Path $env:ProgramFiles "Tenvik\RouterConnector"
+          $nativeProgramFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+          $siteRuntimeRoot = Join-Path $nativeProgramFiles "Tenvik\RouterConnector"
           foreach ($required in @("Tenvik.RouterConnector.Worker.exe", "node.exe", "collector-agent.mjs", "enroll-site.ps1", "provision-router.ps1")) {
             if (-not (Test-Path (Join-Path $siteRuntimeRoot $required))) { throw "The Tenvik installer omitted site runtime file: $required" }
           }
