@@ -1,26 +1,13 @@
 import Link from "next/link";
 import { getPortalSession } from "@/lib/portal/session";
 
-/**
- * The customer portal shell.
- *
- * A different shell from the staff console on purpose. The staff layout
- * shows operator-wide navigation and every operator's numbers; the portal
- * shows one customer's own data and nothing else. Sharing the shell would
- * be sharing the mental model, and the portal's is a bill, not an
- * operator.
- *
- * The sign-out link is a form, not a link, so it cannot be triggered by a
- * prefetch or a crawler following an href.
- */
-
 const NAV = [
   { href: "/portal", label: "Overview" },
   { href: "/portal/invoices", label: "Invoices" },
   { href: "/portal/usage", label: "Usage" },
   { href: "/portal/vouchers", label: "Vouchers" },
-  { href: "/portal/plan", label: "Plan" },
-  { href: "/portal/pay", label: "Pay" },
+  { href: "/portal/plan", label: "My plan" },
+  { href: "/portal/pay", label: "Payments" },
   { href: "/portal/topup", label: "Top up" },
   { href: "/portal/tickets", label: "Support" },
 ];
@@ -34,54 +21,55 @@ export default async function PortalLayout({
 
   return (
     <div className="min-h-screen bg-bone text-ink">
-      <header className="border-b border-hair bg-paper">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/portal"
-              className="text-sm font-semibold tracking-tight"
-            >
-              Customer portal
-            </Link>
+      <header className="sticky top-0 z-30 border-b border-hair bg-paper/95 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Link href="/portal" className="group flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-viridian text-white shadow-sm">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="none" aria-hidden>
+                <path d="M4 21V7h4.3l5.7 8 5.7-8H24v14h-4v-8l-6 8-6-8v8H4Z" fill="currentColor" />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">My connection</span>
+              <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[.16em] text-ink-faint">Customer account</span>
+            </span>
+          </Link>
 
-            {/* The way back out.
-                A customer who has come to pay a bill is in the middle of
-                something, and a portal with no exit is a trap. The link
-                goes to the public site, not to the operator console —
-                this is a customer, and the console is not theirs. */}
-            <Link
-              href="/"
-              className="text-[13px] text-ink-muted transition-colors duration-150 hover:text-ink"
-            >
-              Back to the site
-            </Link>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+            {session ? (
+              <>
+                <div className="hidden text-right sm:block">
+                  <div className="max-w-[190px] truncate text-xs font-semibold text-ink">{session.fullName}</div>
+                  <div className="mt-0.5 font-mono text-[10px] text-ink-faint">{session.accountNumber}</div>
+                </div>
+                <span className="grid h-9 w-9 place-items-center rounded-full border border-viridian/20 bg-viridian/10 text-xs font-semibold text-viridian">
+                  {session.fullName.trim().charAt(0).toUpperCase() || "C"}
+                </span>
+                <form action="/api/portal/logout" method="post">
+                  <button
+                    type="submit"
+                    className="rounded-lg border border-hair px-3 py-2 text-xs font-medium text-ink-muted transition hover:border-ink/20 hover:text-ink"
+                  >
+                    Sign out
+                  </button>
+                </form>
+              </>
+            ) : (
+              <Link href="/" className="text-xs font-medium text-ink-muted transition hover:text-ink">
+                Back to site
+              </Link>
+            )}
           </div>
-
-          {session ? (
-            <div className="flex items-center gap-4">
-              <span className="text-xs text-ink0">
-                {session.fullName} &middot; {session.accountNumber}
-              </span>
-              <form action="/api/portal/logout" method="post">
-                <button
-                  type="submit"
-                  className="rounded-panel border border-hair px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-hair hover:text-ink"
-                >
-                  Sign out
-                </button>
-              </form>
-            </div>
-          ) : null}
         </div>
 
         {session ? (
-          <nav className="mx-auto max-w-5xl px-4">
-            <ul className="flex gap-1 overflow-x-auto pb-2">
+          <nav aria-label="Customer account" className="border-t border-hair/70">
+            <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 py-2 sm:px-5">
               {NAV.map((item) => (
-                <li key={item.href}>
+                <li key={item.href} className="shrink-0">
                   <Link
                     href={item.href}
-                    className="inline-block rounded-panel px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-bone hover:text-ink"
+                    className="inline-flex min-h-9 items-center rounded-lg px-3 text-[12px] font-medium text-ink-muted transition hover:bg-bone hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-viridian"
                   >
                     {item.label}
                   </Link>
@@ -92,13 +80,19 @@ export default async function PortalLayout({
         ) : null}
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <main className="mx-auto min-h-[calc(100vh-150px)] max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+        {children}
+      </main>
 
-      <footer className="mx-auto max-w-5xl px-4 pb-10 pt-4">
-        <p className="text-[11px] text-ink-faint">
-          This portal shows your own account only. Need help? Contact your
-          provider.
-        </p>
+      <footer className="border-t border-hair/70 bg-paper/70">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 sm:px-6">
+          <p className="text-[11px] text-ink-faint">
+            Your account is private to you. Your provider can help if anything looks wrong.
+          </p>
+          <Link href="/" className="text-[11px] font-medium text-ink-muted transition hover:text-ink">
+            Provider website
+          </Link>
+        </div>
       </footer>
     </div>
   );
