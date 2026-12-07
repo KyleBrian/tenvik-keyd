@@ -74,6 +74,8 @@ export async function POST(request: Request) {
         return null;
       }
       return {
+        siteId: grant.site_id,
+        routerIds: Array.isArray(grant.router_ids) ? grant.router_ids : [],
         managementToken: decryptSecret(grant.management_token_ciphertext, {
           context: credentialContext(grant.id, "management"),
         }),
@@ -155,13 +157,15 @@ export async function POST(request: Request) {
       },
     });
 
-    return { managementToken, discoveryToken, site, connector, collector };
+    return { siteId: grant.site_id, routerIds, managementToken, discoveryToken, site, connector, collector };
   });
 
   if (!result) return json({ error: "this code is invalid, expired, already confirmed, or outside its recovery window; create a new code in Tenvik" }, { status: 410 });
 
   return json({
     ...( "site" in result ? { site: result.site, connector: result.connector, collector: result.collector } : {} ),
+    siteId: result.siteId,
+    routerIds: result.routerIds,
     managementToken: result.managementToken,
     discoveryToken: result.discoveryToken,
   }, { status: 201 });
