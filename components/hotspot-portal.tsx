@@ -78,6 +78,7 @@ export function HotspotPortal({
   destination,
   chapId,
   chapChallenge,
+  canBuyOnline,
 }: {
   tenant: string;
   branding: PortalBranding;
@@ -88,6 +89,7 @@ export function HotspotPortal({
   destination: string | null;
   chapId: string | null;
   chapChallenge: string | null;
+  canBuyOnline: boolean;
 }) {
   const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
   const [input, setInput] = useState("");
@@ -232,7 +234,7 @@ export function HotspotPortal({
   }
 
   async function buy() {
-    if (!chosen) return;
+    if (!canBuyOnline || !chosen) return;
     setBusy(true);
     setError(null);
     setStep("paying");
@@ -558,7 +560,7 @@ export function HotspotPortal({
                   className="underline underline-offset-4"
                   style={{ color: accent }}
                 >
-                  Buy a package
+                  {canBuyOnline ? "Buy a package" : "View packages"}
                 </button>
               </p>
             )}
@@ -575,8 +577,9 @@ export function HotspotPortal({
               Pick one.
             </h1>
             <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-site-muted">
-              Pay with M-Pesa. You will get a prompt on your phone, and you
-              are online the moment it lands.
+              {canBuyOnline
+                ? "Choose a package and approve the payment prompt on your phone."
+                : "Choose a package, then ask your provider for a voucher to activate it."}
             </p>
 
             {shelf.length === 0 ? (
@@ -612,7 +615,7 @@ export function HotspotPortal({
               </ul>
             )}
 
-            {chosen && (
+            {chosen && canBuyOnline && (
               <div className="mt-6 space-y-3">
                 <label className="block">
                   <span className="mb-2 block text-[13px] text-site-faint">
@@ -637,6 +640,11 @@ export function HotspotPortal({
                   {busy ? "Working…" : `Pay ${formatPortalMoney(chosen.priceMinor)} with M-Pesa`}
                 </button>
               </div>
+            )}
+            {chosen && !canBuyOnline && (
+              <p className="mt-6 rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[13px] leading-relaxed text-site-muted">
+                Online payments are not enabled yet. Ask your provider for a voucher for this package.
+              </p>
             )}
 
             <button
@@ -785,9 +793,11 @@ export function HotspotPortal({
 export function HotspotPortalPreview({
   branding,
   packages,
+  canBuyOnline,
 }: {
   branding: PortalBranding;
   packages: PortalPackage[];
+  canBuyOnline: boolean;
 }) {
   const [view, setView] = useState<"connect" | "packages">("connect");
   const accent = branding.accent || "#2E9E82";
@@ -868,7 +878,7 @@ export function HotspotPortalPreview({
               <p className="site-label" style={{ color: accent }}>Packages</p>
               <h3 className="display mt-2 text-[26px] leading-tight">Pick one.</h3>
               <p className="mt-3 text-[13px] leading-relaxed text-site-muted">
-                Pay with M-Pesa. Access is shown after payment and network provisioning are confirmed.
+                {canBuyOnline ? "Choose a package and pay securely to get online." : "Choose a package and ask your provider for a voucher."}
               </p>
               {shelf.length === 0 ? (
                 <p className="mt-5 rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[13px] text-site-muted">
@@ -890,6 +900,11 @@ export function HotspotPortalPreview({
                     </li>
                   ))}
                 </ul>
+              )}
+              {!canBuyOnline && shelf.length > 0 && (
+                <p className="mt-3 rounded-xl border border-site-rule bg-site-panel px-3 py-3 text-[11px] text-site-muted">
+                  Online payments are not enabled. Customers use vouchers from the provider.
+                </p>
               )}
             </div>
           )}
