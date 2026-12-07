@@ -109,7 +109,6 @@ export default async function SetupPage() {
   );
   const readyForAcceptance =
     organisationSaved &&
-    radiusConfigured &&
     networkVerified &&
     plansSaved &&
     subscribersSaved;
@@ -117,23 +116,18 @@ export default async function SetupPage() {
   const steps = [
     {
       number: "01",
-      title: "Organisation and platform settings",
-      description:
-        "Confirm the ISP name and the FreeRADIUS server address. These settings identify your business and where subscriber authentication is handled.",
-      detail: [
-        `Organisation: ${organisationSaved ? tenant?.name : "Not configured"}`,
-        `RADIUS server: ${radiusConfigured ? tenant?.radiusServerIp : "Not configured"}`,
-      ],
-      state: organisationSaved && radiusConfigured ? "saved" as const : "needed" as const,
+      title: "Your ISP",
+      description: "Confirm your business name. You can finish the advanced settings later.",
+      detail: [`Organisation: ${organisationSaved ? tenant?.name : "Not configured"}`],
+      state: organisationSaved ? "saved" as const : "needed" as const,
       href: "/dashboard/settings",
       label: "Configure settings",
       action: "manageSettings" as const,
     },
     {
       number: "02",
-      title: "Sites, routers and remote connection",
-      description:
-        "Register your service locations and MikroTik routers. For remote management, enrol a site connector and confirm that it is checking in from the ISP network.",
+      title: "Connect your MikroTik",
+      description: "Create a site, connect your router and link the Tenvik Windows client. We will check that the router is reachable.",
       detail: [
         `${counts.sites} active site(s)`,
         `${counts.activeRouters} active router(s); ${counts.healthyRouters} recent healthy check(s)`,
@@ -147,9 +141,8 @@ export default async function SetupPage() {
     },
     {
       number: "03",
-      title: "Internet packages",
-      description:
-        "Create the packages you actually sell: access type, download and upload speeds, price, billing period and fair-use policy.",
+      title: "Create your first package",
+      description: "Set the name, speed and price of an internet package.",
       detail: [`${counts.activePlans} active package(s)`],
       state: plansSaved ? "saved" as const : "needed" as const,
       href: "/dashboard/plans",
@@ -158,9 +151,8 @@ export default async function SetupPage() {
     },
     {
       number: "04",
-      title: "Customers and subscriptions",
-      description:
-        "Add a real customer, assign a package and confirm that the subscription is provisioned through the selected access method.",
+      title: "Add your first subscriber",
+      description: "Create a real customer, choose the package and provision their access on the router.",
       detail: [
         `${counts.customers} customer(s)`,
         `${counts.activeSubscriptions} active subscription(s)`,
@@ -172,9 +164,18 @@ export default async function SetupPage() {
     },
     {
       number: "05",
+      title: "Advanced authentication",
+      description: "Optional. Configure FreeRADIUS if your network uses central subscriber authentication. Local MikroTik users do not need this step to get started.",
+      detail: [radiusConfigured ? `RADIUS server: ${tenant?.radiusServerIp}` : "FreeRADIUS is not configured"],
+      state: radiusConfigured ? "saved" as const : "optional" as const,
+      href: "/dashboard/settings",
+      label: "Review authentication",
+      action: "manageSettings" as const,
+    },
+    {
+      number: "06",
       title: "Payment collection",
-      description:
-        "M-Pesa is optional during initial setup if you will record payments manually. Configure Daraja when you are ready to accept and reconcile automated payments.",
+      description: "Optional. Add M-Pesa when you are ready to automate collections. You can record payments manually first.",
       detail: [
         mpesaConfigured
           ? "M-Pesa account and required STK Push credentials are saved"
@@ -194,7 +195,7 @@ export default async function SetupPage() {
     <>
       <PageHeader
         title="Setup guide"
-        description="A practical path from a new ISP account to a verified, remotely manageable network."
+        description="Connect your router, create a package and get your first subscriber online."
       />
 
       <div className="mb-6 rounded-panel border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
@@ -204,20 +205,16 @@ export default async function SetupPage() {
               Setup readiness
             </p>
             <h2 className="mt-2 text-xl font-semibold text-zinc-100">
-              {readyForAcceptance ? "Ready for controlled acceptance testing" : "Complete the required steps"}
+              {readyForAcceptance ? "Core setup ready for testing" : "Let’s get your first connection working"}
             </h2>
           </div>
           <StateLabel state={readyForAcceptance ? "verified" : "needed"} />
         </div>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">
-          Progress is calculated from your saved organisation settings and live platform records.
-          Opening a page does not mark a step complete, and a queued router command is not treated
-          as a successful verification.
+          Tenvik checks saved details and real router responses. Opening a page does not count as a completed step.
         </p>
         <p className="mt-3 text-xs leading-5 text-zinc-500">
-          Network verification requires an active router with a recent healthy check and an online,
-          unexpired site management connector. The connector must remain inside your ISP network;
-          the dashboard itself remains available from anywhere with internet access.
+          Keep the Windows client running on your ISP network so Tenvik can reach the router securely.
         </p>
       </div>
 
@@ -256,30 +253,17 @@ export default async function SetupPage() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Card title="What still needs a real-world test">
-          <ul className="space-y-2 text-sm leading-6 text-zinc-400">
-            <li>Authenticate a test subscriber through the configured RADIUS path.</li>
-            <li>Verify live usage counters against the router and subscriber session.</li>
-            <li>Confirm a fair-use change is read back from the router before it is reported as applied.</li>
-            <li>Leave the ISP LAN and verify monitoring and management from another internet connection.</li>
-          </ul>
-          <p className="mt-3 text-xs leading-5 text-zinc-500">
-            These checks cannot be marked complete from database records alone. Run them against your lab router before going live.
-          </p>
-        </Card>
-        <Card title="Need help with the next step?">
-          <p className="text-sm leading-6 text-zinc-400">
-            Work through the guide in order. Keep router credentials and shared secrets inside Tenvik&apos;s
-            configuration screens; do not paste them into chat or support messages.
-          </p>
-          <Link
-            href="/dashboard/network"
-            className="mt-4 inline-flex text-sm text-emerald-400 hover:text-emerald-300"
-          >
-            Open network setup →
-          </Link>
-        </Card>
+      <details className="mt-6 rounded-panel border border-zinc-800 bg-zinc-900/60 p-4">
+        <summary className="cursor-pointer text-sm font-medium text-zinc-200">
+          Final checks before going live
+        </summary>
+        <ul className="mt-3 space-y-2 text-sm text-zinc-400">
+          <li>Test a real subscriber login through the selected authentication method.</li>
+          <li>Compare live usage with the router's counters.</li>
+          <li>Verify fair-use changes on the router before reporting them as applied.</li>
+          <li>Test remote management from another internet connection.</li>
+        </ul>
+      </details>
       </div>
     </>
   );
