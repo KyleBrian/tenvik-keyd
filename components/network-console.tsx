@@ -7,31 +7,12 @@ import { useRouter } from "next/navigation";
 import { Button, Input } from "@/components/ui";
 
 /**
- * The router console.
+ * Router inventory and advanced checks.
  *
- * The API for registering a router, wiring it to RADIUS and verifying that
- * wiring existed and worked. Nothing in the browser called it, so a
- * customer's MikroTik still had to be written into the database by hand
- * before the platform could do anything with it.
- *
- * Everything here is an operation on a physical machine: push four settings
- * into a router, read them back, and say plainly which of the four are
- * wrong. The report is line by line rather than a single verdict, because
- * "the router is not wired" is not something an operator can act on, and
- * "the hotspot profile is not wired" is.
- *
- * Secrets are write-only. The form sends them once; the server stores them
- * encrypted and never returns them, so there is nothing here that could
- * read one back.
- *
- * The order of the steps on this screen is the order of the published
- * integration procedure, and the website says the same thing:
- *
- *   scan  ->  register  ->  apply  ->  verify  ->  test
- *
- * Scanning comes first because it is free and it changes nothing. An
- * operator who has typed the wrong address finds out before the router is
- * saved, not after.
+ * First-run registration records only the router's site, name and LAN
+ * address. The Windows Setup Assistant validates RouterOS and keeps its
+ * credentials in protected local storage. Remote router writes and RADIUS
+ * checks remain explicit advanced actions.
  */
 
 export interface NetworkDevice {
