@@ -250,6 +250,24 @@ export default async function SetupPage() {
 
       <details className="mt-6 rounded-panel border border-zinc-800 bg-zinc-900/60 p-4">
         <summary className="cursor-pointer text-sm font-medium text-zinc-200">
+          Fast MikroTik setup
+        </summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-zinc-400">
+          <li>Create a site, then add the router name and its actual LAN address on the Network page.</li>
+          <li>Generate the one-time setup code and copy the router ID shown beside it.</li>
+          <li>Open the Tenvik Windows Setup Assistant and enter the code, then the router ID.</li>
+          <li>Enter the router LAN address, RouterOS API port (usually 8728), username and password in the assistant. Credentials stay on this computer.</li>
+        </ol>
+        <Link
+          href="/dashboard/network"
+          className="mt-4 inline-flex text-sm font-medium text-emerald-400 hover:text-emerald-300"
+        >
+          Open router setup →
+        </Link>
+      </details>
+
+      <details className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900/60 p-4">
+        <summary className="cursor-pointer text-sm font-medium text-zinc-200">
           Final checks before going live
         </summary>
         <ul className="mt-3 space-y-2 text-sm text-zinc-400">
