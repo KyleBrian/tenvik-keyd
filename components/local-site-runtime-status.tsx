@@ -24,16 +24,17 @@ export function LocalSiteRuntimeStatus() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openingBroker, setOpeningBroker] = useState(false);
+  const [brokerError, setBrokerError] = useState<string | null>(null);
 
   const openSetupAssistant = useCallback(async () => {
     const bridge = (window as DesktopWindow).tenvikDesktop;
     if (!bridge?.openSetupBroker) return;
     setOpeningBroker(true);
-    setError(null);
+    setBrokerError(null);
     try {
       await bridge.openSetupBroker();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The Tenvik setup assistant could not be opened.");
+      setBrokerError(failure instanceof Error ? failure.message : "The Tenvik setup assistant could not be opened.");
     } finally {
       setOpeningBroker(false);
     }
