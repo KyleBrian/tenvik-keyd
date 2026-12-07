@@ -2333,6 +2333,7 @@ model Site {
   discoveredDevices DiscoveredDevice[]
   discoveryJobs     DiscoveryJob[]
   collectors        SiteCollector[]
+  runtimeDeviceAuthorizations SiteRuntimeDeviceAuthorization[]
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
@@ -2651,8 +2652,9 @@ model SiteRuntimeDeviceAuthorization {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
-  @@index([tenantId, expiresAt])
+  @@index([tenantId, expiresAt], map: "site_runtime_device_authorizations_tenant_expiry_idx")
   @@map("site_runtime_device_authorizations")
 }
 
