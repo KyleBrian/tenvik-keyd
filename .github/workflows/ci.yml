@@ -399,7 +399,28 @@ jobs:
           # real elevated installation path without an interactive prompt.
           $taskName = "TenvikDesktopSmoke-$PID"
           $taskStartedAt = Get-Date
-          $action = New-ScheduledTaskAction -Execute $installer.FullName -Argument "/S /LOG=$installerLog /D=$installDir"
+          $wrapperPath = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke-launch.ps1"
+          $wrapperLog = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke-launch.log"
+          $wrapperContent = @'
+          param(
+            [Parameter(Mandatory = $true)][string]$InstallerPath,
+            [Parameter(Mandatory = $true)][string]$InstallerLog,
+            [Parameter(Mandatory = $true)][string]$InstallDirectory,
+            [Parameter(Mandatory = $true)][string]$WrapperLog
+          )
+          $ErrorActionPreference = "Stop"
+          "wrapper-start=$([DateTimeOffset]::UtcNow.ToString('O'))" | Set-Content -LiteralPath $WrapperLog
+          "installer=$InstallerPath" | Add-Content -LiteralPath $WrapperLog
+          $process = Start-Process -FilePath $InstallerPath -ArgumentList @("/S", "/LOG=$InstallerLog", "/D=$InstallDirectory") -Wait -PassThru -WindowStyle Hidden
+          "installer-exit=$($process.ExitCode)" | Add-Content -LiteralPath $WrapperLog
+          "wrapper-end=$([DateTimeOffset]::UtcNow.ToString('O'))" | Add-Content -LiteralPath $WrapperLog
+          exit $process.ExitCode
+          '@
+          Set-Content -LiteralPath $wrapperPath -Value $wrapperContent -Encoding utf8
+          if (Test-Path $wrapperLog) { Remove-Item -LiteralPath $wrapperLog -Force }
+          $pwshPath = (Get-Command pwsh.exe -ErrorAction Stop).Source
+          $wrapperArguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$wrapperPath`" -InstallerPath `"$($installer.FullName)`" -InstallerLog `"$installerLog`" -InstallDirectory `"$installDir`" -WrapperLog `"$wrapperLog`""
+          $action = New-ScheduledTaskAction -Execute $pwshPath -Argument $wrapperArguments
           $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
           $taskRegistered = $false
           try {
@@ -445,7 +466,7 @@ jobs:
               } catch {
                 Write-Host "Could not read Task Scheduler operational events: $($_.Exception.Message)"
               }
-              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
+              if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 100 }\n              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
               Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
               throw "The elevated Windows installer task never recorded a completed launch. State: $($task.State); LastRunTime: $($taskInfo.LastRunTime); LastTaskResult: $($taskInfo.LastTaskResult); Installer log: $installerLog"
             }
@@ -461,7 +482,7 @@ jobs:
           } finally {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
           }
-          if (Test-Path $installerLog) { Get-Content $installerLog -Tail 60 }
+          if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 60 }\n          if (Test-Path $installerLog) { Get-Content $installerLog -Tail 60 }
 
           $appExe = Join-Path $installDir "Tenvik.exe"
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer exited successfully but did not install Tenvik.exe." }
