@@ -450,7 +450,7 @@ export function HotspotPortal({
               {branding.tagline || "Simple, reliable Wi-Fi. Get online in a few moments."}
             </p>
           </div>
-          <div className="relative hidden h-36 w-36 shrink-0 items-center justify-center sm:flex md:h-48 md:w-48" aria-hidden="true">
+          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center sm:h-36 sm:w-36 md:h-48 md:w-48" aria-hidden="true">
             <div className="absolute inset-0 rounded-full blur-2xl" style={{ background: `${accent}55` }} />
             <div className="absolute inset-2 rounded-full border border-white/15" />
             <div className="absolute inset-7 rounded-full border border-white/20" />
