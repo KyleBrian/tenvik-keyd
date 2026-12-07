@@ -203,7 +203,7 @@ export function NetworkConnectors({
           {sites.length === 0 ? (
             <p className="mt-3 text-xs text-amber-400">Create an active site before setting up its Tenvik runtime.</p>
           ) : siteRouters.length === 0 ? (
-            <p className="mt-3 text-xs text-amber-400">Assign at least one active router to the selected site before setting up its runtime.</p>
+            <p className="mt-3 text-xs text-amber-400">Add a router to this site above. The setup code is generated for that router.</p>
           ) : (
             <>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -262,8 +262,9 @@ export function NetworkConnectors({
           </Button>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
             <p>1. Open the Tenvik Windows desktop application on the computer connected to this site&apos;s LAN.</p>
-            <p>2. Open the elevated setup assistant and enter this code. The assistant exchanges it directly with Tenvik and stores the two service identities in protected Windows storage.</p>
-            <p>3. Continue with guided router validation and discovery. Do not share this code; anyone holding it can complete this one-time enrollment during its validity window.</p>
+            <p>2. Open the elevated setup assistant and enter this code. It stores the separate service identities in protected Windows storage.</p>
+            <p>3. When asked for a router, paste the router ID shown above, then enter its LAN address and RouterOS credentials directly in the assistant. Those credentials stay on this computer.</p>
+            <p>4. Continue with router validation and discovery. Do not share this code; anyone holding it can complete this one-time enrollment during its validity window.</p>
           </div>
           <p className="mt-4 text-xs">
             <Link href="/dashboard/network" className="font-medium text-emerald-400 underline underline-offset-2">
