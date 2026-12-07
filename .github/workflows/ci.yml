@@ -515,8 +515,28 @@ jobs:
             if ($taskInfo.LastTaskResult -ne 0) {
               Write-Host "Scheduled task completed with a non-zero result:"
               $taskInfo | Format-List * | Out-String | Write-Host
-              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
-              throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Installer log: $installerLog"
+              foreach ($diagnosticPath in @(
+                $wrapperLog,
+                $installerLog,
+                (Join-Path $installDir "site-runtime-install.log"),
+                (Join-Path $installDir "site-runtime-install-details.log"),
+                (Join-Path $env:ProgramW6432 "Tenvik\site-runtime-install.log"),
+                (Join-Path $env:ProgramW6432 "Tenvik\site-runtime-install-details.log")
+              )) {
+                if (Test-Path -LiteralPath $diagnosticPath -PathType Leaf) {
+                  Write-Host "----- Diagnostic file: $diagnosticPath -----"
+                  Get-Content -LiteralPath $diagnosticPath -Tail 200
+                } else {
+                  Write-Host "Diagnostic file not created: $diagnosticPath"
+                }
+              }
+              foreach ($candidate in @($installDir, (Join-Path $env:ProgramW6432 "Tenvik"))) {
+                if (Test-Path -LiteralPath $candidate -PathType Container) {
+                  Write-Host "----- Installation directory listing: $candidate -----"
+                  Get-ChildItem -LiteralPath $candidate -Force | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
+                }
+              }
+              throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Review the diagnostic files listed above."
             }
             if (-not (Test-Path $installerLog)) {
               throw "Task Scheduler reported success but the NSIS installer log was not created: $installerLog"
