@@ -74,7 +74,9 @@ public sealed class ConnectorStorage : IConnectorStorage
     {
         StoragePermissions.VerifyCurrentProcessIsProvisioner();
         StoragePermissions.VerifyDirectory(_rootPath, _serviceSid);
-        string path = Path.Combine(_rootPath, "secrets", "cloud-connector.dpapi.json");
+        string secretDirectory = Path.Combine(_rootPath, "secrets");
+        StoragePermissions.VerifyDirectory(secretDirectory, _serviceSid);
+        string path = Path.Combine(secretDirectory, "cloud-connector.dpapi.json");
         if (!File.Exists(path)) return null;
         StoragePermissions.VerifyFile(path, _serviceSid);
         string token = _protector.Unprotect(File.ReadAllText(path, Encoding.UTF8));
