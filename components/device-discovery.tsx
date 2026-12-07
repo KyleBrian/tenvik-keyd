@@ -424,6 +424,15 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
                     {sites.find((site) => site.id === collector.siteId)?.name ?? "Unknown site"} · {collector.tokenPrefix}
                     {collector.lastSeenAt ? ` · Last check-in ${new Date(collector.lastSeenAt).toLocaleString()}` : " · Never checked in"}
                   </p>
+                  <p className={`mt-1 text-[11px] ${collector.status === "online" ? "text-emerald-400" : "text-amber-400"}`}>
+                    {collector.status === "revoked"
+                      ? "This discovery identity was revoked. Create a new site setup code."
+                      : collector.status === "online"
+                        ? "Connected. This computer can run private subnet scans for this site."
+                        : collector.lastSeenAt
+                          ? "The collector is not checking in recently. Check that the Windows service is running and can reach Tenvik over outbound HTTPS."
+                          : "Waiting for the Windows service to start and check in. Keep the computer online and allow outbound HTTPS."}
+                  </p>
                   {collector.lastError && (
                     <p className="mt-1 text-[11px] text-rose-400">{collector.lastError}</p>
                   )}
