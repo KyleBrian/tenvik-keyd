@@ -27,6 +27,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Set up Node.js for the bundled discovery agent
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -58,6 +62,10 @@ jobs:
           New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
           Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
+          $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
+          Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
+          Copy-Item (Join-Path (Split-Path $nodeExecutable -Parent) "LICENSE") connector/windows/artifacts/package/payload/node-LICENSE.txt -Force
+          Copy-Item scripts/collector-agent.mjs connector/windows/artifacts/package/payload/collector-agent.mjs -Force
           Compress-Archive -Path connector/windows/artifacts/package/* -DestinationPath connector/windows/artifacts/tenvik-routeros-connector-win-x64.zip -Force
       - name: Upload Windows x64 installer package
         uses: actions/upload-artifact@v4

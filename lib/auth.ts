@@ -68,6 +68,7 @@ export interface IdentitySession {
   role: StaffRole | null;
   tenantName: string | null;
   sessionId: string;
+  platform: "web" | "desktop" | "android";
 }
 
 /**
@@ -86,6 +87,7 @@ export interface StaffSession {
   role: StaffRole;
   tenantName: string;
   sessionId: string;
+  platform: "web" | "desktop" | "android";
 }
 
 function hashToken(token: string): string {
@@ -109,6 +111,7 @@ export async function createSession(params: {
   tenantId?: string | null;
   userAgent?: string | null;
   ipAddress?: string | null;
+  platform?: "web" | "desktop" | "android";
 }): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = sessionExpiryFrom();
@@ -121,6 +124,7 @@ export async function createSession(params: {
       tenantId: params.tenantId ?? null,
       userAgent: params.userAgent ?? null,
       ipAddress: params.ipAddress ?? null,
+      platform: params.platform ?? "web",
       expiresAt,
     },
   });
@@ -247,6 +251,7 @@ export async function getSession(): Promise<IdentitySession | null> {
       role: null,
       tenantName: null,
       sessionId: session.id,
+      platform: session.platform as "web" | "desktop" | "android",
     };
   }
 
@@ -280,6 +285,7 @@ export async function getSession(): Promise<IdentitySession | null> {
     role: session.staffUser ? (session.staffUser.role as StaffRole) : null,
     tenantName: session.tenant?.name ?? null,
     sessionId: session.id,
+    platform: session.platform as "web" | "desktop" | "android",
   };
 }
 
@@ -308,6 +314,7 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     role: session.role,
     tenantName: session.tenantName ?? "",
     sessionId: session.sessionId,
+    platform: session.platform,
   };
 }
 
@@ -503,6 +510,10 @@ export async function apiPermission(
   }
 
   const { can } = await import("./routes");
+  if (session.platform === "android" && permission === "manageNetwork") {
+    return { ok: false, status: 403, error: "platform_restricted" };
+  }
+
   if (!can(session.role, permission)) {
     return {
       ok: false,

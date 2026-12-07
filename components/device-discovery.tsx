@@ -176,13 +176,6 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
     error: string | null;
   } | null>(null);
 
-  const [collectorName, setCollectorName] = useState("Site collector");
-  const [enrollingCollector, setEnrollingCollector] = useState(false);
-  const [collectorError, setCollectorError] = useState<string | null>(null);
-  const [collectorToken, setCollectorToken] = useState<string | null>(null);
-  const [collectorInstallCommand, setCollectorInstallCommand] = useState<string | null>(null);
-  const [copiedCollectorCommand, setCopiedCollectorCommand] = useState(false);
-
   const [chosen, setChosen] = useState<DiscoveredDevice | null>(null);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
@@ -332,43 +325,6 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
     }
   }
 
-  async function enrollCollector() {
-    if (!siteId || !collectorName.trim()) {
-      setCollectorError("Choose a site and give the collector a name.");
-      return;
-    }
-    setEnrollingCollector(true);
-    setCollectorError(null);
-    setCollectorToken(null);
-    setCollectorInstallCommand(null);
-    setCopiedCollectorCommand(false);
-    try {
-      const response = await fetch("/api/network/collectors", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ siteId, name: collectorName.trim() }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        token?: string;
-        error?: string;
-        collector?: { name: string };
-      };
-      if (!response.ok || !payload.token) {
-        setCollectorError(payload.error ?? "The site collector could not be enrolled.");
-        return;
-      }
-      setCollectorToken(payload.token);
-      setCollectorInstallCommand(
-        `$env:COLLECTOR_TOKEN="${payload.token}"\n$env:COLLECTOR_PLATFORM="${window.location.origin}"\nInvoke-WebRequest -Uri "https://raw.githubusercontent.com/KyleBrian/tenvik-keyd/main/scripts/collector-agent.mjs" -OutFile "collector-agent.mjs"\nnode .\\collector-agent.mjs`,
-      );
-      await load();
-    } catch {
-      setCollectorError("The platform could not be reached. Check the server.");
-    } finally {
-      setEnrollingCollector(false);
-    }
-  }
-
   async function adopt() {
     if (!chosen) return;
     setAdopting(true);
@@ -436,7 +392,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
           <div>
             <h3 className="text-sm font-medium text-zinc-100">Site collectors</h3>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
-              A lightweight Node.js agent runs on a computer inside your ISP network. It can discover local devices and report them to Tenvik over outbound HTTPS. It does not change router settings or manage subscribers.
+              The Tenvik Windows installation includes the site discovery process inside its background service. It discovers local devices over outbound HTTPS; its cloud identity remains separate from RouterOS management permissions.
             </p>
           </div>
           <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
@@ -459,54 +415,10 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
             ))}
           </ul>
         )}
-        {canManageNetwork && sites.length > 0 ? (
-          <div className="mt-4 flex flex-wrap items-end gap-3">
-            <div className="min-w-[220px] flex-1">
-              <Select
-                label="Site"
-                name="collectorSiteId"
-                value={siteId}
-                onChange={(event) => setSiteId(event.target.value)}
-                options={[
-                  { value: "", label: "Choose a site…" },
-                  ...sites.map((site) => ({ value: site.id, label: site.name })),
-                ]}
-              />
-            </div>
-            <div className="min-w-[200px] flex-1">
-              <Input
-                label="Collector name"
-                name="collectorName"
-                value={collectorName}
-                onChange={(event) => setCollectorName(event.target.value)}
-                placeholder="Main office collector"
-              />
-            </div>
-            <Button onClick={enrollCollector} disabled={enrollingCollector || !siteId || !collectorName.trim()}>
-              {enrollingCollector ? "Enrolling…" : "Enrol site collector"}
-            </Button>
-          </div>
-        ) : canManageNetwork ? (
-          <p className="mt-3 text-xs text-amber-400">
-            Create a site before enrolling a collector. <Link className="underline" href="/dashboard/sites">Open sites</Link>.
+        {canManageNetwork && (
+          <p className="mt-3 text-xs leading-5 text-zinc-500">
+            Set up new management and discovery identities together from <Link className="text-emerald-400 underline" href="/dashboard/network/remote">Network → Remote</Link>. The same Tenvik site service runs both; no separate collector download or Node installation is required.
           </p>
-        ) : null}
-        {collectorError && <p className="mt-3 text-xs text-rose-400">{collectorError}</p>}
-        {collectorToken && collectorInstallCommand && (
-          <div className="mt-4 rounded-panel border border-amber-500/30 bg-amber-500/5 p-3">
-            <p className="text-xs font-semibold text-amber-300">Copy this one-time token now</p>
-            <p className="mt-1 text-[11px] leading-5 text-zinc-400">
-              Tenvik stores only its hash. If you close this screen before saving the token on the site computer, enrol a replacement collector.
-            </p>
-            <code className="mt-2 block break-all rounded bg-zinc-950 p-2 text-[11px] text-zinc-200">{collectorToken}</code>
-            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded bg-zinc-950 p-2 text-[11px] text-zinc-300">{collectorInstallCommand}</pre>
-            <Button onClick={() => {
-              void navigator.clipboard.writeText(collectorInstallCommand);
-              setCopiedCollectorCommand(true);
-            }}>
-              {copiedCollectorCommand ? "Copied install command" : "Copy install command"}
-            </Button>
-          </div>
         )}
       </div>
 

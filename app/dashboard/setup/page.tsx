@@ -248,7 +248,7 @@ export default async function SetupPage() {
                   href="/dashboard/network/remote"
                   className="text-sm text-emerald-400 hover:text-emerald-300"
                 >
-                  Enrol remote connector →
+                  Set up site runtime →
                 </Link>
               )}
             </div>

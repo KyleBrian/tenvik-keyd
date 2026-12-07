@@ -310,6 +310,7 @@ export async function listNasDevices(session: StaffSession) {
       orderBy: { name: "asc" },
       select: {
         id: true,
+        siteId: true,
         name: true,
         nasName: true,
         shortName: true,
@@ -330,6 +331,7 @@ export async function listNasDevices(session: StaffSession) {
 
   return devices.map((d) => ({
     id: d.id,
+    siteId: d.siteId,
     name: d.name,
     nasName: d.nasName,
     shortName: d.shortName,

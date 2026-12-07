@@ -204,6 +204,7 @@ export async function exchangeNativeHandoffWith(input: {
         identityId: handoff.identityId,
         tenantId: payload.tenantId,
         staffUserId: payload.staffUserId,
+        platform: payload.platform,
         userAgent: input.userAgent,
         ipAddress: input.ipAddress,
         expiresAt,
