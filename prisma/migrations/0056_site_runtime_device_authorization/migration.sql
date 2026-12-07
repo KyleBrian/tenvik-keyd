@@ -35,7 +35,13 @@ CREATE POLICY site_runtime_device_authorizations_insert
 DROP POLICY IF EXISTS site_runtime_device_authorizations_update ON public.site_runtime_device_authorizations;
 CREATE POLICY site_runtime_device_authorizations_update
   ON public.site_runtime_device_authorizations FOR UPDATE TO app_user
-  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+  USING (
+    user_code_hash = nullif(current_setting('app.token_hash', true), '')
+    OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+  )
+  WITH CHECK (
+    user_code_hash = nullif(current_setting('app.token_hash', true), '')
+    OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+  );
 
 GRANT SELECT, INSERT, UPDATE ON public.site_runtime_device_authorizations TO app_user;
