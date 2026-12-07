@@ -264,7 +264,6 @@ export default async function SetupPage() {
           <li>Test remote management from another internet connection.</li>
         </ul>
       </details>
-      </div>
     </>
   );
 }
