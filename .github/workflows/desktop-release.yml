@@ -151,6 +151,14 @@ jobs:
           if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.RouterConnector.Worker.exe)) { throw "Bundled RouterOS runtime executable is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe)) { throw "Bundled elevated setup broker is missing." }
 
+      - name: Verify setup broker elevation manifest
+        shell: pwsh
+        run: |
+          $manifest = Get-Content connector/windows/src/Tenvik.SetupBroker/app.manifest -Raw
+          if ($manifest -notmatch 'requestedExecutionLevel level="requireAdministrator"') {
+            throw "The setup broker must require administrator elevation."
+          }
+
       - name: Verify desktop configuration and assets
         run: pnpm desktop:verify
 
