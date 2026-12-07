@@ -7,6 +7,11 @@ function Assert-True([bool]$condition, [string]$message) {
 }
 Assert-True ($script:ServiceName -eq 'Tenvik RouterOS Connector') 'Stable service name'
 Assert-True ($script:ServiceAccount -eq 'NT AUTHORITY\LocalService') 'Least-privilege service account'
+if ([Environment]::Is64BitOperatingSystem -and -not [string]::IsNullOrWhiteSpace($env:ProgramW6432)) {
+    Assert-True ($script:ProgramFilesRoot -eq $env:ProgramW6432) '64-bit worker installs under native Program Files even when invoked from 32-bit PowerShell'
+} else {
+    Assert-True ($script:ProgramFilesRoot -eq $env:ProgramFiles) 'Program Files fallback on systems without a native 64-bit path'
+}
 Assert-True ((Get-ServiceExecutable).EndsWith('Tenvik.RouterConnector.Worker.exe')) 'Executable path'
 $installerRoot = Split-Path $PSScriptRoot -Parent
 $installScript = Get-Content (Join-Path $installerRoot 'install.ps1') -Raw

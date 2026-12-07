@@ -1,5 +1,18 @@
 [CmdletBinding()]
-param([string]$PackagePath = (Join-Path $PSScriptRoot 'payload'), [switch]$Upgrade)
+param(
+    [string]$PackagePath = (Join-Path $PSScriptRoot 'payload'),
+    [switch]$Upgrade,
+    [string]$LogPath = (Join-Path $env:TEMP 'Tenvik-SiteRuntime-Install.log')
+)
+$transcriptStarted = $false
+try {
+    $logDirectory = Split-Path -Parent $LogPath
+    if ($logDirectory) { New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null }
+    Start-Transcript -Path $LogPath -Append -Force | Out-Null
+    $transcriptStarted = $true
+} catch {
+    Write-Warning "Could not start the site runtime installation transcript: $($_.Exception.Message)"
+}
 . (Join-Path $PSScriptRoot 'common.ps1')
 Assert-WindowsPlatform
 Assert-Elevated
@@ -53,3 +66,4 @@ Start-Service -Name $script:ServiceName
 (Get-Service -Name $script:ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
 Assert-ServiceIdentity
 Write-Output 'Tenvik site runtime installed and running; RouterOS management and discovery are supervised by one service.'
+if ($transcriptStarted) { Stop-Transcript | Out-Null }

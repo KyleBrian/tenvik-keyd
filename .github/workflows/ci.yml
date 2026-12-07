@@ -399,7 +399,28 @@ jobs:
           # real elevated installation path without an interactive prompt.
           $taskName = "TenvikDesktopSmoke-$PID"
           $taskStartedAt = Get-Date
-          $action = New-ScheduledTaskAction -Execute $installer.FullName -Argument "/S /LOG=$installerLog /D=$installDir"
+          $wrapperPath = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke-launch.ps1"
+          $wrapperLog = Join-Path $env:RUNNER_TEMP "TenvikDesktopSmoke-launch.log"
+          $wrapperContent = @'
+          param(
+            [Parameter(Mandatory = $true)][string]$InstallerPath,
+            [Parameter(Mandatory = $true)][string]$InstallerLog,
+            [Parameter(Mandatory = $true)][string]$InstallDirectory,
+            [Parameter(Mandatory = $true)][string]$WrapperLog
+          )
+          $ErrorActionPreference = "Stop"
+          "wrapper-start=$([DateTimeOffset]::UtcNow.ToString('O'))" | Set-Content -LiteralPath $WrapperLog
+          "installer=$InstallerPath" | Add-Content -LiteralPath $WrapperLog
+          $process = Start-Process -FilePath $InstallerPath -ArgumentList @("/S", "/LOG=$InstallerLog", "/D=$InstallDirectory") -Wait -PassThru -WindowStyle Hidden
+          "installer-exit=$($process.ExitCode)" | Add-Content -LiteralPath $WrapperLog
+          "wrapper-end=$([DateTimeOffset]::UtcNow.ToString('O'))" | Add-Content -LiteralPath $WrapperLog
+          exit $process.ExitCode
+          '@
+          Set-Content -LiteralPath $wrapperPath -Value $wrapperContent -Encoding utf8
+          if (Test-Path $wrapperLog) { Remove-Item -LiteralPath $wrapperLog -Force }
+          $pwshPath = (Get-Command pwsh.exe -ErrorAction Stop).Source
+          $wrapperArguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$wrapperPath`" -InstallerPath `"$($installer.FullName)`" -InstallerLog `"$installerLog`" -InstallDirectory `"$installDir`" -WrapperLog `"$wrapperLog`""
+          $action = New-ScheduledTaskAction -Execute $pwshPath -Argument $wrapperArguments
           $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
           $taskRegistered = $false
           try {
@@ -409,31 +430,128 @@ jobs:
             Start-ScheduledTask -TaskName $taskName
 
             $deadline = (Get-Date).AddSeconds(180)
+            $fallbackLaunchRequested = $false
             do {
               Start-Sleep -Seconds 2
               $task = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
               $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
               if ($taskInfo.LastRunTime -ge $taskStartedAt -and $task.State -ne "Running") { break }
+
+              # Some hosted Windows runners acknowledge Start-ScheduledTask but
+              # do not dispatch the action. Ask Task Scheduler through schtasks
+              # once, then retain the original hard timeout and inspect its logs.
+              if (-not $fallbackLaunchRequested -and (Get-Date) -ge $taskStartedAt.AddSeconds(15) -and $taskInfo.LastRunTime -lt $taskStartedAt) {
+                $fallbackLaunchRequested = $true
+                Write-Host "Task has not recorded a run after 15 seconds; requesting launch through schtasks.exe."
+                $schtasksOutput = & schtasks.exe /run /tn $taskName 2>&1
+                $schtasksExitCode = $LASTEXITCODE
+                Write-Host "schtasks /run exit code: $schtasksExitCode"
+                $schtasksOutput | ForEach-Object { Write-Host $_ }
+              }
             } while ((Get-Date) -lt $deadline)
 
+            $task = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
             if ($task.State -eq "Running" -or $taskInfo.LastRunTime -lt $taskStartedAt) {
+              Write-Host "Scheduled task diagnostic:"
+              $task | Format-List TaskName, State, Actions, Principal, Settings | Out-String | Write-Host
+              $taskInfo | Format-List * | Out-String | Write-Host
+              & schtasks.exe /query /tn $taskName /v /fo list 2>&1 | ForEach-Object { Write-Host $_ }
+              Write-Host "Recent Task Scheduler operational events for this task:"
+              try {
+                Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-TaskScheduler/Operational"; StartTime = $taskStartedAt.AddMinutes(-2) } -MaxEvents 100 -ErrorAction Stop |
+                  Where-Object { $_.Message -like "*$taskName*" } |
+                  Select-Object TimeCreated, Id, LevelDisplayName, Message |
+                  Format-List | Out-String | Write-Host
+              } catch {
+                Write-Host "Could not read Task Scheduler operational events: $($_.Exception.Message)"
+              }
+              if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 100 }
               if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
+              $siteRuntimeInstallLog = Join-Path $installDir "site-runtime-install.log"
+              if (Test-Path $siteRuntimeInstallLog) { Write-Host "Tenvik site runtime install log:"; Get-Content $siteRuntimeInstallLog -Tail 100 }
+              $siteRuntimeDetailsLog = Join-Path $installDir "site-runtime-install-details.log"
+              if (Test-Path $siteRuntimeDetailsLog) { Write-Host "Tenvik PowerShell installation transcript:"; Get-Content $siteRuntimeDetailsLog -Tail 160 }
+              Write-Host "Relevant installer and service process tree:"
+              $processes = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+              $rootProcesses = @($processes | Where-Object {
+                $_.ExecutablePath -eq $installer.FullName -or
+                $_.CommandLine -like "*$wrapperPath*" -or
+                $_.CommandLine -like "*$($installer.FullName)*"
+              })
+              $pendingProcessIds = [System.Collections.Generic.Queue[int]]::new()
+              foreach ($rootProcess in $rootProcesses) { $pendingProcessIds.Enqueue([int]$rootProcess.ProcessId) }
+              $processTree = [System.Collections.Generic.List[object]]::new()
+              $processTree.AddRange([object[]]$rootProcesses)
+              while ($pendingProcessIds.Count -gt 0) {
+                $parentProcessId = $pendingProcessIds.Dequeue()
+                foreach ($child in $processes | Where-Object { $_.ParentProcessId -eq $parentProcessId }) {
+                  $processTree.Add($child)
+                  $pendingProcessIds.Enqueue([int]$child.ProcessId)
+                }
+              }
+              if ($processTree.Count -gt 0) {
+                $processTree | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine | Format-List | Out-String | Write-Host
+              } else {
+                Write-Host "No installer process tree could be resolved; relevant processes follow."
+                $processes | Where-Object { $_.Name -match "Tenvik|powershell|pwsh|sc.exe" } |
+                  Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine | Format-List | Out-String | Write-Host
+              }
+              Write-Host "Tenvik service registration:"
+              Get-CimInstance Win32_Service -Filter "Name='Tenvik RouterOS Connector'" -ErrorAction SilentlyContinue |
+                Select-Object Name, State, StartName, PathName, ProcessId, ExitCode, ServiceSpecificExitCode |
+                Format-List | Out-String | Write-Host
+              Write-Host "Recent Service Control Manager events:"
+              try {
+                Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = $taskStartedAt.AddMinutes(-2); Id = @(7000, 7009, 7011, 7036) } -MaxEvents 50 -ErrorAction Stop |
+                  Where-Object { $_.Message -match "Tenvik|RouterOS Connector" } |
+                  Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List | Out-String | Write-Host
+              } catch {
+                Write-Host "Could not read service-control events: $($_.Exception.Message)"
+              }
               Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-              throw "The elevated Windows installer did not finish within 180 seconds. Task state: $($task.State). Installer log: $installerLog"
+              throw "The elevated Windows installer task never recorded a completed launch. State: $($task.State); LastRunTime: $($taskInfo.LastRunTime); LastTaskResult: $($taskInfo.LastTaskResult); Installer log: $installerLog"
             }
             if ($taskInfo.LastTaskResult -ne 0) {
-              if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
-              throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Installer log: $installerLog"
+              Write-Host "Scheduled task completed with a non-zero result:"
+              $taskInfo | Format-List * | Out-String | Write-Host
+              foreach ($diagnosticPath in @(
+                $wrapperLog,
+                $installerLog,
+                (Join-Path $installDir "site-runtime-install.log"),
+                (Join-Path $installDir "site-runtime-install-details.log"),
+                (Join-Path $env:ProgramW6432 "Tenvik\site-runtime-install.log"),
+                (Join-Path $env:ProgramW6432 "Tenvik\site-runtime-install-details.log")
+              )) {
+                if (Test-Path -LiteralPath $diagnosticPath -PathType Leaf) {
+                  Write-Host "----- Diagnostic file: $diagnosticPath -----"
+                  Get-Content -LiteralPath $diagnosticPath -Tail 200
+                } else {
+                  Write-Host "Diagnostic file not created: $diagnosticPath"
+                }
+              }
+              foreach ($candidate in @($installDir, (Join-Path $env:ProgramW6432 "Tenvik"))) {
+                if (Test-Path -LiteralPath $candidate -PathType Container) {
+                  Write-Host "----- Installation directory listing: $candidate -----"
+                  Get-ChildItem -LiteralPath $candidate -Force | Select-Object Mode, Length, Name | Format-Table -AutoSize | Out-String | Write-Host
+                }
+              }
+              throw "The elevated Windows installer exited with code $($taskInfo.LastTaskResult). Review the diagnostic files listed above."
+            }
+            if (-not (Test-Path $installerLog)) {
+              throw "Task Scheduler reported success but the NSIS installer log was not created: $installerLog"
             }
           } finally {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
           }
+          if (Test-Path $wrapperLog) { Write-Host "Installer launcher log:"; Get-Content $wrapperLog -Tail 60 }
           if (Test-Path $installerLog) { Get-Content $installerLog -Tail 60 }
 
           $appExe = Join-Path $installDir "Tenvik.exe"
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer exited successfully but did not install Tenvik.exe." }
 
-          $siteRuntimeRoot = Join-Path $env:ProgramFiles "Tenvik\RouterConnector"
+          $nativeProgramFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+          $siteRuntimeRoot = Join-Path $nativeProgramFiles "Tenvik\RouterConnector"
           foreach ($required in @("Tenvik.RouterConnector.Worker.exe", "node.exe", "collector-agent.mjs", "enroll-site.ps1", "provision-router.ps1")) {
             if (-not (Test-Path (Join-Path $siteRuntimeRoot $required))) { throw "The Tenvik installer omitted site runtime file: $required" }
           }
