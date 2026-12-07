@@ -821,11 +821,8 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 }
 
 /**
- * The manual registration form.
- *
- * It is the same form the network page has always had. It is here so
- * that the advanced path is one disclosure away rather than a different
- * page, because the technician who needs it is usually in a hurry too.
+ * The manual metadata form. It records the site and router address only;
+ * the Windows assistant handles RouterOS credentials locally.
  */
 function ManualRegistration({ sites }: { sites: Site[] }) {
   const router = useRouter();
@@ -884,19 +881,6 @@ function ManualRegistration({ sites }: { sites: Site[] }) {
           placeholder="10.0.0.1"
           hint="The router's own IP address."
         />
-        <Input label="RouterOS username" name="routerUsername" defaultValue="admin" />
-        <Input
-          label="RouterOS password"
-          name="routerPassword"
-          type="password"
-          hint="Stored encrypted. Never shown again."
-        />
-        <Input
-          label="RADIUS shared secret"
-          name="radiusSecret"
-          type="password"
-          hint="Optional. One is made for you when you use the discovery flow."
-        />
         <Input
           label="CoA port"
           name="coaPort"
@@ -905,6 +889,7 @@ function ManualRegistration({ sites }: { sites: Site[] }) {
         />
       </div>
 
+      <p className="text-xs leading-5 text-zinc-500">RouterOS credentials are entered in the Windows setup assistant and stay on this computer.</p>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={busy || sites.length === 0}>
           {busy ? "Registering…" : "Register it"}
