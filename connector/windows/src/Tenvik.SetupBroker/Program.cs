@@ -90,7 +90,7 @@ internal sealed class SetupForm : Form
         Shown += (_, _) => RefreshServiceStatus();
     }
 
-    private async Task EnrollSiteAsync()
+    private Task EnrollSiteAsync()
     {
         string management = _managementToken.Text.Trim();
         string discovery = _discoveryToken.Text.Trim();
@@ -124,8 +124,11 @@ internal sealed class SetupForm : Form
 
             _managementToken.Clear();
             _discoveryToken.Clear();
-            RestartService();
-            MessageBox.Show(this, "The site management and discovery identities were stored separately. The service has been restarted.", "Site enrolled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            bool restarted = RestartService();
+            MessageBox.Show(this, restarted
+                ? "The site management and discovery identities were stored separately. The service is running again."
+                : "The site identities were stored, but the service did not restart. Use the Local service section to retry.",
+                "Site enrollment", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (Exception error)
         {
@@ -137,6 +140,7 @@ internal sealed class SetupForm : Form
             discovery = string.Empty;
             SetBusy(_enrollButton, false);
         }
+        return Task.CompletedTask;
     }
 
     private async Task ValidateAndSaveRouterAsync()
@@ -182,8 +186,11 @@ internal sealed class SetupForm : Form
 
             CreateStorage().ProvisionRouterCredential(credential);
             _password.Clear();
-            RestartService();
-            MessageBox.Show(this, "The router credential was stored in the DPAPI-protected local allowlist.", "Router saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            bool restarted = RestartService();
+            MessageBox.Show(this, restarted
+                ? "The router credential was stored in the DPAPI-protected local allowlist. The service is running again."
+                : "The router credential was stored, but the service did not restart. Use the Local service section to retry.",
+                "Router saved", MessageBoxButtons.OK, restarted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (Exception error)
         {
@@ -196,7 +203,7 @@ internal sealed class SetupForm : Form
         }
     }
 
-    private void RestartService()
+    private bool RestartService()
     {
         try
         {
@@ -209,12 +216,14 @@ internal sealed class SetupForm : Form
             service.Start();
             service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
             RefreshServiceStatus();
+            return true;
         }
         catch (Exception error)
         {
             _serviceState.Text = "Service restart failed. Check Windows Services.";
             _serviceState.ForeColor = Color.Orange;
             MessageBox.Show(this, SafeMessage(error), "Service restart failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
     }
 
