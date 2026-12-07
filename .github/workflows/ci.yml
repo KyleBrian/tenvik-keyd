@@ -470,6 +470,8 @@ jobs:
               if (Test-Path $installerLog) { Get-Content $installerLog -Tail 100 }
               $siteRuntimeInstallLog = Join-Path $installDir "site-runtime-install.log"
               if (Test-Path $siteRuntimeInstallLog) { Write-Host "Tenvik site runtime install log:"; Get-Content $siteRuntimeInstallLog -Tail 100 }
+              $siteRuntimeDetailsLog = Join-Path $installDir "site-runtime-install-details.log"
+              if (Test-Path $siteRuntimeDetailsLog) { Write-Host "Tenvik PowerShell installation transcript:"; Get-Content $siteRuntimeDetailsLog -Tail 160 }
               Write-Host "Relevant installer and service process tree:"
               $processes = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
               $rootProcesses = @($processes | Where-Object {
