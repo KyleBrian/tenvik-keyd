@@ -452,7 +452,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
         )}
         {canManageNetwork && (
           <p className="mt-3 text-xs leading-5 text-zinc-500">
-            Set up new management and discovery identities together from <Link className="text-emerald-400 underline" href="/dashboard/network/remote">Network → Remote</Link>. The same Tenvik site service runs both; no separate collector download or Node installation is required.
+            Use the site runtime setup above to connect this computer. The same Tenvik service runs management and discovery; no separate collector download or Node installation is required.
           </p>
         )}
       </div>
