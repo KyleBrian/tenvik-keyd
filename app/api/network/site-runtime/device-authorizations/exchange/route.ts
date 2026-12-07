@@ -35,26 +35,17 @@ export async function POST(request: Request) {
       name: string;
       router_ids: string[];
     }>>`
-      SELECT id, tenant_id, site_id, name, router_ids
-      FROM public.site_runtime_device_authorizations
+      UPDATE public.site_runtime_device_authorizations
+      SET consumed_at = ${now}
       WHERE user_code_hash = ${userCodeHash}
         AND consumed_at IS NULL
         AND expires_at > ${now}
-      LIMIT 1
-      FOR UPDATE
+      RETURNING id, tenant_id, site_id, name, router_ids
     `;
     const grant = rows[0];
     if (!grant) return null;
 
     await setTenantContext(tx, grant.tenant_id);
-    const claimed = await tx.$executeRaw`
-      UPDATE public.site_runtime_device_authorizations
-      SET consumed_at = ${now}
-      WHERE id = ${grant.id}::uuid
-        AND consumed_at IS NULL
-        AND expires_at > ${now}
-    `;
-    if (claimed !== 1) return null;
 
     const site = await tx.site.findFirst({
       where: { id: grant.site_id, tenantId: grant.tenant_id, isActive: true },
