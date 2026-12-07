@@ -84,11 +84,6 @@ function isTransientNavigationContextError(error) {
 async function evaluate(expression) {
   let lastNavigationError = null;
 
-  // A failed main-frame navigation intentionally replaces the web page with
-  // the bundled offline file. During that transition Chromium briefly has no
-  // default execution context (or destroys the old one). Keep the same CDP
-  // target and retry only those navigation-race errors; real test failures
-  // still fail immediately.
   while (Date.now() < deadline) {
     try {
       return await evaluateOnce(expression);
@@ -102,8 +97,10 @@ async function evaluate(expression) {
   throw (lastNavigationError ?? new Error("Timed out waiting for the desktop renderer context."));
 }
 
+let pageState = null;
+let localRuntimeStatus = null;
+
 try {
-  let pageState = null;
   while (Date.now() < deadline) {
     pageState = await evaluate(`({
       bodyText: document.body?.innerText ?? "",
@@ -126,7 +123,6 @@ try {
   assert.equal(pageState.desktopBridgeAvailable, true, "The packaged desktop preload bridge must be available in the renderer.");
 
   if (process.platform === "win32") {
-    let localRuntimeStatus = null;
     let lastIpcError = null;
     const ipcDeadline = Date.now() + 15_000;
     while (!localRuntimeStatus && Date.now() < ipcDeadline) {
@@ -147,7 +143,6 @@ try {
     assert.equal(localRuntimeStatus.managementEnrolled, false, "A clean installation must not claim a cloud management identity.");
     assert.equal("token" in localRuntimeStatus, false, "The local status response must never expose connector tokens.");
     assert.equal("password" in localRuntimeStatus, false, "The local status response must never expose router passwords.");
-  
   } else {
     console.log(`Skipping Windows named-pipe IPC assertion on ${process.platform}; this transport is Windows-only.`);
   }
@@ -166,6 +161,15 @@ try {
   );
 
   console.log("Desktop install smoke test passed: offline fallback, secure updater bridge, in-app update centre, and retry URL are correct.");
+} catch (error) {
+  console.error("Desktop smoke test diagnostic snapshot:");
+  console.error(JSON.stringify({
+    endpoint,
+    platform: process.platform,
+    pageState,
+    localRuntimeStatus,
+  }, null, 2));
+  throw error;
 } finally {
   socket.close();
 }
