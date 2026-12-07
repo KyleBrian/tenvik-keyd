@@ -129,11 +129,18 @@ type Report =
     }
   | { kind: "failed"; deviceId: string; message: string };
 
+interface SiteOption {
+  id: string;
+  name: string;
+}
+
 export function NetworkConsole({
   devices,
+  sites,
   tenantRadiusServerIp,
 }: {
   devices: NetworkDevice[];
+  sites: SiteOption[];
   tenantRadiusServerIp: string | null;
 }) {
   const router = useRouter();
@@ -225,6 +232,7 @@ export function NetworkConsole({
       {showForm && (
         <div className="mb-5 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
           <RegisterRouterForm
+            sites={sites}
             tenantRadiusServerIp={tenantRadiusServerIp}
             onRegistered={() => {
               setShowForm(false);
@@ -476,9 +484,11 @@ function WiringStatus({ status }: { status: string }) {
  * nothing on the router, so it is safe to run as often as they like.
  */
 function RegisterRouterForm({
+  sites,
   tenantRadiusServerIp,
   onRegistered,
 }: {
+  sites: SiteOption[];
   tenantRadiusServerIp: string | null;
   onRegistered: () => void;
 }) {
@@ -607,7 +617,19 @@ function RegisterRouterForm({
 
   return (
     <form onSubmit={onSubmit}>
+      {sites.length === 0 ? (
+        <div className="mb-3 rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+          Create an active site before registering this router. <Link href="/dashboard/sites" className="underline">Create site</Link>
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[13px] text-zinc-500">Site</span>
+          <select name="siteId" required disabled={sites.length === 0} defaultValue={sites[0]?.id ?? ""} className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console">
+            {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+          </select>
+          <span className="mt-1 block text-[11px] text-zinc-500">Where this MikroTik is installed.</span>
+        </label>
         <Input
           label="Name"
           name="name"
@@ -674,7 +696,7 @@ function RegisterRouterForm({
         >
           {scan.kind === "scanning" ? "Scanning…" : "Scan the router"}
         </Button>
-        <Button type="submit" disabled={state.kind === "saving"}>
+        <Button type="submit" disabled={state.kind === "saving" || sites.length === 0}>
           {state.kind === "saving" ? "Registering…" : "Register router"}
         </Button>
         <p className="text-[12px] text-zinc-500">
