@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { withToken, setTenantContext } from "@/lib/db";
@@ -6,6 +6,10 @@ import { limit, BUDGETS } from "@/lib/rate-limit";
 import { hashSiteRuntimeDeviceCode, normalizeSiteRuntimeDeviceCode } from "@/lib/network/device-authorization";
 
 export const dynamic = "force-dynamic";
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 const ExchangeRequest = z.object({
   userCode: z.string().regex(/^[A-Fa-f0-9]{12}$/),
@@ -95,7 +99,7 @@ export async function POST(request: Request) {
         tenantId: grant.tenant_id,
         siteId: grant.site_id,
         name: `${grant.name} discovery`,
-        tokenHash: hashSiteRuntimeDeviceCode(discoveryToken),
+        tokenHash: hashToken(discoveryToken),
         tokenPrefix: discoveryToken.slice(0, 12),
         status: "pending",
       },
