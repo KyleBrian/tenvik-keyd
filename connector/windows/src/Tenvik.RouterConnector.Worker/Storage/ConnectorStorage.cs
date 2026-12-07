@@ -146,7 +146,8 @@ public sealed class ConnectorStorage : IConnectorStorage
                 throw new InvalidDataException("Protected router allowlist is invalid.", ex);
             }
 
-            if (allowlist.SiteId == Guid.Empty || allowlist.RouterIds.Length is < 1 or > 25 ||
+            if (allowlist.SiteId == Guid.Empty || allowlist.RouterIds is null ||
+                allowlist.RouterIds.Length is < 1 or > 25 ||
                 !allowlist.RouterIds.Contains(credential.RouterId))
                 throw new UnauthorizedAccessException("This router is outside the site's approved cloud binding.");
         }
