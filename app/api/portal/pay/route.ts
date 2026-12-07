@@ -72,8 +72,23 @@ export async function POST(req: Request) {
     if (remainingMinor <= 0n) {
       return { error: "That invoice is already settled." };
     }
+    const oldestOutstanding = await tx.invoice.findFirst({
+      where: {
+        tenantId: session.tenantId,
+        customerId: session.customerId,
+        status: { in: ["open", "overdue"] },
+      },
+      orderBy: [{ dueAt: "asc" }, { issuedAt: "asc" }],
+      select: { id: true },
+    });
+    if (oldestOutstanding?.id !== invoice.id) {
+      return { error: "Payments are applied to the oldest outstanding invoice first. Please select that invoice to continue." };
+    }
     if (!invoice.customer.phone) {
       return { error: "There is no phone number on file for this account." };
+    }
+    if (!invoice.tenant.mpesaConsumerKey || !invoice.tenant.mpesaShortCode) {
+      return { error: "M-Pesa is not configured for this operator." };
     }
 
     const intent = await tx.paymentIntent.create({
@@ -91,7 +106,7 @@ export async function POST(req: Request) {
           source: "customer_portal",
         },
       },
-      select: { id: true },
+      select: { id: true, amountMinor: true },
     });
 
     return { invoice, intent };
@@ -119,16 +134,6 @@ export async function POST(req: Request) {
 
   const { invoice, intent } = context;
   const tenant = invoice.tenant;
-
-  if (!tenant.mpesaConsumerKey || !tenant.mpesaShortCode) {
-    return seeOther(
-      new URL(
-        "/portal/pay?error=" +
-          encodeURIComponent("M-Pesa is not configured for this operator."),
-        req.url,
-      ),
-    );
-  }
 
   // The secret and the passkey are decrypted on the way out. They are
   // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
