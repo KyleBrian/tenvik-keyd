@@ -35,6 +35,7 @@ export interface PortalInvoice {
   subtotalMinor: bigint;
   vatMinor: bigint;
   totalMinor: bigint;
+  amountPaidMinor: bigint;
   currency: string;
 }
 
@@ -156,6 +157,7 @@ export const prismaPortalStore: PortalStore = {
           subtotalMinor: true,
           vatMinor: true,
           totalMinor: true,
+          amountPaidMinor: true,
           currency: true,
         },
       }),
