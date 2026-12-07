@@ -31,15 +31,23 @@ public sealed class LocalIpcRequestHandlerTests
         Assert.False(response.Data.TryGetProperty("password", out _));
     }
 
-    [Fact]
-    public void Setup_mutations_fail_closed_until_their_handlers_are_implemented()
+    [Theory]
+    [InlineData("setup.begin")]
+    [InlineData("network.discover")]
+    [InlineData("network.discoveryStatus")]
+    [InlineData("router.validateCredentials")]
+    [InlineData("router.saveConnection")]
+    [InlineData("cloud.enroll")]
+    [InlineData("setup.verify")]
+    [InlineData("setup.cancel")]
+    public void Every_unimplemented_setup_operation_fails_closed(string operation)
     {
         var handler = new LocalIpcRequestHandler(new FakeStorage());
         var request = new LocalIpcRequest
         {
             ProtocolVersion = LocalIpcProtocol.CurrentVersion,
             RequestId = Guid.NewGuid(),
-            Operation = "router.saveConnection",
+            Operation = operation,
             Payload = JsonDocument.Parse("{}").RootElement.Clone()
         };
 
