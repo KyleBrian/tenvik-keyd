@@ -2,7 +2,16 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:ServiceName = 'Tenvik RouterOS Connector'
 $script:ServiceAccount = 'NT AUTHORITY\LocalService'
-$script:InstallRoot = Join-Path $env:ProgramFiles 'Tenvik\RouterConnector'
+# The NSIS installer may invoke 32-bit Windows PowerShell on a 64-bit host.
+# In that process, ProgramFiles resolves to Program Files (x86). The bundled
+# RouterOS worker is win-x64, so always install it under the native Program
+# Files directory when Windows exposes ProgramW6432.
+$script:ProgramFilesRoot = if ([Environment]::Is64BitOperatingSystem -and -not [string]::IsNullOrWhiteSpace($env:ProgramW6432)) {
+    $env:ProgramW6432
+} else {
+    $env:ProgramFiles
+}
+$script:InstallRoot = Join-Path $script:ProgramFilesRoot 'Tenvik\RouterConnector'
 $script:DataRoot = Join-Path $env:ProgramData 'Tenvik\RouterConnector'
 $script:ServiceSidName = 'NT SERVICE\Tenvik RouterOS Connector'
 function Assert-WindowsPlatform {
