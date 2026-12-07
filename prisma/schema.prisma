@@ -153,6 +153,7 @@ model Tenant {
   discoveredDevices     DiscoveredDevice[]
   discoveryJobs         DiscoveryJob[]
   siteCollectors        SiteCollector[]
+  siteRuntimeDeviceAuthorizations SiteRuntimeDeviceAuthorization[]
   networkConnectors NetworkConnector[]
   // An Identity is NOT owned by a tenant — a person is not a property of
   // an organisation. The link between the two is the membership.
@@ -2332,6 +2333,7 @@ model Site {
   discoveredDevices DiscoveredDevice[]
   discoveryJobs     DiscoveryJob[]
   collectors        SiteCollector[]
+  runtimeDeviceAuthorizations SiteRuntimeDeviceAuthorization[]
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
@@ -2636,6 +2638,28 @@ model SiteCollector {
   @@index([tenantId, status])
   @@index([tenantId, lastSeenAt])
   @@map("site_collectors")
+}
+
+model SiteRuntimeDeviceAuthorization {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  siteId       String    @map("site_id") @db.Uuid
+  name         String
+  routerIds    Json      @map("router_ids")
+  userCodeHash String    @unique @map("user_code_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(6)
+  managementTokenCiphertext String? @map("management_token_ciphertext")
+  discoveryTokenCiphertext String? @map("discovery_token_ciphertext")
+  recoveryExpiresAt DateTime? @map("recovery_expires_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, expiresAt], map: "site_runtime_device_authorizations_tenant_expiry_idx")
+  @@map("site_runtime_device_authorizations")
 }
 
 
