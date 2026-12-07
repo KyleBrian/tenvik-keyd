@@ -6,7 +6,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tenvik.RouterConnector.Work
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tenvik.RouterConnector.Worker.Tests", "tests\Tenvik.RouterConnector.Worker.Tests\Tenvik.RouterConnector.Worker.Tests.csproj", "{A6E02B34-2B0E-4F35-9B1C-6A9A9D73C222}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tenvik.SetupBroker", "src\\Tenvik.SetupBroker\\Tenvik.SetupBroker.csproj", "{D6F51B77-98F3-4E16-A1F1-93E80A7E4D31}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tenvik.SetupBroker", "src\Tenvik.SetupBroker\Tenvik.SetupBroker.csproj", "{D6F51B77-98F3-4E16-A1F1-93E80A7E4D31}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
