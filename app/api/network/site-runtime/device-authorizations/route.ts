@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { audit, auditContext } from "@/lib/audit";
 import { limit, BUDGETS } from "@/lib/rate-limit";
+import { createSiteRuntimeDeviceCode, hashSiteRuntimeDeviceCode } from "@/lib/network/device-authorization";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +14,6 @@ const CreateAuthorization = z.object({
   routerIds: z.array(z.string().uuid()).min(1).max(25)
     .refine((ids) => new Set(ids).size === ids.length, "routerIds must be unique"),
 }).strict();
-
-function hashCode(code: string): string {
-  return createHash("sha256").update(code).digest("hex");
-}
 
 export async function POST(request: Request) {
   const auth = await apiPermission("manageNetwork");
@@ -33,7 +29,7 @@ export async function POST(request: Request) {
 
   const { siteId, name, routerIds } = parsed.data;
   // 48 bits of entropy, displayed in groups for reliable manual entry.
-  const userCode = randomBytes(6).toString("hex").toUpperCase();
+  const userCode = createSiteRuntimeDeviceCode();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   const authorization = await withTenant(auth.session.tenantId, async (tx) => {
@@ -59,7 +55,7 @@ export async function POST(request: Request) {
         (tenant_id, site_id, name, router_ids, user_code_hash, expires_at)
       VALUES
         (${auth.session.tenantId}::uuid, ${siteId}::uuid, ${name},
-         ${JSON.stringify(routerIds)}::jsonb, ${hashCode(userCode)}, ${expiresAt})
+         ${JSON.stringify(routerIds)}::jsonb, ${hashSiteRuntimeDeviceCode(userCode)}, ${expiresAt})
     `;
 
     return { site };
