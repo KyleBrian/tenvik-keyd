@@ -136,8 +136,10 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish connector/windows/src/Tenvik.RouterConnector.Worker/Tenvik.RouterConnector.Worker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/win-x64
+          dotnet publish connector/windows/src/Tenvik.SetupBroker/Tenvik.SetupBroker.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output connector/windows/artifacts/broker-x64
           New-Item -ItemType Directory -Path connector/windows/artifacts/package/payload -Force | Out-Null
           Copy-Item connector/windows/artifacts/win-x64/* connector/windows/artifacts/package/payload -Recurse -Force
+          Copy-Item connector/windows/artifacts/broker-x64/Tenvik.SetupBroker.exe connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe -Force
           Copy-Item connector/windows/installer/* connector/windows/artifacts/package -Recurse -Force
           $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
           Copy-Item $nodeExecutable connector/windows/artifacts/package/payload/node.exe -Force
@@ -147,6 +149,7 @@ jobs:
           if (-not (Test-Path connector/windows/artifacts/package/payload/collector-agent.mjs)) { throw "Bundled discovery agent is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/install.ps1)) { throw "Bundled site runtime installer is missing." }
           if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.RouterConnector.Worker.exe)) { throw "Bundled RouterOS runtime executable is missing." }
+          if (-not (Test-Path connector/windows/artifacts/package/payload/Tenvik.SetupBroker.exe)) { throw "Bundled elevated setup broker is missing." }
 
       - name: Verify desktop configuration and assets
         run: pnpm desktop:verify
@@ -219,7 +222,7 @@ jobs:
           if (-not (Test-Path $appExe)) { throw "The Tenvik installer exited successfully but did not install Tenvik.exe." }
 
           $siteRuntimeRoot = Join-Path $env:ProgramFiles "Tenvik\RouterConnector"
-          foreach ($required in @("Tenvik.RouterConnector.Worker.exe", "node.exe", "collector-agent.mjs", "enroll-site.ps1", "provision-router.ps1")) {
+          foreach ($required in @("Tenvik.RouterConnector.Worker.exe", "Tenvik.SetupBroker.exe", "node.exe", "collector-agent.mjs", "enroll-site.ps1", "provision-router.ps1")) {
             if (-not (Test-Path (Join-Path $siteRuntimeRoot $required))) { throw "The Tenvik installer omitted site runtime file: $required" }
           }
 
