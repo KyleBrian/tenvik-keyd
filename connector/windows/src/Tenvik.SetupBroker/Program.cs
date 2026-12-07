@@ -115,10 +115,10 @@ internal sealed class SetupForm : Form
 
             if (!response.IsSuccessStatusCode)
             {
-                string message = response.StatusCode == System.Net.HttpStatusCode.Gone
+                string exchangeErrorMessage = response.StatusCode == System.Net.HttpStatusCode.Gone
                     ? "This setup code has expired or has already been used. Create a new code in Tenvik."
                     : "Tenvik could not authorize this setup. Check the internet connection and try again.";
-                throw new InvalidOperationException(message);
+                throw new InvalidOperationException(exchangeErrorMessage);
             }
 
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
