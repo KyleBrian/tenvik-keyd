@@ -88,32 +88,6 @@ interface TestResult {
 }
 
 /** What a scan of a router found. */
-interface ScanResult {
-  ok: boolean;
-  host: string;
-  identity: {
-    model: string | null;
-    version: string | null;
-    uptime: string | null;
-    freeMemory: string | null;
-    cpuLoad: string | null;
-  } | null;
-  wiring: {
-    radiusClient: boolean | null;
-    pppRadius: boolean;
-    hotspotRadius: boolean;
-    coaIncoming: boolean;
-  } | null;
-  sessions: Array<{
-    accessType: "pppoe" | "hotspot";
-    username: string | null;
-    ipAddress: string | null;
-    uptimeSeconds: number;
-  }>;
-  error: string | null;
-  durationMs: number;
-}
-
 type Report =
   | { kind: "idle" }
   | { kind: "running"; deviceId: string; mode: "apply" | "verify" | "test" }
@@ -137,11 +111,9 @@ interface SiteOption {
 export function NetworkConsole({
   devices,
   sites,
-  tenantRadiusServerIp,
 }: {
   devices: NetworkDevice[];
   sites: SiteOption[];
-  tenantRadiusServerIp: string | null;
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(devices.length === 0);
@@ -217,8 +189,7 @@ export function NetworkConsole({
         <div>
           <h2 className="text-sm font-semibold text-zinc-100">Routers</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Register a MikroTik, wire it to the FreeRADIUS server, and check
-            that the wiring took.
+            Add your MikroTik to this site. Connect the Windows service next; router credentials stay on that computer.
           </p>
         </div>
         <Button
@@ -233,7 +204,6 @@ export function NetworkConsole({
         <div className="mb-5 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
           <RegisterRouterForm
             sites={sites}
-            tenantRadiusServerIp={tenantRadiusServerIp}
             onRegistered={() => {
               setShowForm(false);
               router.refresh();
@@ -485,295 +455,63 @@ function WiringStatus({ status }: { status: string }) {
  */
 function RegisterRouterForm({
   sites,
-  tenantRadiusServerIp,
   onRegistered,
 }: {
   sites: SiteOption[];
-  tenantRadiusServerIp: string | null;
   onRegistered: () => void;
 }) {
-  const [state, setState] = useState<
-    | { kind: "idle" }
-    | { kind: "saving" }
-    | { kind: "error"; message: string }
-  >({ kind: "idle" });
-  const [scan, setScan] = useState<
-    | { kind: "idle" }
-    | { kind: "scanning" }
-    | { kind: "done"; result: ScanResult }
-  >({ kind: "idle" });
-
-  /** Read the address and the RouterOS credentials out of the form. */
-  function credentials(form: HTMLFormElement) {
-    const data = new FormData(form);
-    return {
-      host: String(data.get("nasName") ?? "").trim(),
-      username: String(data.get("routerUsername") ?? "").trim(),
-      password: String(data.get("routerPassword") ?? ""),
-      radiusIp: String(data.get("radiusServerIp") ?? "").trim(),
-    };
-  }
-
-  /** Scan the router. Changes nothing; reports what it finds. */
-  async function runScan(form: HTMLFormElement): Promise<ScanResult | null> {
-    const { host, username, password, radiusIp } = credentials(form);
-
-    if (!host || !username || !password) {
-      setState({
-        kind: "error",
-        message:
-          "The address, the RouterOS username and the RouterOS password are all needed before the router can be scanned.",
-      });
-      return null;
-    }
-
-    setScan({ kind: "scanning" });
-
-    try {
-      const response = await fetch("/api/network/probe", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ host, username, password, radiusIp }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as
-        | ScanResult
-        | { error?: string };
-
-      if (!response.ok || !("ok" in payload)) {
-        setScan({ kind: "idle" });
-        setState({
-          kind: "error",
-          message:
-            (payload as { error?: string }).error ??
-            "The router could not be scanned.",
-        });
-        return null;
-      }
-
-      setScan({ kind: "done", result: payload });
-      return payload;
-    } catch {
-      setScan({ kind: "idle" });
-      setState({
-        kind: "error",
-        message:
-          "The platform could not be reached. Check the server and try again.",
-      });
-      return null;
-    }
-  }
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-
-    setState({ kind: "saving" });
-
-    // Never register a router that has not been reached. The scan is the
-    // cheapest possible way to find out that the address is wrong.
-    if (scan.kind !== "done") {
-      const result = await runScan(form);
-      if (!result) return;
-      if (!result.ok) {
-        setState({
-          kind: "error",
-          message:
-            result.error ??
-            "The router could not be reached, so it has not been registered.",
-        });
-        return;
-      }
-    }
-
-    const data = new FormData(form);
-
+    setBusy(true);
+    setError(null);
     try {
       const response = await fetch("/api/network/devices", {
         method: "POST",
-        body: data,
+        body: new FormData(event.currentTarget),
       });
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setState({
-          kind: "error",
-          message: payload.error ?? "The router could not be registered.",
-        });
+        setError(payload.error ?? "The router could not be saved.");
         return;
       }
-
-      form.reset();
+      event.currentTarget.reset();
       onRegistered();
     } catch {
-      setState({
-        kind: "error",
-        message:
-          "The platform could not be reached. Check the server and try again.",
-      });
+      setError("The platform could not be reached. Try again.");
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={onSubmit}>
+    <form onSubmit={onSubmit} className="space-y-3">
       {sites.length === 0 ? (
-        <div className="mb-3 rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-          Create an active site before registering this router. <Link href="/dashboard/sites" className="underline">Create site</Link>
+        <div className="rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+          Create your site first. <Link href="/dashboard/sites/manage" className="underline">Add a site</Link>
         </div>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1 block text-[13px] text-zinc-500">Site</span>
-          <select name="siteId" required disabled={sites.length === 0} defaultValue={sites[0]?.id ?? ""} className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console">
-            {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
-          </select>
-          <span className="mt-1 block text-[11px] text-zinc-500">Where this MikroTik is installed.</span>
-        </label>
-        <Input
-          label="Name"
-          name="name"
-          required
-          placeholder="Edge PPPoE 01"
-        />
-        <Input
-          label="Address"
-          name="nasName"
-          required
-          placeholder="192.0.2.2"
-          hint="The router's IP address or hostname."
-        />
-        <Input
-          label="RouterOS username"
-          name="routerUsername"
-          placeholder="admin"
-          hint="Leave blank to use the deployment's default."
-        />
-        <Input
-          label="RouterOS password"
-          name="routerPassword"
-          type="password"
-          hint="Stored encrypted. Never shown again."
-        />
-        <Input
-          label="RADIUS shared secret"
-          name="radiusSecret"
-          type="password"
-          hint="Must match the router's RADIUS client secret."
-        />
-        <Input
-          label="RADIUS server"
-          name="radiusServerIp"
-          defaultValue={tenantRadiusServerIp ?? ""}
-          placeholder="192.0.2.1"
-          hint="Leave blank to use the operator's default."
-        />
-        <Input
-          label="CoA port"
-          name="coaPort"
-          type="number"
-          defaultValue={3799}
-        />
-      </div>
-
-      {scan.kind === "done" && <ScanReport result={scan.result} />}
-
-      {state.kind === "error" && (
-        <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
-          {state.message}
-        </p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="block">
+            <span className="mb-1 block text-[13px] text-zinc-500">Site</span>
+            <select name="siteId" required defaultValue={sites[0]?.id ?? ""} className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console">
+              {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
+            </select>
+          </label>
+          <Input label="Router name" name="name" required placeholder="Main MikroTik" />
+          <Input label="Router LAN address" name="nasName" required placeholder="192.168.88.1" hint="The local address printed on your router or shown in MikroTik." />
+        </div>
       )}
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={scan.kind === "scanning"}
-          onClick={(event) => {
-            const form = event.currentTarget.form;
-            if (form) void runScan(form);
-          }}
-        >
-          {scan.kind === "scanning" ? "Scanning…" : "Scan the router"}
-        </Button>
-        <Button type="submit" disabled={state.kind === "saving" || sites.length === 0}>
-          {state.kind === "saving" ? "Registering…" : "Register router"}
-        </Button>
-        <p className="text-[12px] text-zinc-500">
-          Scanning reads the router and changes nothing. Registering saves it
-          against your organisation; use Apply to push the RADIUS settings to
-          it.
-        </p>
-      </div>
+      <p className="text-xs leading-5 text-zinc-500">
+        This saves the router's identity only. The Windows setup assistant will verify it and store its password securely on this computer.
+      </p>
+      {error && <p role="alert" className="rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{error}</p>}
+      <Button type="submit" disabled={busy || sites.length === 0}>
+        {busy ? "Saving…" : "Add router"}
+      </Button>
     </form>
-  );
-}
-
-/** What a scan found, laid out as a short report. */
-function ScanReport({ result }: { result: ScanResult }) {
-  if (!result.ok) {
-    return (
-      <div className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 p-3 text-xs">
-        <p className="text-rose-400">
-          The router was not reached, so it has not been registered.
-        </p>
-        <p className="mt-1 text-zinc-400">{result.error}</p>
-      </div>
-    );
-  }
-
-  const wiring = result.wiring;
-  const live = result.sessions.length;
-
-  return (
-    <div className="mt-3 rounded-panel border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
-      <p className="text-emerald-400">
-        {result.identity?.model ?? "Router"} on{" "}
-        {result.identity?.version ?? "an unknown version"} — reached in{" "}
-        {result.durationMs} ms.
-      </p>
-
-      <ul className="mt-2 space-y-1 text-zinc-400">
-        <li>
-          <span className={wiring?.radiusClient ? "text-emerald-400" : "text-zinc-500"}>
-            {wiring?.radiusClient === null
-              ? "not checked"
-              : wiring?.radiusClient
-                ? "ok"
-                : "not set"}
-          </span>{" "}
-          <span className="text-zinc-400">RADIUS client points at the server</span>
-        </li>
-        <li>
-          <span className={wiring?.pppRadius ? "text-emerald-400" : "text-rose-500"}>
-            {wiring?.pppRadius ? "ok" : "not set"}
-          </span>{" "}
-          <span className="text-zinc-400">PPPoE authenticates against RADIUS</span>
-        </li>
-        <li>
-          <span className={wiring?.hotspotRadius ? "text-emerald-400" : "text-rose-500"}>
-            {wiring?.hotspotRadius ? "ok" : "not set"}
-          </span>{" "}
-          <span className="text-zinc-400">Hotspot authenticates against RADIUS</span>
-        </li>
-        <li>
-          <span className={wiring?.coaIncoming ? "text-emerald-400" : "text-rose-500"}>
-            {wiring?.coaIncoming ? "ok" : "not set"}
-          </span>{" "}
-          <span className="text-zinc-400">The router accepts CoA from the platform</span>
-        </li>
-        <li>
-          <span className="text-zinc-500">{live}</span>{" "}
-          <span className="text-zinc-400">
-            live {live === 1 ? "session" : "sessions"} on the router right now
-          </span>
-        </li>
-      </ul>
-
-      <p className="mt-2 text-zinc-500">
-        Nothing was changed. Use Apply to write the four settings.
-      </p>
-    </div>
   );
 }
 
