@@ -10,7 +10,10 @@
   FileWrite $R0 "Starting Tenvik site runtime installation.$\r$\n"
   FileClose $R0
 
-  ExecWait '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"' $0
+  ; nsExec runs console processes without creating a visible console window.
+  ; Keep installation synchronous so service registration failures still abort setup.
+  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"'
+  Pop $0
 
   FileOpen $R0 "$INSTDIR\site-runtime-install.log" a
   FileWrite $R0 "install.ps1 exit code: $0$\r$\n"
@@ -38,7 +41,10 @@ siteRuntimeInstalled:
   ; Remove the service and application binaries, but preserve protected
   ; ProgramData settings and secrets for an intentional reinstall/recovery.
   IfFileExists "$INSTDIR\resources\site-runtime\uninstall.ps1" 0 siteRuntimeUninstallDone
-  ExecWait '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\uninstall.ps1"' $0
+  ; nsExec runs console processes without creating a visible console window.
+  ; Keep installation synchronous so service registration failures still abort setup.
+  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"'
+  Pop $0
   IntCmp $0 0 siteRuntimeUninstallDone siteRuntimeUninstallFailed siteRuntimeUninstallFailed
 
 siteRuntimeUninstallFailed:
