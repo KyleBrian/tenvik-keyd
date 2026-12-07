@@ -240,14 +240,6 @@ export default async function SetupPage() {
               >
                 {step.label}
               </Link>
-              {step.number === "02" && (
-                <Link
-                  href="/dashboard/network/remote"
-                  className="text-sm text-emerald-400 hover:text-emerald-300"
-                >
-                  Set up site runtime →
-                </Link>
-              )}
             </div>
           </Card>
         ))}
