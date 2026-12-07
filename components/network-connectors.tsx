@@ -202,8 +202,6 @@ export function NetworkConnectors({
           </p>
           {sites.length === 0 ? (
             <p className="mt-3 text-xs text-amber-400">Create an active site before setting up its Tenvik runtime.</p>
-          ) : siteRouters.length === 0 ? (
-            <p className="mt-3 text-xs text-amber-400">Add a router to this site above. The setup code is generated for that router.</p>
           ) : (
             <>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -221,29 +219,35 @@ export function NetworkConnectors({
                   placeholder="Main office"
                 />
               </div>
-              <div className="mt-3">
-                <p className="mb-2 text-xs font-medium text-zinc-400">Routers this connector may manage</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {siteRouters.map((router) => (
-                    <label key={router.id} className="flex items-start gap-2 rounded-panel border border-zinc-800 px-3 py-2 text-xs text-zinc-300">
-                      <input
-                        type="checkbox"
-                        checked={selectedRouterIds.includes(router.id)}
-                        onChange={() => toggleRouter(router.id)}
-                        className="mt-0.5 accent-emerald-500"
-                      />
-                      <span>{router.name} <span className="text-zinc-500">({router.nasName})</span></span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-3">
-                <Button onClick={() => void enrol()} disabled={busy || !name.trim() || !selectedSiteId || selectedRouterIds.length === 0}>
-                  {busy ? "Creating approval code…" : "Create one-time setup code"}
-                </Button>
-              </div>
+              {siteRouters.length === 0 ? (
+                <p className="mt-3 text-xs text-amber-400">Add a router to this site above. The setup code will be bound to that router.</p>
+              ) : (
+                <>
+                  <div className="mt-3">
+                    <p className="mb-2 text-xs font-medium text-zinc-400">Routers this computer may manage</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {siteRouters.map((router) => (
+                        <label key={router.id} className="flex items-start gap-2 rounded-panel border border-zinc-800 px-3 py-2 text-xs text-zinc-300">
+                          <input
+                            type="checkbox"
+                            checked={selectedRouterIds.includes(router.id)}
+                            onChange={() => toggleRouter(router.id)}
+                            className="mt-0.5 accent-emerald-500"
+                          />
+                          <span>{router.name} <span className="text-zinc-500">({router.nasName})</span></span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <Button onClick={() => void enrol()} disabled={busy || !name.trim() || !selectedSiteId || selectedRouterIds.length === 0}>
+                      {busy ? "Creating approval code…" : "Create one-time setup code"}
+                    </Button>
+                  </div>
+                </>
+              )}
             </>
-          )}
+          )}}
         </div>
       )}
 
