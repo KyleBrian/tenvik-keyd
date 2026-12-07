@@ -113,6 +113,24 @@ public sealed class ConnectorStorage : IConnectorStorage
             foreach (var router in routers) router.Validate();
             if (routers.Select(router => router.RouterId).Distinct().Count() != routers.Count)
                 throw new InvalidDataException("Router credential envelope contains duplicate router IDs.");
+
+            string connectorSecretPath = Path.Combine(_rootPath, "secrets", "cloud-connector.dpapi.json");
+            if (File.Exists(connectorSecretPath))
+            {
+                string allowlistPath = Path.Combine(_rootPath, "secrets", "router-allowlist.json");
+                if (!File.Exists(allowlistPath))
+                    throw new InvalidDataException("The management connector has no local router allowlist.");
+                StoragePermissions.VerifyFile(allowlistPath, _serviceSid);
+                var allowlist = JsonSerializer.Deserialize<RouterAllowlistDocument>(
+                    File.ReadAllText(allowlistPath, Encoding.UTF8),
+                    ConnectorSettings.JsonOptions);
+                if (allowlist is null || allowlist.SiteId == Guid.Empty ||
+                    allowlist.RouterIds is null || allowlist.RouterIds.Length is < 1 or > 25)
+                    throw new InvalidDataException("The local router allowlist is invalid.");
+                if (routers.Any(router => !allowlist.RouterIds.Contains(router.RouterId)))
+                    throw new UnauthorizedAccessException("Local router credentials contain a router outside the approved site scope.");
+            }
+
             return routers;
         }
         catch (JsonException ex)
