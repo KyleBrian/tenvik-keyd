@@ -21,8 +21,8 @@ const Body = z.object({
  * found, and the request answers 404 rather than pushing a payment for it.
  *
  * There is no path here that takes an amount from the browser. The amount
- * is the invoice's own total, so a customer cannot pay one cent and have
- * the invoice marked settled.
+ * is the unpaid remainder stored on the invoice, so a part-paid customer
+ * is not charged the original total a second time.
  */
 export async function POST(req: Request) {
   const session = await portalApiSession();
@@ -57,6 +57,7 @@ export async function POST(req: Request) {
         number: true,
         status: true,
         totalMinor: true,
+        amountPaidMinor: true,
         currency: true,
         customer: { select: { phone: true, accountNumber: true } },
         tenant: true,
@@ -67,15 +68,40 @@ export async function POST(req: Request) {
     if (invoice.status === "paid" || invoice.status === "void") {
       return { error: "That invoice does not need paying." };
     }
+    const remainingMinor = invoice.totalMinor - invoice.amountPaidMinor;
+    if (remainingMinor <= 0n) {
+      return { error: "That invoice is already settled." };
+    }
+    const oldestOutstanding = await tx.invoice.findFirst({
+      where: {
+        tenantId: session.tenantId,
+        customerId: session.customerId,
+        status: { in: ["open", "overdue"] },
+      },
+      orderBy: [{ dueAt: "asc" }, { issuedAt: "asc" }],
+      select: { id: true },
+    });
+    if (oldestOutstanding?.id !== invoice.id) {
+      return { error: "Payments are applied to the oldest outstanding invoice first. Please select that invoice to continue." };
+    }
     if (!invoice.customer.phone) {
       return { error: "There is no phone number on file for this account." };
     }
+    if (!invoice.tenant.mpesaConsumerKey || !invoice.tenant.mpesaShortCode) {
+      return { error: "M-Pesa is not configured for this operator." };
+    }
+
+    // Capture narrowed configuration values in the transaction result. The
+    // Prisma relation remains nullable at its declared type after returning
+    // from this callback, even though the guard above has already passed.
+    const consumerKey = invoice.tenant.mpesaConsumerKey;
+    const shortCode = invoice.tenant.mpesaShortCode;
 
     const intent = await tx.paymentIntent.create({
       data: {
         tenantId: session.tenantId,
         customerId: session.customerId,
-        amountMinor: invoice.totalMinor,
+        amountMinor: remainingMinor,
         currency: invoice.currency,
         phone: invoice.customer.phone,
         status: "initiated",
@@ -86,10 +112,10 @@ export async function POST(req: Request) {
           source: "customer_portal",
         },
       },
-      select: { id: true },
+      select: { id: true, amountMinor: true },
     });
 
-    return { invoice, intent };
+    return { invoice, intent, consumerKey, shortCode };
   });
 
   if (!context) {
@@ -112,30 +138,20 @@ export async function POST(req: Request) {
     );
   }
 
-  const { invoice, intent } = context;
+  const { invoice, intent, consumerKey, shortCode } = context;
   const tenant = invoice.tenant;
-
-  if (!tenant.mpesaConsumerKey || !tenant.mpesaShortCode) {
-    return seeOther(
-      new URL(
-        "/portal/pay?error=" +
-          encodeURIComponent("M-Pesa is not configured for this operator."),
-        req.url,
-      ),
-    );
-  }
 
   // The secret and the passkey are decrypted on the way out. They are
   // stored encrypted with APP_ENCRYPTION_KEY, bound to this tenant and
   // column, so a value copied into another operator's row cannot be read.
   const creds: DarajaCredentials = {
-    consumerKey: tenant.mpesaConsumerKey,
+    consumerKey,
     consumerSecret: readCredential(
       tenant.id,
       "mpesa_consumer_secret",
       tenant.mpesaConsumerSecret,
     )!,
-    shortCode: tenant.mpesaShortCode,
+    shortCode,
     passkey:
       readCredential(tenant.id, "mpesa_passkey", tenant.mpesaPasskey) ??
       undefined,
@@ -145,7 +161,7 @@ export async function POST(req: Request) {
   try {
     const { checkoutRequestId, merchantRequestId } = await stkPush(creds, {
       phone: invoice.customer.phone!,
-      amountMinor: invoice.totalMinor,
+      amountMinor: intent.amountMinor,
       accountReference: invoice.customer.accountNumber,
       transactionDesc: `Invoice ${invoice.number}`,
       callbackUrl: appUrlFor("/api/payments/stk/callback"),

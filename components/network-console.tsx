@@ -359,88 +359,90 @@ export function NetworkConsole({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-panel border border-zinc-800">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-800 bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
-            <tr>
-              <th className="px-3 py-2 font-medium">Router</th>
-              <th className="px-3 py-2 font-medium">Address</th>
-              <th className="px-3 py-2 font-medium">Credentials</th>
-              <th className="px-3 py-2 font-medium">Wiring</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800/70">
+      {devices.length === 0 ? (
+        <div className="rounded-panel border border-dashed border-zinc-700 bg-zinc-900/50 px-5 py-10 text-center">
+          <p className="text-sm font-medium text-zinc-200">No routers registered</p>
+          <p className="mt-1 text-xs text-zinc-500">Register or discover a MikroTik to start managing network access.</p>
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-3 md:hidden">
             {devices.map((d) => (
-              <tr key={d.id}>
-                <td className="px-3 py-2">
-                  <div className="text-zinc-200">{d.name}</div>
-                  <div className="font-mono text-[12px] text-zinc-500">
-                    {d.nasName}
+              <li key={d.id} className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-zinc-100">{d.name}</p>
+                    <p className="mt-1 break-all font-mono text-[12px] text-zinc-500">{d.ipAddress ?? d.nasName}</p>
+                    <p className="mt-1 text-[11px] text-zinc-600">{d.nasName}</p>
                   </div>
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-400">
-                  {d.ipAddress ?? d.nasName}
-                </td>
-                <td className="px-3 py-2 text-xs text-zinc-400">
-                  {d.hasRouterPassword ? (
-                    <span className="text-emerald-400">RouterOS</span>
-                  ) : (
-                    <span className="text-zinc-500">RouterOS missing</span>
-                  )}
-                  {d.hasRadiusSecret ? (
-                    <span className="ml-2 text-emerald-400">secret</span>
-                  ) : (
-                    <span className="ml-2 text-zinc-500">secret missing</span>
-                  )}
-                </td>
-                <td className="px-3 py-2">
                   <WiringStatus status={d.wiringStatus} />
-                  {d.lastVerifiedAt && (
-                    <div className="mt-0.5 font-mono text-[12px] text-zinc-500">
-                      {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
-                    </div>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="primary"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "apply")}
-                    >
-                      {report.kind === "running" && report.deviceId === d.id
-                        ? "Working…"
-                        : "Apply"}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "verify")}
-                    >
-                      Verify
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={report.kind === "running"}
-                      onClick={() => wire(d.id, "test")}
-                    >
-                      Test
-                    </Button>
-                  </div>
-                </td>
-              </tr>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 pt-3 text-[12px]">
+                  <span className={d.hasRouterPassword ? "text-emerald-400" : "text-amber-400"}>
+                    {d.hasRouterPassword ? "RouterOS credentials saved" : "RouterOS credentials missing"}
+                  </span>
+                  <span className={d.hasRadiusSecret ? "text-emerald-400" : "text-amber-400"}>
+                    {d.hasRadiusSecret ? "RADIUS secret saved" : "RADIUS secret missing"}
+                  </span>
+                </div>
+                {d.lastVerifiedAt && (
+                  <p className="mt-2 text-[11px] text-zinc-600">
+                    Last verified {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
+                  </p>
+                )}
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <Button variant="primary" disabled={report.kind === "running"} onClick={() => wire(d.id, "apply")}>
+                    {report.kind === "running" && report.deviceId === d.id ? "Working…" : "Apply"}
+                  </Button>
+                  <Button variant="secondary" disabled={report.kind === "running"} onClick={() => wire(d.id, "verify")}>Verify</Button>
+                  <Button variant="ghost" disabled={report.kind === "running"} onClick={() => wire(d.id, "test")}>Test</Button>
+                </div>
+              </li>
             ))}
-            {devices.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-sm text-zinc-500">
-                  No routers registered yet. Register one to start.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+          <div className="hidden overflow-hidden rounded-panel border border-zinc-800 md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-800 bg-zinc-900 text-xs uppercase tracking-wide text-zinc-500">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Router</th>
+                  <th className="px-3 py-2 font-medium">Address</th>
+                  <th className="px-3 py-2 font-medium">Credentials</th>
+                  <th className="px-3 py-2 font-medium">Wiring</th>
+                  <th className="px-3 py-2 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70">
+                {devices.map((d) => (
+                  <tr key={d.id}>
+                    <td className="px-3 py-2">
+                      <div className="text-zinc-200">{d.name}</div>
+                      <div className="font-mono text-[12px] text-zinc-500">{d.nasName}</div>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs text-zinc-400">{d.ipAddress ?? d.nasName}</td>
+                    <td className="px-3 py-2 text-xs text-zinc-400">
+                      {d.hasRouterPassword ? <span className="text-emerald-400">RouterOS</span> : <span className="text-zinc-500">RouterOS missing</span>}
+                      {d.hasRadiusSecret ? <span className="ml-2 text-emerald-400">secret</span> : <span className="ml-2 text-zinc-500">secret missing</span>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <WiringStatus status={d.wiringStatus} />
+                      {d.lastVerifiedAt && <div className="mt-0.5 font-mono text-[12px] text-zinc-500">{new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}</div>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="primary" disabled={report.kind === "running"} onClick={() => wire(d.id, "apply")}>
+                          {report.kind === "running" && report.deviceId === d.id ? "Working…" : "Apply"}
+                        </Button>
+                        <Button variant="secondary" disabled={report.kind === "running"} onClick={() => wire(d.id, "verify")}>Verify</Button>
+                        <Button variant="ghost" disabled={report.kind === "running"} onClick={() => wire(d.id, "test")}>Test</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <LiveSessions />
 

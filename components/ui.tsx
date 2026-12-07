@@ -781,19 +781,26 @@ export function PageHeader({
   title: string;
   description?: string;
   action?: React.ReactNode;
-  /** A quiet line above the title — the section, or the breadcrumb. */
   eyebrow?: React.ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-white/[.09] pb-6">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1.5 text-[12px] text-zinc-500">{eyebrow}</div>}
-        <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50 sm:text-[24px] lg:text-[26px]">
+        {eyebrow && (
+          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8e66a]">
+            {eyebrow}
+          </div>
+        )}
+        <h1 className="text-[30px] font-semibold leading-[1.08] tracking-[-0.045em] text-[#f1f6f1] sm:text-[36px] lg:text-[40px]">
           {title}
         </h1>
-        {description && <p className="mt-1.5 text-[13px] text-zinc-500">{description}</p>}
+        {description && (
+          <p className="mt-3 max-w-2xl text-[14px] leading-6 text-[#91a097]">
+            {description}
+          </p>
+        )}
       </div>
-      {action}
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </header>
   );
 }

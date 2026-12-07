@@ -35,6 +35,7 @@ export interface PortalInvoice {
   subtotalMinor: bigint;
   vatMinor: bigint;
   totalMinor: bigint;
+  amountPaidMinor: bigint;
   currency: string;
 }
 
@@ -156,6 +157,7 @@ export const prismaPortalStore: PortalStore = {
           subtotalMinor: true,
           vatMinor: true,
           totalMinor: true,
+          amountPaidMinor: true,
           currency: true,
         },
       }),
@@ -301,8 +303,11 @@ export interface PortalBalance {
   paidMinor: bigint;
 }
 
-/** Invoice statuses that still count as money owed. */
-const OUTSTANDING_STATUSES = new Set(["open", "overdue"]);
+/** Invoice statuses whose original value belongs in the account balance.
+ * Paid invoices stay in this sum: their settlement is subtracted below.
+ * Excluding them here and subtracting the payment again creates false credit.
+ */
+const BALANCE_STATUSES = new Set(["open", "overdue", "paid"]);
 
 /** Payment statuses that count as money received. */
 const SETTLED_STATUSES = new Set(["completed", "settled", "paid", "success"]);
@@ -318,18 +323,18 @@ export function computeBalance(
   invoices: readonly PortalInvoice[],
   payments: readonly PortalPayment[],
 ): PortalBalance {
-  const outstanding = invoices
-    .filter((i) => OUTSTANDING_STATUSES.has(i.status))
-    .reduce((sum, i) => sum + i.totalMinor, 0n);
+  const billed = invoices
+    .filter((invoice) => BALANCE_STATUSES.has(invoice.status))
+    .reduce((sum, invoice) => sum + invoice.totalMinor, 0n);
 
   const paid = payments
     .filter((p) => SETTLED_STATUSES.has(p.status))
     .reduce((sum, p) => sum + p.amountMinor, 0n);
 
-  if (paid >= outstanding) {
-    return { dueMinor: 0n, creditMinor: paid - outstanding, paidMinor: paid };
+  if (paid >= billed) {
+    return { dueMinor: 0n, creditMinor: paid - billed, paidMinor: paid };
   }
-  return { dueMinor: outstanding - paid, creditMinor: 0n, paidMinor: paid };
+  return { dueMinor: billed - paid, creditMinor: 0n, paidMinor: paid };
 }
 
 // ---------------------------------------------------------------------------
