@@ -144,7 +144,7 @@ public sealed class ProtectedStorageTests
             storage.ProvisionRouterCredential(allowedCredential);
 
             var unapprovedCredential = allowedCredential with { RouterId = Guid.NewGuid() };
-            Assert.Throws<UnauthorizedAccessException>(() => storage.ProvisionRouterCredential(unapprovedCredential));
+            Assert.Throws<InvalidOperationException>(() => storage.ProvisionRouterCredential(unapprovedCredential));
             Assert.Throws<IOException>(() => storage.ProvisionSiteCredentials(management, discovery, new string('c', 64), siteId, [approvedRouterId]));
         }
         finally
