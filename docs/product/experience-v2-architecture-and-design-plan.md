@@ -14,6 +14,10 @@ The work must preserve existing real workflows and data contracts. No demo custo
 
 ## 2. Verified baseline and current blockers
 
+**Existing architecture documents remain authoritative for network execution and acceptance.** This experience plan does not replace or fork `docs/tenvik-cloud-network-architecture-roadmap.md`, `docs/real-network-acceptance-architecture-plan.md`, `docs/network/local-routeros-connector-runtime.md`, or `docs/network/local-routeros-connector-design.md`. Before changing a network contract, update the relevant source document and its tests. The new plan owns the product information architecture, experience system and cross-screen migration sequence only.
+
+The current architecture roadmap describes Auth0-backed staff sessions and PostgreSQL through Prisma, with Supabase-hosted PostgreSQL in the hosted deployment context. Treat identity provider and database hosting as separate boundaries; do not casually replace or conflate them during a UI redesign. Confirm the live deployment configuration before changing auth flows.
+
 Repository inspection confirms a Next.js 15 / React 19 / TypeScript application, Prisma-backed data access, Supabase-oriented hosted deployment context, Android Capacitor packaging and an Electron desktop client. The existing global stylesheet defines theme ramps and focus treatment. The current global token comments describe a light-first console; this conflicts with the product direction agreed for the management console and needs an intentional, component-aware migration rather than a blind global inversion.
 
 The current hotspot portal component contains real journey state for voucher connection, package selection, payment, provisioning and connected state. These behaviours are contractually in scope and must survive visual replacement.
