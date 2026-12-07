@@ -270,13 +270,13 @@ internal sealed class SetupForm : Form
             new { routerId });
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            throw new UnauthorizedAccessException("Tenvik does not confirm this router as bound to the approved site connector. No local credential was saved.");
+            throw new InvalidOperationException("Tenvik does not confirm this router as bound to the approved site connector. No local credential was saved.");
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException("Tenvik could not verify the router's cloud binding. No local credential was saved.");
 
         using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         if (!document.RootElement.TryGetProperty("bound", out var bound) || !bound.GetBoolean())
-            throw new UnauthorizedAccessException("Tenvik did not confirm the router binding. No local credential was saved.");
+            throw new InvalidOperationException("Tenvik did not confirm the router binding. No local credential was saved.");
 
         var router = document.RootElement.GetProperty("router");
         string name = router.GetProperty("name").GetString() ?? routerId.ToString();
