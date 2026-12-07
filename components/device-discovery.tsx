@@ -388,10 +388,10 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
   // When the site service has just been enrolled, keep the collector card
   // current without requiring the operator to reload the page manually.
   useEffect(() => {
-    if (loading || selectedSiteOnline) return;
-    const interval = window.setInterval(() => void load(), 10_000);
+    if (loading) return;
+    const interval = window.setInterval(() => void load(), 15_000);
     return () => window.clearInterval(interval);
-  }, [loading, selectedSiteOnline, load]);
+  }, [loading, load]);
 
   return (
     <div className="space-y-4">
