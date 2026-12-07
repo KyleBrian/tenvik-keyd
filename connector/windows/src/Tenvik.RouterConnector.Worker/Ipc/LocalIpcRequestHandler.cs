@@ -38,7 +38,7 @@ public sealed class LocalIpcRequestHandler(IConnectorStorage storage)
                 })
             };
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception)
         {
             return Failure(request.RequestId, "runtime_configuration_unavailable");
         }
