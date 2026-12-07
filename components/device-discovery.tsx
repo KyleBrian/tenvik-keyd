@@ -385,6 +385,14 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
     Date.now() - new Date(collector.lastSeenAt).getTime() <= 120_000
   );
 
+  // When the site service has just been enrolled, keep the collector card
+  // current without requiring the operator to reload the page manually.
+  useEffect(() => {
+    if (loading) return;
+    const interval = window.setInterval(() => void load(), 15_000);
+    return () => window.clearInterval(interval);
+  }, [loading, load]);
+
   return (
     <div className="space-y-4">
       <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-4">
@@ -395,24 +403,50 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
               The Tenvik Windows installation includes the site discovery process inside its background service. It discovers local devices over outbound HTTPS; its cloud identity remains separate from RouterOS management permissions.
             </p>
           </div>
-          <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="text-[11px] text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+            >
+              Refresh status
+            </button>
+          </div>
         </div>
         {collectors.length > 0 && (
           <ul className="mt-3 space-y-2">
-            {collectors.map((collector) => (
-              <li key={collector.id} className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-zinc-800 px-3 py-2">
-                <div>
-                  <p className="text-xs font-medium text-zinc-200">{collector.name}</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
-                    {sites.find((site) => site.id === collector.siteId)?.name ?? "Unknown site"} · {collector.tokenPrefix}
-                    {collector.lastSeenAt ? ` · Last check-in ${new Date(collector.lastSeenAt).toLocaleString()}` : " · Never checked in"}
-                  </p>
-                </div>
-                <span className={`rounded-md px-2 py-1 text-[10px] ${collector.status === "online" ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-400"}`}>
-                  {collector.status}
-                </span>
-              </li>
-            ))}
+            {collectors.map((collector) => {
+              const online = collector.status === "online" &&
+                collector.lastSeenAt !== null &&
+                Date.now() - new Date(collector.lastSeenAt).getTime() <= 120_000;
+              return (
+                <li key={collector.id} className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-zinc-800 px-3 py-2">
+                  <div>
+                    <p className="text-xs font-medium text-zinc-200">{collector.name}</p>
+                    <p className="mt-0.5 text-[11px] text-zinc-500">
+                      {sites.find((site) => site.id === collector.siteId)?.name ?? "Unknown site"} · {collector.tokenPrefix}
+                      {collector.lastSeenAt ? ` · Last check-in ${new Date(collector.lastSeenAt).toLocaleString()}` : " · Never checked in"}
+                    </p>
+                    <p className={`mt-1 text-[11px] ${online ? "text-emerald-400" : "text-amber-400"}`}>
+                      {collector.status === "revoked"
+                        ? "This discovery identity was revoked. Create a new site setup code."
+                        : online
+                          ? "Connected. This computer can run private subnet scans for this site."
+                          : collector.lastSeenAt
+                            ? "The collector is not checking in recently. Check that the Windows service is running and can reach Tenvik over outbound HTTPS."
+                            : "Waiting for the Windows service to start and check in. Keep the computer online and allow outbound HTTPS."}
+                    </p>
+                    {collector.lastError && (
+                      <p className="mt-1 text-[11px] text-rose-400">{collector.lastError}</p>
+                    )}
+                  </div>
+                  <span className={`rounded-md px-2 py-1 text-[10px] ${online ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-400"}`}>
+                    {online ? "online" : collector.status === "revoked" ? "revoked" : "offline"}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
         {canManageNetwork && (

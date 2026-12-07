@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Input } from "@/components/ui";
 import { LocalSiteRuntimeStatus } from "@/components/local-site-runtime-status";
@@ -263,6 +265,11 @@ export function NetworkConnectors({
             <p>2. Open the elevated setup assistant and enter this code. The assistant exchanges it directly with Tenvik and stores the two service identities in protected Windows storage.</p>
             <p>3. Continue with guided router validation and discovery. Do not share this code; anyone holding it can complete this one-time enrollment during its validity window.</p>
           </div>
+          <p className="mt-4 text-xs">
+            <Link href="/dashboard/network" className="font-medium text-emerald-400 underline underline-offset-2">
+              Continue to network discovery and device adoption
+            </Link>
+          </p>
         </div>
       )}
 
