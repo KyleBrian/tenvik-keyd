@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.site_runtime_device_authorizations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  site_id uuid NOT NULL,
+  site_id uuid NOT NULL REFERENCES public.sites(id) ON DELETE CASCADE,
   name text NOT NULL,
   router_ids jsonb NOT NULL,
   user_code_hash text NOT NULL UNIQUE,
