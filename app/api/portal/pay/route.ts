@@ -21,8 +21,8 @@ const Body = z.object({
  * found, and the request answers 404 rather than pushing a payment for it.
  *
  * There is no path here that takes an amount from the browser. The amount
- * is the invoice's own total, so a customer cannot pay one cent and have
- * the invoice marked settled.
+ * is the unpaid remainder stored on the invoice, so a part-paid customer
+ * is not charged the original total a second time.
  */
 export async function POST(req: Request) {
   const session = await portalApiSession();
@@ -57,6 +57,7 @@ export async function POST(req: Request) {
         number: true,
         status: true,
         totalMinor: true,
+        amountPaidMinor: true,
         currency: true,
         customer: { select: { phone: true, accountNumber: true } },
         tenant: true,
@@ -67,6 +68,10 @@ export async function POST(req: Request) {
     if (invoice.status === "paid" || invoice.status === "void") {
       return { error: "That invoice does not need paying." };
     }
+    const remainingMinor = invoice.totalMinor - invoice.amountPaidMinor;
+    if (remainingMinor <= 0n) {
+      return { error: "That invoice is already settled." };
+    }
     if (!invoice.customer.phone) {
       return { error: "There is no phone number on file for this account." };
     }
@@ -75,7 +80,7 @@ export async function POST(req: Request) {
       data: {
         tenantId: session.tenantId,
         customerId: session.customerId,
-        amountMinor: invoice.totalMinor,
+        amountMinor: remainingMinor,
         currency: invoice.currency,
         phone: invoice.customer.phone,
         status: "initiated",
@@ -145,7 +150,7 @@ export async function POST(req: Request) {
   try {
     const { checkoutRequestId, merchantRequestId } = await stkPush(creds, {
       phone: invoice.customer.phone!,
-      amountMinor: invoice.totalMinor,
+      amountMinor: intent.amountMinor,
       accountReference: invoice.customer.accountNumber,
       transactionDesc: `Invoice ${invoice.number}`,
       callbackUrl: appUrlFor("/api/payments/stk/callback"),
