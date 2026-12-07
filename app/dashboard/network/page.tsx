@@ -41,7 +41,14 @@ export const dynamic = "force-dynamic";
  */
 export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
-  const devices = await listNasDevices(session);
+  const [devices, sites] = await Promise.all([
+    listNasDevices(session),
+    withTenant(session.tenantId, (tx) => tx.site.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    })),
+  ]);
   const firstRun = devices.length === 0;
 
   const tenant = await withTenant(session.tenantId, (tx) =>
@@ -82,6 +89,7 @@ export default async function NetworkPage() {
       </div>
 
       <NetworkConsole
+        sites={sites}
         devices={devices.map((d) => ({
           ...d,
           lastVerifiedAt: d.lastVerifiedAt
