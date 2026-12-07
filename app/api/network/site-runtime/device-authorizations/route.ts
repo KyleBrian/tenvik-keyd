@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
 
   const { siteId, name, routerIds } = parsed.data;
-  // 48 bits of entropy, displayed in groups for reliable manual entry.
+  // 64 bits of entropy, displayed in groups for reliable manual entry.
   const userCode = createSiteRuntimeDeviceCode();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
