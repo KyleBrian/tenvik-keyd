@@ -465,19 +465,20 @@ function RegisterRouterForm({
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setBusy(true);
     setError(null);
     try {
       const response = await fetch("/api/network/devices", {
         method: "POST",
-        body: new FormData(event.currentTarget),
+        body: new FormData(form),
       });
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
         setError(payload.error ?? "The router could not be saved.");
         return;
       }
-      event.currentTarget.reset();
+      form.reset();
       onRegistered();
     } catch {
       setError("The platform could not be reached. Try again.");
