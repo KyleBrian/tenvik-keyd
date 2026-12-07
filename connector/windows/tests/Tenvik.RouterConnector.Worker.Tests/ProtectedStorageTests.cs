@@ -123,12 +123,29 @@ public sealed class ProtectedStorageTests
 
             var protector = new DpapiSecretProtector();
             var storage = new ConnectorStorage(path, serviceSid, protector);
-            storage.ProvisionSiteCredentials(management, discovery, authorizationHash);
+            Guid siteId = Guid.NewGuid();
+            Guid approvedRouterId = Guid.NewGuid();
+            storage.ProvisionSiteCredentials(management, discovery, authorizationHash, siteId, [approvedRouterId]);
 
             Assert.False(File.Exists(marker));
             Assert.Equal(management, protector.Unprotect(File.ReadAllText(managementPath)));
             Assert.Equal(discovery, protector.Unprotect(File.ReadAllText(Path.Combine(secrets, "cloud-collector.dpapi.json"))));
-            Assert.Throws<IOException>(() => storage.ProvisionSiteCredentials(management, discovery, new string('c', 64)));
+            Assert.True(File.Exists(Path.Combine(secrets, "router-allowlist.json")));
+
+            var allowedCredential = new RouterCredential
+            {
+                RouterId = approvedRouterId,
+                Host = "192.168.50.1",
+                Port = 8728,
+                Username = "admin",
+                Password = "router-password",
+                AllowPlaintextApi = true
+            };
+            storage.ProvisionRouterCredential(allowedCredential);
+
+            var unapprovedCredential = allowedCredential with { RouterId = Guid.NewGuid() };
+            Assert.Throws<UnauthorizedAccessException>(() => storage.ProvisionRouterCredential(unapprovedCredential));
+            Assert.Throws<IOException>(() => storage.ProvisionSiteCredentials(management, discovery, new string('c', 64), siteId, [approvedRouterId]));
         }
         finally
         {
