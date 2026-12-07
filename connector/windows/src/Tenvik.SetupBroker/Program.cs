@@ -254,7 +254,7 @@ internal sealed class SetupForm : Form
         }
     }
 
-    private static async Task<(string RouterName, Guid SiteId)> VerifyCloudRouterBindingAsync(
+    private static async Task<(string RouterName, string SiteName, Guid SiteId)> VerifyCloudRouterBindingAsync(
         string managementToken,
         Guid routerId)
     {
@@ -275,11 +275,12 @@ internal sealed class SetupForm : Form
 
         var router = document.RootElement.GetProperty("router");
         string name = router.GetProperty("name").GetString() ?? routerId.ToString();
+        string siteName = router.GetProperty("siteName").GetString() ?? "Approved site";
         Guid siteId = Guid.Parse(router.GetProperty("siteId").GetString() ?? string.Empty);
         if (siteId == Guid.Empty)
             throw new InvalidDataException("Tenvik returned an invalid site binding.");
 
-        return (name, siteId);
+        return (name, siteName, siteId);
     }
 
     private bool RestartService()
