@@ -253,9 +253,18 @@ export function NetworkConnectors({
           <p className="mt-1 text-[11px] leading-5 text-zinc-400">
             This code is bound to {deviceCode.siteName} and the router allowlist below. It expires at {new Date(deviceCode.expiresAt).toLocaleTimeString()} and can be exchanged once, with a short encrypted retry window if the response is interrupted.
           </p>
-          <p className="mt-2 text-[11px] text-zinc-300">
-            Approved routers: {deviceCode.routerIds.map((id) => routers.find((router) => router.id === id)?.name ?? id).join(", ")}
-          </p>
+          <div className="mt-3 space-y-2">
+            <p className="text-[11px] font-medium text-zinc-300">Router ID for the Windows assistant</p>
+            {deviceCode.routerIds.map((id) => (
+              <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-zinc-950 px-3 py-2">
+                <div>
+                  <p className="text-xs text-zinc-200">{routers.find((router) => router.id === id)?.name ?? "Router"}</p>
+                  <code className="break-all text-[10px] text-zinc-500">{id}</code>
+                </div>
+                <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(id)}>Copy router ID</Button>
+              </div>
+            ))}
+          </div>
           <code className="mt-3 block rounded bg-zinc-950 p-3 text-center text-xl font-semibold tracking-[0.2em] text-zinc-100">{deviceCode.code.match(/.{1,4}/g)?.join("-")}</code>
           <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(deviceCode.code); setCodeCopied(true); }}>
             {codeCopied ? "Setup code copied" : "Copy setup code"}
