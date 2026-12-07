@@ -273,7 +273,18 @@ public sealed class ConnectorStorage : IConnectorStorage
 
         string managementPath = Path.Combine(secretDirectory, "cloud-connector.dpapi.json");
         string discoveryPath = Path.Combine(secretDirectory, "cloud-collector.dpapi.json");
+        string routerCredentialsPath = Path.Combine(secretDirectory, "router-credentials.dpapi.json");
         string markerPath = Path.Combine(secretDirectory, "site-enrollment.pending");
+
+        if (File.Exists(routerCredentialsPath))
+        {
+            StoragePermissions.VerifyFile(routerCredentialsPath, _serviceSid);
+            string existingJson = _protector.Unprotect(File.ReadAllText(routerCredentialsPath, Encoding.UTF8));
+            var existingRouters = JsonSerializer.Deserialize<List<RouterCredential>>(
+                existingJson, ConnectorSettings.JsonOptions) ?? [];
+            if (existingRouters.Any(router => !routerIds.Contains(router.RouterId)))
+                throw new IOException("Existing local router credentials include devices outside the newly approved site scope. Explicit recovery is required before re-enrollment.");
+        }
 
         if (File.Exists(markerPath))
         {
