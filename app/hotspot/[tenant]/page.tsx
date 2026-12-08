@@ -11,7 +11,6 @@ import {
 } from "@/lib/hotspot/portal";
 import { getHotspotGrant } from "@/lib/hotspot/session";
 import { routerOsChapResponse } from "@/lib/hotspot/router-binding";
-import { readMpesaSettings } from "@/lib/mpesa-settings";
 import { HotspotPortal } from "@/components/hotspot-portal";
 
 export const dynamic = "force-dynamic";
@@ -97,15 +96,10 @@ export default async function HotspotPortalPage({
   const tenant = await resolveHotspotTenant(slug);
   if (!tenant) notFound();
 
-  const [branding, packages, mpesa] = await Promise.all([
+  const [branding, packages] = await Promise.all([
     hotspotBranding(tenant.id),
     hotspotPackages(tenant.id),
-    readMpesaSettings(tenant.id),
   ]);
-  const canBuyOnline = Boolean(
-    mpesa.environment === "production" &&
-    mpesa.paybill.trim() && mpesa.consumerKey.trim() && mpesa.hasConsumerSecret && mpesa.hasPasskey,
-  );
 
   const grant = await getHotspotGrant();
   const mine = grant && grant.tenantId === tenant.id ? grant : null;
@@ -150,7 +144,6 @@ export default async function HotspotPortalPage({
       routerLoginUrl={verifiedLoginUrl}
       chapId={chapId}
       chapChallenge={chapChallenge}
-      canBuyOnline={canBuyOnline}
       destination={destination(urlParams)}
       branding={{ ...branding, portalTitle }}
       packages={packages.map((pack) => ({

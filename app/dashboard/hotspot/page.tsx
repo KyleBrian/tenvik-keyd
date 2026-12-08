@@ -65,7 +65,6 @@ export default async function HotspotPortalPage() {
       <HotspotSettings
         portalUrl={portal ?? ""}
         operatorName={tenant?.name ?? ""}
-        canBuyOnline={canBuyOnline}
         branding={{
           portalTitle: branding.portalTitle,
           tagline: branding.tagline,
