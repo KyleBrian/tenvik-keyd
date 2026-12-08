@@ -52,6 +52,11 @@ if (scriptTests.length > 0) {
   run(process.execPath, ["--test", ...scriptTests], "script tests");
 }
 
+// Every registry entry, dashboard link and API call must resolve to a real
+// file. This is the check that would have caught a page passing props a
+// merged component no longer took.
+run(process.execPath, ["scripts/route-check.mjs"], "route and link check");
+
 if (process.env.GITHUB_HEAD_REF?.startsWith("release/")) {
   run(
     process.execPath,

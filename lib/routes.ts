@@ -764,6 +764,7 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/equipment/[id]", label: "One piece of equipment", access: "authenticated", dynamic: true },
   { path: "/api/equipment/[id]/movements", label: "Equipment movements", access: "authenticated", dynamic: true },
   { path: "/api/hotspot/[tenant]/connect", label: "Connect on the hotspot portal", access: "public", dynamic: true },
+  { path: "/api/hotspot/[tenant]/usage", label: "The customer's own usage", access: "public", dynamic: true },
   { path: "/api/network/accounts", label: "Router access accounts", access: "authenticated" },
   { path: "/api/access-accounts", label: "Create an access account", access: "authenticated" },
   { path: "/api/access-accounts/[id]", label: "Access account actions", access: "authenticated", dynamic: true },
