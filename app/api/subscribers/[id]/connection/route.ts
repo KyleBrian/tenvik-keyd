@@ -59,7 +59,30 @@ export async function GET(
       ? targets.filter((t) => t.id === sub.radiusProvision!.nasDeviceId)
       : targets;
 
-  const wantedUsername = sub.radiusUsername.trim().toLowerCase();
+  // A subscription that has not been provisioned has no RADIUS username,
+  // so it can never hold a live RADIUS session. Guard against null/blank
+  // rather than crashing on `.trim()`.
+  const rawUsername = (sub.radiusUsername ?? "").trim();
+  if (!rawUsername) {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const usageAgg = await withTenant(tenantId, (tx) =>
+      tx.networkSessionLog.aggregate({
+        where: { subscriberId: sub.id, startedAt: { gte: todayStart } },
+        _sum: { bytesIn: true, bytesOut: true },
+      }),
+    );
+    return json({
+      connected: false,
+      session: null,
+      routers: [],
+      today: {
+        bytesIn: usageAgg._sum.bytesIn?.toString() ?? "0",
+        bytesOut: usageAgg._sum.bytesOut?.toString() ?? "0",
+      },
+    });
+  }
+  const wantedUsername = rawUsername.toLowerCase();
 
   const routers = await Promise.all(
     scoped.map(async (target) => {
@@ -87,10 +110,25 @@ export async function GET(
         // reported offline just because the filter is unsupported.
         let pppRows: any[];
         let hotspotRows: any[];
+        // RouterOS query words are length-prefixed binary, so most
+        // characters are safe. The `=` and `?` characters are query
+        // metacharacters, so a username containing them is matched via
+        // the full scan + client-side filter instead of the targeted
+        // filter, which could otherwise mis-parse the value.
+        const filterSafe = !/[=?]/.test(rawUsername);
         try {
-          pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
-          hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
+          if (filterSafe) {
+            pppRows = await client.command(["/ppp/active/print", `?name=${rawUsername}`]);
+            hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${rawUsername}`]);
+          } else {
+            throw new Error("username contains query metacharacters");
+          }
         } catch {
+          // The `?name=` query form is not supported by every RouterOS
+          // version (or the username contains query metacharacters).
+          // Fall back to the full active-session scan and filter
+          // client-side so a connected subscriber is never reported
+          // offline just because the filter threw.
           pppRows = await client.activePppSessions();
           hotspotRows = await client.activeHotspotUsers();
         }
