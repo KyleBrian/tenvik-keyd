@@ -64,15 +64,14 @@ test("RouterOS byte parser rejects missing, partial and malformed counter pairs"
   assert.throws(() => parseRouterOsBytes("-1/100"), /valid bytes-in\/bytes-out pair/);
 });
 
-test("PPPoE normalisation refuses to turn missing counters into a fresh zero sample", () => {
-  assert.throws(
-    () => normaliseRouterOsSessions(
-      [{ ".id": "*1", name: "subscriber-1", uptime: "10m" }],
-      "pppoe",
-      { now: new Date("2026-12-04T10:00:00.000Z") },
-    ),
-    /valid bytes-in\/bytes-out pair/,
+test("PPPoE normalisation defaults missing counters to zero (RouterOS omits them on fresh sessions)", () => {
+  const [session] = normaliseRouterOsSessions(
+    [{ ".id": "*1", name: "subscriber-1", uptime: "10m" }],
+    "pppoe",
+    { now: new Date("2026-12-04T10:00:00.000Z") },
   );
+  assert.equal(session.bytesIn, 0n);
+  assert.equal(session.bytesOut, 0n);
 });
 
 test("HotSpot normalisation rejects a partial separate counter pair", () => {

@@ -129,9 +129,15 @@ export function normaliseRouterOsSessions(
     const hasSeparateHotspotCounters =
       kind === "hotspot" &&
       (row["bytes-in"] !== undefined || row["bytes-out"] !== undefined);
+    // RouterOS omits the byte counters on freshly connected sessions and
+    // when accounting is disabled. Default those to 0 instead of throwing
+    // so the connection panel and scans still report the live session.
+    // Malformed present values still throw (data-integrity issue).
     const pair = hasSeparateHotspotCounters
       ? null
-      : parseRouterOsBytes(row["bytes"]);
+      : row["bytes"] !== undefined
+        ? parseRouterOsBytes(row["bytes"])
+        : { bytesIn: 0n, bytesOut: 0n };
     const parseCounter = (raw: string | undefined, field: string): bigint => {
       const cleaned = raw?.trim() ?? "";
       if (!/^\d+$/.test(cleaned)) {
