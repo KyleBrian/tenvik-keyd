@@ -78,7 +78,6 @@ export function HotspotPortal({
   destination,
   chapId,
   chapChallenge,
-  canBuyOnline,
 }: {
   tenant: string;
   branding: PortalBranding;
@@ -89,7 +88,6 @@ export function HotspotPortal({
   destination: string | null;
   chapId: string | null;
   chapChallenge: string | null;
-  canBuyOnline: boolean;
 }) {
   const [step, setStep] = useState<Step>(grant ? "connected" : "connect");
   const [input, setInput] = useState("");
@@ -145,7 +143,7 @@ export function HotspotPortal({
     } & Record<string, unknown>;
     if (!response.ok) {
       throw Object.assign(
-        new Error(payload.error ?? "That did not work. Try again."),
+        new Error(payload.error ?? "that did not work. try again."),
         { reason: payload.reason, status: response.status },
       );
     }
@@ -212,7 +210,7 @@ export function HotspotPortal({
         setError(
           err instanceof Error
             ? err.message
-            : "We do not have a package on that number yet.",
+            : "we do not have a package on that number yet",
         );
         setPhone(input);
         setStep("buy");
@@ -227,14 +225,14 @@ export function HotspotPortal({
         return;
       }
 
-      setError(err instanceof Error ? err.message : "That did not work.");
+      setError(err instanceof Error ? err.message : "that did not work.");
     } finally {
       setBusy(false);
     }
   }
 
   async function buy() {
-    if (!canBuyOnline || !chosen) return;
+    if (!chosen) return;
     setBusy(true);
     setError(null);
     setStep("paying");
@@ -246,7 +244,7 @@ export function HotspotPortal({
         routerId,
       });
       const intentId = String(payload.intentId ?? "");
-      if (!intentId) throw new Error("The payment request could not be tracked.");
+      if (!intentId) throw new Error("the payment request could not be tracked.");
       setPendingIntentId(intentId);
       try {
         window.sessionStorage.setItem(pendingPaymentStorageKey, intentId);
@@ -279,7 +277,7 @@ export function HotspotPortal({
         );
         setStep("payment_pending");
       } else {
-        setError(err instanceof Error ? err.message : "The payment could not start.");
+        setError(err instanceof Error ? err.message : "the payment could not start.");
         setStep("buy");
       }
     } finally {
@@ -382,7 +380,7 @@ export function HotspotPortal({
         return;
       }
       if (payload.status === "failed") {
-        setError("The payment was rejected. You can try again.");
+        setError("the payment was rejected. You can try again.");
         setPendingIntentId(null);
         try {
           window.sessionStorage.removeItem(pendingPaymentStorageKey);
@@ -431,14 +429,8 @@ export function HotspotPortal({
   const shelf = branding.showPackages ? packages : [];
 
   return (
-    <div className="site-grain min-h-screen bg-site-ground text-site-ink">
+    <div className="min-h-screen bg-bone text-ink">
       <PortalHeader branding={branding} accent={accent} />
-
-      <HotspotHero
-        title={branding.portalTitle}
-        tagline={branding.tagline}
-        accent={accent}
-      />
 
       <main className="mx-auto max-w-lg px-gutter pb-16 pt-10 sm:pt-14">
         {error && (
@@ -447,7 +439,7 @@ export function HotspotPortal({
             style={{
               borderColor: `${accent}55`,
               background: `${accent}14`,
-              color: "#F3F6FA",
+              color: "#121815",
             }}
           >
             {error}
@@ -459,7 +451,7 @@ export function HotspotPortal({
             style={{
               borderColor: `${accent}55`,
               background: `${accent}14`,
-              color: "#F3F6FA",
+              color: "#121815",
             }}
           >
             {notice}
@@ -469,38 +461,42 @@ export function HotspotPortal({
         {/* ---- The one field ---- */}
         {step === "connect" && (
           <div>
-            <p className="site-label" style={{ color: accent }}>
+            <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>
               WiFi
             </p>
             <h1 className="display mt-3 text-[32px] leading-[1.1] sm:text-[40px]">
               Get online.
             </h1>
+            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-ink-muted">
+              Enter the voucher code from your provider, or choose a package
+              below and pay with M-Pesa.
+            </p>
 
             <label className="mt-8 block">
-              <span className="mb-2 block text-[13px] text-site-faint">
+              <span className="mb-2 block text-[13px] text-ink-faint">
                 Voucher code
               </span>
               <input
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder="ABCD-2345"
+                placeholder="Enter voucher code"
                 inputMode="text"
                 autoCapitalize="characters"
                 autoComplete="off"
-                className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[16px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
+                className="w-full rounded-xl border border-hair bg-paper px-4 py-4 text-[16px] text-ink placeholder:text-ink-faint focus-ring focus:border-viridian"
               />
             </label>
 
             <label className="mt-3 block">
-              <span className="mb-2 block text-[13px] text-site-faint">
+              <span className="mb-2 block text-[13px] text-ink-faint">
                 Your name (optional)
               </span>
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Grace Wanjiru"
+                placeholder="Your name"
                 autoComplete="name"
-                className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-3 text-[15px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
+                className="w-full rounded-xl border border-hair bg-paper px-4 py-3 text-[15px] text-ink placeholder:text-ink-faint focus-ring focus:border-viridian"
               />
             </label>
 
@@ -515,7 +511,7 @@ export function HotspotPortal({
             </button>
 
             {shelf.length > 0 && (
-              <p className="mt-6 text-center text-[13px] text-site-faint">
+              <p className="mt-6 text-center text-[13px] text-ink-faint">
                 No code?{" "}
                 <button
                   type="button"
@@ -526,7 +522,7 @@ export function HotspotPortal({
                   className="underline underline-offset-4"
                   style={{ color: accent }}
                 >
-                  {canBuyOnline ? "Buy a package" : "View packages"}
+                  Buy a package
                 </button>
               </p>
             )}
@@ -536,15 +532,19 @@ export function HotspotPortal({
         {/* ---- The shelf ---- */}
         {step === "buy" && (
           <div>
-            <p className="site-label" style={{ color: accent }}>
+            <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>
               Packages
             </p>
             <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
               Pick one.
             </h1>
+            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-ink-muted">
+              Pay with M-Pesa. You will get a prompt on your phone, and you
+              are online the moment it lands.
+            </p>
 
             {shelf.length === 0 ? (
-              <p className="mt-8 rounded-xl border border-site-rule bg-site-panel px-4 py-5 text-[14px] text-site-muted">
+              <p className="mt-8 rounded-xl border border-hair bg-paper px-4 py-5 text-[14px] text-ink-muted">
                 There are no packages on sale right now. Please ask at the
                 counter.
               </p>
@@ -558,7 +558,7 @@ export function HotspotPortal({
                       className={`w-full rounded-xl border p-4 text-left transition-colors ${
                         chosen?.id === pack.id
                           ? "border-transparent"
-                          : "border-site-rule bg-site-panel hover:border-site-accent/50"
+                          : "border-hair bg-paper hover:border-viridian/50"
                       }`}
                       style={
                         chosen?.id === pack.id
@@ -569,7 +569,6 @@ export function HotspotPortal({
                       <PortalPackageCardContent
                         pack={pack}
                         selected={chosen?.id === pack.id}
-                        accent={accent}
                       />
                     </button>
                   </li>
@@ -577,10 +576,10 @@ export function HotspotPortal({
               </ul>
             )}
 
-            {chosen && canBuyOnline && (
+            {chosen && (
               <div className="mt-6 space-y-3">
                 <label className="block">
-                  <span className="mb-2 block text-[13px] text-site-faint">
+                  <span className="mb-2 block text-[13px] text-ink-faint">
                     Phone number
                   </span>
                   <input
@@ -589,7 +588,7 @@ export function HotspotPortal({
                     placeholder="07XX XXX XXX"
                     inputMode="tel"
                     autoComplete="tel"
-                    className="w-full rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[16px] text-site-ink placeholder:text-site-faint focus-ring focus:border-site-accent"
+                    className="w-full rounded-xl border border-hair bg-paper px-4 py-4 text-[16px] text-ink placeholder:text-ink-faint focus-ring focus:border-viridian"
                   />
                 </label>
                 <button
@@ -603,11 +602,6 @@ export function HotspotPortal({
                 </button>
               </div>
             )}
-            {chosen && !canBuyOnline && (
-              <p className="mt-6 rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[13px] leading-relaxed text-site-muted">
-                Online payments are not enabled yet. Ask your provider for a voucher for this package.
-              </p>
-            )}
 
             <button
               type="button"
@@ -615,7 +609,7 @@ export function HotspotPortal({
                 setStep("connect");
                 setError(null);
               }}
-              className="mt-6 text-[14px] text-site-muted underline-offset-4 hover:underline"
+              className="mt-6 text-[14px] text-ink-muted underline-offset-4 hover:underline"
             >
               ← I have a code
             </button>
@@ -624,15 +618,15 @@ export function HotspotPortal({
 
         {/* ---- Voucher accepted; waiting for the router ---- */}
         {step === "provisioning" && (
-          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+          <div className="rounded-xl border border-hair bg-paper p-8 text-center">
             {busy && (
               <span
-                className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-site-rule"
+                className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-hair"
                 style={{ borderTopColor: accent }}
               />
             )}
             <p className="display text-[22px]">Finishing your connection</p>
-            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-muted">
               Your voucher is safely recorded. We are checking that the router has applied your access.
             </p>
             {pendingSubscriptionId && (
@@ -661,13 +655,13 @@ export function HotspotPortal({
 
         {/* ---- Waiting for the payment ---- */}
         {step === "paying" && (
-          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+          <div className="rounded-xl border border-hair bg-paper p-8 text-center">
             <span
-              className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-site-rule"
+              className="mx-auto mb-5 block h-10 w-10 animate-spin rounded-full border-4 border-hair"
               style={{ borderTopColor: accent }}
             />
             <p className="display text-[22px]">Check your phone</p>
-            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-muted">
               Approve the M-Pesa prompt. You will be connected the moment the
               payment lands.
             </p>
@@ -675,9 +669,9 @@ export function HotspotPortal({
         )}
 
         {step === "payment_pending" && (
-          <div className="rounded-xl border border-site-rule bg-site-panel p-8 text-center">
+          <div className="rounded-xl border border-hair bg-paper p-8 text-center">
             <p className="display text-[22px]">Payment status pending</p>
-            <p className="mt-3 text-[14.5px] leading-relaxed text-site-muted">
+            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-muted">
               Do not pay again yet. Check your M-Pesa messages or contact your
               provider so the same request can be reconciled.
             </p>
@@ -729,7 +723,7 @@ export function HotspotPortal({
         )}
 
         {branding.supportPhone && step !== "connected" && (
-          <p className="mt-10 text-center text-[13px] text-site-faint">
+          <p className="mt-10 text-center text-[13px] text-ink-faint">
             Need help?{" "}
             <a
               href={`tel:${branding.supportPhone}`}
@@ -755,11 +749,9 @@ export function HotspotPortal({
 export function HotspotPortalPreview({
   branding,
   packages,
-  canBuyOnline,
 }: {
   branding: PortalBranding;
   packages: PortalPackage[];
-  canBuyOnline: boolean;
 }) {
   const [view, setView] = useState<"connect" | "packages">("connect");
   const accent = branding.accent || "#2E9E82";
@@ -773,8 +765,8 @@ export function HotspotPortalPreview({
           onClick={() => setView("connect")}
           className={`rounded-lg border px-3 py-2 text-xs font-medium ${
             view === "connect"
-              ? "border-site-accent bg-site-accent/10 text-site-ink"
-              : "border-site-rule text-site-muted"
+              ? "border-viridian bg-viridian/10 text-ink"
+              : "border-hair text-ink-muted"
           }`}
         >
           Connect screen
@@ -784,73 +776,48 @@ export function HotspotPortalPreview({
           onClick={() => setView("packages")}
           className={`rounded-lg border px-3 py-2 text-xs font-medium ${
             view === "packages"
-              ? "border-site-accent bg-site-accent/10 text-site-ink"
-              : "border-site-rule text-site-muted"
+              ? "border-viridian bg-viridian/10 text-ink"
+              : "border-hair text-ink-muted"
           }`}
         >
           Package shelf
         </button>
       </div>
 
-      <div className="site-grain overflow-hidden rounded-2xl border border-site-hair bg-site-ground text-site-ink">
+      <div className="overflow-hidden rounded-2xl border border-hair bg-bone text-ink">
         <PortalHeader branding={branding} accent={accent} />
-        <div className="relative h-32 overflow-hidden border-y border-white/10">
-          <div
-            className="absolute inset-0 bg-cover bg-center"
-            style={{ backgroundImage: "url('/hotspot-hero.jpg')" }}
-            aria-hidden="true"
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(90deg, rgba(8,12,20,0.95) 0%, rgba(8,12,20,0.55) 70%, rgba(8,12,20,0.2) 100%), radial-gradient(circle at 90% 20%, ${accent}33 0, transparent 60%)`,
-            }}
-            aria-hidden="true"
-          />
-          <div className="relative flex h-full flex-col justify-center px-5">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.22em]" style={{ color: accent }}>
-              WELCOME
-            </p>
-            <p className="display mt-2 max-w-[16ch] text-[21px] leading-tight text-white">
-              Your connection starts here.
-            </p>
-            <p className="mt-1 max-w-[28ch] text-[11px] text-white/60">
-              {branding.tagline || "Simple, reliable Wi-Fi."}
-            </p>
-          </div>
-        </div>
         <div className="mx-auto max-w-lg px-5 pb-7 pt-7">
           {view === "connect" ? (
             <div>
-              <p className="site-label" style={{ color: accent }}>WiFi</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>WiFi</p>
               <h3 className="display mt-2 text-[26px] leading-tight">Get online.</h3>
-              <p className="mt-3 text-[13px] leading-relaxed text-site-muted">
+              <p className="mt-3 text-[13px] leading-relaxed text-ink-muted">
                 Enter the voucher code from your provider, or choose a package below.
               </p>
-              <div className="mt-5 rounded-xl border border-site-rule bg-site-panel px-4 py-3 text-[13px] text-site-faint">
-                Enter voucher code
+              <div className="mt-5 rounded-xl border border-hair bg-paper px-4 py-3 text-[13px] text-ink-faint">
+                ABCD-2345
               </div>
               <div
                 className="mt-3 rounded-xl px-4 py-3 text-center text-[13px] font-semibold text-white"
                 style={{ background: accent }}
               >
-                Connect
+                Connect me
               </div>
               {shelf.length > 0 && (
-                <p className="mt-4 text-center text-[12px] text-site-faint">
-                  No code? <span style={{ color: accent }}>{canBuyOnline ? "Buy a package" : "View packages"}</span>
+                <p className="mt-4 text-center text-[12px] text-ink-faint">
+                  No code? <span style={{ color: accent }}>Buy a package</span>
                 </p>
               )}
             </div>
           ) : (
             <div>
-              <p className="site-label" style={{ color: accent }}>Packages</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>Packages</p>
               <h3 className="display mt-2 text-[26px] leading-tight">Pick one.</h3>
-              <p className="mt-3 text-[13px] leading-relaxed text-site-muted">
-                {canBuyOnline ? "Choose a package and pay securely to get online." : "Choose a package and ask your provider for a voucher."}
+              <p className="mt-3 text-[13px] leading-relaxed text-ink-muted">
+                Pay with M-Pesa. Access is shown after payment and network provisioning are confirmed.
               </p>
               {shelf.length === 0 ? (
-                <p className="mt-5 rounded-xl border border-site-rule bg-site-panel px-4 py-4 text-[13px] text-site-muted">
+                <p className="mt-5 rounded-xl border border-hair bg-paper px-4 py-4 text-[13px] text-ink-muted">
                   {branding.showPackages
                     ? "There are no packages on sale right now."
                     : "Package offers are hidden on this portal."}
@@ -860,81 +827,26 @@ export function HotspotPortalPreview({
                   {shelf.map((pack) => (
                     <li
                       key={pack.id}
-                      className="rounded-xl border border-site-rule bg-site-panel p-3"
+                      className="rounded-xl border border-hair bg-paper p-3"
                     >
                       <PortalPackageCardContent
                         pack={pack}
                         selected={false}
-                        accent={accent}
                       />
                     </li>
                   ))}
                 </ul>
               )}
-              {!canBuyOnline && shelf.length > 0 && (
-                <p className="mt-3 rounded-xl border border-site-rule bg-site-panel px-3 py-3 text-[11px] text-site-muted">
-                  Online payments are not enabled. Customers use vouchers from the provider.
-                </p>
-              )}
             </div>
           )}
           {(branding.supportPhone || branding.supportEmail) && (
-            <p className="mt-5 text-center text-[11px] text-site-faint">
+            <p className="mt-5 text-center text-[11px] text-ink-faint">
               Support {branding.supportPhone ?? branding.supportEmail}
             </p>
           )}
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * The welcome band.
- *
- * A photograph, not a diagram: the customer arrived from a captive portal
- * on a phone and has about two seconds of patience. The image is fixed and
- * the operator's shape and colour sit on top of it, so every provider gets
- * the same quality of first screen without having to supply artwork.
- */
-function HotspotHero({
-  title,
-  tagline,
-  accent,
-}: {
-  title: string;
-  tagline: string;
-  accent: string;
-}) {
-  return (
-    <section className="relative isolate overflow-hidden border-y border-white/10">
-      <div
-        className="absolute inset-0 -z-10 bg-cover bg-center"
-        style={{ backgroundImage: "url('/hotspot-hero.jpg')" }}
-        aria-hidden="true"
-      />
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background: `linear-gradient(90deg, rgba(8,12,20,0.95) 0%, rgba(8,12,20,0.76) 45%, rgba(8,12,20,0.28) 100%), radial-gradient(circle at 86% 28%, ${accent}44 0, transparent 52%)`,
-        }}
-        aria-hidden="true"
-      />
-      <div className="relative mx-auto max-w-6xl px-gutter py-12 sm:py-16">
-        <p
-          className="text-[10px] font-semibold uppercase tracking-[0.28em]"
-          style={{ color: accent }}
-        >
-          WELCOME TO {title}
-        </p>
-        <h2 className="display mt-3 max-w-[15ch] text-[28px] leading-[1.06] text-white sm:text-[40px]">
-          Your connection starts here.
-        </h2>
-        <p className="mt-3 max-w-[38ch] text-[13.5px] leading-relaxed text-white/70 sm:text-[15px]">
-          {tagline || "Simple, reliable Wi-Fi. Get online in a few moments."}
-        </p>
-      </div>
-    </section>
   );
 }
 
@@ -946,8 +858,8 @@ function PortalHeader({
   accent: string;
 }) {
   return (
-    <header className="border-b border-site-hair">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-gutter py-4">
+    <header className="border-b border-hair">
+      <div className="mx-auto flex max-w-lg items-center gap-3 px-gutter py-4">
         {branding.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -967,7 +879,7 @@ function PortalHeader({
           <p className="truncate text-[15px] font-semibold leading-tight">
             {branding.portalTitle}
           </p>
-          <p className="truncate text-[12px] leading-tight text-site-faint">
+          <p className="truncate text-[12px] leading-tight text-ink-faint">
             {branding.tagline || "Connect to the internet."}
           </p>
         </div>
@@ -979,89 +891,42 @@ function PortalHeader({
 function PortalPackageCardContent({
   pack,
   selected,
-  accent,
 }: {
   pack: PortalPackage;
   selected: boolean;
-  accent: string;
 }) {
-  const muted = selected ? "rgba(255,255,255,0.72)" : "#8A93A0";
-  const gigabytes = Number(pack.dataCapBytes) > 0
-    ? (Number(pack.dataCapBytes) / 1024 ** 3).toFixed(1)
-    : null;
-
+  const detailColor = selected ? "#EAF6F1" : "#7A8391";
   return (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-[15.5px] font-semibold leading-tight">
-              {pack.name}
-            </span>
-            {selected && (
-              <span
-                className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
-              >
-                Selected
-              </span>
-            )}
-          </div>
-          {pack.description && (
-            <p className="mt-1 line-clamp-2 text-[12px] leading-snug" style={{ color: muted }}>
-              {pack.description}
-            </p>
-          )}
-        </div>
-        <div className="shrink-0 text-right">
-          <div className="font-mono text-[17px] font-semibold leading-none">
-            {formatPortalMoney(pack.priceMinor)}
-          </div>
-          <div className="mt-1 text-[10px] uppercase tracking-[0.12em]" style={{ color: muted }}>
-            {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"}
-          </div>
-        </div>
-      </div>
-
-      {/* The four things a customer compares, as figures rather than
-          sentences: speed down, speed up, data, devices. */}
-      <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11.5px]">
-        <span
-          className="rounded-lg px-2.5 py-1.5"
-          style={{
-            background: selected ? "rgba(255,255,255,0.16)" : `${accent}14`,
-            color: selected ? "#fff" : "#C9D1DA",
-          }}
-        >
-          ↓ {formatPortalRate(pack.downloadKbps)}
-        </span>
-        <span
-          className="rounded-lg px-2.5 py-1.5"
-          style={{
-            background: selected ? "rgba(255,255,255,0.16)" : `${accent}14`,
-            color: selected ? "#fff" : "#C9D1DA",
-          }}
-        >
-          ↑ {formatPortalRate(pack.uploadKbps)}
-        </span>
-        <span
-          className="rounded-lg px-2.5 py-1.5"
-          style={{
-            background: selected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.05)",
-            color: selected ? "#fff" : "#C9D1DA",
-          }}
-        >
-          {gigabytes ? `${gigabytes} GB` : "Unlimited"}
-        </span>
-        <span
-          className="rounded-lg px-2.5 py-1.5"
-          style={{
-            background: selected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.05)",
-            color: selected ? "#fff" : "#C9D1DA",
-          }}
-        >
-          {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[16px] font-semibold">{pack.name}</span>
+        <span className="font-mono text-[16px] font-semibold">
+          {formatPortalMoney(pack.priceMinor)}
         </span>
       </div>
+      {pack.description && (
+        <p className="mt-1 text-[13px]" style={{ color: detailColor }}>
+          {pack.description}
+        </p>
+      )}
+      <p className="mt-2 text-[12px]" style={{ color: detailColor }}>
+        {formatPortalRate(pack.downloadKbps)} down ·{" "}
+        {formatPortalRate(pack.uploadKbps)} up ·{" "}
+        {pack.validityDays} {pack.validityDays === 1 ? "day" : "days"} ·{" "}
+        {Number(pack.dataCapBytes) > 0
+          ? `${(Number(pack.dataCapBytes) / (1024 ** 3)).toFixed(1)} GB fair-use`
+          : "no fair-use cap"} ·{" "}
+        {pack.sessionTimeoutSeconds > 0
+          ? `${Math.round(pack.sessionTimeoutSeconds / 60)}m session`
+          : "no session timeout"} ·{" "}
+        {pack.onlineTimeLimitSeconds > 0
+          ? `${(pack.onlineTimeLimitSeconds / 3600).toFixed(1)}h total online`
+          : "unlimited online time"} ·{" "}
+        {pack.maxDevices} {pack.maxDevices === 1 ? "device" : "devices"}
+        {Number(pack.hotspotDataLimitBytes) > 0
+          ? ` · ${(Number(pack.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1)} GB hard cap`
+          : ""}
+      </p>
     </>
   );
 }
@@ -1148,27 +1013,27 @@ function Connected({
 
   return (
     <div>
-      <p className="site-label" style={{ color: accent }}>
+      <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>
         Access ready
       </p>
       <h1 className="display mt-3 text-[30px] leading-[1.1] sm:text-[36px]">
         Your package is active.
       </h1>
-      <p className="mt-3 text-[15px] text-site-muted">
+      <p className="mt-3 text-[15px] text-ink-muted">
         {access.planName}
         {expiry ? ` · until ${expiry}` : ""}
       </p>
-      <p className="mt-2 text-[13px] leading-relaxed text-site-faint">
+      <p className="mt-2 text-[13px] leading-relaxed text-ink-faint">
         Finish the router sign-in below to join the WiFi network.
       </p>
 
-      <section className="mt-6 rounded-xl border border-site-rule bg-site-panel p-4" aria-label="Package usage">
+      <section className="mt-6 rounded-xl border border-hair bg-paper p-4" aria-label="Package usage">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[12px] font-medium uppercase tracking-wide text-site-faint">
+            <p className="text-[12px] font-medium uppercase tracking-wide text-ink-faint">
               Data usage
             </p>
-            <p className="mt-1 text-[14px] text-site-ink">
+            <p className="mt-1 text-[14px] text-ink">
               {usageLoading && !usage
                 ? "Checking usage…"
                 : usage?.usageBytes === null
@@ -1183,7 +1048,7 @@ function Connected({
             type="button"
             onClick={() => void loadUsage()}
             disabled={usageLoading}
-            className="rounded-lg border border-site-rule px-3 py-2 text-[12px] text-site-muted disabled:opacity-50"
+            className="rounded-lg border border-hair px-3 py-2 text-[12px] text-ink-muted disabled:opacity-50"
           >
             {usageLoading ? "Refreshing…" : "Refresh"}
           </button>
@@ -1192,13 +1057,13 @@ function Connected({
         {usage && fairUseCapBytes > 0n && (
           <div className="mt-4">
             <div className="flex items-center justify-between gap-3 text-[12px]">
-              <span className="text-site-faint">Fair-use allowance</span>
-              <span className="text-site-ink">
+              <span className="text-ink-faint">Fair-use allowance</span>
+              <span className="text-ink">
                 {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.dataCapBytes)}`}
               </span>
             </div>
             {fairUsePercent !== null && (
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Fair-use allowance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fairUsePercent)}>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-hair" role="progressbar" aria-label="Fair-use allowance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fairUsePercent)}>
                 <div className="h-full rounded-full" style={{ width: `${fairUsePercent}%`, background: accent }} />
               </div>
             )}
@@ -1208,32 +1073,32 @@ function Connected({
         {usage && hardQuotaBytes > 0n && (
           <div className="mt-4">
             <div className="flex items-center justify-between gap-3 text-[12px]">
-              <span className="text-site-faint">Hard HotSpot data limit</span>
-              <span className="text-site-ink">
+              <span className="text-ink-faint">Hard HotSpot data limit</span>
+              <span className="text-ink">
                 {usage.usageBytes === null ? "Usage not measured" : `${formatPortalBytes(usage.usageBytes)} / ${formatPortalBytes(usage.hotspotDataLimitBytes)}`}
               </span>
             </div>
             {hardQuotaPercent !== null && (
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-site-rule" role="progressbar" aria-label="Hard HotSpot data limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hardQuotaPercent)}>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-hair" role="progressbar" aria-label="Hard HotSpot data limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hardQuotaPercent)}>
                 <div className="h-full rounded-full" style={{ width: `${hardQuotaPercent}%`, background: accent }} />
               </div>
             )}
-            <p className="mt-2 text-[11px] text-site-faint">Access is stopped when this hard quota is reached.</p>
+            <p className="mt-2 text-[11px] text-ink-faint">Access is stopped when this hard quota is reached.</p>
           </div>
         )}
 
         {usage && usage.usageBytes === null && (fairUseCapBytes > 0n || hardQuotaBytes > 0n) && (
-          <p className="mt-2 text-[12px] text-site-faint">
+          <p className="mt-2 text-[12px] text-ink-faint">
             Configured limits are shown above. Usage will appear after the next successful network sample.
           </p>
         )}
         {usageError && (
-          <p className="mt-2 text-[12px] text-site-faint">
+          <p className="mt-2 text-[12px] text-ink-faint">
             {usageError}
           </p>
         )}
         {usage && (
-          <div className="mt-3 space-y-1 text-[11px] text-site-faint">
+          <div className="mt-3 space-y-1 text-[11px] text-ink-faint">
             <p>
               {fairUseCapBytes === 0n
                 ? "No fair-use allowance is configured."
@@ -1274,8 +1139,8 @@ function Connected({
           </button>
         </form>
       ) : (
-        <div className="mt-8 rounded-xl border border-site-rule bg-site-panel p-5">
-          <p className="text-[14px] leading-relaxed text-site-muted">
+        <div className="mt-8 rounded-xl border border-hair bg-paper p-5">
+          <p className="text-[14px] leading-relaxed text-ink-muted">
             {access.routerLoginUrl
               ? "The router did not provide a usable CHAP challenge. Open the router login page again to request a fresh challenge, then return here:"
               : "Use these credentials on the router login page if your phone does not connect automatically:"}
@@ -1295,7 +1160,7 @@ function Connected({
               Refresh router login challenge
             </a>
           )}
-          <p className="mt-4 text-[13px] text-site-faint">
+          <p className="mt-4 text-[13px] text-ink-faint">
             Keep this page open until the phone says it is connected.
           </p>
         </div>
@@ -1304,13 +1169,13 @@ function Connected({
       <button
         type="button"
         onClick={onRestart}
-        className="mt-6 text-[14px] text-site-muted underline-offset-4 hover:underline"
+        className="mt-6 text-[14px] text-ink-muted underline-offset-4 hover:underline"
       >
         Use a different code or number
       </button>
 
       {(supportPhone || supportEmail) && (
-        <p className="mt-10 text-center text-[13px] text-site-faint">
+        <p className="mt-10 text-center text-[13px] text-ink-faint">
           Need help?{" "}
           {supportPhone && (
             <a
@@ -1357,8 +1222,8 @@ function formatPortalBytes(value: string): string {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-[13px] text-site-faint">{label}</dt>
-      <dd className="break-all font-mono text-[15px] text-site-ink">{value}</dd>
+      <dt className="text-[13px] text-ink-faint">{label}</dt>
+      <dd className="break-all font-mono text-[15px] text-ink">{value}</dd>
     </div>
   );
 }

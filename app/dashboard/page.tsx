@@ -266,8 +266,8 @@ export default async function DashboardPage({
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description={`${session.tenantName} — live operational view`}
+        title="Command centre"
+        description={`A live read on cash, customers and network service for ${session.tenantName}.`}
         action={
           <Link
             href="/dashboard/reports"
@@ -348,12 +348,17 @@ export default async function DashboardPage({
       {/* THE HERO. Opaque, with the accent on the rule rather than on a
           wash across the whole panel. Green is the accent in this product,
           not the wallpaper. */}
-      <section className="mb-8 overflow-hidden rounded-panel border border-emerald-500/25 bg-zinc-900 shadow-console">
-        <div className="px-5 py-5 sm:px-6">
+      <section className="relative mb-8 overflow-hidden rounded-[24px] border border-white/[.10] bg-[#111a17] shadow-[0_24px_70px_-38px_rgba(0,0,0,.85)]">
+        <div aria-hidden className="pointer-events-none absolute -right-20 -top-28 h-[360px] w-[360px] rounded-full border border-[#b7f36b]/10" />
+        <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-full w-[48%] opacity-[.12] [background-image:linear-gradient(rgba(183,243,107,.2)_1px,transparent_1px),linear-gradient(90deg,rgba(183,243,107,.2)_1px,transparent_1px)] [background-size:42px_42px] [mask-image:linear-gradient(to_left,black,transparent)]" />
+        <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
-              The state of the business
-            </h2>
+            <div>
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-[#b7f36b]">BUSINESS PERFORMANCE</div>
+              <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.025em] text-[#f1f6f1] sm:text-[21px]">
+                The state of the business
+              </h2>
+            </div>
             <span className="text-[12px] text-zinc-500">
               {now.toISOString().slice(0, 10)} · {session.tenantName}
             </span>

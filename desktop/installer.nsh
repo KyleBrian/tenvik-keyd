@@ -10,12 +10,9 @@
   FileWrite $R0 "Starting Tenvik site runtime installation.$\r$\n"
   FileClose $R0
 
-  ; nsExec runs the helper with no console window of its own. ExecWait
-  ; would pop a raw PowerShell window over the installer, which reads to a
-  ; customer as something sketchy happening on their machine. The install
-  ; is the same; only the window is gone. Exit code is popped from the
-  ; plugin's stack into $0 exactly as ExecWait wrote it.
-  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"'
+  ; nsExec runs console processes without creating a visible console window.
+  ; Keep installation synchronous so service registration failures still abort setup.
+  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\install.ps1" -PackagePath "$INSTDIR\resources\site-runtime\payload" -Upgrade -LogPath "$INSTDIR\site-runtime-install-details.log"'
   Pop $0
 
   FileOpen $R0 "$INSTDIR\site-runtime-install.log" a
@@ -44,8 +41,9 @@ siteRuntimeInstalled:
   ; Remove the service and application binaries, but preserve protected
   ; ProgramData settings and secrets for an intentional reinstall/recovery.
   IfFileExists "$INSTDIR\resources\site-runtime\uninstall.ps1" 0 siteRuntimeUninstallDone
-  ; Same rule on the way out: no console window over the uninstaller.
-  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\uninstall.ps1"'
+  ; nsExec runs console processes without creating a visible console window.
+  ; Keep installation synchronous so service registration failures still abort setup.
+  nsExec::ExecToLog '"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\site-runtime\uninstall.ps1"'
   Pop $0
   IntCmp $0 0 siteRuntimeUninstallDone siteRuntimeUninstallFailed siteRuntimeUninstallFailed
 

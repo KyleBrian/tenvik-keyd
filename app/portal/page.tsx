@@ -1,18 +1,13 @@
+import Link from "next/link";
 import { Card, Stat, Table, Badge, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { loadPortalOverview, formatBytes } from "@/lib/portal/data";
 import { requirePortalSession } from "@/lib/portal/session";
 
-/**
- * The customer's overview.
- *
- * Everything here comes from the session's customer id. There is no
- * parameter, no query string and no link that could point the page at
- * another account.
- */
+export const dynamic = "force-dynamic";
+
 export default async function PortalOverviewPage() {
   const session = await requirePortalSession();
-
   const overview = await loadPortalOverview({
     tenantId: session.tenantId,
     customerId: session.customerId,
@@ -20,158 +15,158 @@ export default async function PortalOverviewPage() {
 
   if (!overview) {
     return (
-      <Card title="Account not found">
-        <p className="text-sm text-ink0">
-          This account is no longer available. Please contact your provider.
+      <Card title="Account unavailable">
+        <p className="text-sm leading-relaxed text-ink-muted">
+          This account is no longer available. Please contact your provider so they can check it.
         </p>
       </Card>
     );
   }
 
-  const { customer, balance, invoices, subscriptions, usage, payments } =
-    overview;
-
+  const { customer, balance, invoices, subscriptions, usage, payments } = overview;
   const subscription = subscriptions[0];
   const latestInvoice = invoices[0];
   const recentUsage = usage[0];
+  const usedBytes = recentUsage
+    ? recentUsage.inputOctets + recentUsage.outputOctets
+    : 0n;
 
   return (
     <>
       <PageHeader
-        title={`Hello, ${customer.fullName}`}
-        description={`Account ${customer.accountNumber}`}
+        title={`Welcome back, ${customer.fullName.split(" ")[0] || customer.fullName}`}
+        description={`Your connection and account summary · ${customer.accountNumber}`}
+        action={
+          balance.dueMinor > 0n ? (
+            <Link href="/portal/pay" className="inline-flex min-h-10 items-center justify-center rounded-lg bg-viridian px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-viridian-dark">
+              Pay balance
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-10 items-center rounded-lg border border-emerald-600/20 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
+              Account up to date
+            </span>
+          )
+        }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Stat
           label="Amount due"
           value={formatMoney(balance.dueMinor)}
           tone={balance.dueMinor > 0n ? "warn" : "good"}
-          hint={
-            balance.dueMinor > 0n
-              ? "Pay from the Pay tab"
-              : "Nothing outstanding"
-          }
+          hint={balance.dueMinor > 0n ? "Outstanding on your account" : "Nothing to pay right now"}
         />
         <Stat
-          label="Credit on account"
+          label="Account credit"
           value={formatMoney(balance.creditMinor)}
           tone="good"
-          hint={
-            balance.creditMinor > 0n
-              ? "Carried forward to your next bill"
-              : "No credit"
-          }
+          hint={balance.creditMinor > 0n ? "Carried forward to your next bill" : "No credit available"}
         />
         <Stat
-          label="Plan"
-          value={subscription ? subscription.plan.name : "No plan"}
-          hint={
-            subscription
-              ? subscription.isTrial
-                ? "Trial"
-                : formatMoney(subscription.plan.priceMinor) + " / month"
-              : "—"
-          }
+          label="Current package"
+          value={subscription ? subscription.plan.name : "No active plan"}
+          hint={subscription ? `${formatMoney(subscription.plan.priceMinor)} per billing period` : "Contact your provider to get connected"}
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)]">
         <Card
-          title="Latest invoice"
-          description={latestInvoice ? latestInvoice.number : undefined}
+          title="Your connection"
+          description="The service currently attached to your account."
+          action={<Link href="/portal/plan" className="text-xs font-semibold text-viridian hover:underline">View plan ↗</Link>}
         >
-          {latestInvoice ? (
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Status</span>
-                <Badge value={latestInvoice.status} />
+          {subscription ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[22px] font-semibold tracking-tight text-ink">{subscription.plan.name}</div>
+                  <div className="mt-1 text-xs text-ink-muted">{subscription.siteName ? `Service location · ${subscription.siteName}` : "Your active internet package"}</div>
+                </div>
+                <Badge value={subscription.status} />
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Issued</span>
-                <span className="text-ink">
-                  {latestInvoice.issuedAt.toISOString().slice(0, 10)}
-                </span>
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-bone p-4">
+                <div>
+                  <div className="text-[11px] text-ink-faint">Download</div>
+                  <div className="mt-1 font-mono text-lg text-ink">{subscription.plan.downloadKbps >= 1000 ? `${subscription.plan.downloadKbps / 1000} Mbps` : `${subscription.plan.downloadKbps} Kbps`}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-ink-faint">Upload</div>
+                  <div className="mt-1 font-mono text-lg text-ink">{subscription.plan.uploadKbps >= 1000 ? `${subscription.plan.uploadKbps / 1000} Mbps` : `${subscription.plan.uploadKbps} Kbps`}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-ink-faint">Current period ends</div>
+                  <div className="mt-1 text-sm font-medium text-ink">{subscription.currentPeriodEnd.toISOString().slice(0, 10)}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-ink-faint">Data used</div>
+                  <div className="mt-1 text-sm font-medium text-ink">{formatBytes(usedBytes)}</div>
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Due</span>
-                <span className="text-ink">
-                  {latestInvoice.dueAt.toISOString().slice(0, 10)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between border-t border-hair pt-2">
-                <span className="text-ink0">Total</span>
-                <span className="font-mono text-ink">
-                  {formatMoney(latestInvoice.totalMinor)}
-                </span>
-              </div>
+              <Link href="/portal/usage" className="inline-flex text-xs font-semibold text-viridian hover:underline">See usage history ↗</Link>
             </div>
           ) : (
-            <p className="text-sm text-ink0">No invoices yet.</p>
+            <p className="py-4 text-sm leading-relaxed text-ink-muted">There is no active subscription on this account. Contact your provider to arrange a connection.</p>
           )}
         </Card>
 
-        <Card title="This period">
-          {subscription ? (
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Status</span>
-                <Badge value={subscription.status} />
+        <Card
+          title="Latest invoice"
+          description={latestInvoice ? latestInvoice.number : "Your billing activity"}
+          action={<Link href="/portal/invoices" className="text-xs font-semibold text-viridian hover:underline">All invoices ↗</Link>}
+        >
+          {latestInvoice ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-ink-muted">Invoice status</span>
+                <Badge value={latestInvoice.status} />
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Period</span>
-                <span className="text-ink">
-                  {subscription.currentPeriodStart.toISOString().slice(0, 10)}
-                  {" → "}
-                  {subscription.currentPeriodEnd.toISOString().slice(0, 10)}
-                </span>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-ink-muted">Issued</span>
+                <span className="font-medium text-ink">{latestInvoice.issuedAt.toISOString().slice(0, 10)}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Data used</span>
-                <span className="font-mono text-ink">
-                  {recentUsage
-                    ? formatBytes(
-                        recentUsage.inputOctets + recentUsage.outputOctets,
-                      )
-                    : "0 B"}
-                </span>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-ink-muted">Due date</span>
+                <span className="font-medium text-ink">{latestInvoice.dueAt.toISOString().slice(0, 10)}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-ink0">Auto-renew</span>
-                <span className="text-ink">
-                  {subscription.autoRenew ? "On" : "Off"}
-                </span>
+              <div className="flex items-center justify-between border-t border-hair pt-3">
+                <span className="text-sm font-medium text-ink">Invoice total</span>
+                <span className="font-mono text-lg font-semibold text-ink">{formatMoney(latestInvoice.totalMinor)}</span>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-ink0">No active subscription.</p>
+            <p className="py-4 text-sm text-ink-muted">No invoices have been issued on this account yet.</p>
           )}
         </Card>
       </div>
 
-      <div className="mt-4">
-        <Card title="Recent payments">
-          <Table
-            headers={["Date", "Amount", "Status", "Receipt"]}
-            empty="No payments recorded yet."
-          >
-            {payments.slice(0, 5).map((p) => (
-              <tr key={p.id}>
-                <td className="px-3 py-2 text-ink-muted">
-                  {p.createdAt.toISOString().slice(0, 10)}
-                </td>
-                <td className="px-3 py-2 font-mono text-ink">
-                  {formatMoney(p.amountMinor)}
-                </td>
-                <td className="px-3 py-2">
-                  <Badge value={p.status} />
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-ink0">
-                  {p.mpesaReceiptNumber ?? "—"}
-                </td>
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <Card title="Recent payments" description="Payments recorded against your account." action={<Link href="/portal/pay" className="text-xs font-semibold text-viridian hover:underline">Payment details ↗</Link>}>
+          <Table headers={["Date", "Amount", "Status"]} empty="No payments have been recorded yet.">
+            {payments.slice(0, 5).map((payment) => (
+              <tr key={payment.id}>
+                <td className="px-3 py-3 text-xs text-ink-muted">{payment.createdAt.toISOString().slice(0, 10)}</td>
+                <td className="px-3 py-3 font-mono text-sm text-ink">{formatMoney(payment.amountMinor)}</td>
+                <td className="px-3 py-3"><Badge value={payment.status} /></td>
               </tr>
             ))}
           </Table>
+        </Card>
+
+        <Card title="Quick access" description="Common account tasks, without calling the office.">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[
+              { href: "/portal/pay", title: "Pay a bill", detail: "Settle an outstanding invoice" },
+              { href: "/portal/topup", title: "Buy a top-up", detail: "Add data or account credit" },
+              { href: "/portal/vouchers", title: "My vouchers", detail: "View redeemed Wi-Fi vouchers" },
+              { href: "/portal/tickets", title: "Get support", detail: "Ask your provider for help" },
+            ].map((item) => (
+              <Link key={item.href} href={item.href} className="rounded-xl border border-hair bg-paper p-4 transition hover:border-viridian/40 hover:bg-white">
+                <div className="text-sm font-semibold text-ink">{item.title}</div>
+                <div className="mt-1 text-xs leading-relaxed text-ink-muted">{item.detail}</div>
+                <div className="mt-3 text-xs font-semibold text-viridian">Open ↗</div>
+              </Link>
+            ))}
+          </div>
         </Card>
       </div>
     </>

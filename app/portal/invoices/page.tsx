@@ -29,7 +29,7 @@ export default async function PortalInvoicesPage() {
 
       <Card>
         <Table
-          headers={["Invoice", "Issued", "Due", "Subtotal", "VAT", "Total", "Status", "Receipt"]}
+          headers={["Invoice", "Issued", "Due", "Total", "Paid", "Remaining", "Status", "Receipt"]}
           empty="No invoices yet."
         >
           {invoices.map((invoice) => (
@@ -44,13 +44,13 @@ export default async function PortalInvoicesPage() {
                 {invoice.dueAt.toISOString().slice(0, 10)}
               </td>
               <td className="px-3 py-2 font-mono text-ink">
-                {formatMoney(invoice.subtotalMinor)}
-              </td>
-              <td className="px-3 py-2 font-mono text-ink">
-                {formatMoney(invoice.vatMinor)}
-              </td>
-              <td className="px-3 py-2 font-mono text-ink">
                 {formatMoney(invoice.totalMinor)}
+              </td>
+              <td className="px-3 py-2 font-mono text-ink-muted">
+                {formatMoney(invoice.amountPaidMinor)}
+              </td>
+              <td className="px-3 py-2 font-mono text-ink">
+                {formatMoney(invoice.totalMinor > invoice.amountPaidMinor ? invoice.totalMinor - invoice.amountPaidMinor : 0n)}
               </td>
               <td className="px-3 py-2">
                 <Badge value={invoice.status} />
