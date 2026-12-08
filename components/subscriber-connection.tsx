@@ -39,11 +39,31 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 30000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = setInterval(() => void load(), 30000);
+
+    function handleVisibility() {
+      if (document.hidden) {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      } else {
+        if (!timer) {
+          void load();
+          timer = setInterval(() => void load(), 30000);
+        }
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [load]);
 
-  async function redial() {
+  async function disconnectAndReconnect() {
+    if (!window.confirm("Disconnect this subscriber's live session so they reconnect?")) return;
     setBusy(true);
     setError(null);
     try {
@@ -56,12 +76,12 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
       };
       if (!res.ok || !payload.ok) {
         throw new Error(
-          payload.failures?.join("; ") ?? payload.error ?? "Redial failed.",
+          payload.failures?.join("; ") ?? payload.error ?? "Disconnect and reconnect failed.",
         );
       }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Redial failed.");
+      setError(err instanceof Error ? err.message : "Disconnect and reconnect failed.");
     } finally {
       setBusy(false);
     }
@@ -132,8 +152,8 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
         <Button variant="secondary" onClick={() => void load()} disabled={busy}>
           Refresh
         </Button>
-        <Button onClick={() => void redial()} disabled={busy || !connected}>
-          {busy ? "Redialling…" : "Redial (force reconnect)"}
+        <Button onClick={() => void disconnectAndReconnect()} disabled={busy || !connected}>
+          {busy ? "Disconnecting…" : "Disconnect and reconnect"}
         </Button>
       </div>
       {lastChecked ? (
