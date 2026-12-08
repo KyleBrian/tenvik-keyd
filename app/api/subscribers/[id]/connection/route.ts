@@ -3,8 +3,7 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
-
-import { findSessionsForUser, withdrawAccess } from "@/lib/worker/handlers/billing";
+import { withdrawAccess } from "@/lib/worker/handlers/billing";
 import { routerOsCredentials } from "@/lib/worker/handlers/billing";
 
 export const dynamic = "force-dynamic";
@@ -54,10 +53,6 @@ export async function GET(
     }),
   );
 
-  const tenant = await withTenant(tenantId, (tx) =>
-    tx.tenant.findUnique({ where: { id: tenantId }, select: { radiusServerIp: true } }),
-  );
-
   const targets = nasTargetsFrom(rows, tenantId);
   const scoped =
     sub.radiusProvision?.nasDeviceId
@@ -83,6 +78,7 @@ export async function GET(
       try {
         await client.login();
         const { normaliseRouterOsSessions } = await import("@/lib/network/session-log");
+
         // Targeted read first: ask the router only for this subscriber's
         // sessions instead of pulling every active session on the box.
         // Some RouterOS versions reject the `?name=` query form, so on
@@ -95,21 +91,19 @@ export async function GET(
           pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
           hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
         } catch {
-          // The `?name=` query form is not supported by every RouterOS
-          // version. Fall back to the full active-session scan and filter
-          // client-side so a connected subscriber is never reported
-          // offline just because the filter threw.
           pppRows = await client.activePppSessions();
           hotspotRows = await client.activeHotspotUsers();
         }
+
         const normalised = [
           ...normaliseRouterOsSessions(pppRows, "pppoe").filter(
-            (s) => s.username?.trim().toLowerCase() === wantedUsername,
+            (s: any) => s.username?.trim().toLowerCase() === wantedUsername,
           ),
           ...normaliseRouterOsSessions(hotspotRows, "hotspot").filter(
-            (s) => s.username?.trim().toLowerCase() === wantedUsername,
+            (s: any) => s.username?.trim().toLowerCase() === wantedUsername,
           ),
         ];
+
         const live = normalised[0] ?? null;
         return {
           id: target.id,
