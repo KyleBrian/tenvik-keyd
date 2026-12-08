@@ -478,6 +478,14 @@ export const ROUTES: RouteDef[] = [
     description: "Routers, live sessions and connectivity tests",
   },
   {
+    path: "/dashboard/network/guide",
+    label: "Setup guide",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "Seven steps from a new MikroTik to accounts on the router",
+  },
+  {
     path: "/dashboard/network/remote",
     label: "Remote checks",
     group: "Network",

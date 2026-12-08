@@ -66,12 +66,20 @@ export default async function NetworkPage() {
             : "The MikroTik routers that serve your subscribers."
         }
         action={
-          <Link
-            href="/dashboard/settings"
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
-          >
-            RADIUS server settings
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/dashboard/network/guide"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              Setup guide
+            </Link>
+            <Link
+              href="/dashboard/settings"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
+            >
+              RADIUS server settings
+            </Link>
+          </div>
         }
       />
 
