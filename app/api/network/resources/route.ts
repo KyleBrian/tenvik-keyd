@@ -213,12 +213,10 @@ export async function POST(request: Request) {
     const cidr = String(body.cidr ?? "").trim();
 
     if (!name || !cidr) {
-      return json(
-        {
-          error: "invalid_request",
-          message: "A pool needs a name and a CIDR",
-        },
-        { status: 400 },
+      return fail(
+        request,
+        { error: "invalid_request" },
+        "A pool needs a name and a CIDR",
       );
     }
 
@@ -226,13 +224,10 @@ export async function POST(request: Request) {
     try {
       range = cidrToRange(cidr);
     } catch (error) {
-      return json(
-        {
-          error: "invalid_cidr",
-          message:
-            error instanceof Error ? error.message : "That CIDR is not valid",
-        },
-        { status: 400 },
+      return fail(
+        request,
+        { error: "invalid_cidr" },
+        error instanceof Error ? error.message : "That CIDR is not valid",
       );
     }
 
@@ -324,9 +319,10 @@ export async function POST(request: Request) {
 
     const poolId = String(body.poolId ?? "");
     if (!poolId) {
-      return json(
-        { error: "invalid_request", message: "A poolId is required" },
-        { status: 400 },
+      return fail(
+        request,
+        { error: "invalid_request" },
+        "A poolId is required",
       );
     }
 
@@ -342,9 +338,11 @@ export async function POST(request: Request) {
     });
 
     if (!result.ok) {
-      return json(
-        { error: "allocation_failed", message: result.reason },
-        { status: 409 },
+      return fail(
+        request,
+        { error: "allocation_failed" },
+        result.reason ?? "No address could be allocated",
+        409,
       );
     }
 
@@ -755,6 +753,31 @@ function isFormPost(request: Request): boolean {
     contentType.includes("application/x-www-form-urlencoded") ||
     contentType.includes("multipart/form-data")
   );
+}
+
+/**
+ * A refusal, shaped for whoever asked.
+ *
+ * The console's forms are native form posts, so a JSON error body is
+ * rendered by the browser as a page of raw JSON — an operator who typed a
+ * bad CIDR gets `{"error":"invalid_cidr",...}` and the console around
+ * them disappears. An API caller, on the other hand, needs the status and
+ * the body.
+ *
+ * So a form post is sent back to the screen that submitted it with the
+ * reason in the query string, and an API call still gets JSON.
+ */
+function fail(
+  request: Request,
+  body: Record<string, unknown>,
+  message: string,
+  status = 400,
+): Response {
+  if (isFormPost(request)) {
+    return backTo(request, { error: message });
+  }
+
+  return json({ ...body, message }, { status });
 }
 
 /**

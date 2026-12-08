@@ -115,3 +115,24 @@ test("discovers flat SQL files and Prisma migration folders in one stable order"
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+// The sort order decides which migration runs first, so it must not depend on
+// the host's locale or ICU data. Code points put 'B' (0x42) before 'a' (0x61),
+// while a locale compare orders them as letters and puts 'a' first.
+test("migration order is code-point order, not locale order", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tenvik-migration-order-"));
+  try {
+    for (const name of ["0010_a.sql", "0010_c.sql", "0010_B.sql", "0009_z.sql"]) {
+      writeFileSync(join(directory, name), "SELECT 1;");
+    }
+    const files = migrationFilesFromEntries(readdirSync(directory, { withFileTypes: true }), directory);
+    assert.deepEqual(files.map((file) => file.name), [
+      "0009_z.sql",
+      "0010_B.sql",
+      "0010_a.sql",
+      "0010_c.sql",
+    ]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

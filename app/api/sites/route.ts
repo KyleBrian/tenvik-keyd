@@ -160,14 +160,26 @@ export async function POST(request: Request) {
   const name = String(body.name ?? "").trim();
   const code = String(body.code ?? "").trim().toUpperCase();
 
+  /** A console form post, as opposed to an API call. */
+  const formPost = !(
+    request.headers.get("content-type") ?? ""
+  ).includes("application/json");
+
   if (!name || !code) {
-    return json(
-      {
-        error: "invalid_request",
-        message: "A site needs a name and a code",
-      },
-      { status: 400 },
-    );
+    const message = "A site needs a name and a code";
+
+    // A form post must go back to the console. A JSON error body would be
+    // rendered by the browser as a page of raw JSON.
+    if (formPost) {
+      return seeOther(
+        new URL(
+          `/dashboard/sites/manage?error=${encodeURIComponent(message)}`,
+          request.url,
+        ),
+      );
+    }
+
+    return json({ error: "invalid_request", message }, { status: 400 });
   }
 
   const existing = await withTenant(session.tenantId, (tx) =>
@@ -216,9 +228,7 @@ export async function POST(request: Request) {
 
   // A form post came from the console, so it goes back to the console.
   // A JSON call came from an API client, so it gets JSON.
-  if (
-    !(request.headers.get("content-type") ?? "").includes("application/json")
-  ) {
+  if (formPost) {
     return seeOther(
       new URL("/dashboard/sites/manage?saved=1", request.url),
     );

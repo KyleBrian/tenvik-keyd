@@ -37,11 +37,11 @@ export default async function InvoicesPage() {
       <PageHeader
         eyebrow="Revenue operations"
         title="Invoices"
-        description="Every bill raised against a customer account, with the remaining balance kept distinct from the original charge."
+        description="Bills raised, with the balance still owed."
         action={
           <Link
             href="/dashboard/arrears"
-            className="inline-flex items-center rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
+            className="inline-flex items-center rounded-panel border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
           >
             Review arrears <span aria-hidden className="ml-2">↗</span>
           </Link>
@@ -51,19 +51,18 @@ export default async function InvoicesPage() {
       <StatStrip
         className="mb-7"
         stats={[
-          { label: "Outstanding balance", value: formatMoney(outstanding), hint: `${openInvoices.length} open invoices`, tone: outstanding > 0n ? "warn" : "good" },
+          { label: "Outstanding balance", value: formatMoney(outstanding), hint: `${openInvoices.length} open`, tone: outstanding > 0n ? "warn" : "good" },
           { label: "Past due", value: formatMoney(overdue), hint: `${overdueInvoices.length} overdue invoices`, tone: overdue > 0n ? "bad" : "good" },
-          { label: "Collected · listed", value: formatMoney(paid), hint: "Paid invoices in this view", tone: "good" },
-          { label: "Invoices listed", value: invoices.length, hint: "Latest 100 issued", tone: "neutral" },
+          { label: "Collected · listed", value: formatMoney(paid), hint: "paid in this view", tone: "good" },
+          { label: "Invoices listed", value: invoices.length, hint: "latest 100", tone: "neutral" },
         ]}
       />
 
       <Card
         title="Invoice register"
-        description="Latest 100 invoices, newest first. Amount due reflects payments already applied."
       >
         {invoices.length === 0 ? (
-          <EmptyState message="No invoices have been raised yet. Invoices are generated from subscription billing periods; nothing is preloaded here." />
+          <EmptyState message="No invoices yet." />
         ) : (
           <Table headers={["Invoice", "Customer", "Issued", "Due", "Status", "Original", "Remaining"]}>
             {invoices.map((invoice) => {
@@ -72,33 +71,33 @@ export default async function InvoicesPage() {
               const remaining = outstandingFor(invoice);
               return (
                 <tr key={invoice.id}>
-                  <td className="px-3 py-3 font-mono text-xs text-zinc-200">
+                  <td className="px-3 py-2.5 font-mono text-xs text-zinc-200">
                     {invoice.number}
                   </td>
-                  <td className="px-3 py-3 text-zinc-300">
+                  <td className="px-3 py-2.5 text-zinc-300">
                     <div className="font-medium">{invoice.customer.fullName}</div>
-                    <div className="mt-1 font-mono text-[10px] text-zinc-500">
+                    <div className="mt-1 font-mono text-[11px] text-zinc-500">
                       {invoice.customer.accountNumber}
                     </div>
                   </td>
-                  <td className="px-3 py-3 font-mono text-xs text-zinc-500">
+                  <td className="px-3 py-2.5 font-mono text-xs text-zinc-500">
                     {invoice.issuedAt.toISOString().slice(0, 10)}
                   </td>
-                  <td className="px-3 py-3 font-mono text-xs text-zinc-500">
+                  <td className="px-3 py-2.5 font-mono text-xs text-zinc-500">
                     {invoice.dueAt.toISOString().slice(0, 10)}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-2.5">
                     <Badge value={isOverdue ? "overdue" : invoice.status}>
                       {isOverdue ? "Overdue" : invoice.status}
                     </Badge>
                     {invoice.amountPaidMinor > 0n && remaining > 0n && (
-                      <div className="mt-1 text-[10px] text-emerald-400">Part-paid</div>
+                      <div className="mt-1 text-[11px] text-emerald-400">Part-paid</div>
                     )}
                   </td>
-                  <td className="px-3 py-3 font-mono text-xs text-zinc-400">
+                  <td className="px-3 py-2.5 font-mono text-xs text-zinc-400">
                     {formatMoney(invoice.totalMinor)}
                   </td>
-                  <td className={`px-3 py-3 font-mono text-xs ${remaining > 0n ? "text-amber-300" : "text-zinc-500"}`}>
+                  <td className={`px-3 py-2.5 font-mono text-xs ${remaining > 0n ? "text-amber-300" : "text-zinc-500"}`}>
                     {formatMoney(remaining)}
                   </td>
                 </tr>

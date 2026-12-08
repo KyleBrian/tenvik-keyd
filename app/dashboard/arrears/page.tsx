@@ -48,15 +48,15 @@ export default async function ArrearsPage() {
         stats={[
                 { label: "Overdue", value: formatMoney(totalOverdue), hint: `${invoices.length} invoices listed`, tone: totalOverdue > 0n ? "bad" : "good" },
                 { label: "Oldest debt", value: `${oldest} days`, tone: oldest > 90 ? "bad" : oldest > 0 ? "warn" : "good" },
-                { label: "1 to 30 days", value: formatMoney(ordered[1]!.amountMinor), hint: "Still recoverable by a reminder", tone: ordered[1]!.amountMinor > 0n ? "warn" : "good" },
-                { label: "Over 90 days", value: formatMoney(ordered[4]!.amountMinor), hint: "Usually a write-off decision", tone: ordered[4]!.amountMinor > 0n ? "bad" : "good" },
+                { label: "1 to 30 days", value: formatMoney(ordered[1]!.amountMinor), hint: "1–30 days late", tone: ordered[1]!.amountMinor > 0n ? "warn" : "good" },
+                { label: "Over 90 days", value: formatMoney(ordered[4]!.amountMinor), hint: "90+ days late", tone: ordered[4]!.amountMinor > 0n ? "bad" : "good" },
         ]}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Ageing" description="How long the money has been late">
           {totalOverdue === 0n ? (
-            <EmptyState message="Nothing is late. The buckets below will fill up as invoices go past their due date." />
+            <EmptyState message="Nothing late." />
           ) : (
             <HorizontalBarChart
               data={overdue.map((bucket) => ({
@@ -72,13 +72,13 @@ export default async function ArrearsPage() {
           <Table headers={["Bucket", "Invoices", "Amount"]}>
             {ordered.map((bucket) => (
               <tr key={bucket.bucket}>
-                <td className="px-3 py-2 text-zinc-300">
+                <td className="px-3 py-2.5 text-zinc-300">
                   {AGEING_LABELS[bucket.bucket] ?? bucket.bucket}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-400 tabular">
+                <td className="px-3 py-2.5 font-mono text-zinc-400 tabular">
                   {bucket.invoiceCount}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-200 tabular">
+                <td className="px-3 py-2.5 font-mono text-zinc-200 tabular">
                   {formatMoney(bucket.amountMinor)}
                 </td>
               </tr>
@@ -93,24 +93,24 @@ export default async function ArrearsPage() {
           description="The invoices behind the total"
         >
           {invoices.length === 0 ? (
-            <EmptyState message="Nothing is overdue. Every invoice raised has been paid." />
+            <EmptyState message="No overdue invoices." />
           ) : (
             <Table headers={["Invoice", "Customer", "Amount", "Days late", "Last step"]}>
               {invoices.map((invoice) => (
                 <tr key={invoice.id}>
-                  <td className="px-3 py-2 font-mono text-zinc-400">
+                  <td className="px-3 py-2.5 font-mono text-zinc-400">
                     {invoice.number}
                   </td>
-                  <td className="px-3 py-2 text-zinc-300">
+                  <td className="px-3 py-2.5 text-zinc-300">
                     {invoice.customerName}
-                    <div className="font-mono text-[10px] text-zinc-500">
+                    <div className="font-mono text-[11px] text-zinc-500">
                       {invoice.accountNumber}
                     </div>
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-200 tabular">
+                  <td className="px-3 py-2.5 font-mono text-zinc-200 tabular">
                     {formatMoney(invoice.totalMinor)}
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-400 tabular">
+                  <td className="px-3 py-2.5 font-mono text-zinc-400 tabular">
                     {invoice.daysLate}
                   </td>
                   <td className="px-3 py-2">

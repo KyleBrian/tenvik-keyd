@@ -112,7 +112,14 @@ export function migrationFilesFromEntries(entries, migrationsDir) {
       }
     }
   }
-  return files.sort((a, b) => a.name.localeCompare(b.name)).map(({ name, path, contents }) => ({
+  // ORDER IS A COMPARISON OF CODE POINTS, NOT A LOCALE COMPARISON.
+  //
+  // `localeCompare` reads the host's locale and its ICU data, so the same
+  // repository can produce two different orders on two machines — and a
+  // different order is a different migration run. This order decides which
+  // file runs first, so it has to be the same everywhere, including on a
+  // runner whose locale nobody chose.
+  return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(({ name, path, contents }) => ({
     name, path, checksum: checksumOf(contents ?? readFileSync(path, "utf8")),
   }));
 }

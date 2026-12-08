@@ -38,11 +38,11 @@ export default async function PaymentsPage() {
       <PageHeader
         eyebrow="Revenue operations"
         title="Payments"
-        description="M-Pesa attempts, confirmed receipts and the reconciliation exceptions that need an operator's attention."
+        description="M-Pesa attempts, confirmed receipts and reconciliation exceptions."
         action={
           <Link
             href="/dashboard/invoices"
-            className="inline-flex items-center rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
+            className="inline-flex items-center rounded-panel border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
           >
             Invoice register <span aria-hidden className="ml-2">↗</span>
           </Link>
@@ -53,7 +53,7 @@ export default async function PaymentsPage() {
         className="mb-7"
         stats={[
           { label: "Reconciliation exceptions", value: exceptionCount, hint: formatMoney(exceptionValue), tone: exceptionCount > 0 ? "bad" : "good" },
-          { label: "Settled", value: settled.length, hint: "Confirmed successful payments", tone: "good" },
+          { label: "Settled", value: settled.length, hint: "confirmed", tone: "good" },
           { label: "Awaiting confirmation", value: awaiting.length, hint: formatMoney(awaitingValue), tone: awaiting.length > 0 ? "warn" : "neutral" },
           { label: "Reversed / unknown", value: reversed + unknown, hint: `${reversed} reversed · ${unknown} unknown`, tone: reversed + unknown > 0 ? "bad" : "neutral" },
         ]}
@@ -62,11 +62,11 @@ export default async function PaymentsPage() {
       <div className="mb-8 grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)]">
         <Card
           title="Reconciliation"
-          description="Database reconciliation buckets, grouped by the relationship between payment attempts, callbacks and ledger settlement."
+          description="Attempts against callbacks and ledger settlement."
           tone={exceptionCount > 0 ? "attention" : "plain"}
         >
           {reconcile.length === 0 ? (
-            <EmptyState message="No reconciliation buckets were returned. This is not treated as proof that the payment channel is healthy." />
+            <EmptyState message="No reconciliation buckets yet." />
           ) : (
             <div className="divide-y divide-zinc-800/70">
               {reconcile.map((bucket) => {
@@ -88,7 +88,7 @@ export default async function PaymentsPage() {
                         {formatMoney(bucket.amountMinor)}
                       </div>
                       {isException && (
-                        <div className="mt-1 text-[10px] font-medium uppercase tracking-wider text-rose-400">
+                        <div className="mt-1 text-[11px] font-medium uppercase tracking-wider text-rose-400">
                           Needs investigation
                         </div>
                       )}
@@ -100,57 +100,64 @@ export default async function PaymentsPage() {
           )}
         </Card>
 
-        <Card title="How settlement is recognised" description="A successful STK response alone is not the final accounting record.">
-          <ol className="space-y-4 py-1">
+        <Card title="Payment states" description="Where this view's records currently sit.">
+          <div className="divide-y divide-zinc-800/70">
             {[
-              ["01", "Payment attempt", "The customer initiates a payment and the platform records the intent."],
-              ["02", "Provider callback", "The callback is matched to the attempt and its unique receipt reference."],
-              ["03", "Ledger settlement", "The payment event and matching ledger entries confirm the money movement."],
-            ].map(([number, title, detail]) => (
-              <li key={number} className="flex gap-3">
-                <span className="font-mono text-xs text-emerald-400">{number}</span>
-                <div>
-                  <div className="text-sm font-medium text-zinc-200">{title}</div>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-500">{detail}</p>
-                </div>
-              </li>
+              { label: "Settled", count: settled.length, tone: "good" as const },
+              { label: "Awaiting confirmation", count: awaiting.length, tone: "warn" as const },
+              { label: "Reversed", count: reversed, tone: "bad" as const },
+              { label: "Unknown", count: unknown, tone: "bad" as const },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-sm text-zinc-300">{row.label}</span>
+                <span
+                  className={`font-mono text-sm tabular ${
+                    row.count === 0
+                      ? "text-zinc-500"
+                      : row.tone === "good"
+                        ? "text-emerald-300"
+                        : row.tone === "warn"
+                          ? "text-amber-300"
+                          : "text-rose-300"
+                  }`}
+                >
+                  {row.count}
+                </span>
+              </div>
             ))}
-          </ol>
-          <p className="mt-4 border-t border-zinc-800 pt-3 text-xs leading-relaxed text-zinc-500">
-            Pending or unknown records are never silently promoted to paid. Investigate mismatches against the provider and ledger before taking corrective action.
-          </p>
+          </div>
         </Card>
       </div>
 
       <Card
         title="Payment activity"
-        description="Latest payment attempts returned by the tenant-scoped payment query."
+        description="Latest attempts."
       >
         {payments.length === 0 ? (
-          <EmptyState message="No payment attempts have been recorded yet. The register will populate from real customer payment activity." />
+          <EmptyState message="No payments yet." />
         ) : (
           <Table headers={["Customer", "Amount", "Status", "Receipt reference", "Created", "Settled"]}>
             {payments.map((payment) => (
               <tr key={payment.id}>
-                <td className="px-3 py-3 text-zinc-300">
+                <td className="px-3 py-2.5 text-zinc-300">
                   <div className="font-medium">{payment.customer?.fullName ?? "Unmatched customer"}</div>
-                  <div className="mt-1 font-mono text-[10px] text-zinc-500">
+                  <div className="mt-1 font-mono text-[11px] text-zinc-500">
                     {payment.customer?.accountNumber ?? "No account linked"}
                   </div>
                 </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-200">
+                <td className="px-3 py-2.5 font-mono text-xs text-zinc-200">
                   {formatMoney(payment.amountMinor)}
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-3 py-2.5">
                   <Badge value={payment.status} />
                 </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-500">
+                <td className="px-3 py-2.5 font-mono text-xs text-zinc-500">
                   {payment.mpesaReceiptNumber ?? "Not received"}
                 </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-500">
+                <td className="px-3 py-2.5 font-mono text-xs text-zinc-500">
                   {payment.createdAt.toISOString().slice(0, 16).replace("T", " ")}
                 </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-500">
+                <td className="px-3 py-2.5 font-mono text-xs text-zinc-500">
                   {payment.settledAt
                     ? payment.settledAt.toISOString().slice(0, 16).replace("T", " ")
                     : "—"}

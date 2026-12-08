@@ -31,29 +31,29 @@ export default async function ProfitabilityPage() {
       <StatStrip
         className="mb-4"
         stats={[
-                { label: "Committed", value: formatMoney(mrr), hint: "What the month should yield" },
-                { label: "Collected", value: formatMoney(collected), hint: "What actually arrived", tone: collected >= mrr ? "good" : "warn" },
-                { label: "Uncollected", value: formatMoney(mrr - collected), hint: "The gap, before arrears", tone: mrr > collected ? "bad" : "good" },
-                { label: "Average revenue", value: formatMoney(arpa), hint: "Per active subscriber" },
+                { label: "Committed", value: formatMoney(mrr), hint: "this period" },
+                { label: "Collected", value: formatMoney(collected), hint: "arrived", tone: collected >= mrr ? "good" : "warn" },
+                { label: "Uncollected", value: formatMoney(mrr - collected), hint: "committed minus collected", tone: mrr > collected ? "bad" : "good" },
+                { label: "Average revenue", value: formatMoney(arpa), hint: "per subscriber" },
         ]}
       />
 
-      <Card title="By plan" description="Sorted by what each plan brings in">
+              <Card title="By plan" description="Revenue per plan">
         {plans.length === 0 ? (
-          <EmptyState message="No plans yet. Create a plan and the economics follow." />
+          <EmptyState message="No plans yet." />
         ) : (
           <Table headers={["Plan", "Subscribers", "Committed", "Collected", "Per subscriber", "Arrears"]}>
             {plans.map((plan) => (
               <tr key={plan.planId}>
-                <td className="px-3 py-2 text-zinc-200">{plan.planName}</td>
-                <td className="px-3 py-2 font-mono text-zinc-400 tabular">
+                <td className="px-3 py-2.5 text-zinc-200">{plan.planName}</td>
+                <td className="px-3 py-2.5 font-mono text-zinc-400 tabular">
                   {plan.subscriberCount}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-200 tabular">
+                <td className="px-3 py-2.5 font-mono text-zinc-200 tabular">
                   {formatMoney(plan.mrrMinor)}
                 </td>
                 <td
-                  className={`px-3 py-2 font-mono tabular ${
+                  className={`px-3 py-2.5 font-mono tabular ${
                     plan.collectedMinor >= plan.mrrMinor
                       ? "text-emerald-400"
                       : "text-amber-500"
@@ -61,11 +61,11 @@ export default async function ProfitabilityPage() {
                 >
                   {formatMoney(plan.collectedMinor)}
                 </td>
-                <td className="px-3 py-2 font-mono text-zinc-400 tabular">
+                <td className="px-3 py-2.5 font-mono text-zinc-400 tabular">
                   {formatMoney(plan.arpaMinor)}
                 </td>
                 <td
-                  className={`px-3 py-2 font-mono tabular ${
+                  className={`px-3 py-2.5 font-mono tabular ${
                     plan.arrearsMinor > 0n ? "text-rose-500" : "text-zinc-500"
                   }`}
                 >
