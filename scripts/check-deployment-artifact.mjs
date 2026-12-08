@@ -2,18 +2,16 @@
 /**
  * The deployment artefact is the product, not the repository.
  *
- * Production images contain runtime code only. Development utilities,
+ * Production artefacts contain runtime code only. Development utilities,
  * test harnesses and data-generation tools are excluded.
  *
- * So this checks that the artefact is clean, and it checks the two places
- * that decide what is in it:
+ * This checks the place that decides what `npm pack` ships:
  *
- *   - the Dockerfile's runner stage, which copies the scripts
- *   - package.json's "files", which decides what `npm pack` ships
+ *   package.json's "files", which is an ALLOWLIST.
  *
- * Both are ALLOWLISTS. A blocklist has to be updated every time a script is
- * added, and the failure mode is silent: the new script ships and nobody
- * notices until somebody reads the Dockerfile. An allowlist fails closed.
+ * An allowlist fails closed: a new script does not ship until somebody adds
+ * it. A blocklist has to be updated every time a script is added, and the
+ * failure mode is silent — the script ships and nobody notices.
  *
  * Run it with: node scripts/check-deployment-artifact.mjs
  */
@@ -39,25 +37,9 @@ const read = (relative) => {
 console.log("\ndeployment artefact");
 
 /**
- * The scripts the container actually runs.
- *
- * The worker and the site collector are here because they are processes
- * that run in this image. Everything else in `scripts/` is either a
- * development tool or something that must not be in a running product.
- */
-const RUNTIME_SCRIPTS = [
-  "entrypoint.sh",
-  "apply-migrations.mjs",
-  "load-env.mjs",
-  "migrations.mjs",
-  "worker.sh",
-  "collector-agent.mjs",
-];
-
-/**
  * The scripts that must never ship.
  *
- * Data-generation scripts are explicitly forbidden from production artifacts.
+ * Data-generation scripts are explicitly forbidden from production artefacts.
  */
 const FORBIDDEN = [
   "seed-console.ts",
@@ -82,87 +64,7 @@ const FORBIDDEN = [
 ];
 
 // ---------------------------------------------------------------------------
-// 1. The Dockerfile's runner stage.
-// ---------------------------------------------------------------------------
-const dockerfile = read("Dockerfile");
-
-if (!dockerfile) {
-  bad("Dockerfile is missing");
-} else {
-  // The runner stage is the last FROM in the file.
-  const runnerStart = dockerfile.lastIndexOf("FROM ");
-  const runner = dockerfile.slice(runnerStart);
-
-  // Every COPY in the runner stage that takes its source from the builder.
-  const copyLines = runner
-    .split("\n")
-    .filter((line) => /^\s*COPY\s/.test(line))
-    .map((line) => line.trim());
-
-  // The individual script files, copied one at a time.
-  const copiedScripts = [
-    ...runner.matchAll(/\/app\/scripts\/([\w.-]+)/g),
-  ].map((m) => m[1]);
-
-  // A COPY of the scripts DIRECTORY — the thing this check exists to
-  // catch.
-  //
-  // This is worth spelling out, because the first version of this check
-  // missed it: the pattern was "/app/scripts/<file>", which does not match
-  // a line that copies "/app/scripts" as a whole. So the check could be
-  // pointed at an image that ships every script in the directory — the
-  // seeder with its known password included — and it reported the
-  // artefact clean. A check that cannot fail on the thing it was written
-  // for is worse than no check.
-  const wholeDirectoryCopy = copyLines.some((line) =>
-    /\/app\/scripts(\s|$)/.test(line),
-  );
-
-  if (wholeDirectoryCopy) {
-    bad(
-      "the runner stage copies the whole scripts directory, which brings the console seeder and the verification harnesses with it",
-    );
-  } else {
-    ok("the runner stage does not copy the scripts directory wholesale");
-  }
-
-  if (copiedScripts.length === 0) {
-    bad("the runner stage copies no scripts at all — the container cannot start");
-  } else {
-    const unexpected = copiedScripts.filter(
-      (name) => !RUNTIME_SCRIPTS.includes(name),
-    );
-    const missing = RUNTIME_SCRIPTS.filter(
-      (name) => !copiedScripts.includes(name),
-    );
-
-    if (unexpected.length > 0) {
-      bad(
-        `the runner stage copies scripts that are not runtime scripts: ${unexpected.join(", ")}`,
-      );
-    } else {
-      ok("the runner stage copies only the scripts the container runs");
-    }
-
-    if (missing.length > 0) {
-      bad(`the runner stage is missing: ${missing.join(", ")}`);
-    }
-
-    const forbiddenCopied = copiedScripts.filter((name) =>
-      FORBIDDEN.includes(name),
-    );
-    if (forbiddenCopied.length > 0) {
-      bad(
-        `the runner stage copies development tooling: ${forbiddenCopied.join(", ")}`,
-      );
-    } else {
-      ok("the runner stage ships no development tooling and no mock data");
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 2. package.json's "files".
+// 1. package.json's "files".
 // ---------------------------------------------------------------------------
 const pkg = JSON.parse(read("package.json") ?? "{}");
 const files = pkg.files;
@@ -187,41 +89,12 @@ if (!Array.isArray(files)) {
   if (!excludesTests) {
     bad('the npm package does not exclude "*.test.ts"');
   } else {
-    ok('the npm package excludes the test suite');
+    ok("the npm package excludes the test suite");
   }
 }
 
 // ---------------------------------------------------------------------------
-// 3. .dockerignore.
-// ---------------------------------------------------------------------------
-const dockerignore = read(".dockerignore");
-
-if (!dockerignore) {
-  bad(".dockerignore is missing — the build context is everything on disk");
-} else {
-  if (dockerignore.includes("**/*.test.ts")) {
-    ok("the build context excludes the test suite");
-  } else {
-    bad('the build context does not exclude "**/*.test.ts"');
-  }
-
-  // The scripts allowlist must match the Dockerfile's.
-  const negated = [...dockerignore.matchAll(/^!scripts\/([\w.-]+)$/gm)].map(
-    (m) => m[1],
-  );
-
-  const ignoreMismatch = negated.filter((n) => !RUNTIME_SCRIPTS.includes(n));
-  if (ignoreMismatch.length > 0) {
-    bad(
-      `.dockerignore allows scripts the image does not run: ${ignoreMismatch.join(", ")}`,
-    );
-  } else {
-    ok(".dockerignore and the Dockerfile agree on the script allowlist");
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 4. The repository itself still has its development tooling.
+// 2. The repository itself still has its development tooling.
 //
 // The artefact is clean; the repository is not supposed to be. A repository
 // without a test suite is a repository without a way to check itself.

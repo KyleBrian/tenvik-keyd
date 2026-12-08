@@ -30,10 +30,7 @@
 #   alone restores a build from the wrong source, and the test suite
 #   passes against a build that is not the one being shipped.
 #
-#   The Docker layer cache is worth a lot. The dependency layer is
-#   unchanged between commits, so it never rebuilds.
-#
-# The rule for all three: the key must include everything the output
+# The rule for both: the key must include everything the output
 # depends on. A cache that is too broad is worse than no cache, because it
 # makes a build pass against stale code.
 

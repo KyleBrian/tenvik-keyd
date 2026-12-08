@@ -6,16 +6,15 @@
  *
  * `vercel.json` used to say `"buildCommand": "next build"`, which builds
  * the application and nothing else. The migrations were never run by the
- * Vercel build — they were run by the container's entrypoint, on self-hosted deployments,
- * and nowhere else. So a build made on Vercel and a
- * database that had never been migrated were two things that happened to be
- * called "the deployment", and only one of them applied the schema.
+ * build, so a build made on Vercel and a database that had never been
+ * migrated were two things that happened to be called "the deployment",
+ * and only one of them applied the schema.
  *
  * WHAT IT DOES
  *
  * On a PRODUCTION build, it applies every pending migration first and then
  * builds. If a migration fails, the build fails, and the running version is
- * left exactly as it was — the same rule the self-hosted container entrypoint follows.
+ * left exactly as it was.
  *
  * On a PREVIEW build it does not touch the database at all. This matters
  * more than it looks:
@@ -28,9 +27,8 @@
  *   * Preview builds run constantly and in parallel, so they would
  *     contend for the migration lock on every single one.
  *
- * The runner is the same one the container uses, so the ledger, the
- * advisory lock and the "every .sql file, in order" guarantee are the same
- * ones. `pnpm db:status` afterwards says what was applied.
+ * The runner records a ledger, takes an advisory lock and applies every
+ * .sql file in order. `pnpm db:status` afterwards says what was applied.
  *
  * Environment:
  *

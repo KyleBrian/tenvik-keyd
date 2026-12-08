@@ -13,7 +13,7 @@
 - Supabase may provide database and object-storage services; Supabase Storage does not mean Supabase Auth is active.
 - Android is a Capacitor application with package ID `ke.co.tenvik.app`; desktop is an Electron application with app ID `ke.co.tenvik.desktop`.
 - MikroTik RouterOS is integrated directly. FreeRADIUS is available for shared RADIUS authentication/accounting.
-- Kubernetes is not maintained. Vercel is the hosted production path; Docker Compose remains for local integration and optional self-hosting.
+- Kubernetes and Docker are not maintained. Vercel is the hosted production path. Local development uses a native Postgres instance.
 
 ## Canonical origin
 

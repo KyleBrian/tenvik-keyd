@@ -8,8 +8,8 @@
  * localhost. Across three machines they need to find each other.
  *
  * The brief for this platform is service discovery without a separate
- * registry. DNS covers the supported deployment shapes: Docker Compose
- * service names, private network hostnames, and localhost on one machine.
+ * registry. DNS covers the supported deployment shapes: private network
+ * hostnames and localhost on one machine.
  *
  * So the platform does not carry a service registry, a gossip protocol or a
  * client library. It resolves a service name to an address, and the address

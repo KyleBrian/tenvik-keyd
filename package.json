@@ -14,7 +14,6 @@
     "postcss.config.mjs",
     "components.json",
     ".env.example",
-    "scripts/entrypoint.sh",
     "scripts/apply-migrations.mjs",
     "scripts/load-env.mjs",
     "scripts/migrations.mjs",

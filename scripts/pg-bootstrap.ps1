@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Bring a local PostgreSQL up for a development box, with no Docker and no WSL.
+    Bring a local PostgreSQL up for a development box, with no WSL.
 
 .DESCRIPTION
     This is the Windows counterpart of scripts/pg-bootstrap.sh, and it exists
@@ -84,7 +84,7 @@ if (-not $PgBin) {
 if (-not $PgBin -or -not (Test-Path (Join-Path $PgBin "initdb.exe"))) {
     Write-Host "PostgreSQL binaries were not found." -ForegroundColor Red
     Write-Host ""
-    Write-Host "Get them without Docker and without WSL:"
+    Write-Host "Get them without WSL:"
     Write-Host ""
     Write-Host "  npm install --prefix `"$env:LOCALAPPDATA\tenvik-pgtools`" ``"
     Write-Host "      @embedded-postgres/windows-x64@17.11.0-beta.19"
@@ -126,7 +126,7 @@ function Invoke-Sql {
 }
 
 Write-Host ""
-Write-Host "TenVik PostgreSQL bootstrap (native Windows, no Docker, no WSL)" -ForegroundColor White
+Write-Host "TenVik PostgreSQL bootstrap (native Windows, no WSL)" -ForegroundColor White
 Write-Host ""
 
 # ---------------------------------------------------------------------------

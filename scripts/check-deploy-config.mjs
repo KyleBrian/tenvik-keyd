@@ -63,7 +63,11 @@ function findNestedLockfiles(dir, depth = 0) {
   }
   return hits;
 }
-const nested = findNestedLockfiles(root).filter((p) => p !== "pnpm-lock.yaml");
+// The desktop package installs on its own, with `--ignore-workspace` and its
+// own lockfile, so its lockfile is deliberate and not a second root.
+const nested = findNestedLockfiles(root)
+  .map((p) => p.replace(/\\/g, "/"))
+  .filter((p) => p !== "pnpm-lock.yaml" && p !== "desktop/pnpm-lock.yaml");
 if (nested.length === 0) {
   ok("no lockfile below the project root");
 } else {
@@ -127,19 +131,15 @@ if (Array.isArray(allowed) && needed.every((name) => allowed.includes(name))) {
   );
 }
 
-// 8. The settings that are read from the environment but are not in the
-//    repository must actually reach the container.
+// 8. The settings that are read from the environment must be documented.
 //
-//    The compose file passes an explicit list of variables, so a setting the
-//    operator puts in .env but the compose file does not name is silently
-//    dropped at the container boundary. The invoice then raises at zero
+//    A setting that the platform reads but .env.example does not name is a
+//    setting an operator cannot discover. The invoice then raises at zero
 //    VAT and every customer is under-billed by a sixth, with nothing in the
 //    logs to say so.
 //
 //    This checks that every variable the platform reads from the
-//    environment is either passed through by the compose file or listed in
-//    .env.example — so a setting cannot be quietly lost between the
-//    operator's file and the running container.
+//    environment is listed in .env.example.
 const envUsed = new Set();
 const walk = (dir) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -159,26 +159,47 @@ for (const dir of ["lib", "app", "scripts"]) {
   if (fs.existsSync(full)) walk(full);
 }
 
-const compose = read("docker-compose.yml") ?? "";
 const example = read(".env.example") ?? "";
 const missing = [...envUsed]
-  // Runtime-owned values and CONSOLE_* values used only by local screenshot
-  // scripts have safe defaults and are not deployment configuration.
+  // Runtime-owned values and values used only by local test tooling have
+  // safe defaults and are not deployment configuration.
   //
-  // SHOT_OUT is in the same family as CONSOLE_URL: it is where the
-  // screenshot script writes its pictures, it has a default, and it is
-  // never read by the running application.
-  .filter((name) => !["NODE_ENV", "VERCEL_REGION", "VERCEL_ENV", "CONSOLE_URL", "CONSOLE_EMAIL", "CONSOLE_PASSWORD", "SHOT_OUT"].includes(name))
-  .filter((name) => !compose.includes(name) && !example.includes(name))
+  // The build metadata is supplied by the platform, the smoke-test and
+  // fresh-start values are supplied by whoever runs those tools, and
+  // CONSOLE_*/SHOT_OUT belong to the screenshot scripts. None of them is a
+  // setting an operator has to fill in.
+  .filter((name) => ![
+    "NODE_ENV",
+    "VERCEL_REGION",
+    "VERCEL_ENV",
+    "VERCEL_GIT_COMMIT_SHA",
+    "GITHUB_SHA",
+    "GITHUB_HEAD_REF",
+    "NEXT_PUBLIC_BUILD_ID",
+    "DIRECT_URL",
+    "CONSOLE_URL",
+    "CONSOLE_EMAIL",
+    "CONSOLE_PASSWORD",
+    "ORGANISATION_SLUG",
+    "SHOT_OUT",
+    "ELECTRON_CDP_URL",
+    "ELECTRON_CDP_TIMEOUT_MS",
+    "TENVIK_SMOKE_URL",
+    "TENVIK_SMOKE_RETRY_PREFIX",
+    "FRESH_START_BASE_URL",
+    "FRESH_START_ROUTER_HOST",
+    "FRESH_START_RADIUS_IP",
+  ].includes(name))
+  .filter((name) => !example.includes(name))
   .sort();
 
 if (missing.length === 0) {
   ok(
-    `every environment variable the platform reads (${envUsed.size}) is either passed through by the compose file or documented in .env.example`,
+    `every environment variable the platform reads (${envUsed.size}) is documented in .env.example`,
   );
 } else {
   bad(
-    `${missing.length} environment variable(s) are read by the platform but reach neither the container nor the operator's file: ${missing.join(", ")}`,
+    `${missing.length} environment variable(s) are read by the platform but are not documented in .env.example: ${missing.join(", ")}`,
   );
 }
 
