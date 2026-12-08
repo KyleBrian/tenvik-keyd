@@ -99,7 +99,6 @@ export default async function SettingsPage() {
         }
       >
         <MpesaTillSettings
-          environment={mpesa.environment}
           accountType={mpesa.accountType}
           paybill={mpesa.paybill}
           headOfficeShortCode={mpesa.headOfficeShortCode}
@@ -170,7 +169,6 @@ export default async function SettingsPage() {
           description="Take money from Airtel wallets as well"
         >
           <AirtelSettings
-            environment={tenant?.airtelEnvironment ?? "sandbox"}
             clientId={tenant?.airtelClientId ?? null}
             hasClientSecret={Boolean(tenant?.airtelClientSecret)}
             hasCallbackSecret={Boolean(tenant?.airtelCallbackSecret)}

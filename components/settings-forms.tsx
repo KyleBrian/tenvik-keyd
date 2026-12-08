@@ -87,7 +87,6 @@ function useSettingsForm(path: string) {
  * re-typing a secret wrongly breaks payments.
  */
 export function MpesaTillSettings({
-  environment,
   accountType,
   paybill,
   headOfficeShortCode,
@@ -105,7 +104,6 @@ export function MpesaTillSettings({
   passkeyInTheClear,
   initiatorPasswordInTheClear,
 }: {
-  environment: string;
   accountType: "paybill" | "till";
   paybill: string;
   headOfficeShortCode: string;
@@ -135,9 +133,8 @@ export function MpesaTillSettings({
         <Select
           label="Environment"
           name="environment"
-          defaultValue={environment}
+          defaultValue="production"
           options={[
-            { value: "sandbox", label: "Sandbox" },
             { value: "production", label: "Production" },
           ]}
         />
@@ -682,14 +679,12 @@ export function AccessSettings({
  * credited.
  */
 export function AirtelSettings({
-  environment,
   clientId,
   hasClientSecret,
   hasCallbackSecret,
   clientSecretInTheClear,
   callbackSecretInTheClear,
 }: {
-  environment: string;
   clientId: string | null;
   hasClientSecret: boolean;
   hasCallbackSecret: boolean;
@@ -745,9 +740,8 @@ export function AirtelSettings({
         <Select
           label="Environment"
           name="environment"
-          defaultValue={environment}
+          defaultValue="production"
           options={[
-            { value: "sandbox", label: "Sandbox" },
             { value: "production", label: "Production" },
           ]}
         />
