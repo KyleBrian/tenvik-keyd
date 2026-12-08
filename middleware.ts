@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isProtected } from "@/lib/routes";
-import { auth0 } from "@/lib/auth0";
+import { auth0, auth0AppBaseUrl } from "@/lib/auth0";
 
 /**
  * Edge middleware performs a cheap cookie-presence check and redirects
@@ -23,8 +23,8 @@ import { auth0 } from "@/lib/auth0";
  * A session with no organisation in it is a REAL session — it is what
  * somebody who has signed up and has not joined an organisation has —
  * and the pages it can reach (/organisations, /account, an invitation)
- * check the session themselves. The middleware does not need to know the
- * difference: the cookie is there either way, and the authoritative
+ * check the session themselves. The middleware does not need to know
+ * the difference: the cookie is there either way, and the authoritative
  * check is server-side.
  */
 function handle(req: NextRequest): NextResponse {
@@ -89,7 +89,27 @@ function handle(req: NextRequest): NextResponse {
 export default async function middleware(
   req: NextRequest,
 ): Promise<NextResponse> {
-  if (req.nextUrl.pathname.startsWith("/auth/")) {
+  const pathname = req.nextUrl.pathname;
+  const isAuthEntry =
+    pathname.startsWith("/auth/") ||
+    pathname === "/api/auth/native/start" ||
+    pathname === "/api/auth/account-switch";
+
+  // The Auth0 transaction cookie is host-scoped. Always start and complete
+  // production authentication on the one canonical Vercel origin. Redirect
+  // before the SDK runs so the cookie is created on the callback's host.
+  if (isAuthEntry && auth0AppBaseUrl) {
+    const canonicalOrigin = new URL(auth0AppBaseUrl).origin;
+    if (req.nextUrl.origin !== canonicalOrigin) {
+      const canonicalUrl = new URL(
+        `${req.nextUrl.pathname}${req.nextUrl.search}`,
+        canonicalOrigin,
+      );
+      return NextResponse.redirect(canonicalUrl, 307);
+    }
+  }
+
+  if (pathname.startsWith("/auth/")) {
     return auth0.middleware(req);
   }
   return handle(req);
