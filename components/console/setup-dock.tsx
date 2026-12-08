@@ -154,12 +154,18 @@ export function SetupDock() {
             ))}
           </ol>
 
-          <footer className="border-t border-zinc-800 px-4 py-2.5">
+          <footer className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 py-2.5">
             <Link
-              href="/dashboard/setup"
+              href="/dashboard/network/guide"
               className="text-[12px] font-medium text-emerald-400 transition-colors hover:text-emerald-300"
             >
-              Open the full guide
+              Router setup guide
+            </Link>
+            <Link
+              href="/dashboard/setup"
+              className="text-[12px] text-zinc-500 transition-colors hover:text-zinc-300"
+            >
+              Full guide
             </Link>
           </footer>
         </section>

@@ -130,13 +130,23 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
             </p>
           ) : (
             <div className="space-y-4">
+              <p className="text-[12.5px] leading-5 text-zinc-500">
+                New to MikroTik? The{" "}
+                <Link
+                  href="/dashboard/network/guide"
+                  className="font-medium text-emerald-400 hover:text-emerald-300"
+                >
+                  setup guide
+                </Link>{" "}
+                shows the seven steps, with the commands to type.
+              </p>
               <ol className="space-y-2.5">
                 <NumberedStep done={state.evidence.routers > 0} label="Register your MikroTik">
                   {state.evidence.routers > 0 ? (
                     <>{state.evidence.routers} registered</>
                   ) : (
-                    <PathLink href="/dashboard/network">
-                      Find it on your network
+                    <PathLink href="/dashboard/network/guide">
+                      Open the setup guide
                     </PathLink>
                   )}
                 </NumberedStep>

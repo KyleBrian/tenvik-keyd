@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { requireStaff } from "@/lib/auth";
 import { readSetupState } from "@/lib/console/setup-state";
 import { ConnectFlow } from "@/components/console/connect-flow";
@@ -25,6 +27,14 @@ export default async function SetupPage() {
           state.act === "done"
             ? "Everything is on the network."
             : "Three things, then your first customer is online."
+        }
+        action={
+          <Link
+            href="/dashboard/network/guide"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+          >
+            Router setup guide
+          </Link>
         }
       />
       <ConnectFlow initial={state} />
