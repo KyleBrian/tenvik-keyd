@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyState } from "@/components/ui";
 
 type TicketRow = {
   id: string;
@@ -66,22 +67,18 @@ export function TicketQueue({
   }
 
   if (tickets.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-zinc-800 px-6 py-12 text-center text-sm text-zinc-500">
-        No tickets yet. Customer requests will appear here.
-      </div>
-    );
+    return <EmptyState message="No tickets yet. Customer requests will appear here." />;
   }
 
   return (
     <div className="space-y-3">
       {error && (
-        <p role="alert" className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-sm text-rose-300">
+        <p role="alert" className="rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
           {error}
         </p>
       )}
       {tickets.map((ticket) => (
-        <article key={ticket.id} className="rounded-xl border border-zinc-800 bg-zinc-950/50 p-4">
+        <article key={ticket.id} className="rounded-panel border border-zinc-800 bg-zinc-950/50 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
@@ -110,7 +107,7 @@ export function TicketQueue({
                 value={ticket.status}
                 disabled={busyId === ticket.id}
                 onChange={(event) => void updateTicket(ticket.id, { status: event.target.value })}
-                className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
+                className="mt-1 block w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
               >
                 {statuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -122,7 +119,7 @@ export function TicketQueue({
                 value={ticket.priority}
                 disabled={busyId === ticket.id}
                 onChange={(event) => void updateTicket(ticket.id, { priority: event.target.value })}
-                className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
+                className="mt-1 block w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
               >
                 {priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -134,7 +131,7 @@ export function TicketQueue({
                 value={ticket.assignedToId ?? ""}
                 disabled={busyId === ticket.id}
                 onChange={(event) => void updateTicket(ticket.id, { assignedToId: event.target.value || null })}
-                className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
+                className="mt-1 block w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 disabled:opacity-50"
               >
                 <option value="">Unassigned</option>
                 {agents.map((agent) => (
