@@ -32,6 +32,11 @@ export default async function PhoneOnboardingPage({
     redirect(`${bridge.pathname}${bridge.search}`);
   }
 
+  const skip = new URL("/api/auth/bridge", "https://tenvik.invalid");
+  skip.searchParams.set("skip_phone", "1");
+  if (next) skip.searchParams.set("next", next);
+  if (nativeIntent) skip.searchParams.set("native_intent", nativeIntent);
+
   return (
     <main className="flex min-h-svh items-center justify-center bg-site-raised p-6">
       <section
@@ -47,6 +52,15 @@ export default async function PhoneOnboardingPage({
         <div className="mt-6">
           <PhoneForm next={next} nativeIntent={nativeIntent} />
         </div>
+        <p className="mt-4 text-center text-[13px] text-site-muted">
+          <a
+            href={`${skip.pathname}${skip.search}`}
+            className="text-site-ink underline"
+          >
+            Skip for now
+          </a>{" "}
+          — you can add it later in your account settings.
+        </p>
       </section>
     </main>
   );

@@ -67,6 +67,7 @@
     "db:backfill-clerk": "tsx scripts/backfill-clerk-cohort.ts",
     "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "test:e2e-radius": "tsx scripts/e2e-radius.ts",
+    "test:e2e-fresh-start": "tsx scripts/fresh-start-e2e.ts",
     "mobile:verify": "node scripts/verify-mobile-assets.mjs",
     "desktop:verify": "node scripts/verify-desktop-client.mjs"
   },

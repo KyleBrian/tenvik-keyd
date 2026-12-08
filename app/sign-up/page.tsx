@@ -31,8 +31,8 @@ export default async function SignUpPage({
           Create your operator account.
         </h1>
         <p className="mb-8 text-[15px] leading-relaxed text-site-muted">
-          You will verify your email with Auth0, then create your first
-          organisation.
+          You will verify your email, then create your first organisation. A
+          phone number is asked for next, and you can skip it.
         </p>
 
         {params.error ? (

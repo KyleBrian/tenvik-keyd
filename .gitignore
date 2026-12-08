@@ -14,6 +14,7 @@ __v0_jsx-dev-runtime.ts
 # file that operators actually use tracked by git.
 .env
 .env.*
+.fresh-start/
 !.env.example
 
 # The backups.

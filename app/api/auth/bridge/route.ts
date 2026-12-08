@@ -85,7 +85,12 @@ function phoneOnboardingUrl(
  * verified email, and then applies the platform's organisation rules.
  */
 export async function GET(req: Request) {
-  const next = safeReturnTo(new URL(req.url).searchParams.get("next"));
+  const url = new URL(req.url);
+  const next = safeReturnTo(url.searchParams.get("next"));
+  // A phone number is account detail, not a condition of entry. The
+  // onboarding page offers a skip, and this is where that skip is
+  // honoured before the session is created.
+  const skipPhone = url.searchParams.get("skip_phone") === "1";
   const auth = await auth0.getSession();
   const user = auth?.user;
 
@@ -123,7 +128,7 @@ export async function GET(req: Request) {
     where: { id: identityId },
     select: { phone: true },
   });
-  if (!identity?.phone) {
+  if (!identity?.phone && !skipPhone) {
     return seeOther(phoneOnboardingUrl(req, next, native?.nonce ?? null));
   }
 

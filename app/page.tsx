@@ -18,7 +18,6 @@ export default function HomePage() {
   return (
     <SiteShell showAuth={false}>
       <PageHero
-        eyebrow="ISP operations, connected"
         title="Run your internet business from one place."
         lead="Tenvik brings customer management, service plans, billing, collections, network operations and customer support into one workspace—so your team can spend less time switching tools and more time keeping people connected."
         index={[

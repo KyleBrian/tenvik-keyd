@@ -347,7 +347,7 @@ export function PageHero({
   children,
   index,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: React.ReactNode;
   lead: React.ReactNode;
   children?: React.ReactNode;
@@ -359,7 +359,7 @@ export function PageHero({
       <div className="relative mx-auto max-w-site px-gutter pb-section-tight pt-section">
         <div className="grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
           <Reveal>
-            <Eyebrow>{eyebrow}</Eyebrow>
+            {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
             <h1 className="display mt-4 max-w-[16ch] text-[38px] leading-[1.08] text-site-ink md:text-[52px]">
               {title}
             </h1>
