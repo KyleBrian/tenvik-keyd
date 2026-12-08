@@ -429,28 +429,50 @@ export function HotspotPortal({
   const shelf = branding.showPackages ? packages : [];
 
   return (
-    <div className="min-h-screen bg-bone text-ink">
+    <div className="relative min-h-screen overflow-hidden bg-bone text-ink">
+      {/*
+        The wash. Two soft fields of the operator's own colour, behind
+        everything, so the page belongs to them before a word is read. They
+        are decoration only: no content, no hit area.
+      */}
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div
+          className="absolute -top-56 left-1/2 h-[560px] w-[820px] -translate-x-1/2 rounded-full opacity-[.18] blur-3xl"
+          style={{ background: accent }}
+        />
+        <div
+          className="absolute -bottom-40 -right-24 h-[360px] w-[360px] rounded-full opacity-[.12] blur-3xl"
+          style={{ background: accent }}
+        />
+      </div>
+
+      <div className="relative">
       <PortalHeader branding={branding} accent={accent} />
 
-      <main className="mx-auto max-w-lg px-gutter pb-16 pt-10 sm:pt-14">
+      <main className="mx-auto max-w-lg px-gutter pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-8 sm:pt-12">
         {error && (
           <div
-            className="mb-6 rounded-xl border px-4 py-3 text-[14px]"
+            role="alert"
+            className="mb-5 flex gap-3 rounded-2xl border px-4 py-3.5 text-[14px] leading-relaxed shadow-sm"
             style={{
-              borderColor: `${accent}55`,
-              background: `${accent}14`,
-              color: "#121815",
+              borderColor: "#E6C9A8",
+              background: "#FBF3E9",
+              color: "#4A2E14",
             }}
           >
-            {error}
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden className="mt-0.5 shrink-0" fill="currentColor">
+              <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 3.2a1 1 0 0 1 1 1v4a1 1 0 0 1-2 0v-4a1 1 0 0 1 1-1Zm0 7.3a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Z" />
+            </svg>
+            <span>{error}</span>
           </div>
         )}
         {notice && (
           <div
-            className="mb-6 rounded-xl border px-4 py-3 text-[14px]"
+            role="status"
+            className="mb-5 rounded-2xl border px-4 py-3.5 text-[14px] leading-relaxed shadow-sm"
             style={{
               borderColor: `${accent}55`,
-              background: `${accent}14`,
+              background: `${accent}12`,
               color: "#121815",
             }}
           >
@@ -461,18 +483,25 @@ export function HotspotPortal({
         {/* ---- The one field ---- */}
         {step === "connect" && (
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[.18em]" style={{ color: accent }}>
-              WiFi
-            </p>
-            <h1 className="display mt-3 text-[32px] leading-[1.1] sm:text-[40px]">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: accent }} />
+                <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: accent }} />
+              </span>
+              <p className="text-[11px] font-semibold uppercase tracking-[.2em]" style={{ color: accent }}>
+                Connected to {branding.portalTitle}
+              </p>
+            </div>
+            <h1 className="display mt-3 text-[38px] leading-[1.02] tracking-[-0.02em] sm:text-[46px]">
               Get online.
             </h1>
-            <p className="mt-4 max-w-[38ch] text-[15.5px] leading-relaxed text-ink-muted">
+            <p className="mt-4 max-w-[36ch] text-[16px] leading-relaxed text-ink-muted">
               Enter the voucher code from your provider, or choose a package
               below and pay with M-Pesa.
             </p>
 
-            <label className="mt-8 block">
+            <div className="mt-8 rounded-3xl border border-hair bg-paper/90 p-5 shadow-lift backdrop-blur sm:p-6">
+            <label className="block">
               <span className="mb-2 block text-[13px] text-ink-faint">
                 Voucher code
               </span>
@@ -504,14 +533,14 @@ export function HotspotPortal({
               type="button"
               onClick={connect}
               disabled={busy || input.trim().length < 4}
-              className="mt-5 w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40 [@media(pointer:coarse)]:min-h-[44px]"
+              className="mt-5 w-full rounded-2xl px-5 py-4 text-[16px] font-semibold text-white shadow-lift transition-transform active:scale-[.99] disabled:opacity-40 [@media(pointer:coarse)]:min-h-[52px]"
               style={{ background: accent }}
             >
               {busy ? "Working…" : "Connect me"}
             </button>
 
             {shelf.length > 0 && (
-              <p className="mt-6 text-center text-[13px] text-ink-faint">
+              <p className="mt-5 text-center text-[13.5px] text-ink-faint">
                 No code?{" "}
                 <button
                   type="button"
@@ -519,13 +548,14 @@ export function HotspotPortal({
                     setStep("buy");
                     setError(null);
                   }}
-                  className="underline underline-offset-4"
+                  className="font-semibold underline underline-offset-4"
                   style={{ color: accent }}
                 >
                   Buy a package
                 </button>
               </p>
             )}
+            </div>
           </div>
         )}
 
@@ -550,29 +580,41 @@ export function HotspotPortal({
               </p>
             ) : (
               <ul className="mt-7 space-y-3">
-                {shelf.map((pack) => (
+                {shelf.map((pack) => {
+                  const selected = chosen?.id === pack.id;
+                  return (
                   <li key={pack.id}>
                     <button
                       type="button"
                       onClick={() => setChosen(pack)}
-                      className={`w-full rounded-xl border p-4 text-left transition-colors ${
-                        chosen?.id === pack.id
-                          ? "border-transparent"
-                          : "border-hair bg-paper hover:border-viridian/50"
+                      aria-pressed={selected}
+                      className={`relative w-full overflow-hidden rounded-2xl border p-4 pr-11 text-left shadow-sm transition-all active:scale-[.995] ${
+                        selected
+                          ? "border-transparent shadow-lift"
+                          : "border-hair bg-paper hover:-translate-y-0.5 hover:border-viridian/50"
                       }`}
                       style={
-                        chosen?.id === pack.id
+                        selected
                           ? { background: accent, color: "#fff" }
                           : undefined
                       }
                     >
-                      <PortalPackageCardContent
-                        pack={pack}
-                        selected={chosen?.id === pack.id}
-                      />
+                      <PortalPackageCardContent pack={pack} selected={selected} />
+                      <span
+                        aria-hidden
+                        className="absolute right-4 top-4 grid h-6 w-6 place-items-center rounded-full border text-[12px]"
+                        style={
+                          selected
+                            ? { borderColor: "#ffffff88", background: "#ffffff22", color: "#fff" }
+                            : { borderColor: "#DCE0D6", color: "transparent" }
+                        }
+                      >
+                        ✓
+                      </span>
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
 
@@ -595,7 +637,7 @@ export function HotspotPortal({
                   type="button"
                   onClick={buy}
                   disabled={busy || phone.trim().length < 9}
-                  className="w-full rounded-xl px-5 py-4 text-[16px] font-semibold text-white transition-opacity disabled:opacity-40"
+                  className="w-full rounded-2xl px-5 py-4 text-[16px] font-semibold text-white shadow-lift transition-transform active:scale-[.99] disabled:opacity-40"
                   style={{ background: accent }}
                 >
                   {busy ? "Working…" : `Pay ${formatPortalMoney(chosen.priceMinor)} with M-Pesa`}
@@ -735,6 +777,7 @@ export function HotspotPortal({
           </p>
         )}
       </main>
+      </div>
     </div>
   );
 }
@@ -858,31 +901,37 @@ function PortalHeader({
   accent: string;
 }) {
   return (
-    <header className="border-b border-hair">
+    <header className="border-b border-hair/80 bg-paper/70 backdrop-blur">
       <div className="mx-auto flex max-w-lg items-center gap-3 px-gutter py-4">
         {branding.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={branding.logoUrl}
             alt=""
-            className="h-10 w-10 rounded-xl object-cover"
+            className="h-11 w-11 rounded-2xl object-cover ring-1 ring-black/5"
           />
         ) : (
           <span
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold text-white"
-            style={{ background: accent }}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl text-[17px] font-bold text-white ring-1 ring-black/5"
+            style={{ background: `linear-gradient(140deg, ${accent}, ${accent}bb)` }}
           >
             {branding.portalTitle.slice(0, 1).toUpperCase()}
           </span>
         )}
-        <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold leading-tight">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15.5px] font-semibold leading-tight">
             {branding.portalTitle}
           </p>
-          <p className="truncate text-[12px] leading-tight text-ink-faint">
+          <p className="truncate text-[12.5px] leading-tight text-ink-faint">
             {branding.tagline || "Connect to the internet."}
           </p>
         </div>
+        <span
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em]"
+          style={{ borderColor: `${accent}44`, color: accent }}
+        >
+          WiFi
+        </span>
       </div>
     </header>
   );

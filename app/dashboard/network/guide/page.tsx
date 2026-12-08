@@ -41,7 +41,7 @@ export default async function RouterSetupGuidePage() {
       <PageHeader
         eyebrow="Setup guide"
         title="MikroTik, start to finish"
-        description="Seven steps from a box with a cable in it to accounts on the router. Follow them in order; the platform ticks the ones it can see for itself."
+        description="Nine steps from a box with a cable in it to accounts on the router, for PPPoE and HotSpot. Follow them in order; the platform ticks the ones it can see for itself."
         action={
           <Link
             href="/dashboard/network"

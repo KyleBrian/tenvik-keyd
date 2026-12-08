@@ -18,13 +18,52 @@ import { Auth0Client } from "@auth0/nextjs-auth0/server";
  * the pinned host, where the transaction cookie does not exist, and the
  * sign-in fails at the callback with a state error.
  *
- * The empty string is deliberate: it is a string, so the SDK does not
- * treat it as a list of allowed origins, and it is falsy, so the SDK does
- * not use it as the base URL. The SDK then derives the base URL from the
- * incoming request. Every callback host that visitors use must still be
- * registered in the Auth0 application's Allowed Callback URLs.
+ * So the SDK is given the list of origins this application is served on.
+ * It matches the origin of the incoming request against that list and
+ * uses the request's own origin when there is a match. Any host that is
+ * not in the list is refused rather than trusted, which matters because
+ * the Host header is untrusted input.
+ *
+ * Every origin in this list must also be in the Auth0 application's
+ * Allowed Callback URLs, with /auth/callback on the end.
  */
+function configuredOrigins(): string[] {
+  const candidates = [
+    // The deployment's own address, when it has one.
+    process.env.APP_BASE_URL,
+    process.env.APP_URL,
+    // Vercel adds these at build and run time.
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+    process.env.VERCEL_BRANCH_URL
+      ? `https://${process.env.VERCEL_BRANCH_URL}`
+      : undefined,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    // The two public hosts of this project. Both serve the same app, and
+    // an operator may sign in on either one.
+    "https://v0-tenvikisup.vercel.app",
+    "https://tenvik-keyd.vercel.app",
+    // Local development.
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3100",
+    "http://127.0.0.1:3100",
+  ];
+
+  const origins = new Set<string>();
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      origins.add(new URL(candidate).origin);
+    } catch {
+      // One malformed value must not take sign-in down for the others.
+    }
+  }
+  return [...origins];
+}
+
 export const auth0 = new Auth0Client({
   signInReturnToPath: "/api/auth/bridge",
-  appBaseUrl: "",
+  appBaseUrl: configuredOrigins(),
 });

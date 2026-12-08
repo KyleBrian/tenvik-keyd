@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { listNasDevices, listPlans } from "@/lib/data";
 import { withTenant } from "@/lib/db";
 import { hotspotBranding, portalUrlOrNull } from "@/lib/hotspot/portal";
+import { requestOriginOrNull } from "@/lib/request-origin";
 import { readMpesaSettings } from "@/lib/mpesa-settings";
 import { Card, PageHeader } from "@/components/ui";
 import { HotspotSettings } from "@/components/hotspot-settings";
@@ -41,7 +42,14 @@ export default async function HotspotPortalPage() {
     mpesa.paybill.trim() && mpesa.consumerKey.trim() && mpesa.hasConsumerSecret && mpesa.hasPasskey,
   );
 
-  const portal = portalUrlOrNull(tenant?.slug ?? "");
+  // The address the operator is using now, so the copy button and the
+  // router setup agree. APP_URL remains the fallback for a request with no
+  // host of its own.
+  const requestOrigin = await requestOriginOrNull();
+  const portal =
+    requestOrigin && tenant?.slug
+      ? `${requestOrigin}/hotspot/${tenant.slug}`
+      : portalUrlOrNull(tenant?.slug ?? "");
 
   return (
     <>

@@ -86,11 +86,50 @@ function handle(req: NextRequest): NextResponse {
   return NextResponse.redirect(loginUrl);
 }
 
+/**
+ * A failed Auth0 round trip goes back to the sign-in page, not to a 500.
+ *
+ * The SDK answers /auth/callback with a plain-text error when the
+ * transaction cookie is missing or stale — a bookmark, a second tab, an
+ * expired attempt, or a host that Auth0 is not configured to return to.
+ * That page tells the operator nothing and cannot be retried. So every
+ * failure on the Auth0 routes becomes the sign-in page with a sentence
+ * that says what to do: sign in again.
+ */
+function backToSignIn(
+  req: NextRequest,
+  failed?: NextResponse,
+): NextResponse {
+  const url = new URL("/login", req.url);
+  url.searchParams.set(
+    "error",
+    "That sign-in attempt did not finish. Sign in again to continue.",
+  );
+  const redirect = NextResponse.redirect(url);
+
+  // Keep the cookies the SDK wanted to clear, so a stale transaction is
+  // not carried into the next attempt.
+  for (const cookie of failed?.cookies.getAll() ?? []) {
+    redirect.cookies.set(cookie);
+  }
+  return redirect;
+}
+
+async function authRoute(req: NextRequest): Promise<NextResponse> {
+  try {
+    const response = await auth0.middleware(req);
+    if (response.status >= 400) return backToSignIn(req, response);
+    return response;
+  } catch {
+    return backToSignIn(req);
+  }
+}
+
 export default async function middleware(
   req: NextRequest,
 ): Promise<NextResponse> {
   if (req.nextUrl.pathname.startsWith("/auth/")) {
-    return auth0.middleware(req);
+    return authRoute(req);
   }
   return handle(req);
 }

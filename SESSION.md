@@ -30,6 +30,16 @@ Use `https://v0-tenvikisup.vercel.app/` for production defaults, metadata, nativ
 - PR #174 (cross-platform session continuity, local logout, account switching and native signup handoff) merged as `295b3639642db22b648f2fce00507f8e4bd318a3`. CI run `47556483543` and Android verification run `47556483444` passed; the Android publish job was skipped.
 - Both Vercel status contexts are successful for merged main commit `295b3639642db22b648f2fce00507f8e4bd318a3`. Read-only production smoke passed in CI run `47557549955`. Real authenticated dashboard/core ISP acceptance and app restart/session restoration remain manual; do not publish native updates until those checks pass.
 
+## Console and hotspot work (2026-12-08)
+
+- Sign-in now gives the Auth0 SDK a list of origins this deployment answers on, and uses the request's own origin when it matches. A failed `/auth/*` round trip returns to `/login` with a message instead of a plain-text 500.
+- The organisation switcher is in the console top bar, and the "ISP operations" label is gone from the sidebar. Dashboard is the first row in Overview.
+- The light/dark toggle is back in the console top bar. The shell no longer pins itself to the dark palette, so the themed tokens follow the toggle.
+- The setup guide has two new steps: lock the router down, and create and lock the PPP and HotSpot profiles. It also has a PPPoE and HotSpot server step. Command blocks are pasted whole from one copy control.
+- The hotspot portal address follows the host the operator is using, so the address shown and the address written to the router agree.
+- The hotspot portal has a new visual layer: operator-accent wash, floating form panel, selectable package tiles with a check mark.
+- Desktop v1.0.9 is the current prepared version. The next desktop build (v1.0.10) is not started: it needs desktop-native or packaging changes first, because the console and portal are served from the web.
+
 ## Current workstream: coordinated native release preparation
 
 - The cross-platform authentication/session-continuity implementation is merged. Active sessions slide to a 14-day expiry, renew quietly every 12 hours while visible, and cannot revive revoked or expired database rows.

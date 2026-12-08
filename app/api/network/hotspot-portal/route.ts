@@ -7,6 +7,7 @@ import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
 import { hotspotPortalProfilesReady } from "@/lib/hotspot/router-binding";
 import { walledGardenHosts } from "@/lib/network/walled-garden";
 import { portalHttpServer } from "@/lib/hotspot/portal";
+import { requestOriginOrNull } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +63,13 @@ export async function POST(req: Request) {
     return json({ error: "this operator is not set up" }, { status: 404 });
   }
 
-  const portalUrl = portalHttpServer(tenant.slug);
-  const hosts = walledGardenHosts({ appUrl: process.env.APP_URL });
+  // Use the host the operator is on, so the router sends customers to an
+  // address that answers for them, not to some other alias of the app.
+  const requestOrigin = await requestOriginOrNull();
+  const portalUrl = portalHttpServer(tenant.slug, requestOrigin);
+  const hosts = walledGardenHosts({
+    appUrl: requestOrigin ?? process.env.APP_URL,
+  });
 
   const router = resolved.router;
   const client = new RouterOsClient({

@@ -84,7 +84,7 @@ export function MobileNav({
   }, [open]);
 
   const drawer = open ? (
-    <div className="dark fixed inset-0 z-50 lg:hidden">
+    <div className="fixed inset-0 z-50 lg:hidden">
       <button
         type="button"
         aria-label="Close navigation"

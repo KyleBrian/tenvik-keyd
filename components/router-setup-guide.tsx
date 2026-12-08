@@ -25,6 +25,8 @@ interface Step {
   note?: string;
   href?: string;
   hrefLabel?: string;
+  /** The whole step as one block: copy it once and paste it into the terminal. */
+  bulk?: { label: string; lines: string[] };
 }
 
 const STEPS: Step[] = [
@@ -34,20 +36,33 @@ const STEPS: Step[] = [
     body: "Connect the MikroTik to your switch and give your computer a cable or Wi-Fi link to the same network. Note the router's address — the default is 192.168.88.1.",
   },
   {
+    id: "secure",
+    title: "Lock the router down",
+    body: "A new MikroTik has default services open and a blank or printed password. Close the doors you do not use, and set a real admin password before the box meets the internet.",
+    commands: [
+      '/user set admin password="choose-a-long-password"',
+      "/ip service disable telnet,ftp,www,api-ssl",
+      "/ip service set winbox address=192.168.88.0/24",
+      "/ip service set api address=192.168.88.0/24",
+      "/ip service print",
+    ],
+    note: "WinBox and the API are limited to your own LAN. If your LAN is not 192.168.88.0/24, use your own range. Keep SSH on if you use it; it is not in the disable list.",
+  },
+  {
     id: "api",
     title: "Turn on the API",
-    body: "Open WinBox, log in, and enable api under IP → Services (port 8728).",
-    commands: ["/ip/service/set api disabled=no", "/ip/service/print"],
-    note: "The site connector reaches the router over your LAN on 8728. Keep the port closed to the internet.",
+    body: "The API is how Tenvik reads and writes the router. It is off on a new device.",
+    commands: ["/ip service set api disabled=no", "/ip service print"],
+    note: "The site connector reaches the router over your LAN on 8728. The address limit in the step before keeps it off the internet.",
   },
   {
     id: "user",
     title: "Make a Tenvik user",
     body: "Do not hand Tenvik your admin login. Create a dedicated user whose group can use the API and write the settings Tenvik manages.",
     commands: [
-      "/user/group/add name=tenvik policy=api,read,write,test",
-      '/user/add name=tenvik group=tenvik password="choose-a-strong-password"',
-      "/user/print",
+      "/user group add name=tenvik policy=api,read,write,test",
+      '/user add name=tenvik group=tenvik password="choose-a-strong-password"',
+      "/user print",
     ],
     note: "Keep this password with you — you will type it once in Tenvik and it is stored encrypted.",
   },
@@ -64,6 +79,49 @@ const STEPS: Step[] = [
     body: "The Windows connector runs inside your LAN and keeps an outbound HTTPS link, so RouterOS never has to face the internet. Enrol it with the one-time code on the network page.",
     href: "/dashboard/network",
     hrefLabel: "Create a setup code",
+  },
+  {
+    id: "profiles",
+    title: "Create the profiles, and lock them",
+    body: "A profile is one row that every customer on a package points at, so a price or speed change is one edit. Tenvik writes a PPP profile and a HotSpot user profile for every plan when you press Apply. If you would rather do it yourself first, this is the same shape, on a 10 Mbps package for one day:",
+    bulk: {
+      label: "Copy the profile block",
+      lines: [
+        '# 10 Mbps package, one device, one day',
+        '/ppp profile add name="10Mbps-1D" rate-limit=10M/10M only-one=yes comment="Tenvik 10Mbps 1 day"',
+        '/ip hotspot user profile add name="10Mbps-1D" rate-limit=10M/10M shared-users=1 session-timeout=1d comment="Tenvik 10Mbps 1 day"',
+        '# lock it down: one login per profile, and a 4 hour idle timeout',
+        '/ppp profile set [find name="10Mbps-1D"] only-one=yes idle-timeout=4h',
+        '/ip hotspot user profile set [find name="10Mbps-1D"] shared-users=1',
+        '# read both back',
+        '/ppp profile print where name="10Mbps-1D"',
+        '/ip hotspot user profile print where name="10Mbps-1D"',
+      ],
+    },
+    note: "The rate is upload/download in kbps or M for megabits, from the customer's side. shared-users=1 stops one code from feeding a whole building. session-timeout is how long one login lasts; Tenvik sets it from the package validity.",
+  },
+  {
+    id: "modes",
+    title: "Turn on PPPoE, HotSpot, or both",
+    body: "One router can serve cable customers on PPPoE and walk-in customers on HotSpot at the same time: PPPoE on the uplink bridge, HotSpot on the wireless bridge. Run the block for each one you sell.",
+    bulk: {
+      label: "Copy PPPoE + HotSpot setup",
+      lines: [
+        '# PPPoE server for fixed-line customers',
+        '/ip pool add name=pppoe-pool ranges=10.10.0.10-10.10.0.254',
+        '/ppp profile add name=pppoe-default local-address=10.10.0.1 remote-address=pppoe-pool dns-server=1.1.1.1,8.8.8.8',
+        '/interface pppoe-server server add service-name=tenvik interface=bridge default-profile=pppoe-default authentication=pap,chap,mschap2 disabled=no',
+        '# HotSpot server for walk-in customers',
+        '/interface bridge add name=hotspot-bridge',
+        '/ip address add address=10.20.0.1/24 interface=hotspot-bridge',
+        '/ip pool add name=hotspot-pool ranges=10.20.0.10-10.20.0.254',
+        '/ip hotspot profile add name=tenvik-hotspot hotspot-address=10.20.0.1 dns-name=wifi.local',
+        '/ip hotspot add name=tenvik-hotspot interface=hotspot-bridge address-pool=hotspot-pool profile=tenvik-hotspot disabled=no',
+        '# point the HotSpot at your Tenvik portal',
+        '/ip hotspot walled-garden add dst-host=<your-tenvik-host>',
+      ],
+    },
+    note: "Use your own ranges and the bridge that carries the customer traffic. The last line is the walled garden: it lets a customer who is not signed in reach the portal, and nothing else. The Hotspot portal page in the console writes this for you on Apply.",
   },
   {
     id: "wire",
@@ -280,27 +338,21 @@ export function RouterSetupGuide({
                   >
                     <p className="text-[13px] leading-6 text-zinc-400">{item.body}</p>
 
+                    {item.bulk ? (
+                      <Terminal
+                        lines={item.bulk.lines}
+                        copyLabel={item.bulk.label}
+                        copied={copied}
+                        onCopy={copy}
+                      />
+                    ) : null}
+
                     {item.commands?.length ? (
-                      <div className="mt-3 space-y-2">
-                        {item.commands.map((command) => (
-                          <div
-                            key={command}
-                            className="flex items-center justify-between gap-2 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-950"
-                          >
-                            <pre className="overflow-x-auto px-3 py-2 font-mono text-[11.5px] text-emerald-400">
-                              {command}
-                            </pre>
-                            <button
-                              type="button"
-                              onClick={() => void copy(command)}
-                              aria-label={`Copy command: ${command}`}
-                              className="mr-2 shrink-0 rounded px-2 py-1 text-[11px] text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-                            >
-                              {copied === command ? "Copied" : "Copy"}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+                      <Terminal
+                        lines={item.commands}
+                        copied={copied}
+                        onCopy={copy}
+                      />
                     ) : null}
 
                     {item.note && (
@@ -381,6 +433,96 @@ export function RouterSetupGuide({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden>
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M10.5 3.6A1.6 1.6 0 0 0 9 2.5H4.1A1.6 1.6 0 0 0 2.5 4.1V9c0 .6.5 1.1 1.1 1.1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * A command block that looks like the thing it is copied into.
+ *
+ * A list of grey rows reads as prose. A terminal panel with a title bar and
+ * a prompt reads as "paste this here", which is the whole job of the step.
+ * Each line has its copy control at the end of the prompt, and a block that
+ * is meant to be pasted whole has one button for all of it.
+ */
+function Terminal({
+  lines,
+  copied,
+  onCopy,
+  copyLabel = "Copy all",
+}: {
+  lines: string[];
+  copied: string | null;
+  onCopy: (text: string) => void | Promise<void>;
+  copyLabel?: string;
+}) {
+  const all = lines.join("\n");
+  const [allCopied, setAllCopied] = useState(false);
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-950 shadow-console">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900 px-3 py-2">
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-rose-500/70" />
+          <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500/70" />
+          <span aria-hidden className="h-2 w-2 rounded-full bg-emerald-500/70" />
+          <span className="ml-2 font-mono text-[10.5px] uppercase tracking-[.14em] text-zinc-500">
+            RouterOS terminal
+          </span>
+        </div>
+        {lines.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              void onCopy(all);
+              setAllCopied(true);
+              window.setTimeout(() => setAllCopied(false), 1600);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-400"
+          >
+            <CopyIcon />
+            {allCopied || copied === all ? "Copied" : copyLabel}
+          </button>
+        )}
+      </div>
+
+      <ul className="divide-y divide-white/[.04]">
+        {lines.map((line, index) => {
+          if (line.trim().startsWith("#")) {
+            return (
+              <li key={`${index}-${line}`} className="px-3 py-1.5 font-mono text-[11.5px] text-zinc-600">
+                {line}
+              </li>
+            );
+          }
+          return (
+            <li key={`${index}-${line}`} className="group flex items-center gap-2 px-3 py-2">
+              <span aria-hidden className="shrink-0 select-none font-mono text-[11.5px] text-zinc-600">$</span>
+              <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-[11.5px] leading-relaxed text-emerald-400">
+                {line}
+              </pre>
+              <button
+                type="button"
+                onClick={() => void onCopy(line)}
+                aria-label={`Copy command: ${line}`}
+                title={copied === line ? "Copied" : "Copy"}
+                className="shrink-0 rounded-md p-1.5 text-zinc-600 opacity-70 transition hover:bg-zinc-800 hover:text-emerald-400 group-hover:opacity-100"
+              >
+                {copied === line ? <span className="text-[10px]">✓</span> : <CopyIcon />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

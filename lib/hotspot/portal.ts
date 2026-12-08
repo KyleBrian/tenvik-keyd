@@ -198,8 +198,20 @@ export function portalUrlOrNull(tenantSlug: string): string | null {
  * not receive an external portal URL through an /ip/hotspot http-server
  * property. The legacy function name is retained for existing call sites.
  */
-export function portalHttpServer(tenantSlug: string): string {
-  return portalUrl(tenantSlug);
+/**
+ * The portal address, preferring the host the operator is using.
+ *
+ * A router told to send customers to one alias, while the operator is
+ * looking at another, is the classic "the portal does not load" fault.
+ * So the console passes in the origin of its own request when it has one,
+ * and this falls back to APP_URL for everything else.
+ */
+export function portalHttpServer(
+  tenantSlug: string,
+  origin?: string | null,
+): string {
+  const base = origin?.replace(/\/+$/, "") || portalUrl(tenantSlug);
+  return origin ? `${base}/hotspot/${tenantSlug}` : base;
 }
 
 /** The hostname of the portal, for the walled garden. */
