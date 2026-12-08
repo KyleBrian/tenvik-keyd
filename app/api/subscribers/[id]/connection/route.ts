@@ -82,11 +82,38 @@ export async function GET(
       });
       try {
         await client.login();
-        // Targeted read: ask the router only for this subscriber's sessions
-        // instead of pulling every active session on the box.
-        const pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
-        const hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
         const { normaliseRouterOsSessions } = await import("@/lib/network/session-log");
+        // Targeted read first: ask the router only for this subscriber's
+        // sessions instead of pulling every active session on the box.
+        // Some RouterOS versions reject the `?name=` query form, so on
+        // any throw we fall back to the full active-session scan and
+        // filter client-side. A connected subscriber must never be
+        // reported offline just because the filter is unsupported.
+        let pppRows: any[];
+        let hotspotRows: any[];
+        try {
+          pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
+          hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
+          // If the filter silently produced nothing, verify against the
+          // full scan so a supported-but-empty filter is not mistaken
+          // for "offline".
+          if (pppRows.length === 0 && hotspotRows.length === 0) {
+            const [fullPpp, fullHotspot] = await Promise.all([
+              client.activePppSessions(),
+              client.activeHotspotUsers(),
+            ]);
+            if (
+              fullPpp.some((r: any) => String(r["name"] ?? r["user"] ?? "").trim().toLowerCase() === wantedUsername) ||
+              fullHotspot.some((r: any) => String(r["name"] ?? r["user"] ?? "").trim().toLowerCase() === wantedUsername)
+            ) {
+              pppRows = fullPpp;
+              hotspotRows = fullHotspot;
+            }
+          }
+        } catch {
+          pppRows = await client.activePppSessions();
+          hotspotRows = await client.activeHotspotUsers();
+        }
         const normalised = [
           ...normaliseRouterOsSessions(pppRows, "pppoe").filter(
             (s) => s.username?.trim().toLowerCase() === wantedUsername,
