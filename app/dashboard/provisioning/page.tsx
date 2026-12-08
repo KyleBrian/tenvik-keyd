@@ -9,11 +9,13 @@ import { MixStrip } from "@/components/charts";
 
 export const dynamic = "force-dynamic";
 
+// Theme variables rather than fixed hex, so the chart follows the console's
+// palette on both surfaces instead of pinning one theme's values.
 const STATE_COLOURS: Record<string, string> = {
-  applied: "#2E9E82",
-  pending: "#D98B5A",
-  failed: "#E06865",
-  drifted: "#8A97A6",
+  applied: "rgb(var(--c-emerald-400))",
+  pending: "rgb(var(--c-amber-500))",
+  failed: "rgb(var(--c-rose-500))",
+  drifted: "rgb(var(--c-zinc-500))",
 };
 
 /**
@@ -61,7 +63,7 @@ export default async function ProvisioningPage() {
             data={states.map((entry) => ({
               label: PROVISION_LABELS[entry.state] ?? entry.state,
               value: entry.itemCount,
-              color: STATE_COLOURS[entry.state] ?? "#8A97A6",
+              color: STATE_COLOURS[entry.state] ?? "rgb(var(--c-zinc-500))",
             }))}
           />
         </Card>

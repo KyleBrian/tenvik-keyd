@@ -144,7 +144,7 @@ export default async function SubscriberDetailPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.015em] text-zinc-50">
+              <h1 className="font-display text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-zinc-50 sm:text-[32px]">
                 {sub.customer.fullName}
               </h1>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[12px] font-medium text-emerald-400">

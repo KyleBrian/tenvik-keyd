@@ -60,6 +60,7 @@ import {
   Card,
   PageHeader,
   EmptyState,
+  SectionHeading,
   Table,
   splitCurrency,
 } from "@/components/ui";
@@ -288,13 +289,10 @@ export default async function DashboardPage({
         <section className="mb-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-console">
           <div className="flex items-center justify-between border-b border-zinc-800/70 px-5 py-3">
             <div className="flex items-center gap-2.5">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
-              </span>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />
+              <SectionHeading>
                 {attentionCount(attentionItems)} things need you
-              </h2>
+              </SectionHeading>
             </div>
             <Link
               href="/dashboard/attention"
@@ -348,13 +346,12 @@ export default async function DashboardPage({
       {/* THE HERO. Opaque, with the accent on the rule rather than on a
           wash across the whole panel. Green is the accent in this product,
           not the wallpaper. */}
-      <section className="relative mb-8 overflow-hidden rounded-[24px] border border-white/[.10] bg-[#111a17] shadow-[0_24px_70px_-38px_rgba(0,0,0,.85)]">
-        <div aria-hidden className="pointer-events-none absolute -right-20 -top-28 h-[360px] w-[360px] rounded-full border border-[#b7f36b]/10" />
-        <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-full w-[48%] opacity-[.12] [background-image:linear-gradient(rgba(183,243,107,.2)_1px,transparent_1px),linear-gradient(90deg,rgba(183,243,107,.2)_1px,transparent_1px)] [background-size:42px_42px] [mask-image:linear-gradient(to_left,black,transparent)]" />
-        <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7">
+      <section className="relative mb-8 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900">
+        <span aria-hidden className="block h-px bg-emerald-400/60" />
+        <div className="relative px-5 py-6 sm:px-7 sm:py-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-[#b7f36b]">BUSINESS PERFORMANCE</div>
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-400">BUSINESS PERFORMANCE</div>
               <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
                 The state of the business
               </h2>

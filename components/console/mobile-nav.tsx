@@ -93,7 +93,7 @@ export function MobileNav({
       />
       <nav
         aria-label="Console navigation"
-        className="absolute inset-y-0 left-0 flex w-[292px] max-w-[88vw] flex-col border-r border-white/10 bg-[#101816] shadow-2xl shadow-black/40"
+        className="absolute inset-y-0 left-0 flex w-[292px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-4">
           <div className="min-w-0">

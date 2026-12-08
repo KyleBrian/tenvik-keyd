@@ -52,6 +52,13 @@ if (scriptTests.length > 0) {
   run(process.execPath, ["--test", ...scriptTests], "script tests");
 }
 
+// The release metadata gates. CI runs these as separate steps on the release
+// branches, and running them here too means a local `pnpm test` before cutting
+// a desktop or Android build catches a version mismatch, a stale icon, or a
+// missing updater feed assertion — rather than the release job doing it.
+run(process.execPath, ["scripts/verify-desktop-client.mjs"], "desktop release verification");
+run(process.execPath, ["scripts/verify-mobile-assets.mjs"], "mobile release verification");
+
 // Every registry entry, dashboard link and API call must resolve to a real
 // file. This is the check that would have caught a page passing props a
 // merged component no longer took.

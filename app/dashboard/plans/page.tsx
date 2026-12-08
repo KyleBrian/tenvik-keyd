@@ -4,10 +4,20 @@ import { listPlans } from "@/lib/data";
 import { formatMoney } from "@/lib/analytics";
 import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
-import { Badge, PageHeader } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  PageHeader,
+  SectionHeading,
+  splitCurrency,
+} from "@/components/ui";
 import { PlanCreateForm, PlanRowActions } from "@/components/plan-forms";
 
 export const dynamic = "force-dynamic";
+
+const ACTION_LINK =
+  "inline-flex items-center gap-1.5 rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-600";
 
 export default async function PlansPage() {
   const session = await requireStaff("/dashboard/plans");
@@ -16,31 +26,37 @@ export default async function PlansPage() {
   return (
     <>
       <PageHeader
-        eyebrow="CUSTOMER PRODUCTS / CATALOGUE"
+        eyebrow="PRODUCTS"
         title="Service catalogue"
-        description="Define the services you sell, the network profile behind each one, and where each package is available."
+        description="What you sell, and the network profile behind it."
         action={
-          <Link href="#create-package" className="inline-flex items-center gap-2 rounded-xl bg-[#b7f36b] px-4 py-2.5 text-[13px] font-semibold text-[#122018] transition hover:bg-[#c8fa88]">
-            <span className="text-base leading-none">＋</span> Create package
+          <Link href="#create-package" className={ACTION_LINK}>
+            <span aria-hidden className="text-base leading-none">
+              +
+            </span>
+            New package
           </Link>
         }
       />
 
       <section className="mb-8">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#8fa096]">PUBLISHED OFFERINGS</div>
-            <h2 className="mt-1 text-lg font-semibold text-[#edf4ee]">Your packages</h2>
-          </div>
-          <div className="text-xs text-[#839188]">{plans.length} package{plans.length === 1 ? "" : "s"} configured</div>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800 pb-3">
+          <SectionHeading>Packages</SectionHeading>
+          <span className="text-[12px] text-zinc-500">
+            {plans.length} configured
+          </span>
         </div>
 
         {plans.length === 0 ? (
-          <div className="rounded-[22px] border border-dashed border-white/[.16] bg-white/[.025] px-6 py-14 text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-[#b7f36b]/20 bg-[#b7f36b]/[.08] text-2xl text-[#b7f36b]">＋</div>
-            <h3 className="mt-4 text-base font-semibold text-[#edf4ee]">Your catalogue starts here</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#91a097]">Create the first package your ISP actually sells. Tenvik does not prefill your catalogue with trial or demonstration plans.</p>
-            <a href="#create-package" className="mt-5 inline-flex rounded-xl bg-[#b7f36b] px-4 py-2.5 text-sm font-semibold text-[#122018]">Create your first package</a>
+          <div className="rounded-panel border border-dashed border-zinc-800 bg-zinc-900/40">
+            <EmptyState
+              message="No packages yet."
+              action={
+                <Link href="#create-package" className={ACTION_LINK}>
+                  Create the first one
+                </Link>
+              }
+            />
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
@@ -58,65 +74,100 @@ export default async function PlansPage() {
               const up = p.uploadKbps ? `${(p.uploadKbps / 1000).toFixed(0)} Mbps` : "Unspecified";
 
               return (
-                <article key={p.id} className="group relative overflow-hidden rounded-[20px] border border-white/[.10] bg-[#111a17] transition duration-200 hover:-translate-y-0.5 hover:border-[#b7f36b]/30 hover:bg-[#141f1a]">
-                  <div className={`absolute inset-x-0 top-0 h-[2px] ${p.isActive ? "bg-[#b7f36b]/80" : "bg-white/15"}`} />
-                  <div className="p-5 sm:p-6">
+                <article
+                  key={p.id}
+                  className="relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900"
+                >
+                  <span
+                    aria-hidden
+                    className={`absolute inset-x-0 top-0 h-px ${
+                      p.isActive ? "bg-emerald-400/60" : "bg-zinc-700"
+                    }`}
+                  />
+                  <div className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#829389]">{p.isHotspot ? "HOTSPOT PACKAGE" : "FIXED SERVICE"}</div>
-                        <h3 className="mt-2 truncate text-lg font-semibold tracking-[-.02em] text-[#f0f5f0]">{p.name}</h3>
-                        <div className="mt-1 truncate font-mono text-[10px] text-[#718178]">{p.slug}</div>
+                        <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">
+                          {p.isHotspot ? "Hotspot" : "Fixed service"}
+                        </div>
+                        <h3 className="mt-1.5 truncate text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
+                          {p.name}
+                        </h3>
+                        <div className="mt-1 truncate font-mono text-[11px] text-zinc-500">
+                          {p.slug}
+                        </div>
                       </div>
-                      <Badge value={p.isActive ? "active" : "cancelled"}>{p.isActive ? "On sale" : "Withdrawn"}</Badge>
+                      <Badge value={p.isActive ? "active" : "cancelled"}>
+                        {p.isActive ? "On sale" : "Withdrawn"}
+                      </Badge>
                     </div>
 
-                    <div className="mt-6 flex items-end justify-between gap-3 border-b border-white/[.08] pb-5">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[.15em] text-[#829389]">Selling price</div>
-                        <div className="mt-1 text-[29px] font-semibold leading-none tracking-[-.04em] text-[#f0f5f0]">{p.priceMinor === 0n ? "Free" : formatMoney(p.priceMinor)}</div>
+                    <div className="mt-5 flex items-end justify-between gap-3 border-b border-zinc-800 pb-4">
+                      <div className="min-w-0">
+                        <div className="text-[11px] text-zinc-500">Price</div>
+                        <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[22px] leading-none tracking-[-0.02em] text-zinc-100 tabular">
+                          {p.priceMinor === 0n ? "Free" : splitCurrency(formatMoney(p.priceMinor))}
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-[10px] uppercase tracking-[.15em] text-[#829389]">Subscribers</div>
-                        <div className="mt-1 text-xl font-semibold tabular text-[#dce8df]">{p._count.subscriptions}</div>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[.13em] text-[#77877e]">Download</div>
-                        <div className="mt-1 text-sm font-medium text-[#dce8df]">{down}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[.13em] text-[#77877e]">Upload</div>
-                        <div className="mt-1 text-sm font-medium text-[#dce8df]">{up}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[.13em] text-[#77877e]">Data allowance</div>
-                        <div className="mt-1 text-sm font-medium text-[#dce8df]">{p.dataCapBytes ? `${Number(p.dataCapBytes / (1024n * 1024n * 1024n))} GB` : "Unlimited"}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[.13em] text-[#77877e]">{p.isHotspot ? "Validity" : "Access type"}</div>
-                        <div className="mt-1 text-sm font-medium text-[#dce8df]">{p.isHotspot ? `${p.validityDays} days` : "Fixed service"}</div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-[11px] text-zinc-500">Subscribers</div>
+                        <div className="mt-1 font-mono text-[15px] leading-none text-zinc-200 tabular">
+                          {p._count.subscriptions}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="mt-5 rounded-xl bg-black/20 px-3.5 py-3">
+                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+                      <Field label="Download" value={down} />
+                      <Field label="Upload" value={up} />
+                      <Field
+                        label="Data allowance"
+                        value={
+                          p.dataCapBytes
+                            ? `${Number(p.dataCapBytes / (1024n * 1024n * 1024n))} GB`
+                            : "Unlimited"
+                        }
+                      />
+                      <Field
+                        label={p.isHotspot ? "Validity" : "Access type"}
+                        value={p.isHotspot ? `${p.validityDays} days` : "Fixed service"}
+                      />
+                    </dl>
+
+                    <div className="mt-4 space-y-1 border-t border-zinc-800 pt-3">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-[10px] uppercase tracking-[.13em] text-[#77877e]">Router profile</span>
-                        <span className="truncate text-xs font-medium text-[#c4d4c9]">{p.radiusGroup ?? "Not configured"}</span>
+                        <span className="text-[11px] text-zinc-500">Router profile</span>
+                        <span className="truncate font-mono text-[11.5px] text-zinc-300">
+                          {p.radiusGroup ?? "Not set"}
+                        </span>
                       </div>
-                      {rate && <div className="mt-1 text-[10px] font-mono text-[#83968a]">{rate}</div>}
-                      <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-[#839188]">
-                        <span>{p.fairUseEnabled ? `Fair use · ${p.fairUseAction === "monitor_only" ? "monitor only" : "throttle"}` : "Fair-use enforcement off"}</span>
-                        {p.isHotspot && <span>{p.maxDevices} device{p.maxDevices === 1 ? "" : "s"}</span>}
+                      {rate ? (
+                        <div className="truncate font-mono text-[10.5px] text-zinc-500">
+                          {rate}
+                        </div>
+                      ) : null}
+                      <div className="flex items-center justify-between gap-3 text-[11px] text-zinc-500">
+                        <span>
+                          {p.fairUseEnabled
+                            ? `Fair use · ${p.fairUseAction === "monitor_only" ? "monitor" : "throttle"}`
+                            : "Fair use off"}
+                        </span>
+                        {p.isHotspot ? (
+                          <span>
+                            {p.maxDevices} device{p.maxDevices === 1 ? "" : "s"}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
-                    <details className="group/edit mt-5 border-t border-white/[.08] pt-4">
-                      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-[#b7f36b]">
-                        Edit package <span className="transition group-open/edit:rotate-180">⌄</span>
+                    <details className="group/edit mt-4 border-t border-zinc-800 pt-3">
+                      <summary className="flex cursor-pointer list-none items-center justify-between text-[12.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-100">
+                        Edit package
+                        <span aria-hidden className="transition group-open/edit:rotate-180">
+                          ⌄
+                        </span>
                       </summary>
-                      <div className="mt-4 rounded-xl border border-white/[.09] bg-[#0c1310] p-4">
+                      <div className="mt-3 rounded-panel border border-zinc-800 bg-zinc-950 p-3">
                         <PlanRowActions
                           plan={{
                             id: p.id,
@@ -133,7 +184,7 @@ export default async function PlansPage() {
                             sessionTimeoutMinutes: Math.round(p.sessionTimeoutSeconds / 60),
                             onlineTimeLimitHours: Math.round(p.onlineTimeLimitSeconds / 3600),
                             maxDevices: p.maxDevices,
-                            hotspotDataLimitGb: Number(p.hotspotDataLimitBytes) / (1024 ** 3),
+                            hotspotDataLimitGb: Number(p.hotspotDataLimitBytes) / 1024 ** 3,
                             validityDays: p.validityDays,
                             radiusGroup: p.radiusGroup,
                             isHotspot: p.isHotspot,
@@ -150,20 +201,25 @@ export default async function PlansPage() {
         )}
       </section>
 
-      <section id="create-package" className="scroll-mt-24 overflow-hidden rounded-[22px] border border-white/[.10] bg-[#111a17]">
-        <div className="border-b border-white/[.08] px-5 py-5 sm:px-7">
-          <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#b7f36b]">BUILD YOUR OFFERING</div>
-          <h2 className="mt-2 text-xl font-semibold text-[#f0f5f0]">Create a package</h2>
-          <p className="mt-1 text-sm text-[#91a097]">Set the commercial price and the exact service limits customers receive.</p>
-        </div>
-        <div className="p-5 sm:p-7">
+      <div id="create-package" className="scroll-mt-24">
+        <Card
+          title="Create a package"
+          description="Price, speed and fair-use policy."
+          bodyClassName="pt-4"
+        >
           <PlanCreateForm defaultValidityDays={DEFAULT_PLAN_DEFAULTS.defaultValidityDays} />
-        </div>
-      </section>
-
-      <p className="mt-5 max-w-4xl text-xs leading-5 text-[#7f9086]">
-        A package is not live on the network merely because it is saved. Its router profile must be pushed and verified before subscribers can receive the new speed and policy.
-      </p>
+        </Card>
+      </div>
     </>
+  );
+}
+
+/** A label and its figure, on the package card. */
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-zinc-500">{label}</dt>
+      <dd className="mt-0.5 truncate text-[13px] font-medium text-zinc-200">{value}</dd>
+    </div>
   );
 }

@@ -809,20 +809,20 @@ export function PageHeader({
   eyebrow?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-white/[.09] pb-6">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-zinc-800 pb-6">
       <div className="min-w-0">
         {eyebrow && (
-          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8e66a]">
+          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-400">
             {eyebrow}
           </div>
         )}
         {/* The display face carries the page title; the interface sans
             carries everything under it. */}
-        <h1 className="font-display text-[30px] font-semibold leading-[1.08] tracking-[-0.045em] text-[#f1f6f1] sm:text-[36px] lg:text-[40px]">
+        <h1 className="font-display text-[30px] font-semibold leading-[1.08] tracking-[-0.045em] text-zinc-50 sm:text-[36px] lg:text-[40px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-3 max-w-2xl text-[14px] leading-6 text-[#91a097]">
+          <p className="mt-3 max-w-2xl text-[14px] leading-6 text-zinc-500">
             {description}
           </p>
         )}
