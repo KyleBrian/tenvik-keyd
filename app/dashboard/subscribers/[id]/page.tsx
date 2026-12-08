@@ -10,6 +10,7 @@ import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import { Card, Table, Badge } from "@/components/ui";
 import { SubscriberEditForm } from "@/components/subscriber-edit-form";
 import { RadiusReadBack } from "@/components/radius-readback";
+import { SubscriberConnection } from "@/components/subscriber-connection";
 import { DetailTabs } from "@/components/console/detail-tabs";
 import { SubscriberActionsMenu } from "@/components/console/subscriber-actions-menu";
 import { PlanDialog } from "@/components/console/plan-dialog";
@@ -455,6 +456,8 @@ export default async function SubscriberDetailPage({
           >
             <RadiusReadBack subscriptionId={sub.id} />
           </Card>
+
+          <SubscriberConnection subscriptionId={sub.id} />
         </div>
       ) : null}
 

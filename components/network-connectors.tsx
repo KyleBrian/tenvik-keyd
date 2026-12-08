@@ -270,9 +270,34 @@ export function NetworkConnectors({
             ))}
           </div>
           <code className="mt-3 block rounded bg-zinc-950 p-3 text-center text-xl font-semibold tracking-[0.2em] text-zinc-100">{deviceCode.code.match(/.{1,4}/g)?.join("-")}</code>
-          <Button className="mt-2" onClick={() => { void navigator.clipboard.writeText(deviceCode.code); setCodeCopied(true); }}>
-            {codeCopied ? "Setup code copied" : "Copy setup code"}
-          </Button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button onClick={() => { void navigator.clipboard.writeText(deviceCode.code); setCodeCopied(true); }}>
+              {codeCopied ? "Setup code copied" : "Copy setup code"}
+            </Button>
+            <Button variant="secondary" onClick={() => {
+              const lines = [
+                `Tenvik one-time setup code`,
+                `Site: ${deviceCode.siteName}`,
+                `Code: ${deviceCode.code.match(/.{1,4}/g)?.join("-")}`,
+                `Raw code: ${deviceCode.code}`,
+                `Expires: ${new Date(deviceCode.expiresAt).toLocaleString()}`,
+                ``,
+                `Router IDs:`,
+                ...deviceCode.routerIds.map((id) => `  - ${routers.find((router) => router.id === id)?.name ?? "Router"}: ${id}`),
+              ];
+              const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = `tenvik-setup-code-${deviceCode.siteName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.txt`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+            }}>
+              Save setup code
+            </Button>
+          </div>
           <div className="mt-4 space-y-2 text-xs leading-5 text-zinc-400">
             <p>1. Open the Tenvik Windows desktop application on the computer connected to this site&apos;s LAN.</p>
             <p>2. Open the elevated setup assistant and enter this code. It stores the separate service identities in protected Windows storage.</p>
