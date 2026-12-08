@@ -3,7 +3,14 @@ import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/routes";
 import { formatMoney } from "@/lib/analytics";
 import { getCrmCustomerFacts, listCrmCustomers } from "@/lib/crm-timeline";
-import { Card, Badge, PageHeader, EmptyState, StatStrip } from "@/components/ui";
+import {
+  Card,
+  Badge,
+  PageHeader,
+  EmptyState,
+  StatStrip,
+  SectionHeading,
+} from "@/components/ui";
 import { CrmNoteForm } from "@/components/crm-note-form";
 import { CrmTimeline } from "@/components/crm-timeline";
 
@@ -135,9 +142,7 @@ export default async function CustomersPage({
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h2 className="text-[20px] font-semibold tracking-[-0.01em] text-zinc-50">
-                    {facts.customer.fullName}
-                  </h2>
+                  <SectionHeading>{facts.customer.fullName}</SectionHeading>
                   <p className="mt-1 font-mono text-[12.5px] text-zinc-500">
                     {facts.customer.accountNumber}
                   </p>

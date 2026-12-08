@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { Card, PageHeader, Badge } from "@/components/ui";
+import { Card, PageHeader, Badge, SectionHeading } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -72,10 +72,7 @@ export default async function CapabilitiesPage() {
 
   return (
     <div className="flex flex-col gap-7">
-      <PageHeader
-        title="Capability map"
-        description="Every screen in the console, and the rows behind it."
-      />
+      <PageHeader title="Capability map" description="Six surfaces, and what they read" />
 
       <Card
         className="border-emerald-300/20 bg-emerald-300/[0.04]"
@@ -84,14 +81,11 @@ export default async function CapabilitiesPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <Badge value="active">Live today</Badge>
-            <h2 className="mt-3 text-xl font-semibold text-zinc-50">
-              Billing, subscribers, support, RADIUS, MikroTik, provisioning — and
-              the six surfaces below
-            </h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">
-              These workflows use the production database and APIs. The
-              surfaces below read real rows and write real changes; there are
-              no mock counts and no pretend integrations.
+            <SectionHeading className="mt-3">
+              Billing, subscribers, support, RADIUS, MikroTik and provisioning
+            </SectionHeading>
+            <p className="mt-2 max-w-3xl text-[13px] leading-5 text-zinc-400">
+              Every figure on these screens is a count of rows.
             </p>
           </div>
         </div>

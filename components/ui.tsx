@@ -81,7 +81,7 @@ export function Card({
         <header className="flex items-start justify-between gap-4 border-t border-zinc-800 pb-3 pt-4">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-[14px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
+              <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">
                 {title}
               </h2>
             )}
@@ -100,6 +100,31 @@ export function Card({
         {children}
       </div>
     </section>
+  );
+}
+
+/**
+ * A heading inside a page body.
+ *
+ * The console had one heading size for the same job at 14, 15, 16, 18, 19,
+ * 20 and 24px, chosen per page. This is the one size: 16px, semibold, the
+ * same as a panel title, because a section heading and a panel title are
+ * the same rank of information. The page title above them is the display
+ * face in PageHeader; the numbers below them are mono.
+ */
+export function SectionHeading({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <h2
+      className={`text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50 ${className}`}
+    >
+      {children}
+    </h2>
   );
 }
 

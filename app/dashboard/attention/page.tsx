@@ -45,7 +45,7 @@ export default async function AttentionPage() {
 
       <Card title="What needs you" description="Ordered by what it costs you first">
         {items.length === 0 ? (
-          <EmptyState message="Nothing needs you today. The billing run is clean, the routers are in step, and nobody is waiting on a setup." />
+          <EmptyState message="Nothing needs you today." />
         ) : (
           <ul className="divide-y divide-zinc-800/70">
             {items.map((item) => {

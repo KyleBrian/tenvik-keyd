@@ -124,7 +124,7 @@ export default async function OrganisationAnalyticsPage({
           wrong and they want to know whether it is them or the system. */}
       <Card
         title="Did it work?"
-        description="Outcomes, not intentions. A service that fails quietly is worse than one that is down."
+        description="Outcomes for this window"
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[

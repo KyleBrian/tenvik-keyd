@@ -355,7 +355,7 @@ export default async function DashboardPage({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-[#b7f36b]">BUSINESS PERFORMANCE</div>
-              <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.025em] text-[#f1f6f1] sm:text-[21px]">
+              <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
                 The state of the business
               </h2>
             </div>
