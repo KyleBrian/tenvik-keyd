@@ -5,6 +5,7 @@ import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { withdrawAccess } from "@/lib/worker/handlers/billing";
 import { routerOsCredentials } from "@/lib/worker/handlers/billing";
+import type { RouterOsReply } from "@/lib/network/routeros";
 
 export const dynamic = "force-dynamic";
 
@@ -108,8 +109,8 @@ export async function GET(
         // any throw we fall back to the full active-session scan and
         // filter client-side. A connected subscriber must never be
         // reported offline just because the filter is unsupported.
-        let pppRows: any[];
-        let hotspotRows: any[];
+        let pppRows: RouterOsReply[];
+        let hotspotRows: RouterOsReply[];
         // RouterOS query words are length-prefixed binary, so most
         // characters are safe. The `=` and `?` characters are query
         // metacharacters, so a username containing them is matched via
@@ -135,10 +136,10 @@ export async function GET(
 
         const normalised = [
           ...normaliseRouterOsSessions(pppRows, "pppoe").filter(
-            (s: any) => s.username?.trim().toLowerCase() === wantedUsername,
+            (s) => s.username?.trim().toLowerCase() === wantedUsername,
           ),
           ...normaliseRouterOsSessions(hotspotRows, "hotspot").filter(
-            (s: any) => s.username?.trim().toLowerCase() === wantedUsername,
+            (s) => s.username?.trim().toLowerCase() === wantedUsername,
           ),
         ];
 
