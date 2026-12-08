@@ -20,7 +20,7 @@ def androidKeyPassword = providers.gradleProperty('androidKeyPassword').orElse(p
 def hasAndroidSigningConfig = [androidKeystorePath, androidKeystorePassword, androidKeyAlias, androidKeyPassword].every { it }
 def androidVersionCode = providers.environmentVariable('ANDROID_VERSION_CODE').map { Integer.parseInt(it) }.getOrElse(1)
 def androidVersionName = providers.environmentVariable('ANDROID_VERSION_NAME').getOrElse('1.0')
-def tenvikAppUrl = providers.environmentVariable('TENVIK_APP_URL').getOrElse('https://tenvik-keyd.vercel.app')
+def tenvikAppUrl = providers.environmentVariable('TENVIK_APP_URL').getOrElse('https://v0-tenvikisup.vercel.app')
 while (tenvikAppUrl.endsWith('/')) {
     tenvikAppUrl = tenvikAppUrl.substring(0, tenvikAppUrl.length() - 1)
 }

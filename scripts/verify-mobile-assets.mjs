@@ -37,14 +37,14 @@ for (const icon of manifest.icons) {
 const offlinePage = readFileSync(join("public", "offline.html"), "utf8");
 const offlineRetry = readFileSync(join("public", "offline.js"), "utf8");
 assert.match(offlinePage, /button id="retry"[^>]*type="button"/, "Browser retry must reload the original URL rather than submit an empty GET form.");
-assert.match(offlinePage, /href="https:\/\/tenvik-keyd\.vercel\.app\//, "The native error page must provide an explicit route back to the configured production host.");
+assert.match(offlinePage, /href="https:\/\/v0-tenvikisup\.vercel\.app\//, "The native error page must provide an explicit route back to the configured production host.");
 assert.match(offlinePage, /<script src="\/offline\.js" defer><\/script>/, "Offline retry behavior must be loaded from a same-origin script.");
 assert.match(offlineRetry, /window\.location\.reload\(\)/, "Browser retry must reload the full current URL, including its query string.");
 
 const capacitorConfig = readFileSync("capacitor.config.ts", "utf8");
 assert.match(
   capacitorConfig,
-  /https:\/\/tenvik-keyd\.vercel\.app/,
+  /https:\/\/v0-tenvikisup\.vercel\.app/,
   "Capacitor must default to the canonical Tenvik production URL.",
 );
 
@@ -63,7 +63,7 @@ assert.match(androidNativeAuth, /CustomTabsIntent/, "Android authentication must
 assert.match(androidNativeAuth, /BuildConfig\.TENVIK_APP_URL/, "Native authentication must use the configured application origin.");
 assert.doesNotMatch(androidNativeAuth, /tenvik\.co\.ke/, "Native authentication must not retain the obsolete domain.");
 assert.match(androidGradle, /buildConfigField\s+"String",\s+"TENVIK_APP_URL"/, "Android must inject the configured origin into BuildConfig.");
-assert.match(androidGradle, /TENVIK_APP_URL.*https:\/\/tenvik-keyd\.vercel\.app/, "Android Gradle must default to the active Vercel deployment.");
+assert.match(androidGradle, /TENVIK_APP_URL.*https:\/\/v0-tenvikisup\.vercel\.app/, "Android Gradle must default to the active Vercel deployment.");
 assert.match(androidReleaseWorkflow, /Verify signing identity continuity with published Android releases/, "Production Android releases must verify signing continuity with the currently published baseline.");
 assert.match(androidReleaseWorkflow, /Verify published Android release compatibility baseline/, "Android PR verification must confirm the published signing baseline is update-compatible.");
 assert.match(androidNativeAuth, /AndroidKeyStore/, "The Android PKCE verifier must be encrypted with Android Keystore.");

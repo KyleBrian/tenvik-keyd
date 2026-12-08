@@ -10,7 +10,7 @@ const { app, BrowserWindow, shell, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 
-const appUrl = process.env.TENVIK_APP_URL || "https://tenvik-keyd.vercel.app";
+const appUrl = process.env.TENVIK_APP_URL || "https://v0-tenvikisup.vercel.app";
 const parsedAppUrl = new URL(appUrl);
 
 if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost") {

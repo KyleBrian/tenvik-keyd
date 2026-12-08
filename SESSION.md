@@ -3,7 +3,7 @@
 **Last reconciled:** 2026-12-05
 **Repository:** `KyleBrian/tenvik-keyd`
 **Source of truth:** live `main` and current GitHub workflow state. Verify before relying on any release, deployment, PR or workflow status.
-**Active application URL:** `https://tenvik-keyd.vercel.app/`
+**Active application URL:** `https://v0-tenvikisup.vercel.app/`
 
 ## Project boundaries
 
@@ -17,7 +17,7 @@
 
 ## Canonical origin
 
-Use `https://tenvik-keyd.vercel.app/` for production defaults, metadata, native shells, offline retry links, worker calls and release smoke tests. No custom domain is configured. Keep environment variables such as `APP_URL`, `APP_BASE_URL` and `NEXT_PUBLIC_SITE_URL` aligned with this origin.
+Use `https://v0-tenvikisup.vercel.app/` for production defaults, metadata, native shells, offline retry links, worker calls and release smoke tests. No custom domain is configured. Keep environment variables such as `APP_URL`, `APP_BASE_URL` and `NEXT_PUBLIC_SITE_URL` aligned with this origin.
 
 ## Verified release and merge state
 

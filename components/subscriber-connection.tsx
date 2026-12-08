@@ -14,6 +14,8 @@ interface LiveSession {
 
 export function SubscriberConnection({ subscriptionId }: { subscriptionId: string }) {
   const [session, setSession] = useState<LiveSession | null>(null);
+  const [todayBytesIn, setTodayBytesIn] = useState<string>("0");
+  const [todayBytesOut, setTodayBytesOut] = useState<string>("0");
   const [connected, setConnected] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,11 +27,14 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
       const payload = (await res.json().catch(() => ({}))) as {
         connected?: boolean;
         session?: LiveSession | null;
+        today?: { bytesIn?: string; bytesOut?: string };
         error?: string;
       };
       if (!res.ok) throw new Error(payload.error ?? "Could not read the live connection.");
       setConnected(payload.connected ?? false);
       setSession(payload.session ?? null);
+      setTodayBytesIn(payload.today?.bytesIn ?? "0");
+      setTodayBytesOut(payload.today?.bytesOut ?? "0");
       setError(null);
       setLastChecked(new Date());
     } catch (err) {
@@ -109,6 +114,7 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
       {connected === null ? (
         <p className="text-xs text-zinc-500">Checking…</p>
       ) : connected ? (
+        <>
         <dl className="space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3">
             <dt className="shrink-0 text-[13px] text-zinc-500">Status</dt>
@@ -145,6 +151,20 @@ export function SubscriberConnection({ subscriptionId }: { subscriptionId: strin
             </dd>
           </div>
         </dl>
+        <div className="mt-3 border-t border-zinc-800 pt-3">
+          <p className="mb-2 text-[12px] font-semibold text-zinc-400">Today&apos;s usage</p>
+          <dl className="space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-[13px] text-zinc-500">Downloaded</dt>
+              <dd className="font-mono text-[12.5px] text-zinc-200">{formatBytes(todayBytesIn)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-[13px] text-zinc-500">Uploaded</dt>
+              <dd className="font-mono text-[12.5px] text-zinc-200">{formatBytes(todayBytesOut)}</dd>
+            </div>
+          </dl>
+        </div>
+        </>
       ) : (
         <p className="text-xs text-zinc-500">Not connected right now.</p>
       )}

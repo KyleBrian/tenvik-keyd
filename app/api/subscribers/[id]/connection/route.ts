@@ -3,7 +3,7 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
-import { scanRouter } from "@/lib/network/scan";
+
 import { findSessionsForUser, withdrawAccess } from "@/lib/worker/handlers/billing";
 import { routerOsCredentials } from "@/lib/worker/handlers/billing";
 
@@ -64,6 +64,8 @@ export async function GET(
       ? targets.filter((t) => t.id === sub.radiusProvision!.nasDeviceId)
       : targets;
 
+  const wantedUsername = sub.radiusUsername.trim().toLowerCase();
+
   const routers = await Promise.all(
     scoped.map(async (target) => {
       const row = rows.find((r) => r.id === target.id)!;
@@ -72,40 +74,74 @@ export async function GET(
       if (!username || !password) {
         return { id: target.id, name: target.name, ok: false, error: "no RouterOS credentials", session: null };
       }
-      const scan = await scanRouter({
+      const client = new (await import("@/lib/network/routeros")).RouterOsClient({
         host: row.ipAddress ?? row.nasName,
         username,
         password,
-        radiusIp: row.radiusServerIp ?? tenant?.radiusServerIp ?? null,
-        timeoutMs: 8000,
+        timeoutMs: 5000,
       });
-      const matches = scan.sessions.filter((s) =>
-        s.username?.trim().toLowerCase() === sub.radiusUsername.trim().toLowerCase(),
-      );
-      const live = matches[0] ?? null;
-      return {
-        id: target.id,
-        name: target.name,
-        ok: scan.ok,
-        error: scan.error,
-        session: live
-          ? {
-              accessType: live.accessType,
-              ipAddress: live.ipAddress,
-              macAddress: live.macAddress,
-              uptimeSeconds: live.uptimeSeconds,
-              bytesIn: live.bytesIn,
-              bytesOut: live.bytesOut,
-            }
-          : null,
-      };
+      try {
+        await client.login();
+        // Targeted read: ask the router only for this subscriber's sessions
+        // instead of pulling every active session on the box.
+        const pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
+        const hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
+        const { normaliseRouterOsSessions } = await import("@/lib/network/session-log");
+        const normalised = [
+          ...normaliseRouterOsSessions(pppRows, "pppoe").filter(
+            (s) => s.username?.trim().toLowerCase() === wantedUsername,
+          ),
+          ...normaliseRouterOsSessions(hotspotRows, "hotspot").filter(
+            (s) => s.username?.trim().toLowerCase() === wantedUsername,
+          ),
+        ];
+        const live = normalised[0] ?? null;
+        return {
+          id: target.id,
+          name: target.name,
+          ok: true,
+          error: null,
+          session: live
+            ? {
+                accessType: live.accessType,
+                ipAddress: live.ipAddress,
+                macAddress: live.macAddress,
+                uptimeSeconds: Number(live.seconds),
+                bytesIn: live.bytesIn.toString(),
+                bytesOut: live.bytesOut.toString(),
+              }
+            : null,
+        };
+      } catch (err) {
+        return {
+          id: target.id,
+          name: target.name,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+          session: null,
+        };
+      } finally {
+        client.close();
+      }
     }),
   );
 
   const connected = routers.some((r) => r.session !== null);
   const liveSession = routers.find((r) => r.session !== null)?.session ?? null;
 
-  return json({ connected, session: liveSession, routers });
+  // Today's usage from the platform's own session log.
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const usageAgg = await withTenant(tenantId, (tx) =>
+    tx.networkSessionLog.aggregate({
+      where: { subscriberId: sub.id, startedAt: { gte: todayStart } },
+      _sum: { bytesIn: true, bytesOut: true },
+    }),
+  );
+  const todayBytesIn = usageAgg._sum.bytesIn?.toString() ?? "0";
+  const todayBytesOut = usageAgg._sum.bytesOut?.toString() ?? "0";
+
+  return json({ connected, session: liveSession, routers, today: { bytesIn: todayBytesIn, bytesOut: todayBytesOut } });
 }
 
 export async function POST(
