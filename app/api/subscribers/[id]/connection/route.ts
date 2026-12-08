@@ -94,23 +94,11 @@ export async function GET(
         try {
           pppRows = await client.command(["/ppp/active/print", `?name=${sub.radiusUsername}`]);
           hotspotRows = await client.command(["/ip/hotspot/active/print", `?name=${sub.radiusUsername}`]);
-          // If the filter silently produced nothing, verify against the
-          // full scan so a supported-but-empty filter is not mistaken
-          // for "offline".
-          if (pppRows.length === 0 && hotspotRows.length === 0) {
-            const [fullPpp, fullHotspot] = await Promise.all([
-              client.activePppSessions(),
-              client.activeHotspotUsers(),
-            ]);
-            if (
-              fullPpp.some((r: any) => String(r["name"] ?? r["user"] ?? "").trim().toLowerCase() === wantedUsername) ||
-              fullHotspot.some((r: any) => String(r["name"] ?? r["user"] ?? "").trim().toLowerCase() === wantedUsername)
-            ) {
-              pppRows = fullPpp;
-              hotspotRows = fullHotspot;
-            }
-          }
         } catch {
+          // The `?name=` query form is not supported by every RouterOS
+          // version. Fall back to the full active-session scan and filter
+          // client-side so a connected subscriber is never reported
+          // offline just because the filter threw.
           pppRows = await client.activePppSessions();
           hotspotRows = await client.activeHotspotUsers();
         }
