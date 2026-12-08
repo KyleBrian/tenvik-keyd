@@ -23,8 +23,8 @@ import { auth0, auth0AppBaseUrl } from "@/lib/auth0";
  * A session with no organisation in it is a REAL session — it is what
  * somebody who has signed up and has not joined an organisation has —
  * and the pages it can reach (/organisations, /account, an invitation)
- * check the session themselves. The middleware does not need to know
- * the difference: the cookie is there either way, and the authoritative
+ * check the session themselves. The middleware does not need to know the
+ * difference: the cookie is there either way, and the authoritative
  * check is server-side.
  */
 function handle(req: NextRequest): NextResponse {
@@ -89,16 +89,19 @@ function handle(req: NextRequest): NextResponse {
 export default async function middleware(
   req: NextRequest,
 ): Promise<NextResponse> {
-  const pathname = req.nextUrl.pathname;
-  const isAuthEntry =
-    pathname.startsWith("/auth/") ||
+  const { pathname } = req.nextUrl;
+
+  // The Auth0 transaction cookie is host-scoped. Start authentication on the
+  // deployment's configured public origin so the callback returns to the
+  // same host. Do not redirect /auth/callback: it must validate the cookie
+  // issued by the matching /auth/login request.
+  const isAuthStart =
+    pathname === "/auth/login" ||
+    pathname === "/auth/logout" ||
     pathname === "/api/auth/native/start" ||
     pathname === "/api/auth/account-switch";
 
-  // The Auth0 transaction cookie is host-scoped. Always start and complete
-  // production authentication on the one canonical Vercel origin. Redirect
-  // before the SDK runs so the cookie is created on the callback's host.
-  if (isAuthEntry && auth0AppBaseUrl) {
+  if (isAuthStart && auth0AppBaseUrl) {
     const canonicalOrigin = new URL(auth0AppBaseUrl).origin;
     if (req.nextUrl.origin !== canonicalOrigin) {
       const canonicalUrl = new URL(
