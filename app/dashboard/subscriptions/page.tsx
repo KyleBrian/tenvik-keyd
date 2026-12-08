@@ -61,8 +61,8 @@ export default async function SubscriptionsPage({
                 : null;
 
               return (
-                <tr key={s.id}>
-                  <td className="px-3 py-2">
+                <tr key={s.id} className="transition-colors hover:bg-zinc-800/25">
+                  <td className="px-3 py-2.5">
                     <Link
                       href={`/dashboard/subscribers/${s.id}`}
                       className="text-zinc-200 hover:text-emerald-400"
@@ -73,11 +73,11 @@ export default async function SubscriptionsPage({
                       {s.customer.accountNumber}
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-zinc-400">{s.plan.name}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2.5 text-zinc-400">{s.plan.name}</td>
+                  <td className="px-3 py-2.5">
                     <Badge value={s.isTrial ? "trial" : s.status} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-400">
+                  <td className="px-3 py-2.5 font-mono text-zinc-400">
                     {s.currentPeriodEnd.toISOString().slice(0, 10)}
                     {days >= 0 && days <= 7 && (
                       <span className="ml-1.5 text-[10px] text-amber-500">
@@ -85,7 +85,7 @@ export default async function SubscriptionsPage({
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-400">
+                  <td className="px-3 py-2.5 font-mono text-zinc-400">
                     {s.trialEndsAt
                       ? s.trialEndsAt.toISOString().slice(0, 10)
                       : "—"}
@@ -99,12 +99,12 @@ export default async function SubscriptionsPage({
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-300">
+                  <td className="px-3 py-2.5 font-mono text-zinc-300">
                     {s.plan.priceMinor === 0n
                       ? "Free"
                       : formatMoney(s.plan.priceMinor)}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2.5 text-right">
                     {/* The renew button only appears when the period has
                         ended. Renewing a current subscription would bill
                         twice for the same period, and the API refuses it

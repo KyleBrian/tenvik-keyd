@@ -62,8 +62,8 @@ export function DangerZone({
     <section className="mt-8 rounded-panel border border-rose-500/30 bg-zinc-900 p-5">
       <h2 className="text-[16px] font-semibold text-rose-500">Danger zone</h2>
       <p className="mt-1 max-w-[62ch] text-[13px] text-zinc-500">
-        The credentials go and the subscription is cancelled. The customer,
-        their invoices and their payment history are kept.
+        Credentials are removed and the service is cancelled. Invoices and
+        payment history are kept.
       </p>
 
       {error ? (

@@ -207,7 +207,7 @@ export function SubscriberActionsMenu({
         >
           <MenuItem
             label="Refresh on the network"
-            hint="Write the account to FreeRADIUS and the routers again."
+            hint="Rewrite the account on FreeRADIUS and the routers."
             disabled={busy !== null}
             onClick={() => act("refresh")}
           />
@@ -223,7 +223,7 @@ export function SubscriberActionsMenu({
           />
           <MenuItem
             label="Set a new password"
-            hint="Write a new PPPoE password to FreeRADIUS."
+            hint="Written to FreeRADIUS."
             onClick={() => {
               setPanel("password");
               setMenu(false);
@@ -244,8 +244,7 @@ export function SubscriberActionsMenu({
       {panel === "extend" ? (
         <PanelShell title="Extend the paid period" onClose={() => setPanel(null)}>
           <p className="text-[12.5px] text-zinc-500">
-            Gives more paid days. The billing date stays where it is — the
-            period stretches, it does not move.
+            Adds paid days without moving the billing date.
           </p>
           <div className="mt-3 flex items-end gap-2">
             <label className="block w-24">
@@ -277,8 +276,7 @@ export function SubscriberActionsMenu({
           {issuedPassword ? (
             <>
               <p className="text-[12.5px] text-amber-500">
-                This password is shown once. Write it down or send it to the
-                subscriber now — there is no way to read it back.
+                Shown once. There is no way to read it back.
               </p>
               <p className="mt-2 font-mono text-[13px] text-zinc-100">
                 {issuedPassword}
@@ -294,8 +292,7 @@ export function SubscriberActionsMenu({
           ) : (
             <>
               <p className="text-[12.5px] text-zinc-500">
-                Leave it blank and the platform will generate one. At least 8
-                characters.
+                Blank generates one. Minimum 8 characters.
               </p>
               <input
                 type="password"
@@ -324,8 +321,7 @@ export function SubscriberActionsMenu({
           onClose={() => setPanel(null)}
         >
           <p className="text-[12.5px] text-zinc-500">
-            The reference they type into the paybill. Changing it means telling
-            them. The PPPoE username is not affected.
+            The reference they pay with. The PPPoE username does not change.
           </p>
           <input
             name="newAccountNumber"
@@ -389,7 +385,7 @@ function PanelShell({
   return (
     <div className="absolute right-0 top-full z-20 mt-2 w-[320px] rounded-panel border border-zinc-800 bg-zinc-900 p-4 shadow-lg">
       <div className="mb-2 flex items-start justify-between gap-3">
-        <h3 className="text-[14px] font-semibold text-zinc-100">{title}</h3>
+        <h3 className="text-[16px] font-semibold leading-tight text-zinc-50">{title}</h3>
         <button
           type="button"
           onClick={onClose}

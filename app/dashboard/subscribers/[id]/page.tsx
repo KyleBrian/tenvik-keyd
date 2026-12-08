@@ -186,8 +186,7 @@ export default async function SubscriberDetailPage({
 
         {sub.customer.isStaff ? (
           <p className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-[12.5px] text-zinc-500">
-            This is a staff account. It is on the network and it is not billed.
-            It still appears in every network report and still uses bandwidth.
+            Staff account — on the network, not billed.
           </p>
         ) : null}
 
@@ -301,7 +300,7 @@ export default async function SubscriberDetailPage({
               />
               {credit > 0n ? (
                 <p className="pt-1 text-[12px] text-zinc-500">
-                  Overpaid and held on the account. It comes off the next bill.
+                  Held as credit. Applied to the next invoice.
                 </p>
               ) : null}
               <Row

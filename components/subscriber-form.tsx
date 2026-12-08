@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input, SectionHeading, Select } from "@/components/ui";
 
 /**
  * Add a subscriber.
@@ -79,7 +79,7 @@ function Section({
 }) {
   return (
     <section className="rounded-panel border border-zinc-800 bg-zinc-900 p-5">
-      <h2 className="mb-4 text-[16px] font-semibold text-zinc-100">{title}</h2>
+      <SectionHeading className="mb-4">{title}</SectionHeading>
       {children}
     </section>
   );
@@ -164,7 +164,6 @@ export function SubscriberForm({
       }
   >({ kind: "idle" });
 
-  const [connectNow, setConnectNow] = useState(false);
   const [nasDeviceId, setNasDeviceId] = useState("");
   // The trial is on by default, and the auto-convert is a child of it: it
   // is an instruction about what happens WHEN a trial ends, so it stays
@@ -240,9 +239,7 @@ export function SubscriberForm({
           </span>
         </div>
         <p className="mt-1 text-[13px] text-zinc-500">
-          These are shown once. The platform stores them encrypted and cannot
-          read them back — copy them now, or set a new password from the
-          subscriber&apos;s page.
+          Shown once. Copy them now, or set a new password later.
         </p>
 
         {state.routerNote && (
@@ -412,32 +409,21 @@ export function SubscriberForm({
         </div>
 
         {routers.length > 0 && (
-          <div className="mt-4 rounded-panel border border-zinc-800 bg-zinc-950 p-4">
-            <CheckboxRow
-              name="connectNow"
-              checked={connectNow}
-              onChange={(event) => setConnectNow(event.target.checked)}
-              title="Connect them before I finish"
-              description="Writes the account onto the router now, so they can dial in the moment you hand them the password."
+          <div className="mt-4">
+            <Select
+              label="Router"
+              name="nasDeviceId"
+              value={nasDeviceId}
+              onChange={(event) => setNasDeviceId(event.target.value)}
+              options={[
+                { value: "", label: "Automatic policy" },
+                ...routers.map((device) => ({
+                  value: device.id,
+                  label: device.name,
+                })),
+              ]}
+              hint="The router this account is written to. The account is provisioned on creation."
             />
-
-            {connectNow && (
-              <div className="ml-7 mt-4">
-                <Select
-                  label="Router"
-                  name="nasDeviceId"
-                  value={nasDeviceId}
-                  onChange={(event) => setNasDeviceId(event.target.value)}
-                  options={[
-                    { value: "", label: "Choose a router" },
-                    ...routers.map((device) => ({
-                      value: device.id,
-                      label: device.name,
-                    })),
-                  ]}
-                />
-              </div>
-            )}
           </div>
         )}
       </Section>

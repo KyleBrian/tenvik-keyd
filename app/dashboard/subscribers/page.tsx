@@ -190,7 +190,7 @@ export default async function SubscribersPage({
           <EmptyState
             message={
               all.length === 0
-                ? "No subscribers yet. Add the first one to get started."
+                ? "No subscribers yet."
                 : "No subscribers match those filters."
             }
             action={
@@ -409,7 +409,7 @@ function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
       </div>
 
       <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-3">
-        <span className="text-[12px] text-zinc-500">Quick account controls</span>
+        <span className="text-[12px] text-zinc-500">Account</span>
         <SubscriberRowActions
           subscriptionId={s.id}
           status={s.status}

@@ -3,14 +3,24 @@
 /**
  * Changing the plan.
  *
- * A plan change is a rare action with an arithmetic consequence, and the
- * detail page used to give it a whole permanent card — a card with a
- * select in it, a second select beside it, and a button, taking up as
- * much space as the payment history. It is a modal now: opened from the
- * plan row, closed by Escape or by clicking away.
+ * A plan change is a rare action with an arithmetic consequence, so it is a
+ * dialog rather than a permanent card on the page: opened from the plan row,
+ * closed by Escape or by clicking away.
+ *
+ * The dialog posts with `fetch` and refreshes the page, the same way every
+ * other action in the console does. It used to be a native form post, which
+ * navigated the browser to the endpoint's JSON body — the operator pressed
+ * "Apply change" and left the console for a page of JSON.
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Outcome =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "error"; message: string }
+  | { kind: "saved"; message: string };
 
 export function PlanDialog({
   subscriptionId,
@@ -21,7 +31,9 @@ export function PlanDialog({
   plans: Array<{ id: string; name: string; priceMinor: bigint }>;
   currentPlanId: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,15 +56,63 @@ export function PlanDialog({
     };
   }, [open]);
 
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+
+    setOutcome({ kind: "saving" });
+
+    try {
+      const response = await fetch(`/api/subscriptions/${subscriptionId}/plan`, {
+        method: "POST",
+        body: new FormData(form),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        scheduled?: boolean;
+        plan?: string;
+      };
+
+      if (!response.ok) {
+        setOutcome({
+          kind: "error",
+          message: data.error ?? "The plan could not be changed.",
+        });
+        return;
+      }
+
+      setOutcome({
+        kind: "saved",
+        message: data.scheduled
+          ? `Scheduled: ${data.plan} at period end.`
+          : `On ${data.plan} now.`,
+      });
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setOutcome({
+        kind: "error",
+        message: "The console could not reach the platform.",
+      });
+    }
+  }
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="text-[13px] font-medium text-emerald-400 hover:underline"
-      >
-        Change
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-[13px] font-medium text-emerald-400 hover:underline"
+        >
+          Change
+        </button>
+        {outcome.kind === "saved" ? (
+          <span role="status" className="text-[12px] text-zinc-500">
+            {outcome.message}
+          </span>
+        ) : null}
+      </div>
 
       {open ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -60,7 +120,7 @@ export function PlanDialog({
             type="button"
             aria-label="Close"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-zinc-50/60"
+            className="absolute inset-0 bg-zinc-950/70"
           />
           <div
             ref={ref}
@@ -76,15 +136,10 @@ export function PlanDialog({
               Change the plan
             </h2>
             <p className="mt-1 text-[13px] text-zinc-500">
-              Prorated downgrades generate most billing disputes. Scheduling
-              the change for period end avoids the arithmetic entirely.
+              Period-end changes are not prorated.
             </p>
 
-            <form
-              method="post"
-              action={`/api/subscriptions/${subscriptionId}/plan`}
-              className="mt-4 space-y-4"
-            >
+            <form onSubmit={onSubmit} className="mt-4 space-y-4">
               <label className="block">
                 <span className="mb-1.5 block text-[13px] text-zinc-500">
                   New plan
@@ -119,6 +174,15 @@ export function PlanDialog({
                 </select>
               </label>
 
+              {outcome.kind === "error" ? (
+                <p
+                  role="alert"
+                  className="rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-500"
+                >
+                  {outcome.message}
+                </p>
+              ) : null}
+
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -129,9 +193,10 @@ export function PlanDialog({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                  disabled={outcome.kind === "saving"}
+                  className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Apply change
+                  {outcome.kind === "saving" ? "Applying…" : "Apply change"}
                 </button>
               </div>
             </form>
