@@ -20,13 +20,6 @@ const capabilities = [
       "Installations and repairs raised against a subscriber, assigned to a technician, moved through states and closed.",
   },
   {
-    title: "Background jobs",
-    area: "System",
-    href: "/dashboard/automation",
-    description:
-      "What is queued, running, failed and retried. Re-queue a failed job or run any job on the spot.",
-  },
-  {
     title: "Warehouse and inventory",
     area: "Inventory",
     href: "/dashboard/inventory",

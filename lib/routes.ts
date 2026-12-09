@@ -572,14 +572,6 @@ export const ROUTES: RouteDef[] = [
     description: "Installations and repairs, assigned and tracked",
   },
   {
-    path: "/dashboard/automation",
-    label: "Automation",
-    group: "System",
-    access: "authenticated",
-    roles: ["admin", "manager"],
-    description: "The job queue: what is pending, what failed, what to re-run",
-  },
-  {
     path: "/dashboard/integrations",
     label: "API & webhooks",
     group: "System",

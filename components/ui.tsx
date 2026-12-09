@@ -818,7 +818,7 @@ export function PageHeader({
         )}
         {/* The display face carries the page title; the interface sans
             carries everything under it. */}
-        <h1 className="font-display text-[30px] font-semibold leading-[1.08] tracking-[-0.045em] text-zinc-50 sm:text-[36px] lg:text-[40px]">
+        <h1 className="font-display text-[22px] font-semibold leading-[1.08] tracking-[-0.045em] text-zinc-50 sm:text-[26px] lg:text-[30px]">
           {title}
         </h1>
         {description && (
