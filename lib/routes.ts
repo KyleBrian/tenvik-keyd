@@ -622,6 +622,13 @@ export const ROUTES: RouteDef[] = [
     roles: ["admin", "manager", "technician", "accountant"],
   },
   {
+    path: "/dashboard/messages",
+    label: "Messages",
+    group: "Support",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician", "accountant"],
+  },
+  {
     path: "/dashboard/vouchers",
     label: "Hotspot vouchers",
     group: "Support",
@@ -775,6 +782,8 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/portal/pay", label: "Portal M-Pesa payment", access: "public" },
   { path: "/api/portal/topup", label: "Portal top-up", access: "public" },
   { path: "/api/portal/tickets", label: "Portal support request", access: "public" },
+  { path: "/api/portal/messages", label: "Portal messages", access: "public" },
+  { path: "/api/dashboard/messages", label: "Operator message reply", access: "authenticated" },
   { path: "/api/portal/receipt", label: "Portal receipt", access: "public" },
   { path: "/api/portal/logout", label: "Portal sign out", access: "public" },
   { path: "/api/analytics/advanced", label: "Board analytics", access: "authenticated" },
