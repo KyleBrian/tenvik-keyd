@@ -4,6 +4,7 @@ import { PageHeader, Card } from "@/components/ui";
 import { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { MessagePoll } from "@/components/message-poll";
+import { ClearStatusParams } from "@/components/clear-status-params";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +131,7 @@ export default async function MessagesPage({
   return (
     <>
       <MessagePoll />
+      <ClearStatusParams />
       <PageHeader
         title="Messages"
         description="Customer message threads. Reply to a customer below."

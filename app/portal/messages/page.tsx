@@ -3,6 +3,7 @@ import { withTenant } from "@/lib/db";
 import { requirePortalSession } from "@/lib/portal/session";
 import Link from "next/link";
 import { MessagePoll } from "@/components/message-poll";
+import { ClearStatusParams } from "@/components/clear-status-params";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,7 @@ export default async function PortalMessagesPage({
   return (
     <>
       <MessagePoll />
+      <ClearStatusParams />
       <PageHeader
         title="Messages"
         description="Send a message to your provider and read their replies."
