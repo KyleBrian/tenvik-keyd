@@ -1,18 +1,24 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { PageHeader, Card } from "@/components/ui";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 20;
 
 export default async function MessagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sent?: string; error?: string }>;
+  searchParams: Promise<{ sent?: string; error?: string; page?: string }>;
 }) {
   const session = await requireStaff("/dashboard/messages");
   const params = await searchParams;
 
-  const threads = await withTenant(session.tenantId, async (tx) => {
+  const page = Math.max(1, Number(params.page) || 1);
+  const skip = (page - 1) * PAGE_SIZE;
+
+  const { threads, total } = await withTenant(session.tenantId, async (tx) => {
     const messages = await tx.portalMessage.findMany({
       where: { tenantId: session.tenantId },
       select: {
@@ -30,8 +36,8 @@ export default async function MessagesPage({
           },
         },
       },
-      orderBy: { createdAt: "asc" },
-      take: 1000,
+      orderBy: { createdAt: "desc" },
+      take: 10000,
     });
 
     const byCustomer = new Map<string, typeof messages>();
@@ -42,13 +48,18 @@ export default async function MessagesPage({
       byCustomer.get(m.customerId)!.push(m);
     }
 
-    return Array.from(byCustomer.entries()).map(([customerId, msgs]) => ({
+    const allThreads = Array.from(byCustomer.entries()).map(([customerId, msgs]) => ({
       customerId,
-      customerName: msgs[0].customer?.fullName ?? "Unknown",
-      accountNumber: msgs[0].customer?.accountNumber ?? "",
-      messages: msgs,
+      customerName: msgs[msgs.length - 1].customer?.fullName ?? "Unknown",
+      accountNumber: msgs[msgs.length - 1].customer?.accountNumber ?? "",
+      messages: msgs.slice().reverse(),
       unread: msgs.filter((m) => m.sender === "customer" && !m.readAt).length,
     }));
+
+    const total = allThreads.length;
+    const paginated = allThreads.slice(skip, skip + PAGE_SIZE);
+
+    return { threads: paginated, total };
   });
 
   // Mark customer messages as read by operator.
@@ -62,6 +73,8 @@ export default async function MessagesPage({
       data: { readAt: new Date() },
     }),
   );
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
     <>
@@ -154,6 +167,32 @@ export default async function MessagesPage({
           ))
         )}
       </div>
+
+      {totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between text-xs text-ink-muted">
+          <span>
+            Page {page} of {totalPages} ({total} threads)
+          </span>
+          <div className="flex gap-2">
+            {page > 1 ? (
+              <Link
+                href={`/dashboard/messages?page=${page - 1}`}
+                className="text-viridian hover:underline"
+              >
+                Previous
+              </Link>
+            ) : null}
+            {page < totalPages ? (
+              <Link
+                href={`/dashboard/messages?page=${page + 1}`}
+                className="text-viridian hover:underline"
+              >
+                Next
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
