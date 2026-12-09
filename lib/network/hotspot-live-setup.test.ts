@@ -16,6 +16,8 @@ function fakeClient(overrides: {
     addresses?: Array<Record<string, string>>;
     pools?: Array<Record<string, string>>;
     profiles?: Array<Record<string, string>>;
+    dhcpServers?: Array<Record<string, string>>;
+    dhcpNetworks?: Array<Record<string, string>>;
   };
 }) {
   const client = Object.create(RouterOsClient.prototype) as RouterOsClient;
@@ -32,6 +34,10 @@ function fakeClient(overrides: {
           return overrides.existing?.addresses ?? [];
         case "/ip/pool/print":
           return overrides.existing?.pools ?? [];
+        case "/ip/dhcp-server/print":
+          return overrides.existing?.dhcpServers ?? [];
+        case "/ip/dhcp-server/network/print":
+          return overrides.existing?.dhcpNetworks ?? [];
         case "/ip/hotspot/profile/print":
         case "/ip/hotspot/user/profile/print":
           return overrides.existing?.profiles ?? [];
@@ -112,6 +118,8 @@ test("a second run changes nothing", async () => {
       addresses: [{ ".id": "*1", address: "10.20.0.1/24", interface: "bridge-hotspot" }],
       pools: [{ ".id": "*2", name: "tenvik-hotspot-pool", ranges: "10.20.0.10-10.20.0.254" }],
       profiles: [{ ".id": "*3", name: "tenvik-hotspot" }],
+      dhcpServers: [{ ".id": "*4", name: "tenvik-hotspot-dhcp", interface: "bridge-hotspot", "address-pool": "tenvik-hotspot-pool" }],
+      dhcpNetworks: [{ ".id": "*5", address: "10.20.0.0/24" }],
     },
   });
 

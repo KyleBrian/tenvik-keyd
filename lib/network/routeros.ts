@@ -1976,6 +1976,49 @@ export class RouterOsClient {
       push("address pool", "created", options.poolRange);
     }
 
+    // A hotspot needs a DHCP server on the same interface, otherwise a
+    // customer who connects never gets an address and the captive portal
+    // never appears. The /ip hotspot add command does not create one, so
+    // it is created here, idempotently.
+    const networkCidr = `${gateway.split(".").slice(0, 3).join(".")}.0/24`;
+
+    const dhcpServers = await this.readMenu("/ip/dhcp-server").catch(
+      () => [] as RouterOsReply[],
+    );
+    const dhcpServer = dhcpServers.find(
+      (row) => String(row["interface"] ?? "") === iface.name,
+    );
+    if (dhcpServer) {
+      push("dhcp server", "unchanged", `${dhcpServer["name"] ?? ""} on ${iface.name}`);
+    } else {
+      await this.command([
+        "/ip/dhcp-server/add",
+        `=name=${options.serverName}-dhcp`,
+        `=interface=${iface.name}`,
+        `=address-pool=${options.poolName}`,
+        "=disabled=no",
+      ]);
+      push("dhcp server", "created", `${options.serverName}-dhcp on ${iface.name}`);
+    }
+
+    const dhcpNetworks = await this.readMenu("/ip/dhcp-server/network").catch(
+      () => [] as RouterOsReply[],
+    );
+    const dhcpNetwork = dhcpNetworks.find(
+      (row) => String(row["address"] ?? "") === networkCidr,
+    );
+    if (dhcpNetwork) {
+      push("dhcp network", "unchanged", networkCidr);
+    } else {
+      await this.command([
+        "/ip/dhcp-server/network/add",
+        `=address=${networkCidr}`,
+        `=gateway=${gateway}`,
+        `=dns-server=${gateway}`,
+      ]);
+      push("dhcp network", "created", `${networkCidr} gateway ${gateway}`);
+    }
+
     // `/ip/hotspot/profile` is the server profile menu, which is a different
     // menu from `/ip/hotspot/user/profile` (the package profiles). The
     // hotspot server is created against the first one.
