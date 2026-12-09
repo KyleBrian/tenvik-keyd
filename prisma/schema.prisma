@@ -110,6 +110,7 @@ model Tenant {
   staffUsers            StaffUser[]
   sessions              Session[]
   tickets               Ticket[]
+  portalMessages        PortalMessage[]
   vouchers              Voucher[]
   voucherBatches        VoucherBatch[]
   ipPools               IpPool[]
@@ -351,6 +352,7 @@ model Customer {
   paymentAllocations     PaymentAllocation[]
   equipment              Equipment[]
   tickets                Ticket[]
+  portalMessages         PortalMessage[]
   dunningActions         DunningAction[]
   portalSessions         PortalSession[]
   portalOtps             PortalOtp[]
@@ -1339,6 +1341,33 @@ model Ticket {
   @@unique([tenantId, reference])
   @@index([tenantId, status])
   @@map("tickets")
+}
+
+// ---------------------------------------------------------------------------
+// Portal messaging
+//
+// A simple thread between a subscriber and their operator. Each message
+// belongs to one customer; the sender is either the customer or an
+// operator. Messages are immutable once sent.
+// ---------------------------------------------------------------------------
+
+model PortalMessage {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+
+  // customer | operator
+  sender     String    @default("customer")
+  body       String
+
+  createdAt  DateTime  @default(now()) @map("created_at")
+  readAt     DateTime? @map("read_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+  @@map("portal_messages")
 }
 
 // ---------------------------------------------------------------------------

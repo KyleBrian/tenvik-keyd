@@ -10,6 +10,7 @@ const NAV = [
   { href: "/portal/pay", label: "Payments" },
   { href: "/portal/topup", label: "Top up" },
   { href: "/portal/tickets", label: "Support" },
+  { href: "/portal/messages", label: "Messages" },
 ];
 
 export default async function PortalLayout({
