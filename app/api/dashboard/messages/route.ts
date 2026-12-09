@@ -31,6 +31,18 @@ export async function POST(req: Request) {
     return back({ error: "Please write a reply." });
   }
 
+  // Verify the customer belongs to this tenant before replying.
+  const customer = await withTenant(session.tenantId, (tx) =>
+    tx.customer.findFirst({
+      where: { tenantId: session.tenantId, id: parsed.data.customerId },
+      select: { id: true },
+    }),
+  );
+
+  if (!customer) {
+    return back({ error: "Customer not found." });
+  }
+
   await withTenant(session.tenantId, (tx) =>
     tx.portalMessage.create({
       data: {
