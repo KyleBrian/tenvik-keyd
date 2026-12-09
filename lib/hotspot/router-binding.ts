@@ -219,7 +219,9 @@ export function hotspotPortalProfilesReady(
   const byName = new Map(profiles.map((profile) => [profile.name, profile]));
   return expectedNames.every((name) => {
     const profile = byName.get(name);
-    if (!profile?.htmlDirectoryOverride?.endsWith("tenvik-portal")) return false;
+    if (!profile) return false;
+    const directory = profile.htmlDirectoryOverride?.trim() ?? "";
+    if (directory !== "hotspot" && !directory.endsWith("tenvik-portal")) return false;
     const methods = new Set(
       (profile.loginBy ?? "").split(",").map((method) => method.trim()).filter(Boolean),
     );
