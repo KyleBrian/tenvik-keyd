@@ -442,15 +442,6 @@ export const FEATURES: Feature[] = [
     href: "/dashboard/customers",
   },
   {
-    id: "automation",
-    name: "Background work",
-    category: "System",
-    status: "live",
-    summary:
-      "The job queue: what is pending, what failed, what to re-queue and what to run now.",
-    href: "/dashboard/automation",
-  },
-  {
     id: "reports",
     name: "Reporting and exports",
     category: "Billing",
