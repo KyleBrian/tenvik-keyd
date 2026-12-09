@@ -1752,13 +1752,22 @@ export class RouterOsClient {
         loginMethods.add(method);
       }
 
-      const wanted = {
+      // `add-mac-cookie` and `mac-cookie-timeout` exist on RouterOS 7 but
+      // not on 6.47, where the same behaviour is controlled through
+      // `login-by` and `http-cookie-lifetime`. Sending an unknown parameter
+      // aborts the whole /set, so only include them when the router
+      // actually exposes the field.
+      const wanted: Record<string, string> = {
         "login-by": Array.from(loginMethods).join(","),
-        "add-mac-cookie": "yes",
-        "mac-cookie-timeout": `${macCookieHours}h`,
         "http-cookie-lifetime": `${cookieHours}h`,
         "html-directory-override": directory,
       };
+      if (Object.prototype.hasOwnProperty.call(profile, "add-mac-cookie")) {
+        wanted["add-mac-cookie"] = "yes";
+      }
+      if (Object.prototype.hasOwnProperty.call(profile, "mac-cookie-timeout")) {
+        wanted["mac-cookie-timeout"] = `${macCookieHours}h`;
+      }
       const differences = Object.entries(wanted).filter(
         ([key, value]) => profile[key] !== value,
       );
@@ -1960,7 +1969,6 @@ export class RouterOsClient {
         `=hotspot-address=${gateway}`,
         `=dns-name=${options.dnsName ?? "wifi.local"}`,
         "=login-by=http-chap,cookie,mac-cookie",
-        "=add-mac-cookie=yes",
         `=use-radius=${useRadius ? "yes" : "no"}`,
         `=radius-accounting=${useRadius ? "yes" : "no"}`,
       ];

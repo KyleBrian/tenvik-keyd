@@ -136,7 +136,7 @@ export async function POST(req: Request) {
       ...hosts.map((host) => `/ip hotspot walled-garden add dst-host=${host}`),
       ...(readBack?.profiles ?? []).map(
         (profile) =>
-          `/ip hotspot profile set [find name=${profile.name}] html-directory-override=${profile.htmlDirectoryOverride} login-by=${profile.loginBy} add-mac-cookie=yes mac-cookie-timeout=72h http-cookie-lifetime=72h`,
+          `/ip hotspot profile set [find name=${profile.name}] html-directory-override=${profile.htmlDirectoryOverride} login-by=${profile.loginBy} http-cookie-lifetime=72h`,
       ),
     ],
     notes: [
