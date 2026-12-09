@@ -325,6 +325,9 @@ export function HotspotSettings({
         </ul>
       </Card>
 
+      {/* The live router. */}
+      <HotspotLiveSetup routers={routers} />
+
       {/* The routers. */}
       <Card
         title="Point a router at it"
@@ -385,6 +388,242 @@ export function HotspotSettings({
         )}
       </Card>
     </div>
+  );
+}
+
+/**
+ * The hotspot on the live router, set up from here.
+ *
+ * This is the replacement for pasting commands into WinBox. The operator
+ * picks a router, reads what it actually has, picks the interface that
+ * carries customer traffic, and presses one button. The platform writes the
+ * gateway address, the customer pool, the hotspot profile and the hotspot
+ * server over the RouterOS API, then reads each one back.
+ *
+ * Nothing is guessed: the interface comes from the router's own list, and
+ * the pool has to sit inside the subnet that was typed.
+ */
+interface LiveState {
+  interfaces: Array<{ name: string; type: string; running: boolean }>;
+  servers: Array<{ name: string | null; interface: string | null; profile: string | null }>;
+  profiles: string[];
+  pools: string[];
+  activeSessions: number;
+}
+
+function HotspotLiveSetup({ routers }: { routers: RouterRow[] }) {
+  const [routerId, setRouterId] = useState(routers[0]?.id ?? "");
+  const [live, setLive] = useState<LiveState | null>(null);
+  const [reading, setReading] = useState(false);
+  const [interfaceName, setInterfaceName] = useState("");
+  const [addressCidr, setAddressCidr] = useState("10.20.0.1/24");
+  const [poolRange, setPoolRange] = useState("10.20.0.10-10.20.0.254");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<{ ok: boolean; lines: string[] } | null>(null);
+
+  async function readRouter(clearReport = true) {
+    if (!routerId) return;
+    setReading(true);
+    setError(null);
+    if (clearReport) setReport(null);
+    try {
+      const response = await fetch(
+        `/api/network/hotspot/live?nasDeviceId=${encodeURIComponent(routerId)}`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json().catch(() => ({}))) as Partial<LiveState> & {
+        error?: string;
+      };
+      if (!response.ok) {
+        setError(payload.error ?? "The router did not answer.");
+        setLive(null);
+        return;
+      }
+      setLive({
+        interfaces: payload.interfaces ?? [],
+        servers: payload.servers ?? [],
+        profiles: payload.profiles ?? [],
+        pools: payload.pools ?? [],
+        activeSessions: payload.activeSessions ?? 0,
+      });
+      const bridge = (payload.interfaces ?? []).find(
+        (row) => row.type.toLowerCase() === "bridge" && row.name.toLowerCase().includes("hotspot"),
+      );
+      const firstServerInterface = payload.servers?.[0]?.interface ?? null;
+      setInterfaceName(
+        firstServerInterface ?? bridge?.name ?? (payload.interfaces ?? [])[0]?.name ?? "",
+      );
+    } catch {
+      setError("The platform could not reach the router.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  async function createHotspot() {
+    if (!routerId || !interfaceName) return;
+    setBusy(true);
+    setError(null);
+    setReport(null);
+    try {
+      const response = await fetch("/api/network/hotspot/setup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nasDeviceId: routerId, interfaceName, addressCidr, poolRange }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        changes?: Array<{ step: string; action: string; detail?: string }>;
+      };
+      if (!response.ok) {
+        setError(payload.error ?? "The router could not be changed.");
+        return;
+      }
+      setReport({
+        ok: Boolean(payload.ok),
+        lines: (payload.changes ?? []).map(
+          (change) =>
+            `${change.step}: ${change.action}${change.detail ? ` — ${change.detail}` : ""}`,
+        ),
+      });
+      await readRouter(false);
+    } catch {
+      setError("The platform could not be reached.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card
+      title="Set the hotspot up on the router"
+      description="Read the live MikroTik, choose the customer interface, and let Tenvik create the hotspot over the API"
+    >
+      {error && (
+        <p className="mb-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+          {error}
+        </p>
+      )}
+
+      {routers.length === 0 ? (
+        <p className="text-sm text-zinc-500">No router is registered yet. Add one on the network page first.</p>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <label className="block">
+              <span className="mb-1 block text-[13px] text-zinc-500">Router</span>
+              <select
+                value={routerId}
+                onChange={(event) => {
+                  setRouterId(event.target.value);
+                  setLive(null);
+                  setReport(null);
+                }}
+                className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
+              >
+                {routers.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name} — {row.host}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-end">
+              <Button variant="secondary" onClick={() => readRouter()} disabled={reading}>
+                {reading ? "Reading…" : live ? "Read again" : "Read the live router"}
+              </Button>
+            </div>
+          </div>
+
+          {live && (
+            <div className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-[12px] text-zinc-400">
+              {live.servers.length > 0 ? (
+                <p>
+                  Hotspot on this router:{" "}
+                  <span className="text-zinc-200">
+                    {live.servers.map((row) => `${row.name ?? "unnamed"} on ${row.interface ?? "?"}`).join(", ")}
+                  </span>
+                  {" · "}
+                  {live.activeSessions} customer{live.activeSessions === 1 ? "" : "s"} online
+                </p>
+              ) : (
+                <p>No hotspot server on this router yet.</p>
+              )}
+              <p className="mt-1 text-zinc-500">
+                {live.interfaces.length} interface{live.interfaces.length === 1 ? "" : "s"} ·{" "}
+                {live.profiles.length} profile{live.profiles.length === 1 ? "" : "s"} ·{" "}
+                {live.pools.length} address pool{live.pools.length === 1 ? "" : "s"}
+              </p>
+            </div>
+          )}
+
+          {live && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="mb-1 block text-[13px] text-zinc-500">Customer interface</span>
+                <select
+                  value={interfaceName}
+                  onChange={(event) => setInterfaceName(event.target.value)}
+                  className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console focus:border-emerald-600/60"
+                >
+                  <option value="">Choose…</option>
+                  {live.interfaces.map((row) => (
+                    <option key={row.name} value={row.name}>
+                      {row.name} ({row.type}{row.running ? ", up" : ", down"})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field
+                label="Gateway address"
+                value={addressCidr}
+                placeholder="10.20.0.1/24"
+                onChange={setAddressCidr}
+              />
+              <Field
+                label="Customer range"
+                value={poolRange}
+                placeholder="10.20.0.10-10.20.0.254"
+                onChange={setPoolRange}
+              />
+            </div>
+          )}
+
+          {live && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={createHotspot} disabled={busy || !interfaceName}>
+                {busy ? "Writing to the router…" : "Create the hotspot"}
+              </Button>
+              <p className="text-[11px] text-zinc-500">
+                Runs on the live router. It changes nothing that is already there.
+              </p>
+            </div>
+          )}
+
+          {report && (
+            <div className="rounded-panel border border-zinc-800 bg-zinc-950 p-3">
+              <p className="text-xs font-medium text-zinc-200">
+                {report.ok ? "The router is configured." : "Not finished."}
+              </p>
+              {report.ok && (
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Next: point the router at the portal, below. That is what serves this page to a customer.
+                </p>
+              )}
+              <ul className="mt-2 space-y-1">
+                {report.lines.map((line, index) => (
+                  <li key={index} className="text-[11px] text-zinc-400">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 

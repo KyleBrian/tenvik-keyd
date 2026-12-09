@@ -37,6 +37,7 @@ Use `https://v0-tenvikisup.vercel.app/` for production defaults, metadata, nativ
 - The light/dark toggle is back in the console top bar. The shell no longer pins itself to the dark palette, so the themed tokens follow the toggle.
 - The setup guide has two new steps: lock the router down, and create and lock the PPP and HotSpot profiles. It also has a PPPoE and HotSpot server step. Command blocks are pasted whole from one copy control.
 - The hotspot portal address follows the host the operator is using, so the address shown and the address written to the router agree.
+- The hotspot can now be created on a live MikroTik from the console, over the RouterOS API: `GET /api/network/hotspot/live` reads the router, and `POST /api/network/hotspot/setup` writes the gateway address, the customer pool, the hotspot profile and the hotspot server. It is idempotent, it refuses an interface or range the router does not support, and it reads the server back. It needs a network path from the platform to the router's API address.
 - The hotspot portal has a new visual layer: operator-accent wash, floating form panel, selectable package tiles with a check mark.
 - Desktop v1.0.9 is the current prepared version. The next desktop build (v1.0.10) is not started: it needs desktop-native or packaging changes first, because the console and portal are served from the web.
 

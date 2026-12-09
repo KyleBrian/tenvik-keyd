@@ -284,6 +284,8 @@ export type AuditAction =
   | "ip_address.released"
   | "radius.nas_registered"
   | "radius.group_created"
+  | "hotspot.configured"
+  | "hotspot.configure_failed"
   // Support
   | "ticket.created"
   | "ticket.assigned"

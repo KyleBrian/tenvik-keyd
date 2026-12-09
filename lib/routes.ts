@@ -683,6 +683,8 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/network/discover", label: "Find routers on the network", access: "authenticated" },
   { path: "/api/network/connect", label: "Connect and wire a router", access: "authenticated" },
   { path: "/api/network/hotspot-portal", label: "Point a router at the hotspot portal", access: "authenticated" },
+  { path: "/api/network/hotspot/live", label: "Live hotspot state of a router", access: "authenticated" },
+  { path: "/api/network/hotspot/setup", label: "Create a hotspot on a router", access: "authenticated" },
   { path: "/api/network/devices", label: "Routers collection", access: "authenticated" },
   { path: "/api/network/apply", label: "Wire a router to RADIUS", access: "authenticated" },
   { path: "/api/network/radius", label: "RADIUS server address", access: "authenticated" },

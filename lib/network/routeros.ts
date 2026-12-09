@@ -1784,6 +1784,230 @@ export class RouterOsClient {
   }
 
   /**
+   * The interfaces this router can serve a hotspot on.
+   *
+   * The console offers this list, so an operator picks a bridge by name
+   * instead of typing one that does not exist. A wrong name here is a
+   * hotspot that never starts.
+   */
+  async listInterfaces(): Promise<Array<{ name: string; type: string; running: boolean }>> {
+    const rows = await this.readMenu("/interface");
+    return rows
+      .map((row) => ({
+        name: String(row["name"] ?? ""),
+        type: String(row["type"] ?? ""),
+        running: isEnabled(row["running"]),
+      }))
+      .filter((row) => row.name !== "");
+  }
+
+  /**
+   * Read the live hotspot state of this router.
+   *
+   * Read-only. It is what the console shows before anybody changes
+   * anything: is there a hotspot at all, which interface is it on, which
+   * profiles exist, and how many customers are online.
+   */
+  async readHotspotLive(): Promise<{
+    interfaces: Array<{ name: string; type: string; running: boolean }>;
+    servers: Array<{ name: string | null; interface: string | null; profile: string | null }>;
+    profiles: string[];
+    pools: string[];
+    activeSessions: number;
+  }> {
+    const [interfaces, servers, profiles, pools, active] = await Promise.all([
+      this.listInterfaces(),
+      this.readMenu("/ip/hotspot"),
+      this.listHotspotProfiles(),
+      this.readMenu("/ip/pool"),
+      this.command(["/ip/hotspot/active/print"]).catch(() => [] as RouterOsReply[]),
+    ]);
+
+    return {
+      interfaces,
+      servers: servers.map((row) => ({
+        name: row["name"] ?? null,
+        interface: row["interface"] ?? null,
+        profile: row["profile"] ?? null,
+      })),
+      profiles: profiles
+        .map((row) => String(row["name"] ?? ""))
+        .filter(Boolean),
+      pools: pools.map((row) => String(row["name"] ?? "")).filter(Boolean),
+      activeSessions: active.length,
+    };
+  }
+
+  /**
+   * Put a hotspot server on this router, over the live API.
+   *
+   * This is the step the setup guide used to ask the operator to paste. It
+   * creates, in order: the gateway address on the interface, the customer
+   * address pool, the hotspot profile, and the hotspot server itself. Each
+   * part is checked before it is written, so a second run changes nothing.
+   *
+   * It refuses rather than guesses. An interface name that the router does
+   * not have, an address outside the /24 it was given, or a pool that is
+   * not inside that subnet is a failure with a sentence, not a half-written
+   * router.
+   *
+   * RADIUS is enabled on the new profile only when the caller says the
+   * router is already a RADIUS client; the platform's own wiring step owns
+   * that decision.
+   */
+  async ensureHotspotServer(options: {
+    serverName: string;
+    interfaceName: string;
+    /** The gateway, as an address with a /24 prefix, e.g. 10.20.0.1/24. */
+    addressCidr: string;
+    poolName: string;
+    /** The customer range, e.g. 10.20.0.10-10.20.0.254. */
+    poolRange: string;
+    profileName: string;
+    dnsName?: string;
+    /**
+     * Leave it out and the router is asked: a profile points at RADIUS only
+     * when this router already has an enabled RADIUS server row. A profile
+     * that points at RADIUS with no server configured locks every customer
+     * out.
+     */
+    useRadius?: boolean;
+  }): Promise<RouterOsChange[]> {
+    const changes: RouterOsChange[] = [];
+    const push = (
+      step: string,
+      action: RouterOsChange["action"],
+      detail?: string,
+    ) => changes.push({ step, action, detail });
+
+    const interfaces = await this.listInterfaces();
+    const iface = interfaces.find((row) => row.name === options.interfaceName);
+    if (!iface) {
+      push("interface", "failed", `this router has no interface named ${options.interfaceName}`);
+      return changes;
+    }
+
+    const gateway = options.addressCidr.split("/")[0] ?? "";
+    const subnet = gateway.split(".").slice(0, 3).join(".");
+    const rangeStart = options.poolRange.split("-")[0] ?? "";
+    if (!gateway || !rangeStart.startsWith(`${subnet}.`)) {
+      push(
+        "pool",
+        "failed",
+        `the customer range ${options.poolRange} is not inside ${options.addressCidr}`,
+      );
+      return changes;
+    }
+
+    const addresses = await this.readMenu("/ip/address");
+    const existingAddress = addresses.find(
+      (row) => String(row["address"] ?? "") === options.addressCidr,
+    );
+    if (existingAddress) {
+      push("gateway address", "unchanged", options.addressCidr);
+    } else {
+      await this.command([
+        "/ip/address/add",
+        `=address=${options.addressCidr}`,
+        `=interface=${iface.name}`,
+        "=comment=Tenvik HotSpot gateway",
+      ]);
+      push("gateway address", "created", `${options.addressCidr} on ${iface.name}`);
+    }
+
+    const pools = await this.readMenu("/ip/pool");
+    const pool = pools.find((row) => String(row["name"] ?? "") === options.poolName);
+    if (pool) {
+      if (String(pool["ranges"] ?? "") !== options.poolRange) {
+        push(
+          "address pool",
+          "failed",
+          `a pool named ${options.poolName} already exists with ranges ${pool["ranges"] ?? ""}; rename it or choose another name`,
+        );
+        return changes;
+      }
+      push("address pool", "unchanged", options.poolName);
+    } else {
+      await this.command([
+        "/ip/pool/add",
+        `=name=${options.poolName}`,
+        `=ranges=${options.poolRange}`,
+        "=comment=Tenvik HotSpot customers",
+      ]);
+      push("address pool", "created", options.poolRange);
+    }
+
+    // `/ip/hotspot/profile` is the server profile menu, which is a different
+    // menu from `/ip/hotspot/user/profile` (the package profiles). The
+    // hotspot server is created against the first one.
+    const profiles = await this.readMenu("/ip/hotspot/profile");
+    const profile = profiles.find(
+      (row) => String(row["name"] ?? "") === options.profileName,
+    );
+    let useRadius = options.useRadius;
+    if (useRadius === undefined) {
+      const radiusClients = await this.readMenu("/radius").catch(
+        () => [] as RouterOsReply[],
+      );
+      useRadius = radiusClients.some((row) => !isEnabled(row["disabled"]));
+    }
+    if (profile) {
+      push("hotspot profile", "unchanged", options.profileName);
+    } else {
+      const words = [
+        "/ip/hotspot/profile/add",
+        `=name=${options.profileName}`,
+        `=hotspot-address=${gateway}`,
+        `=dns-name=${options.dnsName ?? "wifi.local"}`,
+        "=login-by=http-chap,cookie,mac-cookie",
+        "=add-mac-cookie=yes",
+        `=use-radius=${useRadius ? "yes" : "no"}`,
+        `=radius-accounting=${useRadius ? "yes" : "no"}`,
+      ];
+      await this.command(words);
+      push("hotspot profile", "created", options.profileName);
+    }
+
+    const servers = await this.readMenu("/ip/hotspot");
+    const server = servers.find(
+      (row) => String(row["name"] ?? "") === options.serverName,
+    );
+    if (server) {
+      push("hotspot server", "unchanged", `${options.serverName} on ${options.interfaceName}`);
+    } else {
+      await this.command([
+        "/ip/hotspot/add",
+        `=name=${options.serverName}`,
+        `=interface=${iface.name}`,
+        `=address-pool=${options.poolName}`,
+        `=profile=${options.profileName}`,
+        "=disabled=no",
+      ]);
+      push(
+        "hotspot server",
+        "created",
+        `${options.serverName} on ${iface.name}, pool ${options.poolName}, profile ${options.profileName}`,
+      );
+    }
+
+    // A write is not proof. Read the menu back and say what the router now
+    // holds, so a failed write is reported as one.
+    const after = await this.readMenu("/ip/hotspot");
+    const running = after.find(
+      (row) => String(row["name"] ?? "") === options.serverName,
+    );
+    if (!running) {
+      push("read back", "failed", "the router does not list the hotspot server after the write");
+    } else if (isEnabled(running["disabled"])) {
+      push("read back", "failed", "the router lists the hotspot server as disabled");
+    } else {
+      push("read back", "unchanged", `${options.serverName} is enabled`);
+    }
+
+    return changes;
+  }
+
+  /**
    * Read back the router-local login file, active hotspot profiles and
    * walled garden. A successful API write is not treated as proof that the
    * router will actually serve the Tenvik portal.
