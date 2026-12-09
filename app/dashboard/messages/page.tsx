@@ -1,11 +1,18 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { PageHeader, Card } from "@/components/ui";
+import { Prisma } from "@prisma/client";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 20;
+
+interface ThreadSummary {
+  customerId: string;
+  lastAt: Date;
+  unreadCount: number;
+}
 
 export default async function MessagesPage({
   searchParams,
@@ -19,8 +26,50 @@ export default async function MessagesPage({
   const skip = (page - 1) * PAGE_SIZE;
 
   const { threads, total } = await withTenant(session.tenantId, async (tx) => {
+    // Get distinct customers with their latest message time and unread count.
+    // This avoids loading all messages into memory.
+    const summaries = await tx.$queryRaw<ThreadSummary[]>(Prisma.sql`
+      WITH latest AS (
+        SELECT
+          customer_id,
+          MAX(created_at) AS last_at,
+          COUNT(*) FILTER (WHERE sender = 'customer' AND read_at IS NULL) AS unread_count
+        FROM portal_messages
+        WHERE tenant_id = ${session.tenantId}::uuid
+        GROUP BY customer_id
+      )
+      SELECT customer_id AS "customerId", last_at AS "lastAt", unread_count AS "unreadCount"
+      FROM latest
+      ORDER BY last_at DESC
+      LIMIT ${PAGE_SIZE} OFFSET ${skip}
+    `);
+
+    const countResult = await tx.$queryRaw<[{ count: bigint }]>(Prisma.sql`
+      SELECT COUNT(DISTINCT customer_id) AS count
+      FROM portal_messages
+      WHERE tenant_id = ${session.tenantId}::uuid
+    `);
+    const total = Number(countResult[0].count);
+
+    if (summaries.length === 0) {
+      return { threads: [], total };
+    }
+
+    const customerIds = summaries.map((s) => s.customerId);
+
+    // Fetch customer details.
+    const customers = await tx.customer.findMany({
+      where: { tenantId: session.tenantId, id: { in: customerIds } },
+      select: { id: true, fullName: true, accountNumber: true },
+    });
+    const customerMap = new Map(customers.map((c) => [c.id, c]));
+
+    // Fetch all messages for these customers.
     const messages = await tx.portalMessage.findMany({
-      where: { tenantId: session.tenantId },
+      where: {
+        tenantId: session.tenantId,
+        customerId: { in: customerIds },
+      },
       select: {
         id: true,
         customerId: true,
@@ -28,38 +77,30 @@ export default async function MessagesPage({
         body: true,
         createdAt: true,
         readAt: true,
-        customer: {
-          select: {
-            id: true,
-            fullName: true,
-            accountNumber: true,
-          },
-        },
       },
-      orderBy: { createdAt: "desc" },
-      take: 10000,
+      orderBy: { createdAt: "asc" },
     });
 
-    const byCustomer = new Map<string, typeof messages>();
+    const messagesByCustomer = new Map<string, typeof messages>();
     for (const m of messages) {
-      if (!byCustomer.has(m.customerId)) {
-        byCustomer.set(m.customerId, []);
+      if (!messagesByCustomer.has(m.customerId)) {
+        messagesByCustomer.set(m.customerId, []);
       }
-      byCustomer.get(m.customerId)!.push(m);
+      messagesByCustomer.get(m.customerId)!.push(m);
     }
 
-    const allThreads = Array.from(byCustomer.entries()).map(([customerId, msgs]) => ({
-      customerId,
-      customerName: msgs[msgs.length - 1].customer?.fullName ?? "Unknown",
-      accountNumber: msgs[msgs.length - 1].customer?.accountNumber ?? "",
-      messages: msgs.slice().reverse(),
-      unread: msgs.filter((m) => m.sender === "customer" && !m.readAt).length,
-    }));
+    const threads = summaries.map((s) => {
+      const customer = customerMap.get(s.customerId);
+      return {
+        customerId: s.customerId,
+        customerName: customer?.fullName ?? "Unknown",
+        accountNumber: customer?.accountNumber ?? "",
+        messages: messagesByCustomer.get(s.customerId) ?? [],
+        unread: Number(s.unreadCount),
+      };
+    });
 
-    const total = allThreads.length;
-    const paginated = allThreads.slice(skip, skip + PAGE_SIZE);
-
-    return { threads: paginated, total };
+    return { threads, total };
   });
 
   // Mark customer messages as read by operator.
