@@ -25,6 +25,7 @@ interface Branding {
   supportPhone: string;
   supportEmail: string;
   showPackages: boolean;
+  notes: string;
 }
 
 interface PlanRow {
@@ -241,6 +242,12 @@ export function HotspotSettings({
             placeholder="help@example.co.ke"
             onChange={(value) => setForm({ ...form, supportEmail: value })}
           />
+          <Field
+            label="Small notes"
+            value={form.notes}
+            placeholder="Any short note for customers"
+            onChange={(value) => setForm({ ...form, notes: value })}
+          />
         </div>
 
         <label className="mt-3 flex items-center gap-2 text-xs text-zinc-400">
@@ -272,10 +279,11 @@ export function HotspotSettings({
               portalTitle: form.portalTitle.trim() || `${operatorName || "Your"} WiFi`,
               tagline: form.tagline,
               logoUrl: form.logoUrl.trim() || null,
-              accent: form.accent || "#2E9E82",
+              accent: form.accent || "#3BE0A4",
               supportPhone: form.supportPhone.trim() || null,
               supportEmail: form.supportEmail.trim() || null,
               showPackages: form.showPackages,
+              notes: form.notes.trim() || null,
             }}
             packages={plans
               .filter((plan) => plan.isActive && plan.isHotspot)

@@ -112,14 +112,6 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
       <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
-        <div className="px-5 pb-4 pt-6">
-          <div className="flex items-center gap-3">
-            <BrandMark />
-            <div className="min-w-0">
-              <div className="text-[17px] font-semibold tracking-[.025em] text-zinc-50">tenvik</div>
-            </div>
-          </div>
-        </div>
 
         <nav aria-label="Console navigation" className="console-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-5 pt-2">
           {groups.map((group) => (

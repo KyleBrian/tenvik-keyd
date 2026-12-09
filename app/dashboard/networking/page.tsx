@@ -11,26 +11,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "The network desk",
-  description:
-    "RADIUS, addressing, failover, the router estate and the traffic policy — what works today and what is being built",
+  description: "RADIUS, addressing, failover, the router estate and the traffic policy.",
 };
 
-/**
- * THE NETWORK DESK
- *
- * Every other screen in the console is about a customer or a shilling. This
- * one is about the pipe.
- *
- * It exists because the network work is scattered: RADIUS lives under
- * "MikroTik & RADIUS", addressing lives under "IP pools", the estate lives
- * under "Equipment", and the policy lives under "Usage & FUP". An operator
- * who has to know the navigation to find a feature will not find the feature.
- *
- * So this page is the network's own desk: one list, every area, each one
- * marked honestly as live, partial or planned, and each one saying where it
- * lives. A feature that is "partial" says what is missing, because a
- * roadmap that says everything is coming is a roadmap nobody reads.
- */
 export default async function NetworkingPage() {
   const session = await requireStaff("/dashboard/networking");
 
@@ -44,15 +27,11 @@ export default async function NetworkingPage() {
 
   const totalBytes = net.byAccess.reduce((s, a) => s + a.value, 0);
 
-  const live = NETWORK_FEATURES.filter((f) => f.status === "live").length;
-  const partial = NETWORK_FEATURES.filter((f) => f.status === "partial").length;
-  const planned = NETWORK_FEATURES.filter((f) => f.status === "planned").length;
-
   return (
     <>
       <PageHeader
         title="The network desk"
-        description="RADIUS, addressing, failover, the router estate and the traffic policy — what works today, and what is honestly still being built."
+        description="RADIUS, addressing, failover, the router estate and the traffic policy."
       />
 
       <StatStrip
@@ -73,47 +52,7 @@ export default async function NetworkingPage() {
         ]}
       />
 
-      {/* The state of the work, said plainly. */}
-      <Card className="mb-4" title="What works today">
-        <div className="grid gap-4 sm:grid-cols-3">
-          {[
-            {
-              badge: "active",
-              tone: "Live",
-              count: live,
-              copy: "Wired to the database and in an operator's hands.",
-            },
-            {
-              badge: "pending",
-              tone: "Partial",
-              count: partial,
-              copy: "Real machinery, but not the whole job. Each one says what is missing.",
-            },
-            {
-              badge: "drifted",
-              tone: "Planned",
-              count: planned,
-              copy: "Specified, not built. No pretend buttons and no mock numbers.",
-            },
-          ].map((item) => (
-            <div
-              key={item.tone}
-              className="rounded-panel border border-zinc-800 bg-zinc-900 p-4"
-            >
-              <Badge value={item.badge}>{item.tone}</Badge>
-              <p className="mt-2 font-mono text-[26px] leading-none text-zinc-200 tabular">
-                {item.count}
-              </p>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500">
-                {item.copy}
-              </p>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* The desk itself. */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         {NETWORK_FEATURES.map((feature) => (
           <Card
             key={feature.id}
@@ -137,18 +76,7 @@ export default async function NetworkingPage() {
               </Badge>
             }
           >
-            {feature.toLive ? (
-              <div className="mt-3 rounded-panel border border-amber-300/20 bg-amber-300/[0.05] p-4">
-                <p className="text-[11px] uppercase tracking-[0.14em] text-amber-500/80">
-                  What is missing
-                </p>
-                <p className="mt-2 text-[13px] leading-relaxed text-zinc-400">
-                  {feature.toLive}
-                </p>
-              </div>
-            ) : null}
-
-            <div className="mt-4 flex items-center gap-4 border-t border-zinc-800 pt-3">
+            <div className="mt-3 flex items-center gap-4 border-t border-zinc-800 pt-3">
               {feature.href ? (
                 <Link
                   href={feature.href}
@@ -158,7 +86,7 @@ export default async function NetworkingPage() {
                 </Link>
               ) : (
                 <span className="text-[12.5px] text-zinc-600">
-                  No screen yet — this is a specification.
+                  No screen yet.
                 </span>
               )}
             </div>

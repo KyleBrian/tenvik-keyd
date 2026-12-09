@@ -73,6 +73,8 @@ export interface HotspotBranding {
   supportEmail: string | null;
   /** Whether the packages are shown. */
   showPackages: boolean;
+  /** Small notes shown on the portal. */
+  notes: string | null;
 }
 
 /** The default branding, before the operator has changed anything. */
@@ -84,6 +86,7 @@ export const DEFAULT_BRANDING: HotspotBranding = {
   supportPhone: null,
   supportEmail: null,
   showPackages: true,
+  notes: null,
 };
 
 /** A package the portal sells. */
@@ -133,6 +136,7 @@ export async function hotspotBranding(tenantId: string): Promise<HotspotBranding
       typeof data.showPackages === "boolean"
         ? data.showPackages
         : DEFAULT_BRANDING.showPackages,
+    notes: text("notes", "") || null,
   };
 }
 

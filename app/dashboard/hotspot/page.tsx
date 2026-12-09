@@ -81,6 +81,7 @@ export default async function HotspotPortalPage() {
           supportPhone: branding.supportPhone ?? "",
           supportEmail: branding.supportEmail ?? "",
           showPackages: branding.showPackages,
+          notes: branding.notes ?? "",
         }}
         plans={plans.map((plan) => ({
           id: plan.id,
@@ -115,7 +116,7 @@ export default async function HotspotPortalPage() {
                 ? "Package → M-Pesa prompt → access."
                 : "Package → voucher from the provider."}
             </li>
-            <li>Phone-number recovery: not available yet.</li>
+            <li>Phone-number recovery: available — scan a number for an existing package.</li>
           </ul>
         </Card>
       </div>
