@@ -103,17 +103,21 @@ export default async function MessagesPage({
     return { threads, total };
   });
 
-  // Mark customer messages as read by operator.
-  await withTenant(session.tenantId, (tx) =>
-    tx.portalMessage.updateMany({
-      where: {
-        tenantId: session.tenantId,
-        sender: "customer",
-        readAt: null,
-      },
-      data: { readAt: new Date() },
-    }),
-  );
+  // Mark only displayed thread messages as read by operator.
+  const displayedCustomerIds = threads.map((t) => t.customerId);
+  if (displayedCustomerIds.length > 0) {
+    await withTenant(session.tenantId, (tx) =>
+      tx.portalMessage.updateMany({
+        where: {
+          tenantId: session.tenantId,
+          customerId: { in: displayedCustomerIds },
+          sender: "customer",
+          readAt: null,
+        },
+        data: { readAt: new Date() },
+      }),
+    );
+  }
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
 

@@ -37,6 +37,18 @@ export default async function PortalMessagesPage({
         where: { tenantId: session.tenantId, customerId: session.customerId },
       }),
     ]);
+
+    // Mark operator messages as read when viewed.
+    await tx.portalMessage.updateMany({
+      where: {
+        tenantId: session.tenantId,
+        customerId: session.customerId,
+        sender: "operator",
+        readAt: null,
+      },
+      data: { readAt: new Date() },
+    });
+
     return [msgs.reverse(), count];
   });
 
