@@ -2,6 +2,7 @@ import { Card, PageHeader } from "@/components/portal-ui";
 import { withTenant } from "@/lib/db";
 import { requirePortalSession } from "@/lib/portal/session";
 import Link from "next/link";
+import { MessagePoll } from "@/components/message-poll";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function PortalMessagesPage({
 
   return (
     <>
+      <MessagePoll />
       <PageHeader
         title="Messages"
         description="Send a message to your provider and read their replies."
