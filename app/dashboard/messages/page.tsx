@@ -64,22 +64,27 @@ export default async function MessagesPage({
     });
     const customerMap = new Map(customers.map((c) => [c.id, c]));
 
-    // Fetch all messages for these customers.
-    const messages = await tx.portalMessage.findMany({
-      where: {
-        tenantId: session.tenantId,
-        customerId: { in: customerIds },
-      },
-      select: {
-        id: true,
-        customerId: true,
-        sender: true,
-        body: true,
-        createdAt: true,
-        readAt: true,
-      },
-      orderBy: { createdAt: "asc" },
-    });
+    // Fetch up to 50 most recent messages per customer thread.
+    const messages = await tx.$queryRaw<
+      Array<{
+        id: string;
+        customerId: string;
+        sender: string;
+        body: string;
+        createdAt: Date;
+        readAt: Date | null;
+      }>
+    >(Prisma.sql`
+      SELECT id, customer_id AS "customerId", sender, body, created_at AS "createdAt", read_at AS "readAt"
+      FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS rn
+        FROM portal_messages
+        WHERE tenant_id = ${session.tenantId}::uuid
+          AND customer_id = ANY(${customerIds}::uuid[])
+      ) ranked
+      WHERE rn <= 50
+      ORDER BY created_at ASC
+    `);
 
     const messagesByCustomer = new Map<string, typeof messages>();
     for (const m of messages) {

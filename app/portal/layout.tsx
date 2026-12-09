@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getPortalSession } from "@/lib/portal/session";
+import { withTenant } from "@/lib/db";
 
 const NAV = [
   { href: "/portal", label: "Overview" },
@@ -19,6 +20,20 @@ export default async function PortalLayout({
   children: React.ReactNode;
 }) {
   const session = await getPortalSession();
+
+  let unreadMessages = 0;
+  if (session) {
+    unreadMessages = await withTenant(session.tenantId, (tx) =>
+      tx.portalMessage.count({
+        where: {
+          tenantId: session.tenantId,
+          customerId: session.customerId,
+          sender: "operator",
+          readAt: null,
+        },
+      }),
+    );
+  }
 
   return (
     <div className="min-h-screen bg-bone text-ink">
@@ -70,9 +85,14 @@ export default async function PortalLayout({
                 <li key={item.href} className="shrink-0">
                   <Link
                     href={item.href}
-                    className="inline-flex min-h-9 items-center rounded-lg px-3 text-[12px] font-medium text-ink-muted transition hover:bg-bone hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-viridian"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium text-ink-muted transition hover:bg-bone hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-viridian"
                   >
                     {item.label}
+                    {item.href === "/portal/messages" && unreadMessages > 0 ? (
+                      <span className="rounded-full bg-viridian px-1.5 py-0.5 text-[9px] font-medium text-white">
+                        {unreadMessages}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               ))}

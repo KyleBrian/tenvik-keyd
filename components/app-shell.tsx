@@ -33,9 +33,11 @@ import { collapsedByDefault } from "@/lib/console/nav";
 function NavGroup({
   group,
   items,
+  unreadMessages = 0,
 }: {
   group: string;
   items: Array<{ path: string; label: string }>;
+  unreadMessages?: number;
 }) {
   const pathname = usePathname();
   const active = items.some((item) =>
@@ -71,7 +73,14 @@ function NavGroup({
                   : pathname === item.path || pathname.startsWith(`${item.path}/`)
               }
             >
-              {item.label}
+              <span className="flex items-center gap-2">
+                {item.label}
+                {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
+                  <span className="rounded-full bg-viridian px-1.5 py-0.5 text-[9px] font-medium text-white">
+                    {unreadMessages}
+                  </span>
+                ) : null}
+              </span>
             </NavLink>
           ))}
         </div>
@@ -85,11 +94,13 @@ export function AppShell({
   role,
   tenantName,
   fullName,
+  unreadMessages = 0,
 }: {
   children: React.ReactNode;
   role: StaffRole;
   tenantName: string;
   fullName: string;
+  unreadMessages?: number;
 }) {
   const groups = navFor(role);
   const pathname = usePathname();
@@ -105,7 +116,7 @@ export function AppShell({
 
         <nav aria-label="Console navigation" className="console-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-5 pt-2">
           {groups.map((group) => (
-            <NavGroup key={group.group} group={group.group} items={group.items} />
+            <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} />
           ))}
         </nav>
 
