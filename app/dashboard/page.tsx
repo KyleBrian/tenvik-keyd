@@ -267,8 +267,8 @@ export default async function DashboardPage({
   return (
     <>
       <PageHeader
-        title="Command centre"
-        description={`A live read on cash, customers and network service for ${session.tenantName}.`}
+        title="Dashboard"
+        description={`Live overview of ${session.tenantName} — subscribers, network and revenue.`}
         action={
           <Link
             href="/dashboard/reports"
@@ -337,6 +337,53 @@ export default async function DashboardPage({
           </ul>
         </section>
       )}
+
+      {/* OPERATIONS.
+          Money is the first question a dashboard answers. The second is
+          whether the network is up, and it used to be five screens down
+          under the charts. Four counts, one row, each one a link to the
+          screen that can fix it. */}
+      <section className="mb-8 grid gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 shadow-console sm:grid-cols-2 lg:grid-cols-4">
+          <OpsCell
+            href="/dashboard/network"
+            label="Routers"
+            value={String(network.routers.length)}
+            hint={
+              wiredRouters === network.routers.length
+                ? "All wired"
+                : `${wiredRouters} of ${network.routers.length} wired`
+            }
+            tone={wiredRouters === network.routers.length ? "good" : "warn"}
+          />
+          <OpsCell
+            href="/dashboard/provisioning"
+            label="Provisioned"
+            value={String(provisionedOk)}
+            hint={
+              provisionedBad > 0
+                ? `${provisionedBad} failed`
+                : "Nothing failing"
+            }
+            tone={provisionedBad > 0 ? "bad" : "good"}
+          />
+          <OpsCell
+            href="/dashboard/usage"
+            label="Live sessions"
+            value={String(network.liveSessions)}
+            hint={`${usage.subscribers} metered`}
+          />
+          <OpsCell
+            href="/dashboard/tickets"
+            label="Open tickets"
+            value={String(network.openTickets)}
+            hint={
+              counts.expiringSoon > 0
+                ? `${counts.expiringSoon} expiring soon`
+                : "Nothing expiring"
+            }
+            tone={counts.expiringSoon > 0 ? "warn" : "neutral"}
+          />
+        </section>
 
       {/* THE STATE OF THE BUSINESS.
           One block, bigger than everything below it, because the money is
@@ -415,55 +462,6 @@ export default async function DashboardPage({
           <Reading>{readCashPosition(cash)}</Reading>
         </div>
       </section>
-
-      {/* OPERATIONS.
-          Money is the first question a dashboard answers. The second is
-          whether the network is up, and it used to be five screens down
-          under the charts. Four counts, one row, each one a link to the
-          screen that can fix it. */}
-      {!isNewOperator && (
-        <section className="mb-8 grid gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 shadow-console sm:grid-cols-2 lg:grid-cols-4">
-          <OpsCell
-            href="/dashboard/network"
-            label="Routers"
-            value={String(network.routers.length)}
-            hint={
-              wiredRouters === network.routers.length
-                ? "All wired"
-                : `${wiredRouters} of ${network.routers.length} wired`
-            }
-            tone={wiredRouters === network.routers.length ? "good" : "warn"}
-          />
-          <OpsCell
-            href="/dashboard/provisioning"
-            label="Provisioned"
-            value={String(provisionedOk)}
-            hint={
-              provisionedBad > 0
-                ? `${provisionedBad} failed`
-                : "Nothing failing"
-            }
-            tone={provisionedBad > 0 ? "bad" : "good"}
-          />
-          <OpsCell
-            href="/dashboard/usage"
-            label="Live sessions"
-            value={String(network.liveSessions)}
-            hint={`${usage.subscribers} metered`}
-          />
-          <OpsCell
-            href="/dashboard/tickets"
-            label="Open tickets"
-            value={String(network.openTickets)}
-            hint={
-              counts.expiringSoon > 0
-                ? `${counts.expiringSoon} expiring soon`
-                : "Nothing expiring"
-            }
-            tone={counts.expiringSoon > 0 ? "warn" : "neutral"}
-          />
-        </section>
-      )}
 
       {/* ----------------------------------------------------------------
           SOLD, AND WHO IS ASKING
