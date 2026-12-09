@@ -843,16 +843,37 @@ export function HotspotPortal({
           />
         )}
 
-        {branding.supportPhone && step !== "connected" && (
+        {(branding.supportPhone || branding.supportEmail) && step !== "connected" && (
           <p className="mt-10 text-center text-[13px] text-site-faint">
             Need help?{" "}
-            <a
-              href={`tel:${branding.supportPhone}`}
-              className="underline underline-offset-4"
-              style={{ color: accent }}
-            >
-              {branding.supportPhone}
-            </a>
+            {branding.supportPhone && (
+              <a
+                href={`tel:${branding.supportPhone}`}
+                className="underline underline-offset-4"
+                style={{ color: accent }}
+              >
+                {branding.supportPhone}
+              </a>
+            )}
+            {branding.supportPhone && branding.supportEmail && " · "}
+            {branding.supportEmail && (
+              <a
+                href={`mailto:${branding.supportEmail}`}
+                className="underline underline-offset-4"
+                style={{ color: accent }}
+              >
+                {branding.supportEmail}
+              </a>
+            )}
+            <span className="block mt-1">
+              <a
+                href="/portal/login"
+                className="underline underline-offset-4"
+                style={{ color: accent }}
+              >
+                Report a problem
+              </a>
+            </span>
           </p>
         )}
       </main>
@@ -1324,6 +1345,15 @@ function Connected({
               {supportEmail}
             </a>
           )}
+          <span className="block mt-1">
+            <a
+              href="/portal/login"
+              className="underline underline-offset-4"
+              style={{ color: accent }}
+            >
+              Report a problem
+            </a>
+          </span>
         </p>
       )}
     </div>
