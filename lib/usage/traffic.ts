@@ -153,7 +153,7 @@ export async function loadTraffic(
           input_octets, output_octets, session_seconds,
           is_baseline, is_incomplete, is_freshness_sample
         FROM usage_counter_samples, bounds b
-        WHERE tenant_id = ${tenantId}
+        WHERE tenant_id = ${tenantId}::uuid
           AND source = ${source}
           AND sampled_at < b.start_at
           AND (session_ended_at IS NULL OR session_ended_at >= b.start_at)
@@ -165,7 +165,7 @@ export async function loadTraffic(
           input_octets, output_octets, session_seconds,
           is_baseline, is_incomplete, is_freshness_sample
         FROM usage_counter_samples, bounds b
-        WHERE tenant_id = ${tenantId}
+        WHERE tenant_id = ${tenantId}::uuid
           AND source = ${source}
           AND sampled_at >= b.start_at
           AND sampled_at < b.end_at
@@ -186,7 +186,7 @@ export async function loadTraffic(
             input_octets, output_octets, session_seconds,
             is_baseline, is_incomplete, is_freshness_sample
           FROM usage_counter_samples
-          WHERE tenant_id = ${tenantId}
+          WHERE tenant_id = ${tenantId}::uuid
             AND source = ${source}
             AND source_key = candidate.source_key
             AND sampled_at >= b.end_at
@@ -251,7 +251,7 @@ export async function loadTraffic(
         WHERE previous_at IS NOT NULL
           AND sampled_at > previous_at
       ),
-      overlaps AS (
+      interval_overlaps AS (
         SELECT
           i.*,
           d.bucket,
@@ -285,7 +285,7 @@ export async function loadTraffic(
           sum(floor(delta_seconds::numeric * overlap_us / nullif(duration_us, 0))) OVER (
             PARTITION BY source_key, sampled_at
           ) AS floor_seconds_sum
-        FROM overlaps
+        FROM interval_overlaps
         WHERE overlap_us > 0
       ),
       allocated AS (
@@ -329,14 +329,14 @@ export async function loadTraffic(
         LEFT JOIN LATERAL (
           SELECT access_type
           FROM subscriptions
-          WHERE tenant_id = ${tenantId}
+          WHERE tenant_id = ${tenantId}::uuid
             AND radius_username = a.username
           LIMIT 1
         ) sub ON true
         LEFT JOIN LATERAL (
           SELECT access_type
           FROM vouchers
-          WHERE tenant_id = ${tenantId}
+          WHERE tenant_id = ${tenantId}::uuid
             AND radius_username = a.username
           LIMIT 1
         ) voucher ON true
@@ -364,7 +364,7 @@ export async function loadTraffic(
         access_type,
         count(*)::bigint AS sessions
       FROM network_session_logs
-      WHERE tenant_id = ${tenantId}
+      WHERE tenant_id = ${tenantId}::uuid
         AND started_at >= ${window.start}
         AND started_at < ${window.end}
       GROUP BY 1, 2

@@ -568,7 +568,7 @@ async function loadCounterSamples(
           session_ended_at, input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
           is_freshness_sample
         FROM usage_counter_samples
-        WHERE tenant_id = ${tenantId}
+        WHERE tenant_id = ${tenantId}::uuid
           AND source = ${source}
           AND sampled_at < ${from}
           AND (session_ended_at IS NULL OR sampled_at <= session_ended_at)
@@ -580,7 +580,7 @@ async function loadCounterSamples(
           session_ended_at, input_octets, output_octets, session_seconds, is_baseline, is_incomplete,
           is_freshness_sample
         FROM usage_counter_samples
-        WHERE tenant_id = ${tenantId}
+        WHERE tenant_id = ${tenantId}::uuid
           AND source = ${source}
           AND sampled_at >= ${from}
           AND sampled_at <= ${to}
@@ -709,7 +709,7 @@ async function persistRadiusCounterSamples(
       await tx.$executeRaw`
         UPDATE usage_counter_samples
            SET username = substring(username FROM ${prefix.length + 2})
-         WHERE tenant_id = ${tenantId}
+         WHERE tenant_id = ${tenantId}::uuid
            AND source = 'radius'
            AND username LIKE ${prefix + ".%"}
       `;

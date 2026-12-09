@@ -100,7 +100,7 @@ export async function loadUsageMeasurementState(
         (
           SELECT sample.sampled_at
           FROM usage_counter_samples sample
-          WHERE sample.tenant_id = ${input.tenantId}
+          WHERE sample.tenant_id = ${input.tenantId}::uuid
             AND sample.source = ${input.source}
             AND sample.username = requested.username
             AND sample.sampled_at >= requested.period_start
@@ -112,7 +112,7 @@ export async function loadUsageMeasurementState(
         (
           SELECT sample.sampled_at
           FROM usage_counter_samples sample
-          WHERE sample.tenant_id = ${input.tenantId}
+          WHERE sample.tenant_id = ${input.tenantId}::uuid
             AND sample.source = ${input.source}
             AND sample.username = requested.username
             AND sample.session_ended_at IS NULL
@@ -125,7 +125,7 @@ export async function loadUsageMeasurementState(
         EXISTS (
           SELECT 1
           FROM usage_counter_samples sample
-          WHERE sample.tenant_id = ${input.tenantId}
+          WHERE sample.tenant_id = ${input.tenantId}::uuid
             AND sample.source = ${input.source}
             AND sample.username = requested.username
             AND sample.session_ended_at IS NULL
