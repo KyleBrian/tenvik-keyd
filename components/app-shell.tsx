@@ -80,16 +80,6 @@ function NavGroup({
   );
 }
 
-function BrandMark() {
-  return (
-    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-panel bg-emerald-400 text-zinc-950">
-      <svg viewBox="0 0 28 28" width="25" height="25" fill="none" aria-hidden>
-        <path d="M5 21V7h4.2l4.8 7.1L18.8 7H23v14h-4V13l-5 7-5-7v8H5Z" fill="currentColor" />
-      </svg>
-    </div>
-  );
-}
-
 export function AppShell({
   children,
   role,

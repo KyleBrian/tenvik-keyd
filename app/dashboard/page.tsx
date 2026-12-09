@@ -238,13 +238,6 @@ export default async function DashboardPage({
   const usage = capUsageDistribution(data.usage);
   const vouchers = voucherSummary(data.vouchers, now);
 
-  // A new operator has nothing set up yet, and the setup guide is the most
-  // useful thing the dashboard can offer them. An operator with six
-  // subscribers and a wired router does not need it, and the space is
-  // better spent on the network.
-  const isNewOperator =
-    network.routers.length === 0 && states.active === 0;
-
   const wiredRouters = network.routers.filter(
     (router) => router.wiringStatus === "wired",
   ).length;

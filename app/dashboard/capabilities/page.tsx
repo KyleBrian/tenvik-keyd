@@ -1,69 +1,51 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { Card, PageHeader, Badge, SectionHeading } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The capability map.
- *
- * This page used to be six honest placeholders — six cards that said a
- * thing was coming and led nowhere. Every one of them is now a working
- * screen over real rows, and this page is the index of them.
- *
- * Each entry says what the screen does and which tables it reads. The
- * second line is the point of it: "reads: …" is a claim that can be
- * checked, and it is the difference between a capability that exists and a
- * capability that is described.
- */
 const capabilities = [
   {
-    title: "Customer CRM timeline",
+    title: "Customer timeline",
     area: "Customers",
     href: "/dashboard/customers",
     description:
-      "One customer's whole history in one chronological list: contacts, service changes, tickets, payments, network sessions and the notes the last person wrote down.",
-    reads: "customers, subscriptions, tickets, payment_intents, payment_events, network_session_logs, notifications, audit_logs",
+      "One customer's whole history in one list: contacts, service changes, tickets, payments, sessions and notes.",
   },
   {
     title: "Field work orders",
     area: "Operations",
     href: "/dashboard/work-orders",
     description:
-      "Installations and repairs raised against a subscriber, assigned to a technician, moved through their states and closed — with the visit written back onto the subscriber's record.",
-    reads: "technician_jobs, subscriptions, customers, staff_users",
+      "Installations and repairs raised against a subscriber, assigned to a technician, moved through states and closed.",
   },
   {
-    title: "Advanced automation",
+    title: "Background jobs",
     area: "System",
     href: "/dashboard/automation",
     description:
-      "The platform's own background work, as it is: what is queued, what is running, what failed, and how many times each job has been retried. A failed job can be re-queued, and any job can be run on the spot.",
-    reads: "job_queue, and the recurring plan and handler registry the worker runs",
+      "What is queued, running, failed and retried. Re-queue a failed job or run any job on the spot.",
   },
   {
     title: "Warehouse and inventory",
     area: "Inventory",
     href: "/dashboard/inventory",
     description:
-      "What is on the shelf, what is out with a customer, and the movement history behind both. The equipment register itself is a separate screen.",
-    reads: "equipment, equipment_movements, customers, staff_users",
+      "What is on the shelf, what is with a customer, and the movement history behind both.",
   },
   {
-    title: "API and webhook management",
+    title: "API and webhooks",
     area: "System",
     href: "/dashboard/integrations",
     description:
-      "Scoped API keys, webhook destinations, the subscribed events, the delivery attempts with their response codes, and the signing scheme — with the secret shown once, when it is created.",
-    reads: "api_keys, webhook_endpoints, webhook_deliveries",
+      "Scoped API keys, webhook destinations, subscribed events, delivery attempts and signing scheme.",
   },
   {
     title: "Advanced reporting",
     area: "Reports",
     href: "/dashboard/reports",
     description:
-      "Cohorts, retention, plan economics, network utilisation, what the cap is worth and whether the dunning recovered the money — with every table exportable as a file.",
-    reads: "subscriptions, invoices, payments, usage_rollups, network_session_logs, dunning_actions",
+      "Cohorts, retention, plan economics, network utilisation, cap value and dunning recovery. Exportable.",
   },
 ];
 
@@ -71,48 +53,31 @@ export default async function CapabilitiesPage() {
   await requireStaff("/dashboard/capabilities");
 
   return (
-    <div className="flex flex-col gap-7">
-      <PageHeader title="Capability map" description="Six surfaces, and what they read" />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Capabilities"
+        description="What the platform can do today."
+      />
 
-      <Card
-        className="border-emerald-300/20 bg-emerald-300/[0.04]"
-        bodyClassName="px-6 py-6 sm:px-8"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <Badge value="active">Live today</Badge>
-            <SectionHeading className="mt-3">
-              Billing, subscribers, support, RADIUS, MikroTik and provisioning
-            </SectionHeading>
-            <p className="mt-2 max-w-3xl text-[13px] leading-5 text-zinc-400">
-              Every figure on these screens is a count of rows.
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {capabilities.map((capability) => (
-          <Card
+          <Link
             key={capability.href}
-            title={capability.title}
-            description={capability.area}
-            action={
-              <Link
-                href={capability.href}
-                className="shrink-0 rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[12.5px] font-medium text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-400"
-              >
-                Open
-              </Link>
-            }
+            href={capability.href}
+            className="group rounded-panel border border-zinc-800 bg-zinc-900 p-4 transition hover:border-emerald-500/40"
           >
-            <p className="text-[13px] leading-relaxed text-zinc-400">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-zinc-100 group-hover:text-emerald-400">
+                {capability.title}
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {capability.area}
+              </span>
+            </div>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">
               {capability.description}
             </p>
-            <p className="mt-3 truncate font-mono text-[11.5px] text-zinc-600">
-              reads: {capability.reads}
-            </p>
-          </Card>
+          </Link>
         ))}
       </div>
     </div>
