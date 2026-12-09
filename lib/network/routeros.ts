@@ -1675,15 +1675,24 @@ export class RouterOsClient {
     const hasFlash = files.some(
       (row) => row["name"] === "flash",
     );
-    const directory = hasFlash ? "flash/tenvik-portal" : "tenvik-portal";
+    // On routers without flash storage, creating a new directory is not
+    // supported by RouterOS 6.47, so the existing "hotspot" directory is
+    // reused instead. It already exists on any router that has a hotspot.
+    let directory = hasFlash ? "flash/tenvik-portal" : "hotspot";
     const directoryExists = files.some((row) => row["name"] === directory);
-    if (!directoryExists) {
-      await this.command([
-        "/file/add",
-        `=name=${directory}`,
-        "=type=directory",
-      ]);
-      push("portal directory", "created", directory);
+    if (!directoryExists && hasFlash) {
+      try {
+        await this.command([
+          "/file/add",
+          `=name=${directory}`,
+          "=type=directory",
+        ]);
+        push("portal directory", "created", directory);
+      } catch {
+        // Fall back to the built-in hotspot directory if creation fails.
+        directory = "hotspot";
+        push("portal directory", "unchanged", directory);
+      }
     } else {
       push("portal directory", "unchanged", directory);
     }
@@ -1704,6 +1713,7 @@ export class RouterOsClient {
         "/file/add",
         `=name=${loginFileName}`,
         `=contents=${loginHtml}`,
+        "=type=file",
       ]);
       push("portal login page", "created", loginFileName);
     }
@@ -1721,7 +1731,11 @@ export class RouterOsClient {
       push("walled garden", "created", host);
     }
 
-    const profiles = await this.listHotspotProfiles();
+    // Server profiles live under /ip/hotspot/profile, which is a different
+    // menu from /ip/hotspot/user/profile (the per-user package profiles).
+    // The hotspot server references the first one, so that is what must be
+    // configured here.
+    const profiles = await this.command(["/ip/hotspot/profile/print"]);
     const profileNames = Array.from(
       new Set(
         hotspotServers
@@ -2109,7 +2123,7 @@ export class RouterOsClient {
     const [hotspotServers, garden, profiles, files] = await Promise.all([
       this.command(["/ip/hotspot/print"]),
       this.listWalledGarden(),
-      this.listHotspotProfiles(),
+      this.command(["/ip/hotspot/profile/print"]),
       this.command(["/file/print"]),
     ]);
 

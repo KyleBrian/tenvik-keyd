@@ -15,6 +15,16 @@ test("installs a local RouterOS portal page and configures active hotspot profil
       if (words[0] === "/ip/hotspot/print") {
         return [{ name: "hotspot1", profile: "customer-profile", interface: "bridge1" }];
       }
+      if (words[0] === "/ip/hotspot/profile/print") {
+        return [
+          {
+            ".id": "*1",
+            name: "customer-profile",
+            "login-by": "trial",
+            "add-mac-cookie": "no",
+          },
+        ];
+      }
       if (words[0] === "/file/print") {
         filePrints += 1;
         return filePrints === 1
