@@ -1896,6 +1896,37 @@ export class RouterOsClient {
       return changes;
     }
 
+    // A hotspot must run on a bridge, never on a raw port or on the
+    // operator's management interface: a raw port has no customer isolation,
+    // and a management interface would hand the captive portal to the
+    // operator's own network.
+    if (String(iface.type).toLowerCase() !== "bridge") {
+      push(
+        "interface",
+        "failed",
+        `${options.interfaceName} is a ${iface.type || "non-bridge"} interface, not a bridge; the hotspot must run on a bridge so customer traffic is isolated from the operator's management network`,
+      );
+      return changes;
+    }
+
+    const addresses = await this.readMenu("/ip/address");
+    const managementHost = String(((this as unknown) as { opts?: { host?: string } }).opts?.host ?? "").trim();
+    if (managementHost) {
+      const managementAddress = addresses.find(
+        (row) =>
+          String(row["interface"] ?? "") === iface.name &&
+          String(row["address"] ?? "").split("/")[0] === managementHost,
+      );
+      if (managementAddress) {
+        push(
+          "interface",
+          "failed",
+          `${options.interfaceName} already carries the operator's management address ${managementHost}; the hotspot must not share the management interface`,
+        );
+        return changes;
+      }
+    }
+
     const gateway = options.addressCidr.split("/")[0] ?? "";
     const subnet = gateway.split(".").slice(0, 3).join(".");
     const rangeStart = options.poolRange.split("-")[0] ?? "";
@@ -1908,7 +1939,6 @@ export class RouterOsClient {
       return changes;
     }
 
-    const addresses = await this.readMenu("/ip/address");
     const existingAddress = addresses.find(
       (row) => String(row["address"] ?? "") === options.addressCidr,
     );
