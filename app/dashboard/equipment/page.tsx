@@ -159,43 +159,6 @@ export default async function EquipmentPage({
         </Card>
       ) : null}
 
-      <div id="categories">
-        <Card
-          className="mb-4"
-          title="What the register recognises"
-          description="Six kinds of thing, and what each one is. A category is chosen from this list, never typed."
-        >
-          <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {EQUIPMENT_CATEGORIES.map((category) => {
-              const count = summary.byCategory[category.value] ?? 0;
-              const href = filterHref(filters, { category: category.value });
-
-              return (
-                <li
-                  key={category.value}
-                  className="flex items-baseline justify-between gap-3 border-b border-zinc-800/70 py-1.5 last:border-b-0"
-                >
-                  <span className="min-w-0">
-                    <a
-                      href={href}
-                      className="text-[13px] font-medium text-zinc-200 underline-offset-2 hover:text-emerald-400 hover:underline"
-                    >
-                      {category.label}
-                    </a>
-                    <span className="mt-0.5 block text-[12px] leading-snug text-zinc-500">
-                      {category.description}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[13px] tabular text-zinc-400">
-                    {count}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      </div>
-
       <Card
         className="mb-4"
         title="Filters"
@@ -396,25 +359,3 @@ export default async function EquipmentPage({
   );
 }
 
-/**
- * A link to the same list with one filter changed.
- *
- * The other filters are carried over, so a link inside a filtered list
- * narrows the list further instead of throwing the filter away.
- */
-function filterHref(
-  filters: { category: string; status: string; search: string },
-  change: { category?: string; status?: string },
-): string {
-  const params = new URLSearchParams();
-
-  const category = change.category ?? filters.category;
-  const status = change.status ?? filters.status;
-
-  if (category && category !== "all") params.set("category", category);
-  if (status && status !== "all") params.set("status", status);
-  if (filters.search) params.set("q", filters.search);
-
-  const query = params.toString();
-  return query ? `/dashboard/equipment?${query}` : "/dashboard/equipment";
-}

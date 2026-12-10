@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Select } from "@/components/ui";
+import { RefreshIcon } from "@/components/icons";
 
 /**
  * Finding the routers, and adopting them.
@@ -158,6 +159,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 
   const [data, setData] = useState<DiscoveryPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [scope, setScope] = useState<"seed" | "site" | "subnet">("seed");
@@ -215,6 +217,17 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // A refresh the operator asked for: the icon turns while it runs, so the
+  // press has an answer even when nothing on the page has changed.
+  const refreshNow = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   }, [load]);
 
   // The first router the platform manages is the obvious place to start
@@ -400,17 +413,24 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
           <div>
             <h3 className="text-sm font-medium text-zinc-100">Site collectors</h3>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
-              The Tenvik Windows installation includes the site discovery process inside its background service. It discovers local devices over outbound HTTPS; its cloud identity remains separate from RouterOS management permissions.
+              Finds devices on your local network. Runs inside the Tenvik Windows service and reports over HTTPS.
             </p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
             <button
               type="button"
-              onClick={() => void load()}
-              className="text-[11px] text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+              onClick={() => void refreshNow()}
+              disabled={refreshing}
+              aria-label="Refresh collector status"
+              className="group inline-flex items-center gap-1.5 rounded-panel border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-60"
             >
-              Refresh status
+              <RefreshIcon
+                className={`h-3.5 w-3.5 transition-colors ${
+                  refreshing ? "animate-spin text-emerald-400" : "group-hover:text-emerald-300"
+                }`}
+              />
+              {refreshing ? "Checking…" : "Refresh"}
             </button>
           </div>
         </div>
@@ -537,7 +557,9 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
               <p className={`mt-2 text-[12px] ${selectedSiteOnline ? "text-emerald-400" : "text-amber-400"}`}>
                 {selectedSiteOnline
                   ? "A collector is online at this site."
-                  : "No collector is currently online at this site. Enrol and start one below before scanning."}
+                  : sites.length === 0
+                    ? "There is no site yet, so there is nowhere to run the scan. Create a site under “Register a router by hand” below, then come back."
+                    : "No collector is currently online at this site. Enrol and start one below before scanning."}
               </p>
             </div>
           )}
@@ -551,7 +573,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
         )}
 
         <p className="mt-3 text-[12px] text-zinc-500">
-          Router-neighbour discovery starts from a router you already manage. Private subnet scans run from an enrolled collector inside the selected site, because the cloud server cannot reach your local LAN.
+          A private range is scanned by the collector at that site, never from the cloud.
         </p>
 
         {error && (
@@ -812,7 +834,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 
         {showManual && (
           <div className="border-t border-zinc-800 px-4 py-3">
-            <ManualRegistration sites={sites} />
+            <ManualRegistration sites={sites} onChanged={() => void load()} />
           </div>
         )}
       </div>
@@ -823,12 +845,100 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
 /**
  * The manual metadata form. It records the site and router address only;
  * the Windows assistant handles RouterOS credentials locally.
+ *
+ * A router has to belong to a site, and a brand-new organisation has no
+ * site yet — which used to leave this form disabled with nothing to press.
+ * So when there is no site, the form makes one first.
  */
-function ManualRegistration({ sites }: { sites: Site[] }) {
+function ManualRegistration({
+  sites,
+  onChanged,
+}: {
+  sites: Site[];
+  onChanged: () => void;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creatingSite, setCreatingSite] = useState(false);
+
+  async function createSite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingSite(true);
+    setMessage(null);
+    setError(null);
+
+    const form = event.currentTarget;
+    const body = new FormData(form);
+    const name = String(body.get("siteName") ?? "").trim();
+
+    try {
+      const response = await fetch("/api/sites", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          // The code is the short handle finance and the field team use.
+          // Uppercased, and taken from the name when it is not typed.
+          code: String(body.get("siteCode") ?? name)
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 16),
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+
+      if (!response.ok) {
+        setError(
+          payload.message ?? payload.error ?? "The site could not be created.",
+        );
+        return;
+      }
+
+      setMessage("Site created. Now register the router below.");
+      form.reset();
+      onChanged();
+      router.refresh();
+    } catch {
+      setError("The platform could not be reached. Check the server.");
+    } finally {
+      setCreatingSite(false);
+    }
+  }
+
+  if (sites.length === 0) {
+    return (
+      <form onSubmit={createSite} className="space-y-3">
+        <p className="text-[12.5px] leading-5 text-zinc-400">
+          A router belongs to a site, and this organisation has none yet. Make
+          the first one: it is the name of a place you serve — a town, an
+          estate, or the office the router sits in.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Site name" name="siteName" required placeholder="Westlands" />
+          <Input
+            label="Short code (optional)"
+            name="siteCode"
+            placeholder="WSTL"
+            hint="Up to 16 letters. Used on reports and equipment labels."
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={creatingSite}>
+            {creatingSite ? "Creating…" : "Create the site"}
+          </Button>
+          {message && <span className="text-xs text-emerald-400">{message}</span>}
+          {error && <span className="text-xs text-rose-500">{error}</span>}
+        </div>
+      </form>
+    );
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

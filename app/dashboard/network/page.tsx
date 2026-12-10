@@ -7,38 +7,23 @@ import { PageHeader } from "@/components/ui";
 import { NetworkConsole } from "@/components/network-console";
 import { DeviceDiscoveryCard } from "@/components/device-discovery";
 import { NetworkConnectors } from "@/components/network-connectors";
+import { RemoteRouterChecks } from "@/components/remote-router-checks";
+import { CheckCircleIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
 /**
  * The network.
  *
- * THE ROUTER COMES FIRST
- *
- * Tenvik bills the subscribers. The MikroTik decides whether they can
- * connect. So the router is the first thing an operator does.
- *
- * FIND IT. ADOPT IT.
- *
- * The sweep looks across the operator's own private range for something
- * that answers the MikroTik API, and reports what it found. Nothing is
- * changed by looking. The operator picks the box, gives the password, and
- * the platform registers it against the site it was found at.
- *
- * THEN THE CLIENT THAT DOES THE WRITING
- *
- * The cloud never dials a private address. A Windows connector runs on the
- * operator's LAN, holds an outbound connection, and writes into the router
- * from inside. Enrolling it is a one-time code, and it is the step that
- * makes Apply, Verify and Test reach a router the platform cannot route to.
- *
- * The wiring still happens — the packages become profiles, the accounts
- * become secrets, the CoA listener is opened — and the console reports it
- * line by line when something did not take.
+ * A place, three steps, and what has happened: site, router, connector.
+ * The page shows where the operator is in that path and gives one control
+ * that moves them forward. Everything else — the router console, the
+ * connector card, the read-only checks — sits under it and stays quiet
+ * until it is needed.
  */
 export default async function NetworkPage() {
   const session = await requireStaff("/dashboard/network");
-  const [devices, sites] = await Promise.all([
+  const [devices, sites, connector] = await Promise.all([
     listNasDevices(session),
     withTenant(session.tenantId, (tx) =>
       tx.site.findMany({
@@ -47,49 +32,119 @@ export default async function NetworkPage() {
         orderBy: { name: "asc" },
       }),
     ),
+    withTenant(session.tenantId, (tx) =>
+      tx.networkConnector.findFirst({
+        where: { revokedAt: null },
+        orderBy: [{ lastSeenAt: "desc" }],
+        select: { name: true, lastSeenAt: true, status: true },
+      }),
+    ),
   ]);
+
   const tenant = await withTenant(session.tenantId, (tx) =>
     tx.tenant.findUnique({
       where: { id: session.tenantId },
       select: { radiusServerIp: true },
     }),
   );
-  const firstRun = devices.length === 0;
+
+  const connectorOnline = Boolean(
+    connector?.lastSeenAt &&
+      Date.now() - connector.lastSeenAt.getTime() <= 2 * 60 * 1000,
+  );
+
+  const steps = [
+    {
+      label: "A site",
+      detail:
+        sites.length === 0
+          ? "Where the router sits"
+          : `${sites.length} ${sites.length === 1 ? "site" : "sites"}`,
+      done: sites.length > 0,
+    },
+    {
+      label: "A router",
+      detail:
+        devices.length === 0
+          ? "Found and adopted"
+          : `${devices.length} ${devices.length === 1 ? "router" : "routers"}`,
+      done: devices.length > 0,
+    },
+    {
+      label: "A connector",
+      detail: connectorOnline
+        ? (connector?.name ?? "Online")
+        : devices.length === 0
+          ? "After the router"
+          : "Enrol one to write into the router",
+      done: connectorOnline,
+    },
+  ];
+
+  const done = steps.filter((step) => step.done).length;
 
   return (
     <>
       <PageHeader
-        title={firstRun ? "Connect your router" : "Network"}
+        title={devices.length === 0 ? "Connect a router" : "Network"}
         description={
-          firstRun
-            ? "Find the MikroTik on your network, give the platform the password, and it takes it from there."
-            : "The MikroTik routers that serve your subscribers."
+          devices.length === 0
+            ? "Find the MikroTik, adopt it, and you are ready for subscribers."
+            : "Your routers, what Tenvik can write into them, and the checks that prove it."
         }
         action={
-          <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard/network/guide"
-              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
-            >
-              Setup guide
-            </Link>
-            <Link
-              href="/dashboard/settings"
-              className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
-            >
-              RADIUS server settings
-            </Link>
-          </div>
+          <Link
+            href="/dashboard/settings"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+          >
+            RADIUS settings
+          </Link>
         }
       />
 
-      {/*
-        The scanner comes first, always. It sweeps the operator's own
-        private range for anything that answers the MikroTik API, and it
-        also asks the routers the platform already manages what is around
-        them — so a box in a room the platform cannot route to is still
-        found. It reports what it found and changes nothing.
-      */}
+      {/* Where you are. Three ticks, no prose. */}
+      <section className="mb-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900">
+        <div className="grid sm:grid-cols-3">
+          {steps.map((step, index) => (
+            <div
+              key={step.label}
+              className={`flex items-start gap-3 border-zinc-800 px-4 py-3.5 ${
+                index > 0 ? "border-t sm:border-l sm:border-t-0" : ""
+              }`}
+            >
+              <span
+                className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[11px] font-medium ${
+                  step.done
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                    : "border-zinc-700 text-zinc-500"
+                }`}
+              >
+                {step.done ? <CheckCircleIcon className="h-4 w-4" /> : index + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-medium text-zinc-100">
+                  {step.label}
+                </span>
+                <span className="mt-0.5 block truncate text-[11.5px] text-zinc-500">
+                  {step.detail}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 border-t border-zinc-800 px-4 py-2">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${(done / steps.length) * 100}%` }}
+            />
+          </div>
+          <span className="text-[11px] text-zinc-500">
+            {done} of {steps.length}
+          </span>
+        </div>
+      </section>
+
       <div className="mb-4">
         <DeviceDiscoveryCard canManageNetwork={can(session.role, "manageNetwork")} />
       </div>
@@ -116,6 +171,23 @@ export default async function NetworkPage() {
           canManage={can(session.role, "manageNetwork")}
         />
       </div>
+
+      <section className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 p-4">
+        <div className="mb-3">
+          <h2 className="text-[13px] font-medium text-zinc-100">Read-only checks</h2>
+          <p className="mt-0.5 text-[11.5px] text-zinc-500">
+            Run a read on a router through the connector. Nothing is changed.
+          </p>
+        </div>
+        <RemoteRouterChecks
+          routers={devices.map((device) => ({
+            id: device.id,
+            name: device.name,
+            nasName: device.nasName,
+          }))}
+          canManage={can(session.role, "manageNetwork")}
+        />
+      </section>
     </>
   );
 }

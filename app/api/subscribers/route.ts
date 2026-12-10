@@ -14,6 +14,7 @@ import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { emitEventInTx } from "@/lib/webhooks";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
+import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 
 const Body = z.object({
   fullName: z.string().min(1),
@@ -89,6 +90,19 @@ export async function POST(req: Request) {
   const session = await apiStaff();
   if (!session) {
     return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+  }
+
+  // The plan bought from Tenvik is a limit on the book, not a label.
+  // Over the allowance starts a seven-day grace; past it, no new
+  // subscribers until the book shrinks or the plan moves up.
+  const allowance = await enforceSubscriberAllowance(session.tenantId);
+  if (allowance.state === "over") {
+    return json(
+      {
+        error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+      },
+      { status: 402 },
+    );
   }
 
   const form = await req.formData();

@@ -73,16 +73,26 @@ function baseUrl(env: DarajaEnvironment): string {
   return BASE_URLS[env] ?? BASE_URLS.sandbox;
 }
 
-/** Daraja wants YYYYMMDDHHMMSS in local time. */
-function timestamp(now: Date = new Date()): string {
+/**
+ * Daraja wants YYYYMMDDHHMMSS in Nairobi time.
+ *
+ * It is not "local time" to the server: the platform runs in UTC, which is
+ * three hours behind Kenya, and a password built from a UTC stamp is
+ * rejected by Safaricom. Kenya has no daylight saving, so a fixed offset is
+ * exact all year.
+ */
+const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+export function darajaTimestamp(now: Date = new Date()): string {
+  const nairobi = new Date(now.getTime() + NAIROBI_OFFSET_MS);
   const pad = (n: number) => n.toString().padStart(2, "0");
   return (
-    `${now.getFullYear()}` +
-    `${pad(now.getMonth() + 1)}` +
-    `${pad(now.getDate())}` +
-    `${pad(now.getHours())}` +
-    `${pad(now.getMinutes())}` +
-    `${pad(now.getSeconds())}`
+    `${nairobi.getUTCFullYear()}` +
+    `${pad(nairobi.getUTCMonth() + 1)}` +
+    `${pad(nairobi.getUTCDate())}` +
+    `${pad(nairobi.getUTCHours())}` +
+    `${pad(nairobi.getUTCMinutes())}` +
+    `${pad(nairobi.getUTCSeconds())}`
   );
 }
 
@@ -150,7 +160,7 @@ export async function getOAuthToken(
 export function buildPassword(creds: DarajaCredentials, now: Date = new Date()): string {
   const passkey = creds.passkey ?? "";
   return Buffer.from(
-    `${creds.shortCode}${passkey}${timestamp(now)}`,
+    `${creds.shortCode}${passkey}${darajaTimestamp(now)}`,
   ).toString("base64");
 }
 
@@ -185,7 +195,7 @@ export async function stkPush(
   const body = {
     BusinessShortCode: creds.shortCode,
     Password: buildPassword(creds, now),
-    Timestamp: timestamp(now),
+    Timestamp: darajaTimestamp(now),
     TransactionType: "CustomerPayBill",
     Amount: toShillings(request.amountMinor),
     PartyA: normalizePhone(request.phone),
@@ -369,7 +379,7 @@ export async function queryStk(
     body: JSON.stringify({
       BusinessShortCode: creds.shortCode,
       Password: buildPassword(creds, now),
-      Timestamp: timestamp(now),
+      Timestamp: darajaTimestamp(now),
       CheckoutRequestID: checkoutRequestId,
     }),
   });

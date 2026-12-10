@@ -310,12 +310,12 @@ async function run(args: Args) {
     `HTTP ${setup.status}`,
   );
 
-  // 2. The guide the setup page links to renders.
-  const guide = await call("/dashboard/network/guide");
+  // 2. The network page the setup page links to renders.
+  const network = await call("/dashboard/network");
   check(
-    "router setup guide",
-    guide.status === 200 && guide.text.includes("MikroTik, start to finish"),
-    `HTTP ${guide.status}`,
+    "network page",
+    network.status === 200 && network.text.includes("Find the equipment"),
+    `HTTP ${network.status}`,
   );
 
   // 3. Adopt a router.

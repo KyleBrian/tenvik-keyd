@@ -160,7 +160,7 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
         : counts.routers > 0
           ? "Router registered, no connector reporting"
           : "No router yet",
-      href: routerDone ? "/dashboard/network" : "/dashboard/network/guide",
+      href: "/dashboard/network",
       done: routerDone,
     },
     {

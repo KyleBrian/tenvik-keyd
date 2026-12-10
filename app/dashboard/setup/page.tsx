@@ -30,10 +30,10 @@ export default async function SetupPage() {
         }
         action={
           <Link
-            href="/dashboard/network/guide"
+            href="/dashboard/network"
             className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
           >
-            Router setup guide
+            Network
           </Link>
         }
       />

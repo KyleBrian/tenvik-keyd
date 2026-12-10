@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DarajaStkPushError,
+  darajaTimestamp,
   stkPush,
   type DarajaCredentials,
 } from "./daraja";
@@ -41,6 +42,20 @@ function response(body: unknown, status = 200): Response {
     headers: { "content-type": "application/json" },
   });
 }
+
+test("the Daraja timestamp is Nairobi time, not the server clock", () => {
+  // 06:30 UTC is 09:30 in Nairobi. Safaricom builds the same password from
+  // its own clock, so a UTC stamp is three hours off and is rejected.
+  assert.equal(
+    darajaTimestamp(new Date("2026-12-10T06:30:00Z")),
+    "20261210093000",
+  );
+  // The day rolls over at 21:00 UTC, not at midnight UTC.
+  assert.equal(
+    darajaTimestamp(new Date("2026-12-10T21:00:00Z")),
+    "20261211000000",
+  );
+});
 
 test("OAuth failure is a definitive rejection because no STK request was sent", async () => {
   await withFetch(async () => response({ error: "invalid client" }, 401), async () => {

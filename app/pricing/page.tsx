@@ -1,61 +1,203 @@
 import type { Metadata } from "next";
 import {
+  Callout,
   ClosingCta,
-  FeatureCard,
+  Eyebrow,
+  FactTable,
   PageHero,
   Section,
   SiteButton,
   SiteShell,
 } from "@/components/site";
+import { formatMoney } from "@/lib/analytics";
+import {
+  INCLUDED_IN_EVERY_PLAN,
+  NOT_INCLUDED,
+  PLATFORM_TIERS,
+  GRACE_DAYS,
+} from "@/lib/platform/plans";
 
 export const metadata: Metadata = {
   title: "Pricing — Tenvik",
   description:
-    "Talk with the Tenvik team about the right setup for your internet service provider.",
+    "Three plans by subscriber count: Starter to 250 subscribers, Growth to 1,500, Scale to 5,000. No per-subscriber fee. What is included, and what is not.",
 };
 
+/**
+ * The prices are public because they are decided.
+ *
+ * One array holds them (lib/platform/plans.ts), and the allowance on this
+ * page is the same number the platform enforces. A page that quotes one
+ * limit while the product allows another is a page that lies.
+ */
 export default function PricingPage() {
+  const growth = PLATFORM_TIERS[1]!;
+  const scale = PLATFORM_TIERS[2]!;
+
   return (
     <SiteShell>
       <PageHero
         eyebrow="Pricing"
-        title="A setup that fits the way your ISP works."
-        lead="The right Tenvik setup depends on the size of your operation, the services you use and the integrations you need. Speak with the team for current pricing and a clear explanation of what is included."
+        title="Priced by the size of your book."
+        lead="One monthly price per plan, by subscriber count. No per-subscriber fee, no charge for a second staff member, and no surprise on the invoice."
         index={[
-          { label: "Platform scope", detail: "Understand the workflows available", href: "#scope" },
-          { label: "Your environment", detail: "Discuss hosting and network requirements", href: "#environment" },
-          { label: "Talk to us", detail: "Get current pricing information", href: "#contact" },
+          { label: "The plans", detail: "Three tiers, by subscriber count", href: "#plans" },
+          { label: "What is included", detail: "And what is not", href: "#included" },
+          { label: "Over the allowance", detail: `A ${GRACE_DAYS}-day grace`, href: "#grace" },
         ]}
       >
-        <SiteButton href="/contact">Request pricing information</SiteButton>
+        <SiteButton href="/sign-up">Start with Starter</SiteButton>
       </PageHero>
 
-      <Section id="scope" eyebrow="What the platform brings together" title="The core work of your ISP in one workspace." lead="Tenvik is designed to connect customer management, service plans, billing, payments, network operations, hotspot services, support and reporting. The exact capabilities available depend on your current release and configuration.">
+      <Section
+        id="plans"
+        eyebrow="The plans"
+        title="Pick the plan that covers the book you have."
+        lead="Prices are in Kenyan shillings, per month, and exclude VAT. Move up when your book outgrows the allowance."
+      >
         <div className="mt-10 grid gap-5 md:grid-cols-3">
-          <FeatureCard title="Customer and service operations">Subscriber records, service packages, subscriptions and customer-facing workflows.</FeatureCard>
-          <FeatureCard title="Billing and collections">Invoices, balances, payment activity and supported mobile-money integrations.</FeatureCard>
-          <FeatureCard title="Network operations">Supported MikroTik workflows, usage visibility, configured access policies and hotspot services.</FeatureCard>
+          {PLATFORM_TIERS.map((tier) => (
+            <article
+              key={tier.code}
+              className="flex flex-col rounded-panel border border-site-hair bg-site-panel/40 p-6"
+            >
+              <h2 className="text-[15px] font-semibold text-site-ink">{tier.name}</h2>
+              <p className="mt-1 text-[13px] leading-6 text-site-muted">{tier.summary}</p>
+
+              <p className="mt-5 font-display text-[34px] font-semibold leading-none text-site-ink">
+                {formatMoney(tier.priceMinor)}
+              </p>
+              <p className="mt-1 text-[12px] text-site-muted">per month, excluding VAT</p>
+
+              <p className="mt-5 border-t border-site-hair pt-4 font-mono text-[12px] text-site-muted">
+                Up to {tier.includedSubscribers.toLocaleString("en-KE")} subscribers
+              </p>
+
+              <ul className="mt-4 space-y-2 text-[13px] leading-6 text-site-ink">
+                {tier.includes.map((line) => (
+                  <li key={line} className="flex gap-2">
+                    <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <p className="mt-auto pt-5 text-[12px] leading-5 text-site-muted">
+                {tier.onboarding}
+              </p>
+            </article>
+          ))}
+        </div>
+
+        <Callout title="Going over the allowance is not a surprise">
+          If your book passes the limit, you get {GRACE_DAYS} days of grace.
+          We email the address you signed up with and send a message to your
+          phone. Everything keeps working during the grace. After it, new
+          subscribers are refused until you remove some or move up a plan.
+          Nobody is disconnected.
+        </Callout>
+      </Section>
+
+      <Section
+        id="included"
+        eyebrow="What is included"
+        title="Every plan carries the same platform."
+        lead="The tiers differ by subscriber allowance, not by holding back the product."
+        className="border-y border-site-hair bg-site-panel/30"
+      >
+        <div className="mt-10 grid gap-8 md:grid-cols-2">
+          <div>
+            <Eyebrow>In every plan</Eyebrow>
+            <ul className="mt-4 space-y-2 text-[13px] leading-6 text-site-ink">
+              {INCLUDED_IN_EVERY_PLAN.map((line) => (
+                <li key={line} className="flex gap-2">
+                  <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <Eyebrow>Not included</Eyebrow>
+            <ul className="mt-4 space-y-2 text-[13px] leading-6 text-site-muted">
+              {NOT_INCLUDED.map((line) => (
+                <li key={line} className="flex gap-2">
+                  <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-site-hair" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-10">
+          <FactTable
+            headers={[
+              "By plan",
+              ...PLATFORM_TIERS.map((tier) => tier.name),
+            ]}
+            rows={[
+              [
+                "Subscribers included",
+                ...PLATFORM_TIERS.map((tier) =>
+                  tier.includedSubscribers.toLocaleString("en-KE"),
+                ),
+              ],
+              [
+                "Monthly price",
+                ...PLATFORM_TIERS.map((tier) => formatMoney(tier.priceMinor)),
+              ],
+              ["WhatsApp notifications", "—", "Included", "Included"],
+              ["KRA eTIMS invoices", "—", "Submitted for you", "Submitted for you"],
+              ["Support", "Standard", "One business day", "Same day"],
+            ]}
+          />
         </div>
       </Section>
 
-      <Section id="environment" eyebrow="Your environment" title="Let's understand what you need before quoting." lead="We will discuss your subscriber base, current billing process, network equipment, payment methods and preferred operating setup. That helps us explain the right scope without promising features or service levels that have not been agreed." className="border-y border-site-hair bg-site-panel/30">
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          <FeatureCard title="Your network and integrations">Tell us about your routers, access methods, payment providers and any existing tools you need to work alongside.</FeatureCard>
-          <FeatureCard title="Your team and operations">Explain how your staff handle customers, collections, support and field work so we can discuss a practical rollout.</FeatureCard>
-        </div>
-      </Section>
-
-      <Section id="contact" eyebrow="Current pricing" title="Get a clear, current quote." lead="Pricing, onboarding scope and any third-party provider charges should be confirmed directly with the Tenvik team. We are updating our public plans to reflect the current product and will not publish outdated prices or unsupported service guarantees.">
-        <div className="mt-8">
-          <SiteButton href="/contact">Talk to the Tenvik team</SiteButton>
-        </div>
+      <Section
+        id="grace"
+        eyebrow="Over the allowance"
+        title="Grace first, then a stop on new subscribers."
+      >
+        <ol className="mt-8 grid gap-4 md:grid-cols-3">
+          <li className="rounded-panel border border-site-hair bg-site-panel/40 p-5">
+            <p className="font-mono text-[11px] text-site-muted">Day 1</p>
+            <p className="mt-2 text-[14px] font-semibold text-site-ink">You cross the limit</p>
+            <p className="mt-1 text-[13px] leading-6 text-site-muted">
+              {GRACE_DAYS} days of grace start. We email you and send an SMS to
+              the number on the account.
+            </p>
+          </li>
+          <li className="rounded-panel border border-site-hair bg-site-panel/40 p-5">
+            <p className="font-mono text-[11px] text-site-muted">Days 1–{GRACE_DAYS}</p>
+            <p className="mt-2 text-[14px] font-semibold text-site-ink">Everything works</p>
+            <p className="mt-1 text-[13px] leading-6 text-site-muted">
+              Billing, provisioning, the portal and support carry on as normal.
+              Nothing is switched off.
+            </p>
+          </li>
+          <li className="rounded-panel border border-site-hair bg-site-panel/40 p-5">
+            <p className="font-mono text-[11px] text-site-muted">Day {GRACE_DAYS + 1}</p>
+            <p className="mt-2 text-[14px] font-semibold text-site-ink">New subscribers are refused</p>
+            <p className="mt-1 text-[13px] leading-6 text-site-muted">
+              Existing subscribers keep working. Remove some, or move up to{" "}
+              {growth.name} at {formatMoney(growth.priceMinor)}, and the door opens again.
+            </p>
+          </li>
+        </ol>
+        <p className="mt-6 max-w-2xl text-[13px] leading-6 text-site-muted">
+          {scale.name} covers {scale.includedSubscribers.toLocaleString("en-KE")} subscribers
+          at {formatMoney(scale.priceMinor)} a month. Above that, talk to us: the same
+          platform runs a book of any size.
+        </p>
       </Section>
 
       <ClosingCta
-        title="Tell us about your ISP."
-        body="Share a little about your operation and the team can help you understand the available setup."
-        primary={{ href: "/contact", label: "Contact Tenvik" }}
-        secondary={{ href: "/platform", label: "Explore the platform" }}
+        title="Start small, grow without a migration."
+        body="The plan you buy is the plan you keep until your book outgrows it. Moving up adds subscribers; it never moves your data."
+        primary={{ href: "/sign-up", label: "Create an account" }}
+        secondary={{ href: "/contact", label: "Talk to the team" }}
       />
     </SiteShell>
   );

@@ -65,6 +65,8 @@ import {
   splitCurrency,
 } from "@/components/ui";
 import { BarChart, HorizontalBarChart } from "@/components/charts";
+import { QuickActions } from "@/components/quick-actions";
+import { readSubscriberAllowance } from "@/lib/platform/allowance";
 import {
   CashMeter,
   DayColumns,
@@ -201,7 +203,7 @@ export default async function DashboardPage({
   //
   // The panels cannot disagree with each other, because they are all
   // looking at the same rows from the same moment in time.
-  const [data, counts, network, attention, provisioning, facts, sales] =
+  const [data, counts, network, attention, provisioning, facts, sales, allowance] =
     await Promise.all([
       getDashboardAnalytics(session),
       getSubscriberCounts(session),
@@ -210,6 +212,7 @@ export default async function DashboardPage({
       provisioningHealth(session.tenantId),
       subscriberFacts(session),
       subscriberSales(session),
+      readSubscriberAllowance(session.tenantId),
     ]);
 
   // Worst first, so the band under the header is the one thing an operator
@@ -277,6 +280,30 @@ export default async function DashboardPage({
           Your role does not have permission to open that page.
         </div>
       )}
+
+      {allowance.state !== "within" && (
+        <div
+          className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-panel border px-4 py-2.5 text-[12.5px] ${
+            allowance.state === "over"
+              ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+          }`}
+        >
+          <span>
+            {allowance.state === "over"
+              ? `The ${allowance.tier.name} allowance of ${allowance.limit} subscribers is full (${allowance.used} on the book). New subscribers are held until you remove some or move up a plan.`
+              : `Over the ${allowance.tier.name} allowance by ${allowance.used - allowance.limit}. Grace ends ${allowance.graceEndsAt?.toISOString().slice(0, 10)}.`}
+          </span>
+          <Link
+            href="/pricing"
+            className="font-medium underline underline-offset-2 hover:no-underline"
+          >
+            See the plans
+          </Link>
+        </div>
+      )}
+
+      <QuickActions />
 
       {attentionItems.length > 0 && (
         <section className="mb-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-console">
