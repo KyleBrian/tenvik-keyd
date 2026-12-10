@@ -1,6 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { Card, PageHeader, Table, EmptyState, Badge } from "@/components/ui";
+import { SiteCreateForm } from "@/components/site-create-form";
 
 export const dynamic = "force-dynamic";
 
@@ -90,60 +91,7 @@ export default async function ManageSitesPage({
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
         <Card title="Add a site" description="The code appears on your routers">
-          <form method="post" action="/api/sites" className="space-y-3">
-            <input type="hidden" name="tenantId" value={session.tenantId} />
-
-            <label className="block">
-              <span className="text-xs text-zinc-500">Name</span>
-              <input
-                name="name"
-                required
-                placeholder="Westlands"
-                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs text-zinc-500">Code</span>
-              <input
-                name="code"
-                required
-                placeholder="WDL"
-                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-sm uppercase text-zinc-200 focus-ring-console focus:border-emerald-500/50"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs text-zinc-500">Region</span>
-              <input
-                name="region"
-                placeholder="Nairobi"
-                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs text-zinc-500">Timezone</span>
-              <select
-                name="timezone"
-                defaultValue="Africa/Nairobi"
-                className="mt-1 w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 focus-ring-console focus:border-emerald-500/50"
-              >
-                <option value="Africa/Nairobi">Africa/Nairobi</option>
-                <option value="Africa/Kampala">Africa/Kampala</option>
-                <option value="Africa/Dar_es_Salaam">Africa/Dar es Salaam</option>
-                <option value="Africa/Kinshasa">Africa/Kinshasa</option>
-                <option value="UTC">UTC</option>
-              </select>
-            </label>
-
-            <button
-              type="submit"
-              className="rounded-panel bg-emerald-500 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
-            >
-              Add site
-            </button>
-          </form>
+          <SiteCreateForm />
         </Card>
 
         <Card title="Sites" description={`${sites.length} in this organisation`}>
