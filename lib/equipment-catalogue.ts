@@ -1,34 +1,14 @@
 /**
  * The vocabulary of the equipment register.
  *
- * WHY A CLOSED LIST AND NOT FREE TEXT
+ * Categories are free text: an operator names their own gear, and the
+ * platform does not try to second-guess the words they use. EQUIPMENT_CATEGORIES
+ * below is a set of suggestions for the picker, not a closed list — anything
+ * the operator types is accepted, and a category written by hand or by an
+ * older version of the platform is still shown as itself.
  *
- * A register is a register because everything in it sits in the same column.
- * "Router", "CPE", "ONT" and "fibre box" are four words for the same shelf in
- * an ISP's storeroom, and a register that accepts all four cannot answer the
- * only question anybody opens a register to ask: how many of these have we
- * got?
- *
- * So the category is a closed set of six, and each one is defined by what the
- * platform can actually do with it. A router is something the platform
- * provisions. An OLT is what subscribers are served from. A switch moves
- * traffic between the routers, the OLT and the servers. A CPE sits at a
- * customer's premises. An antenna is the end of a radio link. A UPS is what
- * keeps a site up when the power is not.
- *
- * And each one carries a sentence, because "olt" on its own is an acronym
- * that only the people who bought the OLT understand, and the operator
- * filling this form in is usually a technician with a box in their hands.
- *
- * THE SAME LIST IS USED EVERYWHERE
- *
- * The picker, the filter, the summary, the validation and the movement log
- * all read from here. There is no second list, so the register cannot offer
- * a category in one place and refuse it in another.
- *
- * A category that is in the DATABASE but not in this list is still shown —
- * it is somebody's real equipment — but it cannot be picked for a new item,
- * because the platform does not know what to do with it.
+ * The statuses and movement kinds are closed sets, because the database
+ * carries CHECK constraints on them.
  *
  * This file is deliberately free of server imports: it is imported by the
  * browser components as well as the server ones, and a catalogue that
@@ -140,13 +120,7 @@ export const EQUIPMENT_MOVEMENT_KINDS = [
 export type EquipmentMovementKind =
   (typeof EQUIPMENT_MOVEMENT_KINDS)[number]["value"];
 
-const CATEGORY_VALUES = EQUIPMENT_CATEGORIES.map((c) => c.value) as string[];
 const STATUS_VALUES = EQUIPMENT_STATUSES.map((s) => s.value) as string[];
-
-/** Is this a category the platform knows? */
-export function isEquipmentCategory(value: string): value is EquipmentCategory {
-  return CATEGORY_VALUES.includes(value);
-}
 
 /** Is this a status the platform knows? */
 export function isEquipmentStatus(value: string): value is EquipmentStatus {
