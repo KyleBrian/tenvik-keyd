@@ -4,6 +4,13 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "node scripts/vercel-build.mjs",
   "outputDirectory": ".next",
+  "schedules": {
+    "worker-tick": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs/run",
+      "requestMethod": "POST"
+    }
+  },
   "git": {
     "deploymentEnabled": {
       "main": true,
