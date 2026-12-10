@@ -306,13 +306,16 @@ export async function adoptDevice(
   // the platform stored per-device credentials still has to be adoptable.
   // ---------------------------------------------------------------------
   let username = request.username?.trim() || null;
-  let password = request.password?.length ? request.password : null;
+  // A blank password is a real password on a freshly reset router. Keep
+  // an explicitly-provided empty string; only fall back when none was
+  // provided (null).
+  let password = request.password ?? null;
 
   if (!username && device.credentialUsername) {
     username = device.credentialUsername;
   }
 
-  if (!password && device.credentialPassword) {
+  if (password === null && device.credentialPassword) {
     try {
       password = decryptSecret(device.credentialPassword, {
         context: secretContext(tenantId, "router_password"),
@@ -336,9 +339,11 @@ export async function adoptDevice(
   }
 
   if (!username) username = process.env.ROUTEROS_USER ?? "admin";
-  if (!password) password = process.env.ROUTEROS_PASSWORD ?? null;
+  // Only fall back to the environment when no password was provided at
+  // all. An explicitly blank password (a freshly reset router) is kept.
+  if (password === null) password = process.env.ROUTEROS_PASSWORD ?? null;
 
-  if (!password) {
+  if (password === null) {
     return {
       ok: false,
       outcome: null,

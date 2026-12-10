@@ -753,7 +753,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
               hint={
                 chosen.hasCredentials
                   ? "A password was already offered for this device. Type one to replace it."
-                  : "Stored encrypted. Never shown again."
+                  : "Leave blank for a freshly reset router (default password is empty). Stored encrypted. Never shown again."
               }
             />
           </div>
@@ -777,7 +777,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
           <div className="mt-3 flex items-center gap-3">
             <Button
               onClick={adopt}
-              disabled={adopting || !password}
+              disabled={adopting}
             >
               {adopting ? "Adopting…" : "Adopt it"}
             </Button>

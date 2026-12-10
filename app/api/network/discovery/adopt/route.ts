@@ -71,10 +71,11 @@ export async function POST(request: Request) {
     siteId = body.siteId ? String(body.siteId).trim() : null;
     name = body.name ? String(body.name).trim() : null;
     username = body.username ? String(body.username).trim() : null;
+    // A blank password is a real password on a freshly reset router,
+    // so an empty string that was explicitly sent is kept. Absence (no
+    // key, or non-string) becomes null and falls back to the environment.
     password =
-      typeof body.password === "string" && body.password.length > 0
-        ? body.password
-        : null;
+      typeof body.password === "string" ? body.password : null;
     radiusServerIp = body.radiusServerIp
       ? String(body.radiusServerIp).trim()
       : null;
@@ -86,8 +87,7 @@ export async function POST(request: Request) {
     name = form.get("name") ? String(form.get("name")).trim() : null;
     username = form.get("username") ? String(form.get("username")).trim() : null;
     password =
-      typeof form.get("password") === "string" &&
-      (form.get("password") as string).length > 0
+      typeof form.get("password") === "string"
         ? (form.get("password") as string)
         : null;
     radiusServerIp = form.get("radiusServerIp")
