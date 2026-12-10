@@ -36,7 +36,11 @@ VALUES
     '{"billing.invoices":true,"network.radius":true,"hotspot.portal":true,"reports.export":true,"notifications.whatsapp":true,"support.priority":true}'::jsonb,
     'active'
   )
-ON CONFLICT ON CONSTRAINT platform_plan_versions_code_version DO NOTHING;
+-- No conflict target on purpose. The table reaches a fresh database two
+-- ways: from 0039, which names its unique constraint, and from a
+-- `prisma db push`, which creates a unique index with a different name.
+-- A bare DO NOTHING is correct for both.
+ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS platform_grace_periods (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
