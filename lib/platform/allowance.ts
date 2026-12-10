@@ -16,6 +16,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { sendMail } from "@/lib/mailer";
 import { prismaNotificationWriter } from "@/lib/notifications/queue";
 import { formatMoney } from "@/lib/analytics";
@@ -125,35 +126,71 @@ export async function enforceSubscriberAllowance(
   const endsAt =
     allowance.graceEndsAt ?? new Date(now.getTime() + GRACE_DAYS * 86_400_000);
 
-  const opened = await withTenant(tenantId, async (tx) => {
-    const existing = await tx.platformGracePeriod.findFirst({
-      where: { tenantId, limitKey: LIMIT_KEY },
-      select: { id: true },
-    });
-    if (existing) {
-      await tx.platformGracePeriod.update({
-        where: { id: existing.id },
-        data: { usedValue: allowance.used },
-      });
-      return false;
-    }
-    await tx.platformGracePeriod.create({
-      data: {
-        tenantId,
-        limitKey: LIMIT_KEY,
-        limitValue: allowance.limit,
-        usedValue: allowance.used,
-        startedAt: now,
-        endsAt,
-      },
-    });
-    return true;
-  });
+  // Open or refresh the grace row. The create is wrapped so that two
+  // concurrent over-limit requests cannot both pass the "no row yet" check
+  // and then collide on the unique constraint: the loser re-reads and
+  // refreshes instead of returning a 500.
+  let graceRowId: string | null = null;
+  let notifiedAt: Date | null = null;
+  let created = false;
 
-  if (opened) {
+  try {
+    const outcome = await withTenant(tenantId, async (tx) => {
+      const existing = await tx.platformGracePeriod.findFirst({
+        where: { tenantId, limitKey: LIMIT_KEY },
+        select: { id: true, notifiedAt: true },
+      });
+      if (existing) {
+        await tx.platformGracePeriod.update({
+          where: { id: existing.id },
+          data: { usedValue: allowance.used },
+        });
+        return { created: false, id: existing.id, notifiedAt: existing.notifiedAt };
+      }
+      const row = await tx.platformGracePeriod.create({
+        data: {
+          tenantId,
+          limitKey: LIMIT_KEY,
+          limitValue: allowance.limit,
+          usedValue: allowance.used,
+          startedAt: now,
+          endsAt,
+        },
+      });
+      return { created: true, id: row.id, notifiedAt: null as Date | null };
+    });
+    created = outcome.created;
+    graceRowId = outcome.id;
+    notifiedAt = outcome.notifiedAt;
+  } catch (error) {
+    if (!isPrismaUniqueConstraintError(error)) throw error;
+    // Lost the race on the unique constraint: re-read and refresh.
+    const existing = await withTenant(tenantId, async (tx) => {
+      const row = await tx.platformGracePeriod.findFirst({
+        where: { tenantId, limitKey: LIMIT_KEY },
+        select: { id: true, notifiedAt: true },
+      });
+      if (row) {
+        await tx.platformGracePeriod.update({
+          where: { id: row.id },
+          data: { usedValue: allowance.used },
+        });
+      }
+      return row;
+    });
+    graceRowId = existing?.id ?? null;
+    notifiedAt = existing?.notifiedAt ?? null;
+    created = false;
+  }
+
+  // Send the notice when the grace row is new, or when a previous attempt
+  // never recorded notified_at. That way a failed notice is retried on the
+  // next over-limit request instead of being dropped for good.
+  if (graceRowId && (created || notifiedAt === null)) {
     await notifyOverAllowance(tenantId, allowance, endsAt).catch(() => {
       // A notice is not allowed to fail the operator's work. The grace row
-      // is already written, and the dashboard shows the same state.
+      // is already written, and the dashboard shows the same state. The
+      // missing notified_at means the next request retries it.
     });
   }
 
