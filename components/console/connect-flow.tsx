@@ -134,12 +134,12 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
                 Bring the MikroTik onto the network, then let Tenvik find it.
               </p>
               <ol className="space-y-2.5">
-                <NumberedStep done={state.evidence.routers > 0} label="Register your MikroTik">
+                <NumberedStep done={state.evidence.routers > 0} label="Find the equipment">
                   {state.evidence.routers > 0 ? (
                     <>{state.evidence.routers} registered</>
                   ) : (
                     <PathLink href="/dashboard/network">
-                      Find the router
+                      Find the equipment
                     </PathLink>
                   )}
                 </NumberedStep>
@@ -155,11 +155,11 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
                   )}
                 </NumberedStep>
 
-                <NumberedStep done={state.evidence.connectorOnline} label="Run the connector">
+                <NumberedStep done={state.evidence.connectorOnline} label="Set up the Windows connector">
                   {state.evidence.connectorOnline ? (
                     <span className="text-emerald-400">online</span>
                   ) : (
-                    <PathLink href="/dashboard/network">Enrol it</PathLink>
+                    <PathLink href="/dashboard/network">Create a setup code</PathLink>
                   )}
                 </NumberedStep>
               </ol>

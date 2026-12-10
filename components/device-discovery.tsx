@@ -165,7 +165,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
   const [scope, setScope] = useState<"seed" | "site" | "subnet">("seed");
   const [seedDeviceId, setSeedDeviceId] = useState("");
   const [siteId, setSiteId] = useState("");
-  const [range, setRange] = useState("");
+  const [range, setRange] = useState("192.168.88.0/24");
   const [running, setRunning] = useState(false);
   const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [report, setReport] = useState<{
@@ -546,12 +546,12 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
                 <input
                   value={range}
                   onChange={(event) => setRange(event.target.value)}
-                  placeholder="192.168.50.0/24"
+                  placeholder="192.168.88.0/24"
                   className="w-full rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus-ring-console placeholder:text-zinc-500 focus:border-emerald-600/60"
                 />
               </label>
               <p className="mt-1 text-[12px] text-zinc-500">
-                Enter a private IPv4 range at the selected site (maximum /24).
+                Enter a private IPv4 range at the selected site (maximum /24). A freshly reset MikroTik answers on 192.168.88.0/24.
                 The scan runs on that site&apos;s local collector, never on Tenvik&apos;s cloud server.
               </p>
               <p className={`mt-2 text-[12px] ${selectedSiteOnline ? "text-emerald-400" : "text-amber-400"}`}>

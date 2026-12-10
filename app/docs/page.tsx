@@ -55,7 +55,7 @@ const INPUTS: { input: string; what: string; from: string }[] = [
   {
     input: "RouterOS password",
     what: "The password for that account. Entered once, stored encrypted, never shown again.",
-    from: "Your router's own admin access.",
+    from: "Your router's own admin access. A freshly reset MikroTik has no password — leave it blank and use the username admin.",
   },
   {
     input: "RADIUS shared secret",
@@ -199,7 +199,7 @@ const STEPS = [
   {
     n: "2",
     title: "Find the router",
-    body: "Give the console the range your routers are on — 192.168.1.0/24, for example. It sweeps the range, finds the MikroTiks, and shows you the model and the version of each one. Nothing is changed and no password is needed for this step.",
+    body: "Give the console the range your routers are on — 192.168.88.0/24 for a freshly reset MikroTik, or 192.168.1.0/24 for example. It sweeps the range, finds the MikroTiks, and shows you the model and the version of each one. Nothing is changed and no password is needed for this step.",
     check: "Your router is on the list, with its model on the card.",
   },
   {

@@ -124,6 +124,7 @@ function cidrFor(address: string): string | null {
  */
 export function suggestedRanges(): string[] {
   return [
+    "192.168.88.0/24",
     "192.168.1.0/24",
     "192.168.0.0/24",
     "10.0.0.0/24",

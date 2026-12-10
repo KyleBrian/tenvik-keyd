@@ -76,7 +76,7 @@ export default async function NetworkPage() {
         ? (connector?.name ?? "Online")
         : devices.length === 0
           ? "After the router"
-          : "Enrol one to write into the router",
+          : "Set up the Windows connector",
       done: connectorOnline,
     },
   ];
@@ -97,7 +97,7 @@ export default async function NetworkPage() {
             href="/dashboard/settings"
             className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
           >
-            RADIUS settings
+            Settings
           </Link>
         }
       />
