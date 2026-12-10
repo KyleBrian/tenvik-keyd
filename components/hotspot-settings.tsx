@@ -70,6 +70,7 @@ export function HotspotSettings({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const [busyRouter, setBusyRouter] = useState<string | null>(null);
   const [report, setReport] = useState<{
@@ -102,6 +103,17 @@ export function HotspotSettings({
       setError("The platform could not be reached.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  // The rest of the console confirms a copy in the button itself, so this
+  // one does too rather than leaving the operator to guess.
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(portalUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -175,28 +187,30 @@ export function HotspotSettings({
         </p>
       )}
 
-      {/* The address. */}
-      <Card title="The portal's address">
+      {/* The address, in the shape the rest of the console uses for a
+          value: a title with a line saying what it is, the value itself, and
+          one action that confirms it happened. */}
+      <Card
+        title="The portal's address"
+        description="Where a customer lands when they join the wifi, and what a router redirects to"
+      >
         <div className="flex flex-wrap items-center gap-3">
-          <code className="rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200">
+          <code className="min-w-0 truncate rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200">
             {portalUrl}
           </code>
-          <Button
-            variant="secondary"
-            onClick={() => navigator.clipboard?.writeText(portalUrl)}
-          >
-            Copy
+          <Button variant="secondary" onClick={copyAddress}>
+            {copied ? "Copied" : "Copy address"}
           </Button>
           <a
             href={portalUrl}
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-400"
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
           >
             Open it →
           </a>
         </div>
         <p className="mt-3 text-xs text-zinc-500">
-          This is the address your customers land on. MikroTik appends
-          &ldquo;/login&rdquo; to it, and the platform answers there.
+          MikroTik adds &ldquo;/login&rdquo; to it and the platform answers
+          there, so this is the only address to give a router.
         </p>
       </Card>
 
