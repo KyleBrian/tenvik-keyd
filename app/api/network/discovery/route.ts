@@ -12,7 +12,6 @@ import {
   toDeviceView,
   type DiscoveryScopeKind,
 } from "@/lib/network/discovery/engine";
-import { expandRange } from "@/lib/network/discover";
 
 export const dynamic = "force-dynamic";
 
