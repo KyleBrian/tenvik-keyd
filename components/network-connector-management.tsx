@@ -139,7 +139,7 @@ export function NetworkConnectorManagement({
             Refresh status
           </Button>
           <span className="rounded border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-400">
-            {connectors.length} enrolled
+            {connectors.length} connected
           </span>
         </div>
       </div>
@@ -204,7 +204,7 @@ export function NetworkConnectorManagement({
         {loading ? (
           <p className="py-4 text-xs text-zinc-500">Loading connector status…</p>
         ) : connectors.length === 0 ? (
-          <p className="py-4 text-xs text-zinc-500">No management connectors enrolled.</p>
+          <p className="py-4 text-xs text-zinc-500">No management connectors set up.</p>
         ) : connectors.map((connector) => {
           const seen = connector.lastSeenAt ? new Date(connector.lastSeenAt) : null;
           const fresh = seen !== null && Date.now() - seen.getTime() <= 120_000;

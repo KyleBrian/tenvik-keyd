@@ -126,7 +126,7 @@ export function LocalSiteRuntimeStatus() {
           <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
             <p className="text-[10px] uppercase tracking-wide text-zinc-500">Management identity</p>
             <p className="mt-1 text-sm font-medium text-zinc-100">
-              {status.managementEnrolled ? "Enrolled" : "Not enrolled"}
+              {status.managementEnrolled ? "Set up" : "Not set up"}
             </p>
           </div>
         </div>

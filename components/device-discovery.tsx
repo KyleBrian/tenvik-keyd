@@ -417,7 +417,7 @@ export function DeviceDiscovery({ canManageNetwork = true }: { canManageNetwork?
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-zinc-500">{collectors.length} enrolled</span>
+            <span className="text-xs text-zinc-500">{collectors.length} connected</span>
             <button
               type="button"
               onClick={() => void refreshNow()}

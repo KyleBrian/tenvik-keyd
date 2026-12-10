@@ -142,7 +142,7 @@ export function NetworkConnectors({
       {loading ? (
         <p className="text-xs text-zinc-500">Loading connectors…</p>
       ) : connectors.length === 0 ? (
-        <p className="text-xs text-zinc-500">No management connectors are enrolled yet.</p>
+        <p className="text-xs text-zinc-500">No management connectors are set up yet.</p>
       ) : (
         <ul className="space-y-2">
           {connectors.map((connector) => (
