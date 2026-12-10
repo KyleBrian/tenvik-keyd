@@ -11,31 +11,38 @@
 --      a seven-day grace. The row is written once, so the clock cannot be
 --      restarted by another request.
 
+-- The id and the timestamps are written here rather than left to the
+-- column defaults. Prisma treats a uuid id and an `@updatedAt` as
+-- client-side defaults, so a table that came from a `prisma db push`
+-- (which is how a fresh CI database starts) has no database default for
+-- either of them, and the row would be rejected as null.
 INSERT INTO platform_plan_versions
-  (code, version, name, description, currency, base_price_minor,
-   included_subscribers, billing_interval, entitlements, status)
+  (id, code, version, name, description, currency, base_price_minor,
+   included_subscribers, billing_interval, entitlements, status,
+   created_at, updated_at)
 VALUES
   (
-    'starter', 1, 'Starter',
+    gen_random_uuid(), 'starter', 1, 'Starter',
     'For an operator getting the billing and the network in one place.',
     'KES', 60000, 250, 'monthly',
     '{"billing.invoices":true,"network.radius":true,"hotspot.portal":true,"reports.export":true,"notifications.whatsapp":false,"support.priority":false}'::jsonb,
-    'active'
+    'active', now(), now()
   ),
   (
-    'growth', 1, 'Growth',
+    gen_random_uuid(), 'growth', 1, 'Growth',
     'For an operator whose book has outgrown one person''s memory.',
     'KES', 120000, 1500, 'monthly',
     '{"billing.invoices":true,"network.radius":true,"hotspot.portal":true,"reports.export":true,"notifications.whatsapp":true,"support.priority":true}'::jsonb,
-    'active'
+    'active', now(), now()
   ),
   (
-    'scale', 1, 'Scale',
+    gen_random_uuid(), 'scale', 1, 'Scale',
     'For a regional operator with several sites and a finance team.',
     'KES', 250000, 5000, 'monthly',
     '{"billing.invoices":true,"network.radius":true,"hotspot.portal":true,"reports.export":true,"notifications.whatsapp":true,"support.priority":true}'::jsonb,
-    'active'
+    'active', now(), now()
   )
+
 -- No conflict target on purpose. The table reaches a fresh database two
 -- ways: from 0039, which names its unique constraint, and from a
 -- `prisma db push`, which creates a unique index with a different name.
