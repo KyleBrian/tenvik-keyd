@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     const connector = await withTenant(session.tenantId, async (tx) => {
       const routers = await tx.nasDevice.findMany({
         where: { tenantId: session.tenantId, id: { in: routerIds } },
-        select: { id: true },
+        select: { id: true, name: true, nasName: true },
       });
       if (routers.length !== routerIds.length) {
         throw new Error("CONNECTOR_ROUTER_SCOPE_INVALID");
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
         })),
       });
 
-      return created;
+      return { ...created, routers };
     });
 
     await audit(
