@@ -129,6 +129,13 @@ export function tierByCode(code: string): PlatformTier | null {
   return PLATFORM_TIERS.find((tier) => tier.code === code) ?? null;
 }
 
+/** The tier above the given one, or null when it is already the top tier. */
+export function nextTier(current: PlatformTier): PlatformTier | null {
+  const index = PLATFORM_TIERS.findIndex((tier) => tier.code === current.code);
+  if (index < 0 || index >= PLATFORM_TIERS.length - 1) return null;
+  return PLATFORM_TIERS[index + 1] ?? null;
+}
+
 /** The smallest tier whose allowance covers a subscriber count. */
 export function tierForSubscribers(count: number): PlatformTier {
   return (

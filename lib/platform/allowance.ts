@@ -23,6 +23,7 @@ import { formatMoney } from "@/lib/analytics";
 import {
   allowanceVerdict,
   tierByCode,
+  nextTier,
   PLATFORM_TIERS,
   GRACE_DAYS,
   type AllowanceState,
@@ -126,29 +127,17 @@ export async function enforceSubscriberAllowance(
   const endsAt =
     allowance.graceEndsAt ?? new Date(now.getTime() + GRACE_DAYS * 86_400_000);
 
-  // Open or refresh the grace row. The create is wrapped so that two
-  // concurrent over-limit requests cannot both pass the "no row yet" check
-  // and then collide on the unique constraint: the loser re-reads and
-  // refreshes instead of returning a 500.
-  let graceRowId: string | null = null;
-  let notifiedAt: Date | null = null;
-  let created = false;
+  // Open or refresh the grace row. upsert collapses the find-then-create
+  // into one statement; the unique constraint still guards the race, so
+  // the loser re-reads and refreshes instead of returning a 500.
+  let graceRow: { id: string; notifiedAt: Date | null } | null = null;
 
   try {
-    const outcome = await withTenant(tenantId, async (tx) => {
-      const existing = await tx.platformGracePeriod.findFirst({
-        where: { tenantId, limitKey: LIMIT_KEY },
-        select: { id: true, notifiedAt: true },
-      });
-      if (existing) {
-        await tx.platformGracePeriod.update({
-          where: { id: existing.id },
-          data: { usedValue: allowance.used },
-        });
-        return { created: false, id: existing.id, notifiedAt: existing.notifiedAt };
-      }
-      const row = await tx.platformGracePeriod.create({
-        data: {
+    graceRow = await withTenant(tenantId, (tx) =>
+      tx.platformGracePeriod.upsert({
+        where: { tenantId_limitKey: { tenantId, limitKey: LIMIT_KEY } },
+        update: { usedValue: allowance.used },
+        create: {
           tenantId,
           limitKey: LIMIT_KEY,
           limitValue: allowance.limit,
@@ -156,16 +145,13 @@ export async function enforceSubscriberAllowance(
           startedAt: now,
           endsAt,
         },
-      });
-      return { created: true, id: row.id, notifiedAt: null as Date | null };
-    });
-    created = outcome.created;
-    graceRowId = outcome.id;
-    notifiedAt = outcome.notifiedAt;
+        select: { id: true, notifiedAt: true },
+      }),
+    );
   } catch (error) {
     if (!isPrismaUniqueConstraintError(error)) throw error;
     // Lost the race on the unique constraint: re-read and refresh.
-    const existing = await withTenant(tenantId, async (tx) => {
+    graceRow = await withTenant(tenantId, async (tx) => {
       const row = await tx.platformGracePeriod.findFirst({
         where: { tenantId, limitKey: LIMIT_KEY },
         select: { id: true, notifiedAt: true },
@@ -178,15 +164,12 @@ export async function enforceSubscriberAllowance(
       }
       return row;
     });
-    graceRowId = existing?.id ?? null;
-    notifiedAt = existing?.notifiedAt ?? null;
-    created = false;
   }
 
-  // Send the notice when the grace row is new, or when a previous attempt
+  // Send the notice for a brand-new grace row, or when a previous attempt
   // never recorded notified_at. That way a failed notice is retried on the
   // next over-limit request instead of being dropped for good.
-  if (graceRowId && (created || notifiedAt === null)) {
+  if (graceRow && graceRow.notifiedAt === null) {
     await notifyOverAllowance(tenantId, allowance, endsAt).catch(() => {
       // A notice is not allowed to fail the operator's work. The grace row
       // is already written, and the dashboard shows the same state. The
@@ -222,13 +205,18 @@ async function notifyOverAllowance(
   const organisation = tenant?.name ?? "Your organisation";
   const day = endsAt.toISOString().slice(0, 10);
 
+  const next = nextTier(allowance.tier);
+  const upgradeLine = next
+    ? `After ${day}, new subscribers are refused until the book drops to ${allowance.limit} or the plan moves up. The next plan is ${next.name} at ${formatMoney(next.priceMinor)} a month.`
+    : `After ${day}, new subscribers are refused until the book drops to ${allowance.limit}. There is no higher self-serve plan; contact support to discuss.`;
+
   const subject = `${organisation} is over its ${allowance.tier.name} subscriber allowance`;
   const text = [
     `${organisation} now holds ${allowance.used} subscribers on the ${allowance.tier.name} plan, which includes ${allowance.limit}.`,
     "",
     `You have ${GRACE_DAYS} days of grace: it ends on ${day}. Everything keeps working until then.`,
     "",
-    `After ${day}, new subscribers are refused until the book drops to ${allowance.limit} or the plan moves up. The next plan is ${PLATFORM_TIERS[1]?.name ?? "Growth"} at ${formatMoney(PLATFORM_TIERS[1]?.priceMinor ?? 0n)} a month.`,
+    upgradeLine,
     "",
     "Nothing is disconnected. Existing subscribers are not affected.",
   ].join("\n");
