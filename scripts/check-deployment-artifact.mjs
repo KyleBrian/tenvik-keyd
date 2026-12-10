@@ -43,7 +43,6 @@ console.log("\ndeployment artefact");
  */
 const FORBIDDEN = [
   "seed-console.ts",
-  "backfill-clerk-cohort.ts",
   "backfill-identities.ts",
   "encrypt-legacy-secrets.ts",
   "e2e-isolation.ts",

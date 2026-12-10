@@ -63,7 +63,7 @@
     "db:backup": "tsx scripts/backup.ts",
     "db:restore-drill": "tsx scripts/restore-drill.ts",
     "db:backfill-identities": "tsx scripts/backfill-identities.ts",
-    "db:backfill-clerk": "tsx scripts/backfill-clerk-cohort.ts",
+
     "test:e2e-isolation": "tsx scripts/e2e-isolation.ts",
     "test:e2e-radius": "tsx scripts/e2e-radius.ts",
     "test:e2e-fresh-start": "tsx scripts/fresh-start-e2e.ts",

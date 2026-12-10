@@ -1013,9 +1013,7 @@ model Identity {
   // row would be a password per organisation, and changing it in one
   // would leave the others holding the old one.
   //
-  // Nullable because a row created by the Clerk cohort has no password
-  // until the person claims the account — at which point this is
-  // written and the Clerk id is nulled.
+  // Nullable because a person may not have set a password yet.
   passwordHash String? @map("password_hash")
 
   // When the person proved they control this mailbox.
@@ -1030,13 +1028,6 @@ model Identity {
   // own.
   emailVerifiedAt DateTime? @map("email_verified_at")
 
-  // LEGACY. The Clerk user id, kept only as migration bookkeeping.
-  //
-  // Clerk is gone. This column is not read for authentication, not
-  // read for authorisation, and not read to resolve an identity. It
-  // exists so the backfill can find the Clerk cohort and null it, and
-  // it is dropped by migration 0030 once that is done.
-  clerkUserId String? @map("clerk_user_id")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1052,7 +1043,6 @@ model Identity {
   invitationsSent     Invitation[] @relation("InvitationInviter")
   invitationsAccepted Invitation[] @relation("InvitationAcceptor")
 
-  @@index([clerkUserId])
   @@map("identities")
 }
 
@@ -1103,9 +1093,7 @@ model PlatformAdmin {
 //
 //   password_reset    The person forgot their password. Global to the
 //                     person — it sets the ONE credential on Identity.
-//   claim_password    The Clerk cohort. The person sets their first
-//                     Tenvik password. Same mechanism, different
-//                     starting state.
+
 //   verify_email      The person is proving they control the address on
 //                     file.
 //   change_email      The person is moving to a new address. The token
@@ -1195,7 +1183,7 @@ model StaffUser {
   status     String @default("active") // active | disabled
   phone      String?
 
-  // NO PASSWORD HERE, AND NO CLERK ID.
+  // NO PASSWORD HERE.
   //
   // The credential lives on the Identity: one person, one password,
   // stored once. A password on the staff row would be a password per
@@ -1203,11 +1191,7 @@ model StaffUser {
   // organisation B" is exactly the failure this model removes.
   //
   // Revoking access to an organisation is done by deleting the
-  // membership and this row — not by changing a password. The
-  // passwordHash and clerkUserId columns were dropped from THIS table
-  // by migration 0030, after the backfill had copied every hash up to
-  // its identity. (The clerk_user_id column on the identity itself is
-  // kept, nulled by the password claim flow — see Identity.)
+  // membership and this row — not by changing a password.
 
   lastLoginAt DateTime? @map("last_login_at")
   createdAt   DateTime  @default(now()) @map("created_at")

@@ -15,8 +15,6 @@
  *
  *   password_reset   The person forgot their password. Global to the
  *                    person — it sets the ONE credential on Identity.
- *   claim_password   The person has no credential yet and is setting
- *                    their first one. Same mechanism, different copy.
  *   verify_email     The person is proving they control the address on
  *                    file.
  *   change_email_old The current mailbox approves moving away from it.
@@ -39,7 +37,6 @@ import { getPrisma } from "@/lib/db";
 
 export type TokenPurpose =
   | "password_reset"
-  | "claim_password"
   | "verify_email"
   | "change_email_old"
   | "change_email_new"
