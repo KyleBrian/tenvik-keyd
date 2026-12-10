@@ -11,6 +11,11 @@
 --      a seven-day grace. The row is written once, so the clock cannot be
 --      restarted by another request.
 
+-- The catalogue forces row security on its owner, and its only policy is
+-- a SELECT. The migration principal is the owner, so the seed needs the
+-- force lifted for these three rows and put back immediately after.
+ALTER TABLE platform_plan_versions NO FORCE ROW LEVEL SECURITY;
+
 INSERT INTO platform_plan_versions
   (code, version, name, description, currency, base_price_minor,
    included_subscribers, billing_interval, entitlements, status)
@@ -37,6 +42,8 @@ VALUES
     'active'
   )
 ON CONFLICT (code, version) DO NOTHING;
+
+ALTER TABLE platform_plan_versions FORCE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS platform_grace_periods (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
