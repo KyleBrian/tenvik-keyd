@@ -5,6 +5,7 @@ import { limit, BUDGETS } from "@/lib/rate-limit";
 import { withTenant } from "@/lib/db";
 import { normalisePhone } from "@/lib/phone";
 import { resolveHotspotTenant, resolveHotspotRouterSelection } from "@/lib/hotspot/portal";
+import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 import { hotspotAccessPeriod } from "@/lib/hotspot/validity";
 import { encryptCredential } from "@/lib/credentials";
 import { generateRadiusPassword } from "@/lib/radius/password";
@@ -141,6 +142,18 @@ export async function POST(
       { status: 503 },
     );
   }
+  // The plan bought from Tenvik is a limit on the book, not a label.
+  const allowance = await enforceSubscriberAllowance(tenant.id);
+  if (allowance.state === "over") {
+    return json(
+      {
+        error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+        reason: "allowance",
+      },
+      { status: 402 },
+    );
+  }
+
   const context = await withTenant(tenant.id, async (tx) => {
     const plan = await tx.plan.findFirst({
       where: {

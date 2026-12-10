@@ -55,6 +55,7 @@ import { syncSubscriptionToRadius } from "@/lib/radius/sync";
 import { appUrl, appUrlOrNull } from "@/lib/app-url";
 import { hotspotAccessPeriod, prepaidAccessPeriod } from "@/lib/hotspot/validity";
 import { systemContext, writeAudit } from "@/lib/audit";
+import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 import { matchesHotspotRouterHost, hotspotRouterHost, hotspotDestination, validatedRouterLoginUrl, type HotspotRouterAddress } from "@/lib/hotspot/router-binding";
 
 /** What the portal looks like. Held in the operator's own settings. */
@@ -329,6 +330,15 @@ export async function grantHotspotAccess(options: {
   const username = options.username ?? hotspotUsername(phone);
   const password = generateRadiusPassword();
   const now = new Date();
+
+  // The plan bought from Tenvik is a limit on the book, not a label.
+  const allowance = await enforceSubscriberAllowance(tenantId);
+  if (allowance.state === "over") {
+    return {
+      ok: false,
+      error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+    };
+  }
 
   const result = await withTenant(
     tenantId,
@@ -858,6 +868,16 @@ export async function redeemVoucherAccess(options: {
   const password = generateRadiusPassword();
   const now = new Date();
   const { start, end } = prepaidAccessPeriod(now, found.plan.validityDays);
+
+  // The plan bought from Tenvik is a limit on the book, not a label.
+  const allowance = await enforceSubscriberAllowance(tenantId);
+  if (allowance.state === "over") {
+    return {
+      ok: false,
+      error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+      reason: "allowance",
+    };
+  }
 
   const result = await withTenant(
     tenantId,

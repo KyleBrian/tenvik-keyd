@@ -15,6 +15,7 @@ import {
   normaliseVoucherCode,
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
+import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 import { RouterOsClient } from "@/lib/network/routeros";
 
 /**
@@ -115,6 +116,19 @@ export async function POST(req: Request) {
   const password = input.radiusPassword || generateRadiusPassword();
   const radiusUsername = found.radiusUsername;
   const now = new Date();
+
+  // The plan bought from Tenvik is a limit on the book, not a label.
+  // Over the allowance starts a seven-day grace; past it, no new
+  // subscribers until the book shrinks or the plan moves up.
+  const allowance = await enforceSubscriberAllowance(tenantId);
+  if (allowance.state === "over") {
+    return json(
+      {
+        error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+      },
+      { status: 402 },
+    );
+  }
 
   const result = await withTenant(tenantId, async (tx) => {
     // Serialize staff redemptions against public captive-portal requests.
