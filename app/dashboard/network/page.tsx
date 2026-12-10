@@ -93,12 +93,20 @@ export default async function NetworkPage() {
             : "Your routers, what Tenvik can write into them, and the checks that prove it."
         }
         action={
-          <Link
-            href="/dashboard/settings"
-            className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
-          >
-            Settings
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/dashboard/sites/manage"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              Sites
+            </Link>
+            <Link
+              href="/dashboard/settings"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              Settings
+            </Link>
+          </div>
         }
       />
 

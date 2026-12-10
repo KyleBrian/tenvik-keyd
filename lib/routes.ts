@@ -602,6 +602,7 @@ export const ROUTES: RouteDef[] = [
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager"],
+    hidden: true,
     description: "Create a location and attach routers to it",
   },
 
