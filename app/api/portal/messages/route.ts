@@ -17,7 +17,7 @@ const Body = z.object({
   body: z.string().min(1).max(4000),
 });
 
-export async function GET(req: Request) {
+export async function GET(_req: Request) {
   const session = await portalApiSession();
   if (!session) {
     return new Response(JSON.stringify({ error: "unauthorized" }), {
