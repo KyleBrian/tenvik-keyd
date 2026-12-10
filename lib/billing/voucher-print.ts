@@ -151,6 +151,46 @@ export async function vouchersForBatchId(
 }
 
 /**
+ * Retrieve a persistent voucher series by its tenant-scoped batch ID.
+ * This is what makes reprinting possible after the generation screen closes.
+ */
+export async function vouchersForBatchId(
+  tenantId: string,
+  batchId: string,
+): Promise<PrintableVoucher[]> {
+  return withTenant(tenantId, (tx) =>
+    tx.voucher.findMany({
+      where: {
+        tenantId,
+        batchId,
+        status: "unused",
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        code: true,
+        priceMinor: true,
+        currency: true,
+        expiresAt: true,
+        status: true,
+        usedAt: true,
+        plan: { select: { name: true } },
+      },
+    }),
+  ).then((rows) =>
+    rows.map((row) => ({
+      code: row.code,
+      planName: row.plan.name,
+      priceMinor: row.priceMinor,
+      currency: row.currency,
+      expiresAt: row.expiresAt,
+      status: row.status,
+      usedAt: row.usedAt,
+    })),
+  );
+}
+
+/**
  * The CSV for a batch.
  *
  * One row per voucher, with everything about it: the code, the plan, the
