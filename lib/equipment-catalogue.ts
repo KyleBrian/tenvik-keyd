@@ -208,7 +208,10 @@ export function equipmentMovementLabel(value: string): string {
  */
 export interface EquipmentDraft {
   name: string;
-  category: EquipmentCategory;
+  // The operator's own word for what the thing is. Not a closed list:
+  // an ISP's storeroom has things the platform never thought of, and the
+  // register is theirs to name.
+  category: string;
   vendor: string | null;
   model: string | null;
   serialNumber: string | null;
@@ -319,13 +322,18 @@ export function validateEquipmentDraft(
   }
 
   const category = (raw.category ?? "").trim();
-  if (!isEquipmentCategory(category)) {
+  if (category.length === 0) {
     return {
       ok: false,
       error:
-        "Choose what this is: " +
-        EQUIPMENT_CATEGORIES.map((c) => c.label).join(", ") +
-        ".",
+        "Say what this is — a router, an OLT, an antenna, anything that " +
+        "makes sense to you. The register is yours to name.",
+    };
+  }
+  if (category.length > 40) {
+    return {
+      ok: false,
+      error: "That category is too long. Use 40 characters or fewer.",
     };
   }
 

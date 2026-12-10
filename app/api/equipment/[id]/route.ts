@@ -3,7 +3,6 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import {
-  isEquipmentCategory,
   isEquipmentStatus,
   validateEquipmentDraft,
 } from "@/lib/equipment-catalogue";
@@ -116,9 +115,15 @@ export async function POST(
     case "category": {
       const category = String(form.get("category") ?? "").trim();
 
-      if (!isEquipmentCategory(category)) {
+      if (category.length === 0) {
         return json(
-          { error: "Choose what this is before you move it." },
+          { error: "Say what this is before you move it." },
+          { status: 400 },
+        );
+      }
+      if (category.length > 40) {
+        return json(
+          { error: "That category is too long. Use 40 characters or fewer." },
           { status: 400 },
         );
       }

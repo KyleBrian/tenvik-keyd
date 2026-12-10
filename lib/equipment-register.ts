@@ -32,10 +32,8 @@
 
 import { withTenant, type TenantClient } from "@/lib/db";
 import {
-  EQUIPMENT_CATEGORIES,
   EQUIPMENT_STATUSES,
   equipmentStatusLabel,
-  isEquipmentCategory,
   isEquipmentStatus,
   type EquipmentDraft,
 } from "./equipment-catalogue";
@@ -269,8 +267,16 @@ export function parseEquipmentFilters(
   const category = first(params.category);
   const status = first(params.status);
 
+  // Categories are the operator's own words now. A filter that names one
+  // that does not exist on the register simply matches nothing, which is
+  // the honest answer; there is no need to reject it.
+  const categoryFilter =
+    category.length === 0 || category === "all"
+      ? "all"
+      : category.slice(0, 120);
+
   return {
-    category: isEquipmentCategory(category) ? category : "all",
+    category: categoryFilter,
     status: isEquipmentStatus(status) ? status : "all",
     search: first(params.q).slice(0, 120),
   };
@@ -332,7 +338,11 @@ export interface EquipmentSummary {
    * the total is a strip that is lying about the estate.
    */
   unknownStatus: number;
-  /** How many carry a category the platform does not know. */
+  /**
+   * Categories are the operator's own words now, so there is no "unknown"
+   * category — every value is a real one. This field stays for the older
+   * rows that still carry a value this version does not recognise.
+   */
   unknownCategory: number;
 }
 
@@ -350,12 +360,12 @@ export function summariseEquipment(items: EquipmentItem[]): EquipmentSummary {
   const byCategory: Record<string, number> = {};
 
   for (const status of EQUIPMENT_STATUSES) byStatus[status.value] = 0;
-  for (const category of EQUIPMENT_CATEGORIES) byCategory[category.value] = 0;
+  // Categories are free text now, so the strip is built from whatever the
+  // register actually holds rather than from a fixed list.
 
   let assigned = 0;
   let neverMoved = 0;
   let unknownStatus = 0;
-  let unknownCategory = 0;
 
   for (const item of items) {
     if (item.status in byStatus) {
@@ -365,12 +375,7 @@ export function summariseEquipment(items: EquipmentItem[]): EquipmentSummary {
       byStatus[item.status] = 1;
     }
 
-    if (item.category in byCategory) {
-      byCategory[item.category] = (byCategory[item.category] ?? 0) + 1;
-    } else {
-      unknownCategory += 1;
-      byCategory[item.category] = 1;
-    }
+    byCategory[item.category] = (byCategory[item.category] ?? 0) + 1;
 
     if (item.customerId) assigned += 1;
     if (item.movements === 0) neverMoved += 1;
@@ -383,7 +388,7 @@ export function summariseEquipment(items: EquipmentItem[]): EquipmentSummary {
     assigned,
     neverMoved,
     unknownStatus,
-    unknownCategory,
+    unknownCategory: 0,
   };
 }
 

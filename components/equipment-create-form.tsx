@@ -28,7 +28,6 @@ import { Button, Input, Select } from "@/components/ui";
 import {
   EQUIPMENT_CATEGORIES,
   EQUIPMENT_STATUSES,
-  equipmentCategoryDescription,
   equipmentStatusDescription,
 } from "@/lib/equipment-catalogue";
 import type { EquipmentCustomerOption } from "@/components/equipment-actions";
@@ -118,17 +117,20 @@ export function EquipmentCreateForm({
           hint="How the register finds it. It has to be unique on this account."
         />
 
-        <Select
+        <Input
           label="What it is"
           name="category"
           value={category}
           onChange={(event) => setCategory(event.target.value)}
-          options={EQUIPMENT_CATEGORIES.map((option) => ({
-            value: option.value,
-            label: option.label,
-          }))}
-          hint={equipmentCategoryDescription(category)}
+          placeholder="router, OLT, antenna…"
+          list="equipment-categories"
+          hint="Name it however you like. The suggestions are a starting point, not a list."
         />
+        <datalist id="equipment-categories">
+          {EQUIPMENT_CATEGORIES.map((option) => (
+            <option key={option.value} value={option.value} />
+          ))}
+        </datalist>
 
         <Select
           label="State"

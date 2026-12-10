@@ -671,6 +671,7 @@ export function Input({
   placeholder,
   required,
   hint,
+  list,
   className = "",
 }: {
   label: string;
@@ -687,6 +688,8 @@ export function Input({
   placeholder?: string;
   required?: boolean;
   hint?: string;
+  /** The id of a <datalist> offering suggestions for this field. */
+  list?: string;
   className?: string;
 }) {
   return (
@@ -700,6 +703,7 @@ export function Input({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
+        list={list}
         className={`w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus-ring-console focus:border-emerald-500/60 ${className}`}
       />
       {hint && <span className="mt-1.5 block text-[12px] text-zinc-500">{hint}</span>}

@@ -41,8 +41,6 @@ import { Button, Input, Select } from "@/components/ui";
 import {
   EQUIPMENT_CATEGORIES,
   EQUIPMENT_STATUSES,
-  equipmentCategoryDescription,
-  equipmentCategoryLabel,
   equipmentMovementLabel,
   equipmentStatusDescription,
   equipmentStatusLabel,
@@ -118,13 +116,17 @@ export function EquipmentCategorySelect({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A category the platform does not know is still shown, because it is
-  // somebody's real equipment — but it cannot be chosen again, because the
-  // platform does not know what to do with it.
-  const known = EQUIPMENT_CATEGORIES.some((c) => c.value === category);
+  const [value, setValue] = useState(category);
 
-  async function move(next: string) {
-    if (next === category) return;
+  // The operator names the category; the platform no longer chooses it.
+  // The change is committed when the field loses focus, so a half-typed
+  // word is not sent on every keystroke.
+  async function commit(next: string) {
+    const trimmed = next.trim();
+    if (trimmed === category || trimmed.length === 0) {
+      setValue(category);
+      return;
+    }
 
     setBusy(true);
     setError(null);
@@ -132,7 +134,7 @@ export function EquipmentCategorySelect({
     try {
       const form = new FormData();
       form.set("action", "category");
-      form.set("category", next);
+      form.set("category", trimmed);
 
       const response = await fetch(`/api/equipment/${itemId}`, {
         method: "POST",
@@ -142,12 +144,14 @@ export function EquipmentCategorySelect({
 
       if (!response.ok) {
         setError(payload.error ?? "That did not work.");
+        setValue(category);
         return;
       }
 
       router.refresh();
     } catch {
       setError("The console could not be reached.");
+      setValue(category);
     } finally {
       setBusy(false);
     }
@@ -155,25 +159,28 @@ export function EquipmentCategorySelect({
 
   return (
     <div className="min-w-0">
-      <select
-        value={category}
+      <input
+        type="text"
+        value={value}
         disabled={busy}
-        onChange={(event) => void move(event.target.value)}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => void commit(value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            (event.target as HTMLInputElement).blur();
+          }
+        }}
+        list="equipment-categories"
         aria-label="What this item is"
-        title={
-          known
-            ? equipmentCategoryDescription(category)
-            : "This category is not one the platform knows"
-        }
+        placeholder="category"
         className="w-full max-w-[9rem] rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[12px] text-zinc-200 focus-ring-console focus:border-emerald-500/60 disabled:opacity-50"
-      >
-        {!known ? <option value={category}>{category}</option> : null}
+      />
+      <datalist id="equipment-categories">
         {EQUIPMENT_CATEGORIES.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
+          <option key={option.value} value={option.value} />
         ))}
-      </select>
+      </datalist>
       {error ? (
         <p className="mt-1 max-w-[14rem] text-[10.5px] leading-snug text-rose-400">
           {error}
@@ -450,7 +457,6 @@ function EquipmentEditPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const knownCategory = EQUIPMENT_CATEGORIES.some((c) => c.value === category);
   const knownStatus = EQUIPMENT_STATUSES.some((s) => s.value === status);
 
   async function save() {
@@ -502,26 +508,19 @@ function EquipmentEditPanel({
           hint="How the register finds it. It has to be unique on this account."
         />
 
-        <Select
+        <Input
           label="What it is"
           name="category"
           value={category}
           onChange={(event) => setCategory(event.target.value)}
-          options={[
-            ...(knownCategory
-              ? []
-              : [{ value: category, label: equipmentCategoryLabel(category) }]),
-            ...EQUIPMENT_CATEGORIES.map((option) => ({
-              value: option.value,
-              label: option.label,
-            })),
-          ]}
-          hint={
-            knownCategory
-              ? equipmentCategoryDescription(category)
-              : "This category is not one the platform knows."
-          }
+          list="equipment-categories-edit"
+          hint="Name it however you like. The suggestions are a starting point."
         />
+        <datalist id="equipment-categories-edit">
+          {EQUIPMENT_CATEGORIES.map((option) => (
+            <option key={option.value} value={option.value} />
+          ))}
+        </datalist>
 
         <Input
           label="Vendor"

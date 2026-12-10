@@ -136,25 +136,17 @@ export default async function EquipmentPage({
         ]}
       />
 
-      {summary.unknownStatus > 0 || summary.unknownCategory > 0 ? (
+      {summary.unknownStatus > 0 ? (
         <Card
           className="mb-4"
           tone="attention"
-          title="Some items carry a value this platform does not know"
-          description="They are still on the register and still counted, but they cannot be picked for anything new"
+          title="Some items carry a state this platform does not know"
+          description="They are still on the register and still counted"
         >
           <p className="text-[13px] leading-relaxed text-zinc-400">
-            {summary.unknownStatus > 0
-              ? `${summary.unknownStatus} ${
-                  summary.unknownStatus === 1 ? "item has" : "items have"
-                } a state the platform does not know. `
-              : ""}
-            {summary.unknownCategory > 0
-              ? `${summary.unknownCategory} ${
-                  summary.unknownCategory === 1 ? "item has" : "items have"
-                } a category the platform does not know. `
-              : ""}
-            Change them with the pickers on the rows below.
+            {summary.unknownStatus} {summary.unknownStatus === 1 ? "item has" : "items have"}{" "}
+            a state the platform does not know. Change it with the picker on
+            the row.
           </p>
         </Card>
       ) : null}
@@ -166,18 +158,18 @@ export default async function EquipmentPage({
       >
         <form method="get" action="/dashboard/equipment" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Select
+            <Input
               label="What it is"
               name="category"
-              defaultValue={filters.category}
-              options={[
-                { value: "all", label: "Every kind of thing" },
-                ...EQUIPMENT_CATEGORIES.map((category) => ({
-                  value: category.value,
-                  label: category.label,
-                })),
-              ]}
+              defaultValue={filters.category === "all" ? "" : filters.category}
+              placeholder="any kind, or leave blank for all"
+              list="equipment-categories-filter"
             />
+            <datalist id="equipment-categories-filter">
+              {EQUIPMENT_CATEGORIES.map((category) => (
+                <option key={category.value} value={category.value} />
+              ))}
+            </datalist>
 
             <Select
               label="State"
