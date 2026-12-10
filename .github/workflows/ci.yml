@@ -152,8 +152,21 @@ jobs:
       #
       # because `prisma db execute` validates the SQL against the live
       # database before running it.
+      # The output is kept and, when the command fails, the last lines are
+      # repeated as annotations. The job log is long enough that the error
+      # scrolls past the end of what a quick reader sees; an annotation sits
+      # on the failed step itself.
       - name: Apply the migrations
-        run: pnpm db:migrate
+        run: |
+          set +e
+          pnpm db:migrate 2>&1 | tee "$RUNNER_TEMP/migrate.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            tail -n 8 "$RUNNER_TEMP/migrate.log" | while IFS= read -r line; do
+              echo "::error title=Apply the migrations::${line}"
+            done
+          fi
+          exit "$status"
 
       # The migrations are recorded as they are applied, so this step can say
       # whether anything was left behind. It is a second opinion on the step
