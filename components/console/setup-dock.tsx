@@ -69,7 +69,7 @@ export function SetupDock() {
   const pct = Math.round((progress.done / Math.max(progress.total, 1)) * 100);
 
   return (
-    <div className="fixed bottom-4 left-4 z-30 print:hidden">
+    <div className="fixed bottom-4 right-4 z-30 print:hidden">
       {open ? (
         <section
           aria-label="Setup guide"
