@@ -1,3 +1,12 @@
+CREATE TABLE IF NOT EXISTS public.portal_messages (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, customer_id uuid NOT NULL,
+ sender text NOT NULL DEFAULT 'customer', body text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), read_at timestamptz,
+ CONSTRAINT portal_messages_tenant_fkey FOREIGN KEY(tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE,
+ CONSTRAINT portal_messages_customer_tenant_fkey FOREIGN KEY(tenant_id,customer_id) REFERENCES public.customers(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS portal_messages_tenant_customer_created_idx
+ ON public.portal_messages(tenant_id,customer_id,created_at);
 ALTER TABLE public.portal_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.portal_messages FORCE ROW LEVEL SECURITY;
 DO $migration$ BEGIN
