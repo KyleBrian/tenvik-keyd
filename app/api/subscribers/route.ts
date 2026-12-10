@@ -14,7 +14,11 @@ import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { emitEventInTx } from "@/lib/webhooks";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
-import { localAccountWriteBlockers } from "@/lib/network/connector/access-account";
+import {
+  localAccountWriteBlockers,
+  needsLocalAccountWrite,
+} from "@/lib/network/connector/access-account";
+import { resolveSubscriptionProvisioningTarget } from "@/lib/radius/target";
 import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 
 const Body = z.object({
@@ -145,28 +149,55 @@ export async function POST(req: Request) {
   const now = new Date();
   const startedAt = Date.now();
 
-  // A local-MikroTik subscriber is written through the site connector. A
-  // connector older than 1.3.0 cannot write an account, so creating the
-  // subscriber would only produce a customer who cannot connect and a failed
-  // job nobody is watching. Refuse here, and say which connector to update.
-  if (input.authAuthority === "router_local") {
-    const blockers = await localAccountWriteBlockers(
-      session.tenantId,
-      input.nasDeviceId ?? null,
-      input.siteId ?? null,
-    );
-    if (blockers.length > 0) {
-      const blocker = blockers[0]!;
-      return json(
-        {
-          error:
-            `${blocker.connectorName} on ${blocker.routerName} runs version ` +
-            `${blocker.version ?? "unknown"}, and writing local accounts needs 1.3.0 or later. ` +
-            "Update the Tenvik desktop app on that site computer, then add the subscriber.",
-          blockers,
-        },
-        { status: 409 },
+  // A subscriber whose account lands on the router is written through the
+  // site connector. A connector older than 1.3.0 cannot write an account, so
+  // creating the subscriber would only produce a customer who cannot connect
+  // and a failed job nobody is watching. Refuse here, and say which connector
+  // to update.
+  //
+  // The decision follows the resolved policy, not the word in the form:
+  // "automatic" is not an authority, it is a question, and the answer is
+  // either central RADIUS or the router. A check that only looks for
+  // "router_local" misses every subscriber created with the default.
+  const planPolicy = await withTenant(session.tenantId, (tx) =>
+    tx.plan.findFirst({
+      where: { id: input.planId, tenantId: session.tenantId },
+      select: { onlineTimeLimitSeconds: true },
+    }),
+  );
+
+  if (planPolicy) {
+    const policy = await resolveSubscriptionProvisioningTarget(session.tenantId, {
+      accessType: (input.accessType ?? "pppoe") === "hotspot" ? "hotspot" : "pppoe",
+      authAuthority: input.authAuthority,
+      onlineTimeLimitSeconds: planPolicy.onlineTimeLimitSeconds,
+      siteId: input.siteId ?? null,
+      nasDeviceId: input.nasDeviceId ?? null,
+    });
+
+    if (needsLocalAccountWrite(policy.authority, policy.target.kind)) {
+      const routerId =
+        policy.target.kind === "router"
+          ? policy.target.routerId
+          : (input.nasDeviceId ?? null);
+      const blockers = await localAccountWriteBlockers(
+        session.tenantId,
+        routerId,
+        input.siteId ?? null,
       );
+      if (blockers.length > 0) {
+        const blocker = blockers[0]!;
+        return json(
+          {
+            error:
+              `${blocker.connectorName} on ${blocker.routerName} runs version ` +
+              `${blocker.version ?? "unknown"}, and writing local accounts needs 1.3.0 or later. ` +
+              "Update the Tenvik desktop app on that site computer, then add the subscriber.",
+            blockers,
+          },
+          { status: 409 },
+        );
+      }
     }
   }
 

@@ -392,6 +392,22 @@ function verifyReadback(
   };
 }
 
+/**
+ * Does this subscriber's account live on the router?
+ *
+ * "Automatic" is not a fourth authority: it resolves to one of the two.
+ * The answer is the one the provisioning path will act on, so the refusal
+ * and the write cannot disagree about it.
+ */
+export function needsLocalAccountWrite(
+  authority: "freeradius" | "router_local" | null,
+  targetKind: "router" | "freeradius" | "none",
+): boolean {
+  if (targetKind === "none") return false;
+  if (targetKind === "router") return true;
+  return authority === "router_local";
+}
+
 /** A router whose connector cannot write a local account, and why. */
 export interface AccountWriteBlocker {
   routerId: string;
