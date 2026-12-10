@@ -391,3 +391,60 @@ function verifyReadback(
         : "The local account was written and confirmed by RouterOS read-back.",
   };
 }
+
+/** A router whose connector cannot write a local account, and why. */
+export interface AccountWriteBlocker {
+  routerId: string;
+  routerName: string;
+  connectorName: string;
+  version: string | null;
+}
+
+/**
+ * The routers that would have to take a local account, and cannot.
+ *
+ * This runs BEFORE a subscriber is created. Creating one that the router
+ * can never accept leaves an operator with a customer who exists in the
+ * platform and cannot connect, and the reason arrives as a failed job that
+ * nobody is looking at. A refusal at the form is the same fact, told at a
+ * moment when the operator can act on it.
+ *
+ * It is scoped like the access policy: one named router when there is one,
+ * the site's routers, or the tenant's active routers.
+ */
+export async function localAccountWriteBlockers(
+  tenantId: string,
+  nasDeviceId: string | null,
+  siteId: string | null,
+): Promise<AccountWriteBlocker[]> {
+  const routers = await withTenant(tenantId, (tx) =>
+    tx.nasDevice.findMany({
+      where: {
+        tenantId,
+        isActive: true,
+        ...(nasDeviceId ? { id: nasDeviceId } : siteId ? { siteId } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        connectorBinding: {
+          select: { connector: { select: { name: true, version: true } } },
+        },
+      },
+    }),
+  );
+
+  return routers.flatMap((router) => {
+    const connector = router.connectorBinding?.connector;
+    if (!connector) return [];
+    if (supportsAccessAccountReconcile(connector.version)) return [];
+    return [
+      {
+        routerId: router.id,
+        routerName: router.name,
+        connectorName: connector.name,
+        version: connector.version,
+      },
+    ];
+  });
+}

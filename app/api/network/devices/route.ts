@@ -3,6 +3,7 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { encryptSecret, secretContext } from "@/lib/crypto";
+import { supportsAccessAccountReconcile } from "@/lib/network/connector/access-account";
 
 /**
  * The routers this tenant has.
@@ -57,6 +58,17 @@ export async function GET() {
         routerUsername: true,
         routerPassword: true,
         radiusSecret: true,
+        // The connector bound to this router, when there is one. Its version
+        // decides whether the platform can write a local account through it,
+        // so the operator has to see it before a subscriber is created, not
+        // after the write fails.
+        connectorBinding: {
+          select: {
+            connector: {
+              select: { name: true, version: true, status: true, lastSeenAt: true },
+            },
+          },
+        },
       },
     }),
   );
@@ -79,6 +91,19 @@ export async function GET() {
       hasRouterPassword: Boolean(d.routerPassword),
       hasRadiusSecret: Boolean(d.radiusSecret),
       routerUsername: d.routerUsername,
+      connector: d.connectorBinding
+        ? {
+            name: d.connectorBinding.connector.name,
+            version: d.connectorBinding.connector.version,
+            status: d.connectorBinding.connector.status,
+            lastSeenAt: d.connectorBinding.connector.lastSeenAt,
+            // Local PPPoE and hotspot accounts are written through the
+            // connector. A version below 1.3.0 cannot do it.
+            canWriteAccounts: supportsAccessAccountReconcile(
+              d.connectorBinding.connector.version,
+            ),
+          }
+        : null,
     })),
   });
 }

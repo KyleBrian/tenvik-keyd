@@ -10,6 +10,7 @@ import { getPrisma, withTenant } from "./db";
 import { buildOverview, toSubscriptionSnapshot } from "./analytics";
 import { effectiveVoucherStatus } from "./billing/vouchers";
 import type { StaffSession } from "./auth";
+import { supportsAccessAccountReconcile } from "./network/connector/access-account";
 
 export async function getOverview(session: StaffSession) {
   return withTenant(session.tenantId, async (tx) => {
@@ -325,6 +326,13 @@ export async function listNasDevices(session: StaffSession) {
         radiusSecret: true,
         routerPassword: true,
         hotspotPortal: true,
+        connectorBinding: {
+          select: {
+            connector: {
+              select: { name: true, version: true, status: true, lastSeenAt: true },
+            },
+          },
+        },
       },
     }),
   );
@@ -346,6 +354,17 @@ export async function listNasDevices(session: StaffSession) {
     hasRouterPassword: Boolean(d.routerPassword),
     hasRadiusSecret: Boolean(d.radiusSecret),
     hotspotPortal: d.hotspotPortal,
+    connector: d.connectorBinding
+      ? {
+          name: d.connectorBinding.connector.name,
+          version: d.connectorBinding.connector.version,
+          status: d.connectorBinding.connector.status,
+          lastSeenAt: d.connectorBinding.connector.lastSeenAt,
+          canWriteAccounts: supportsAccessAccountReconcile(
+            d.connectorBinding.connector.version,
+          ),
+        }
+      : null,
   }));
 }
 

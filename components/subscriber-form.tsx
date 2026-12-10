@@ -347,13 +347,13 @@ export function SubscriberForm({
           <Select
             label="Authentication authority"
             name="authAuthority"
-            defaultValue="automatic"
+            defaultValue="router_local"
             options={[
+              { value: "router_local", label: "Local MikroTik" },
               { value: "automatic", label: "Automatic policy" },
               { value: "freeradius", label: "Central FreeRADIUS" },
-              { value: "router_local", label: "Local MikroTik" },
             ]}
-            hint="Automatic chooses. Local MikroTik writes the account on the router."
+            hint="Local MikroTik writes the account on the router. You do not need a RADIUS server for it."
           />
         </div>
       </Section>

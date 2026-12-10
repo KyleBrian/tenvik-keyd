@@ -48,6 +48,15 @@ export interface NetworkDevice {
   routerUsername: string | null;
   hasRouterPassword: boolean;
   hasRadiusSecret: boolean;
+  /** The Windows connector bound to this router, when there is one. */
+  connector?: {
+    name: string;
+    version: string | null;
+    status: string;
+    /** A Date from the server page, a string from the JSON endpoint. */
+    lastSeenAt: string | Date | null;
+    canWriteAccounts: boolean;
+  } | null;
 }
 
 /** One line of the wiring report. */
@@ -210,8 +219,9 @@ export function NetworkConsole({
         <div>
           <h2 className="text-sm font-semibold text-zinc-100">Routers</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Register a MikroTik, wire it to the FreeRADIUS server, and check
-            that the wiring took.
+            Register a MikroTik. If you run a RADIUS server, wire it up and
+            check that the wiring took. Without one, the router keeps its own
+            accounts and needs none of this.
           </p>
         </div>
         <Button
@@ -375,7 +385,10 @@ export function NetworkConsole({
                     <p className="mt-1 break-all font-mono text-[12px] text-zinc-500">{d.ipAddress ?? d.nasName}</p>
                     <p className="mt-1 text-[11px] text-zinc-600">{d.nasName}</p>
                   </div>
-                  <WiringStatus status={d.wiringStatus} />
+                  <WiringStatus
+                    status={d.wiringStatus}
+                    lastVerifiedAt={d.lastVerifiedAt}
+                  />
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-800 pt-3 text-[12px]">
                   <span className={d.hasRouterPassword ? "text-emerald-400" : "text-amber-400"}>
@@ -390,6 +403,7 @@ export function NetworkConsole({
                     Last verified {new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}
                   </p>
                 )}
+                <ConnectorStatus connector={d.connector} />
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   <Button variant="primary" disabled={report.kind === "running"} onClick={() => wire(d.id, "apply")}>
                     {report.kind === "running" && report.deviceId === d.id ? "Working…" : "Apply"}
@@ -424,8 +438,12 @@ export function NetworkConsole({
                       {d.hasRadiusSecret ? <span className="ml-2 text-emerald-400">secret</span> : <span className="ml-2 text-zinc-500">secret missing</span>}
                     </td>
                     <td className="px-3 py-2">
-                      <WiringStatus status={d.wiringStatus} />
+                      <WiringStatus
+                        status={d.wiringStatus}
+                        lastVerifiedAt={d.lastVerifiedAt}
+                      />
                       {d.lastVerifiedAt && <div className="mt-0.5 font-mono text-[12px] text-zinc-500">{new Date(d.lastVerifiedAt).toISOString().slice(0, 16).replace("T", " ")}</div>}
+                      <ConnectorStatus connector={d.connector} />
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-2">
@@ -451,13 +469,52 @@ export function NetworkConsole({
   );
 }
 
-function WiringStatus({ status }: { status: string }) {
+/**
+ * The connector a router is written through, and whether it can write a
+ * local account at all. An old connector is the difference between "Tenvik
+ * is broken" and "Tenvik needs an update", and the operator should read the
+ * second sentence before they add a subscriber, not after.
+ */
+function ConnectorStatus({
+  connector,
+}: {
+  connector?: NetworkDevice["connector"];
+}) {
+  if (!connector) return null;
+  const version = connector.version ?? "unknown version";
+
+  return connector.canWriteAccounts ? (
+    <p className="mt-1 text-[11px] text-zinc-500">
+      {connector.name} {version} — can write local accounts
+    </p>
+  ) : (
+    <p className="mt-1 text-[11px] text-amber-400">
+      {connector.name} {version} — update needed. Writing local accounts needs
+      1.3.0 or later.
+    </p>
+  );
+}
+
+function WiringStatus({
+  status,
+  lastVerifiedAt,
+}: {
+  status: string;
+  lastVerifiedAt?: string | null;
+}) {
+  // "broken" covers two different things. If a check or an apply has run,
+  // the router was wired once and now fails: that is a failure, and it is
+  // red. If nothing ever ran, the operator is on local accounts and no
+  // RADIUS server is set: that is not a fault, so it stays grey.
+  const key =
+    status === "broken" ? (lastVerifiedAt ? "failed" : "unset") : status;
   const map: Record<string, { label: string; className: string }> = {
     wired: { label: "wired", className: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" },
-    broken: { label: "not wired", className: "border-rose-500/20 bg-rose-500/10 text-rose-500" },
+    failed: { label: "wiring failed", className: "border-rose-500/20 bg-rose-500/10 text-rose-500" },
+    unset: { label: "RADIUS not set", className: "border-zinc-700 bg-zinc-800/60 text-zinc-400" },
     unknown: { label: "not checked", className: "border-zinc-700 bg-zinc-800/60 text-zinc-400" },
   };
-  const s = map[status] ?? map.unknown!;
+  const s = map[key] ?? map.unknown!;
   return (
     <span className={`rounded-full border px-2 py-0.5 text-[11px] ${s.className}`}>
       {s.label}

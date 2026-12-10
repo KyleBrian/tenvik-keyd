@@ -14,6 +14,7 @@ import { trialEndDate, TRIAL_DAYS } from "@/lib/billing/trial";
 import { emitEventInTx } from "@/lib/webhooks";
 import { normaliseAccessUsername } from "@/lib/access-accounts";
 import { syncSubscriptionToRadius } from "@/lib/radius/sync";
+import { localAccountWriteBlockers } from "@/lib/network/connector/access-account";
 import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
 
 const Body = z.object({
@@ -57,7 +58,10 @@ const Body = z.object({
     .optional(),
   // Which kind of account they get: a PPPoE secret or a hotspot user.
   accessType: z.enum(["pppoe", "hotspot"]).optional(),
-  authAuthority: z.enum(["automatic", "freeradius", "router_local"]).default("automatic"),
+  // Local MikroTik is the default: it needs no RADIUS server, which is the
+  // case for a normal ISP with one router. An operator who runs a central
+  // RADIUS server asks for it, here or on the subscriber.
+  authAuthority: z.enum(["automatic", "freeradius", "router_local"]).default("router_local"),
   // Put the account on this router before the form comes back.
   nasDeviceId: z.string().uuid().optional(),
 });
@@ -125,7 +129,7 @@ export async function POST(req: Request) {
     siteId: (form.get("siteId") as string) || undefined,
     connectionType: (form.get("connectionType") as string) || undefined,
     accessType: (form.get("accessType") as string) || undefined,
-    authAuthority: (form.get("authAuthority") as string) || "automatic",
+    authAuthority: (form.get("authAuthority") as string) || "router_local",
     nasDeviceId: (form.get("nasDeviceId") as string) || undefined,
   });
 
@@ -140,6 +144,31 @@ export async function POST(req: Request) {
   const input = parsed.data;
   const now = new Date();
   const startedAt = Date.now();
+
+  // A local-MikroTik subscriber is written through the site connector. A
+  // connector older than 1.3.0 cannot write an account, so creating the
+  // subscriber would only produce a customer who cannot connect and a failed
+  // job nobody is watching. Refuse here, and say which connector to update.
+  if (input.authAuthority === "router_local") {
+    const blockers = await localAccountWriteBlockers(
+      session.tenantId,
+      input.nasDeviceId ?? null,
+      input.siteId ?? null,
+    );
+    if (blockers.length > 0) {
+      const blocker = blockers[0]!;
+      return json(
+        {
+          error:
+            `${blocker.connectorName} on ${blocker.routerName} runs version ` +
+            `${blocker.version ?? "unknown"}, and writing local accounts needs 1.3.0 or later. ` +
+            "Update the Tenvik desktop app on that site computer, then add the subscriber.",
+          blockers,
+        },
+        { status: 409 },
+      );
+    }
+  }
 
   /**
    * The account number.

@@ -250,9 +250,9 @@ export function SubscriberEditForm({
         name="authAuthority"
         defaultValue={subscription.authAuthority}
         options={[
+          { value: "router_local", label: "Local MikroTik" },
           { value: "automatic", label: "Automatic policy" },
           { value: "freeradius", label: "Central FreeRADIUS" },
-          { value: "router_local", label: "Local MikroTik" },
         ]}
         hint="Changing this re-provisions the subscriber."
       />

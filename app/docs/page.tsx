@@ -178,9 +178,9 @@ const NEEDS = [
       "RouterOS 7 is what we test against. RouterOS 6 works, but the hotspot portal needs 7.",
   },
   {
-    name: "A RADIUS server",
+    name: "Optional: a RADIUS server",
     detail:
-      "FreeRADIUS, with accounting switched on. Authentication and accounting are separate services, and a platform that only hears one of them bills what it guesses.",
+      "Only if you want central authentication. FreeRADIUS, with accounting switched on. You do not need one to start: Tenvik can write each subscriber's account straight onto the MikroTik, and the router checks logins from its own local list. Nothing has to be installed on your side.",
   },
   {
     name: "An M-Pesa paybill",
@@ -205,9 +205,9 @@ const STEPS = [
   {
     n: "3",
     title: "Connect it",
-    body: "Pick the router, type the RouterOS password, and press the button. Tenvik logs in, saves the router against your organisation, points it at your RADIUS server, and reads the wiring back. The report says what it changed and how long each part took.",
+    body: "Pick the router, type the RouterOS password, and press the button. Tenvik logs in and saves the router against your organisation. If you have a RADIUS server, it also points the router at it and reads the wiring back. Without one, the router keeps its accounts locally and everything still works.",
     check:
-      "Four green ticks: the RADIUS client, PPPoE, hotspot, and the CoA listener.",
+      "The router is saved and Tenvik can reach it. With a RADIUS server, four green ticks: the RADIUS client, PPPoE, hotspot, and the CoA listener.",
   },
   {
     n: "4",
@@ -380,7 +380,8 @@ export default function DocsPage() {
           </h2>
           <p className="mt-5 max-w-[52ch] text-[16.5px] leading-relaxed text-site-muted">
             Five checks, in order. Each one is idempotent, and each one reports
-            what it did rather than whether it succeeded.
+            what it did rather than whether it succeeded. This section is for
+            the optional RADIUS path; local MikroTik accounts need none of it.
           </p>
 
           <ol className="mt-12 space-y-6">
@@ -409,7 +410,7 @@ export default function DocsPage() {
 
           <div className="mt-14 grid gap-10 lg:grid-cols-2 lg:gap-14">
             <div>
-              <Eyebrow>The six values</Eyebrow>
+              <Eyebrow>The RADIUS values (optional)</Eyebrow>
               <div className="mt-5 space-y-5">
                 {INPUTS.map((input) => (
                   <div key={input.input}>
@@ -442,7 +443,7 @@ export default function DocsPage() {
               </div>
 
               <div id="radius" className="mt-10 scroll-mt-24">
-                <Eyebrow>The four settings</Eyebrow>
+                <Eyebrow>The four RADIUS settings</Eyebrow>
                 <div className="mt-5 space-y-4">
                   {SETTINGS.map((setting) => (
                     <div
