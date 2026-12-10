@@ -87,7 +87,15 @@ export function counterDelta(
   };
 }
 
-/** Allocate an integer counter delta over time without losing remainder bytes. */
+/**
+ * Allocate an integer counter delta over the covered portions of an interval.
+ *
+ * First calculate the amount attributable to covered time. Then distribute
+ * that amount across the covered windows and put integer division remainder
+ * into the final window. This conserves all bytes when coverage is complete,
+ * and conserves the covered share when gaps exist without assigning traffic
+ * to the gaps.
+ */
 function allocateInteger(
   amount: bigint,
   overlaps: Array<{ period: CounterUsagePeriod; milliseconds: number }>,
