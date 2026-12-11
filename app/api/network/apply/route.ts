@@ -140,20 +140,46 @@ export async function POST(req: Request) {
         coaPort: row.coaPort,
         services,
       });
-      firewallChanges = await client.configureFirewallAndNat({
-        serverIp,
-        coaPort: row.coaPort,
-      });
+      // Firewall and NAT are reported alongside the RADIUS wiring, but a
+      // failure there does not mean the router is broken: RADIUS auth is
+      // the core contract. So isolate them: an exception here must not set
+      // the top-level `failure` that marks the router broken.
+      try {
+        firewallChanges = await client.configureFirewallAndNat({
+          serverIp,
+          coaPort: row.coaPort,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        firewallChanges = [
+          {
+            step: "firewall/NAT",
+            action: "failed",
+            detail: msg,
+          } as (typeof firewallChanges)[number],
+        ];
+      }
     }
     checks = await client.verifyRadiusWiring({
       serverIp,
       coaPort: row.coaPort,
       services,
     });
-    firewallChecks = await client.verifyFirewallAndNat({
-      serverIp,
-      coaPort: row.coaPort,
-    });
+    try {
+      firewallChecks = await client.verifyFirewallAndNat({
+        serverIp,
+        coaPort: row.coaPort,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      firewallChecks = [
+        {
+          step: "firewall/NAT",
+          ok: false,
+          detail: msg,
+        } as (typeof firewallChecks)[number],
+      ];
+    }
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);
   } finally {
