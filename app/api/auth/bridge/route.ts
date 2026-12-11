@@ -95,7 +95,17 @@ export async function GET(req: Request) {
   const user = auth?.user;
 
   if (!user?.email || !user.sub) {
-    return seeOther(new URL("/login", req.url));
+    // The Auth0 session could not be read. Clear the stale SSO session on
+    // the way out, otherwise the next sign-in silently reuses it and loops
+    // back here without showing a credential prompt.
+    console.error("auth bridge: no Auth0 user on callback");
+    const logoutUrl = new URL("/auth/logout", req.url);
+    logoutUrl.searchParams.set(
+      "returnTo",
+      "/login?error=" +
+        encodeURIComponent("Sign-in did not complete. Enter your credentials again."),
+    );
+    return seeOther(logoutUrl);
   }
 
   if (!user.email_verified) {
