@@ -112,6 +112,38 @@ export async function POST(
       },
     });
 
+    // The caller stops waiting after a few seconds, and a router that was
+    // rebooting finishes later. Record that success where the operator looks,
+    // or the subscriber keeps saying "failed" while the router already has
+    // the account.
+    if (
+      updated.count === 1 &&
+      result.ok &&
+      result.operation === "router.access-account.reconcile"
+    ) {
+      const operation = await tx.networkConnectorOperation.findUnique({
+        where: { id },
+        select: { nasDeviceId: true, input: true },
+      });
+      const input = operation?.input as { subscriptionId?: unknown } | null;
+      const subscriptionId =
+        typeof input?.subscriptionId === "string" ? input.subscriptionId : null;
+
+      if (operation && subscriptionId) {
+        await tx.radiusProvision.updateMany({
+          where: { subscriptionId, tenantId: connector.tenantId },
+          data: {
+            state: "applied",
+            nasDeviceId: operation.nasDeviceId,
+            resolvedAuthAuthority: "router_local",
+            accountingSource: "routeros",
+            appliedAt: now,
+            lastError: null,
+          },
+        });
+      }
+    }
+
     return updated.count === 1;
   });
 

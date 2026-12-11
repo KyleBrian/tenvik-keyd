@@ -1,5 +1,6 @@
 using System.Security;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Tenvik.RouterConnector.Worker;
 using Tenvik.RouterConnector.Worker.Cloud;
 using Tenvik.RouterConnector.Worker.Configuration;
@@ -7,6 +8,7 @@ using Tenvik.RouterConnector.Worker.Security;
 using Tenvik.RouterConnector.Worker.Storage;
 using Tenvik.RouterConnector.Worker.RouterOs;
 using Tenvik.RouterConnector.Worker.Ipc;
+using Tenvik.RouterConnector.Worker.Logging;
 
 if (args.Length == 1 && args[0] == "--provision-settings")
 {
@@ -128,6 +130,7 @@ builder.Services.AddSingleton(provider =>
     ConnectorStorage.CreateDefault(provider.GetRequiredService<ISecretProtector>()));
 builder.Services.AddSingleton<IConnectorStorage>(provider =>
     provider.GetRequiredService<ConnectorStorage>());
+builder.Logging.AddProvider(new ConnectorFileLogProvider());
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
 builder.Services.AddSingleton<IConnectorCloudClient, ConnectorCloudClient>();
 builder.Services.AddSingleton<IRouterOsReadClient, RouterOsReadClient>();

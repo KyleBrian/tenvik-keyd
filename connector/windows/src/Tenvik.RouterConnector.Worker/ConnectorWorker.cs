@@ -19,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.3.0";
+    private const string ConnectorVersion = "1.3.1";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -33,8 +33,8 @@ public sealed class ConnectorWorker(
         string? token = storage.LoadCloudConnectorSecret();
         var routers = storage.LoadRouterCredentials().ToDictionary(router => router.RouterId);
         logger.LogInformation(
-            "Tenvik RouterOS Connector started with settings schema {SchemaVersion}; locally provisioned routers {RouterCount}.",
-            settings.SchemaVersion, routers.Count);
+            "Tenvik RouterOS Connector {Version} started with settings schema {SchemaVersion}; locally provisioned routers {RouterCount}.",
+            ConnectorVersion, settings.SchemaVersion, routers.Count);
 
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -134,7 +134,8 @@ public sealed class ConnectorWorker(
     private async Task<object> ExecuteOperationAsync(
         ConnectorOperationEnvelope operation,
         IReadOnlyDictionary<Guid, RouterCredential> routers,
-        CancellationToken stoppingToken)
+        CancellationToken stoppingToken,
+        int attempt = 1)
     {
         object Success(object data) => new
         {
@@ -358,7 +359,29 @@ public sealed class ConnectorWorker(
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
             if (ex is OperationCanceledException && stoppingToken.IsCancellationRequested) throw;
-            return Failure("router_unavailable");
+
+            // A router that is rebooting or busy refuses connections for a
+            // minute. That is not a permanent failure, and reporting it as one
+            // makes an operator press a button to learn nothing was wrong.
+            // Every operation here is idempotent, so the same work is safe to
+            // run again once the router answers.
+            TimeSpan? delay = ConnectorRetry.DelayFor(attempt);
+            TimeSpan remaining = operation.ExpiresAt - DateTimeOffset.UtcNow;
+            if (delay is null || remaining <= delay.Value + TimeSpan.FromSeconds(2))
+            {
+                logger.LogWarning(
+                    ex,
+                    "Router {RouterId} was unreachable for {Operation} after {Attempt} attempt(s); giving up.",
+                    operation.RouterId, operation.Operation, attempt);
+                return Failure("router_unavailable");
+            }
+
+            logger.LogWarning(
+                ex,
+                "Router {RouterId} was unreachable for {Operation} (attempt {Attempt}); retrying in {DelaySeconds}s.",
+                operation.RouterId, operation.Operation, attempt, (int)delay.Value.TotalSeconds);
+            await Task.Delay(delay.Value, stoppingToken);
+            return await ExecuteOperationAsync(operation, routers, stoppingToken, attempt + 1);
         }
         catch (Exception ex)
         {

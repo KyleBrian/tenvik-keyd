@@ -22,6 +22,16 @@ Customers must not download or install the connector package or Node.js separate
 
 The service uses outbound HTTPS to Tenvik. It does not require inbound firewall rules, port forwarding or a public RouterOS API. The current RouterOS API transport is plaintext and must only be used on a trusted, isolated private LAN; API-SSL is not implemented yet.
 
+## When a router does not answer
+
+The service retries an operation when the router is briefly unreachable: 5 seconds, then 15, then 30. A router that is rebooting therefore finishes its account change on its own.
+
+Every attempt and every failure is written to a plain text log:
+
+    %ProgramData%\Tenvik\RouterConnector\logs\connector.log
+
+One previous copy is kept as `connector.old.log`. Read this first when an operation fails; it names the router, the operation and the reason.
+
 ## Upgrade and uninstall
 
 The normal Tenvik installer upgrades the service through its existing guarded upgrade path. Protected settings and DPAPI credentials under `%ProgramData%\Tenvik\RouterConnector` are preserved.
