@@ -26,7 +26,7 @@ export default async function SetupPage() {
         description={
           state.act === "done"
             ? "Everything is on the network."
-            : "Three things, then your first customer is online."
+            : "Connect, then choose PPPoE or hotspot."
         }
         action={
           <Link

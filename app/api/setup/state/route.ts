@@ -5,12 +5,19 @@ import {
   completeSetup,
   readSetupState,
   skipMpesaInSetup,
+  skipPppoeInSetup,
+  skipHotspotInSetup,
 } from "@/lib/console/setup-state";
 
 export const dynamic = "force-dynamic";
 
 const Action = z.object({
-  action: z.enum(["skip-mpesa", "complete"]),
+  action: z.enum([
+    "skip-mpesa",
+    "skip-pppoe",
+    "skip-hotspot",
+    "complete",
+  ]),
 }).strict();
 
 /**
@@ -44,6 +51,10 @@ export async function POST(request: Request) {
 
   if (parsed.data.action === "skip-mpesa") {
     await skipMpesaInSetup(session.tenantId);
+  } else if (parsed.data.action === "skip-pppoe") {
+    await skipPppoeInSetup(session.tenantId);
+  } else if (parsed.data.action === "skip-hotspot") {
+    await skipHotspotInSetup(session.tenantId);
   } else {
     await completeSetup(session.tenantId);
   }

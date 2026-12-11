@@ -26,7 +26,7 @@ import { readSettings, saveSettings } from "@/lib/settings";
 
 export const SETUP_SECTION = "setup" as const;
 
-export type SetupAct = "router" | "customer" | "money" | "done";
+export type SetupAct = "router" | "pppoe" | "hotspot" | "money" | "done";
 
 export interface SetupEvidence {
   organisationName: string | null;
@@ -40,6 +40,8 @@ export interface SetupEvidence {
   plans: number;
   customers: number;
   activeSubscriptions: number;
+  pppoeSubscriptions: number;
+  hotspotSubscriptions: number;
   mpesaLive: boolean;
   mpesaSandbox: boolean;
 }
@@ -83,6 +85,8 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
         plans,
         customers,
         activeSubscriptions,
+        pppoeSubscriptions,
+        hotspotSubscriptions,
       ] = await Promise.all([
         tx.site.count({ where: { isActive: true } }),
         tx.nasDevice.count({ where: { isActive: true } }),
@@ -102,6 +106,12 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
         tx.plan.count({ where: { isActive: true } }),
         tx.customer.count(),
         tx.subscription.count({ where: { status: "active" } }),
+        tx.subscription.count({
+          where: { status: "active", plan: { isHotspot: false } },
+        }),
+        tx.subscription.count({
+          where: { status: "active", plan: { isHotspot: true } },
+        }),
       ]);
 
       return {
@@ -113,13 +123,20 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
         plans,
         customers,
         activeSubscriptions,
+        pppoeSubscriptions,
+        hotspotSubscriptions,
       };
     }),
     readMpesaSettings(tenantId),
     readSettings(tenantId, SETUP_SECTION),
   ]);
 
-  const stored = section as { completedAt?: string | null; mpesaSkipped?: boolean };
+  const stored = section as {
+    completedAt?: string | null;
+    mpesaSkipped?: boolean;
+    pppoeSkipped?: boolean;
+    hotspotSkipped?: boolean;
+  };
 
   const mpesaLive = Boolean(
     mpesa.environment === "production" &&
@@ -130,7 +147,10 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
   );
 
   const routerDone = counts.routers > 0 && counts.connector !== null;
-  const customerDone = counts.plans > 0 && counts.activeSubscriptions > 0;
+  const pppoeDone =
+    counts.pppoeSubscriptions > 0 || stored.pppoeSkipped === true;
+  const hotspotDone =
+    counts.hotspotSubscriptions > 0 || stored.hotspotSkipped === true;
   const moneyDone = mpesaLive || stored.mpesaSkipped === true;
 
   const evidence: SetupEvidence = {
@@ -147,6 +167,8 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
     plans: counts.plans,
     customers: counts.customers,
     activeSubscriptions: counts.activeSubscriptions,
+    pppoeSubscriptions: counts.pppoeSubscriptions,
+    hotspotSubscriptions: counts.hotspotSubscriptions,
     mpesaLive,
     mpesaSandbox: mpesa.environment === "sandbox",
   };
@@ -164,15 +186,26 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
       done: routerDone,
     },
     {
-      key: "customer",
-      title: "Add your first customer",
-      detail: customerDone
-        ? `${counts.activeSubscriptions} active`
+      key: "pppoe",
+      title: "PPPoE accounts",
+      detail: pppoeDone
+        ? `${counts.pppoeSubscriptions} active`
         : counts.plans > 0
           ? "Package ready, nobody on it"
           : "No package yet",
       href: "/dashboard/subscribers/new",
-      done: customerDone,
+      done: pppoeDone,
+      optional: true,
+    },
+    {
+      key: "hotspot",
+      title: "Hotspot portal",
+      detail: hotspotDone
+        ? `${counts.hotspotSubscriptions} active`
+        : "Not configured",
+      href: "/dashboard/hotspot",
+      done: hotspotDone,
+      optional: true,
     },
     {
       key: "money",
@@ -204,6 +237,16 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
 /** The operator said they will record payments by hand. */
 export async function skipMpesaInSetup(tenantId: string): Promise<void> {
   await saveSettings(tenantId, SETUP_SECTION, { mpesaSkipped: true });
+}
+
+/** The operator said they will not use PPPoE. */
+export async function skipPppoeInSetup(tenantId: string): Promise<void> {
+  await saveSettings(tenantId, SETUP_SECTION, { pppoeSkipped: true });
+}
+
+/** The operator said they will not use the hotspot portal. */
+export async function skipHotspotInSetup(tenantId: string): Promise<void> {
+  await saveSettings(tenantId, SETUP_SECTION, { hotspotSkipped: true });
 }
 
 /** The run is over: record when, so the dock stops asking. */

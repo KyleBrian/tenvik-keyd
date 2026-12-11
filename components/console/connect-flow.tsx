@@ -39,7 +39,9 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
     return () => clearInterval(timer);
   }, [refresh, state.act]);
 
-  async function act(action: "skip-mpesa" | "complete") {
+  async function act(
+    action: "skip-mpesa" | "skip-pppoe" | "skip-hotspot" | "complete",
+  ) {
     setBusy(true);
     try {
       const response = await fetch("/api/setup/state", {
@@ -92,7 +94,8 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
   }
 
   const router = state.steps.find((step) => step.key === "router")!;
-  const customer = state.steps.find((step) => step.key === "customer")!;
+  const pppoe = state.steps.find((step) => step.key === "pppoe")!;
+  const hotspot = state.steps.find((step) => step.key === "hotspot")!;
   const money = state.steps.find((step) => step.key === "money")!;
 
   return (
@@ -189,18 +192,18 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
 
         <Act
           index={2}
-          title="Add your first customer"
+          title="PPPoE accounts"
           state={
-            customer.done
+            pppoe.done
               ? "done"
-              : state.act === "customer"
+              : state.act === "pppoe"
                 ? "open"
                 : "waiting"
           }
         >
-          {customer.done ? (
+          {pppoe.done ? (
             <p className="text-[13px] text-zinc-400">
-              {customer.detail}
+              {pppoe.detail}
               <span className="ml-2 text-emerald-400">live</span>
             </p>
           ) : (
@@ -213,23 +216,75 @@ export function ConnectFlow({ initial }: { initial: SetupState }) {
                 )}
               </NumberedStep>
               <NumberedStep
-                done={state.evidence.activeSubscriptions > 0}
-                label="Put somebody on it"
+                done={state.evidence.pppoeSubscriptions > 0}
+                label="Put somebody on PPPoE"
               >
-                {state.evidence.activeSubscriptions > 0 ? (
-                  <>{state.evidence.activeSubscriptions} active</>
+                {state.evidence.pppoeSubscriptions > 0 ? (
+                  <>{state.evidence.pppoeSubscriptions} active</>
                 ) : (
                   <PathLink href="/dashboard/subscribers/new">
-                    Add a subscriber
+                    Add a PPPoE subscriber
                   </PathLink>
                 )}
               </NumberedStep>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act("skip-pppoe")}
+                  className="text-[12.5px] text-zinc-500 transition hover:text-zinc-300 disabled:opacity-50"
+                >
+                  Skip PPPoE for now
+                </button>
+              </div>
             </div>
           )}
         </Act>
 
         <Act
           index={3}
+          title="Hotspot portal"
+          state={
+            hotspot.done
+              ? "done"
+              : state.act === "hotspot"
+                ? "open"
+                : "waiting"
+          }
+        >
+          {hotspot.done ? (
+            <p className="text-[13px] text-zinc-400">
+              {hotspot.detail}
+              <span className="ml-2 text-emerald-400">live</span>
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              <NumberedStep
+                done={state.evidence.hotspotSubscriptions > 0}
+                label="Hotspot package"
+              >
+                {state.evidence.hotspotSubscriptions > 0 ? (
+                  <>{state.evidence.hotspotSubscriptions} active</>
+                ) : (
+                  <PathLink href="/dashboard/hotspot">Set up hotspot</PathLink>
+                )}
+              </NumberedStep>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act("skip-hotspot")}
+                  className="text-[12.5px] text-zinc-500 transition hover:text-zinc-300 disabled:opacity-50"
+                >
+                  Skip hotspot for now
+                </button>
+              </div>
+            </div>
+          )}
+        </Act>
+
+        <Act
+          index={4}
           title="Take payments"
           state={money.done ? "done" : state.act === "money" ? "open" : "waiting"}
         >
