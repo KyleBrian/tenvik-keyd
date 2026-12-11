@@ -221,10 +221,10 @@ const config: Config = {
       // The one accent. Deep viridian: the product is about money that
       // lands, and money that does not.
       viridian: {
-        DEFAULT: "#1F6F5C",
-        dark: "#17574A",
-        light: "#2E9E82",
-        wash: "#E8F1EC",
+        DEFAULT: "#2F5BFF",
+        dark: "#1F47D6",
+        light: "#5B8CFF",
+        wash: "#E8F0FF",
       },
 
       // Copper is the attention colour. It marks the things that cost the
@@ -285,9 +285,9 @@ const config: Config = {
         ink: "#F3F6FA",
         muted: "#9AA4B2",
         faint: "#7A8391",
-        accent: "#3BE0A4",
-        accentLight: "#5BEBB8",
-        accentDeep: "#1F6F5C",
+        accent: "#5B8CFF",
+        accentLight: "#8FB0FF",
+        accentDeep: "#2F5BFF",
         copper: "#E08A4B",
         blue: "#5B9DFF",
         magenta: "#FF6BA8",

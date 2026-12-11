@@ -96,16 +96,16 @@
    * text. Green is the accent in this product, not the wallpaper: it is
    * used on the one action a screen is asking for, and nowhere else.
    */
-  --c-emerald-50: 232 241 237;
-  --c-emerald-100: 213 236 227;
-  --c-emerald-200: 165 219 198;
-  --c-emerald-300: 46 158 130;
-  --c-emerald-400: 31 111 92;
-  --c-emerald-500: 14 90 70;
-  --c-emerald-600: 11 75 58;
-  --c-emerald-700: 9 60 47;
-  --c-emerald-800: 7 46 36;
-  --c-emerald-900: 5 34 27;
+  --c-emerald-50: 239 244 255;
+  --c-emerald-100: 225 235 255;
+  --c-emerald-200: 197 215 255;
+  --c-emerald-300: 133 168 255;
+  --c-emerald-400: 79 124 255;
+  --c-emerald-500: 47 91 239;
+  --c-emerald-600: 31 68 201;
+  --c-emerald-700: 23 53 163;
+  --c-emerald-800: 19 43 133;
+  --c-emerald-900: 15 34 105;
 
   /* The attention copper. */
   --c-amber-50: 250 241 234;
@@ -189,16 +189,16 @@
    * white text on #25936D in the dark theme, which is 3.83:1 — under AA
    * for the button label.
    */
-  --c-emerald-50: 233 245 240;
-  --c-emerald-100: 213 238 227;
-  --c-emerald-200: 169 220 199;
-  --c-emerald-300: 79 195 161;
-  --c-emerald-400: 46 158 130;
-  --c-emerald-500: 24 118 88;
-  --c-emerald-600: 18 94 72;
-  --c-emerald-700: 15 76 58;
-  --c-emerald-800: 13 62 48;
-  --c-emerald-900: 10 46 35;
+  --c-emerald-50: 239 244 255;
+  --c-emerald-100: 225 235 255;
+  --c-emerald-200: 197 215 255;
+  --c-emerald-300: 133 168 255;
+  --c-emerald-400: 107 150 255;
+  --c-emerald-500: 79 124 255;
+  --c-emerald-600: 59 100 224;
+  --c-emerald-700: 47 82 184;
+  --c-emerald-800: 36 65 147;
+  --c-emerald-900: 26 49 112;
 
   --c-amber-50: 250 241 234;
   --c-amber-100: 244 224 209;
