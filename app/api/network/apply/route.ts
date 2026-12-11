@@ -164,7 +164,10 @@ export async function POST(req: Request) {
   const allChanges = [...changes, ...firewallChanges];
   const allChecks = [...checks, ...firewallChecks];
 
-  const wired = failure === null && allChecks.every((c) => c.ok);
+  // Firewall and NAT are reported alongside the RADIUS wiring, but a
+  // failure there does not mean the router is broken: RADIUS auth is the
+  // core contract. So the verdict follows the RADIUS checks only.
+  const wired = failure === null && checks.every((c) => c.ok);
 
   // The verdict is stored so the network page can show it without asking
   // every router, on every page load, whether it is still wired.

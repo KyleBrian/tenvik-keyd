@@ -178,6 +178,50 @@ function isEnabled(value: string | undefined): boolean {
 }
 
 /**
+ * Is a RouterOS item disabled?
+ *
+ * A freshly created firewall rule does not carry a `disabled` attribute
+ * at all — RouterOS only prints it once it has been set. Treating a
+ * missing value as "disabled" would report a brand-new rule as broken,
+ * so a missing value means enabled.
+ */
+function isDisabled(value: string | undefined): boolean {
+  return value === "yes" || value === "true";
+}
+
+/**
+ * Turn a CIDR such as 10.20.0.1/24 into its network address, 10.20.0.0/24.
+ *
+ * RouterOS accepts a src-address with host bits set, but it is not the
+ * canonical form and it makes the rule match a single host rather than the
+ * whole subnet. The masquerade rule must cover every hotspot client, so the
+ * host bits are zeroed here.
+ */
+function cidrToNetwork(cidr: string): string | null {
+  const trimmed = cidr.trim();
+  const slash = trimmed.indexOf("/");
+  if (slash < 0) return null;
+  const ip = trimmed.slice(0, slash);
+  const prefix = Number(trimmed.slice(slash + 1));
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return null;
+  const octets = ip.split(".");
+  if (octets.length !== 4) return null;
+  const nums = octets.map((o) => Number(o));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  let value = 0;
+  for (const n of nums) value = (value << 8) + n;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  const network = (value & mask) >>> 0;
+  const out = [
+    (network >>> 24) & 0xff,
+    (network >>> 16) & 0xff,
+    (network >>> 8) & 0xff,
+    network & 0xff,
+  ];
+  return `${out.join(".")}/${prefix}`;
+}
+
+/**
  * Expand a `/get` reply that came back packed into one `=ret=` word.
  *
  * WHY THIS EXISTS
@@ -986,7 +1030,7 @@ export class RouterOsClient {
       if (existing?.[".id"]) {
         const already =
           existing["action"] === "accept" &&
-          (existing["disabled"] === "no" || existing["disabled"] === "false");
+          !isDisabled(existing["disabled"]);
         if (!already) {
           await this.command([
             "/ip/firewall/filter/set",
@@ -1018,9 +1062,12 @@ export class RouterOsClient {
     });
 
     await step("hotspot NAT masquerade", async () => {
-      // Find the hotspot network from the server's address pool.
+      // Find the hotspot network. The masquerade rule must cover every
+      // hotspot client, so its src-address is the hotspot subnet, not one
+      // host inside it.
       const servers = await this.readMenu("/ip/hotspot");
-      const poolName = servers[0]?.["address-pool"];
+      const server = servers[0];
+      const poolName = server?.["address-pool"];
       if (!poolName || poolName === "none") {
         return {
           step: "hotspot NAT masquerade",
@@ -1028,21 +1075,45 @@ export class RouterOsClient {
           detail: "no hotspot address pool configured; skipped",
         };
       }
-      const pools = await this.readMenu("/ip/pool");
-      const pool = pools.find((p) => p["name"] === poolName);
-      const range = pool?.["ranges"];
-      if (!range) {
+
+      // Prefer the subnet carried by the IP address on the hotspot's
+      // interface: it has the real prefix length, which a pool range does
+      // not carry. Fall back to the pool range with host bits zeroed.
+      let srcAddress: string | null = null;
+      const iface = server?.["interface"];
+      if (iface) {
+        const addresses = await this.readMenu("/ip/address").catch(
+          () => [] as RouterOsReply[],
+        );
+        const addrRow = addresses.find((row) => row["interface"] === iface);
+        const cidr = addrRow?.["address"];
+        if (cidr) srcAddress = cidrToNetwork(String(cidr));
+      }
+      if (!srcAddress) {
+        const pools = await this.readMenu("/ip/pool");
+        const pool = pools.find((p) => p["name"] === poolName);
+        const range = pool?.["ranges"];
+        if (!range) {
+          return {
+            step: "hotspot NAT masquerade",
+            action: "unchanged",
+            detail: `pool ${poolName} has no range; skipped`,
+          };
+        }
+        const firstRange = range.split(",")[0]?.trim() ?? "";
+        let ip = firstRange;
+        if (firstRange.includes("-")) ip = firstRange.split("-")[0]?.trim() ?? "";
+        srcAddress = firstRange.includes("/")
+          ? cidrToNetwork(ip)
+          : cidrToNetwork(ip + "/24");
+      }
+      if (!srcAddress) {
         return {
           step: "hotspot NAT masquerade",
           action: "unchanged",
-          detail: `pool ${poolName} has no range; skipped`,
+          detail: `could not derive a subnet for pool ${poolName}; skipped`,
         };
       }
-      // Use the first range's network as the src-address.
-      const firstRange = range.split(",")[0]?.trim() ?? "";
-      const srcAddress = firstRange.includes("/")
-        ? firstRange
-        : firstRange.split("-")[0]?.trim() + "/24";
 
       const rules = await this.readMenu("/ip/firewall/nat");
       const existing = rules.find(
@@ -1053,7 +1124,7 @@ export class RouterOsClient {
       if (existing?.[".id"]) {
         const already =
           existing["action"] === "masquerade" &&
-          (existing["disabled"] === "no" || existing["disabled"] === "false");
+          !isDisabled(existing["disabled"]);
         if (!already) {
           await this.command([
             "/ip/firewall/nat/set",
@@ -1120,7 +1191,7 @@ export class RouterOsClient {
       const ok =
         !!rule &&
         rule["action"] === "accept" &&
-        (rule["disabled"] === "no" || rule["disabled"] === "false");
+        !isDisabled(rule["disabled"]);
       return {
         ok,
         detail: !rule
@@ -1133,20 +1204,38 @@ export class RouterOsClient {
 
     await check("hotspot NAT masquerade", async () => {
       const servers = await this.readMenu("/ip/hotspot");
-      const poolName = servers[0]?.["address-pool"];
+      const server = servers[0];
+      const poolName = server?.["address-pool"];
       if (!poolName || poolName === "none") {
         return { ok: true, detail: "no hotspot address pool; skipped" };
       }
-      const pools = await this.readMenu("/ip/pool");
-      const pool = pools.find((p) => p["name"] === poolName);
-      const range = pool?.["ranges"];
-      if (!range) {
-        return { ok: true, detail: `pool ${poolName} has no range; skipped` };
+      let srcAddress: string | null = null;
+      const iface = server?.["interface"];
+      if (iface) {
+        const addresses = await this.readMenu("/ip/address").catch(
+          () => [] as RouterOsReply[],
+        );
+        const addrRow = addresses.find((row) => row["interface"] === iface);
+        const cidr = addrRow?.["address"];
+        if (cidr) srcAddress = cidrToNetwork(String(cidr));
       }
-      const firstRange = range.split(",")[0]?.trim() ?? "";
-      const srcAddress = firstRange.includes("/")
-        ? firstRange
-        : firstRange.split("-")[0]?.trim() + "/24";
+      if (!srcAddress) {
+        const pools = await this.readMenu("/ip/pool");
+        const pool = pools.find((p) => p["name"] === poolName);
+        const range = pool?.["ranges"];
+        if (!range) {
+          return { ok: true, detail: `pool ${poolName} has no range; skipped` };
+        }
+        const firstRange = range.split(",")[0]?.trim() ?? "";
+        let ip = firstRange;
+        if (firstRange.includes("-")) ip = firstRange.split("-")[0]?.trim() ?? "";
+        srcAddress = firstRange.includes("/")
+          ? cidrToNetwork(ip)
+          : cidrToNetwork(ip + "/24");
+      }
+      if (!srcAddress) {
+        return { ok: true, detail: `could not derive a subnet for pool ${poolName}; skipped` };
+      }
       const rules = await this.readMenu("/ip/firewall/nat");
       const rule = rules.find(
         (r) =>
@@ -1156,7 +1245,7 @@ export class RouterOsClient {
       const ok =
         !!rule &&
         rule["action"] === "masquerade" &&
-        (rule["disabled"] === "no" || rule["disabled"] === "false");
+        !isDisabled(rule["disabled"]);
       return {
         ok,
         detail: !rule
