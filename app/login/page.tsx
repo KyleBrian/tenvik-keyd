@@ -43,7 +43,7 @@ export default async function LoginPage({
             <OperatorSignIn
               error={params.error}
               next={next}
-              selectAccount={signedOut}
+              selectAccount={true}
             />
           </div>
 
