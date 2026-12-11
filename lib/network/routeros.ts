@@ -938,6 +938,239 @@ export class RouterOsClient {
   }
 
   /**
+   * Configure firewall and NAT on the router.
+   *
+   * Two things are added, both idempotent:
+   *
+   *   1. A firewall filter rule that accepts incoming traffic on the CoA
+   *      port (3799) from the RADIUS server. Without this, the platform
+   *      cannot disconnect or throttle a live session.
+   *   2. A masquerade (srcnat) rule for the hotspot network, so hotspot
+   *      customers can reach the internet. The subnet is taken from the
+   *      hotspot server's address pool when one is configured; if none is
+   *      found the step is skipped rather than guessed.
+   *
+   * One failing step does not stop the other.
+   */
+  async configureFirewallAndNat(options: {
+    serverIp: string;
+    coaPort?: number;
+  }): Promise<RadiusWiringChange[]> {
+    const changes: RadiusWiringChange[] = [];
+    const coaPort = options.coaPort ?? 3799;
+
+    const step = async (
+      name: string,
+      run: () => Promise<RadiusWiringChange>,
+    ): Promise<void> => {
+      try {
+        changes.push(await run());
+      } catch (err) {
+        changes.push({
+          step: name,
+          action: "failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    await step("firewall CoA accept", async () => {
+      const rules = await this.readMenu("/ip/firewall/filter");
+      const existing = rules.find(
+        (r) =>
+          r["comment"] === "tenvik-coa" ||
+          (r["chain"] === "input" &&
+            r["dst-port"] === String(coaPort) &&
+            r["src-address"] === options.serverIp),
+      );
+      if (existing?.[".id"]) {
+        const already =
+          existing["action"] === "accept" &&
+          (existing["disabled"] === "no" || existing["disabled"] === "false");
+        if (!already) {
+          await this.command([
+            "/ip/firewall/filter/set",
+            `=.id=${existing[".id"]}`,
+            "=action=accept",
+            "=disabled=no",
+          ]);
+        }
+        return {
+          step: "firewall CoA accept",
+          action: already ? "unchanged" : "updated",
+          detail: `accept input on ${coaPort} from ${options.serverIp}`,
+        };
+      }
+      await this.command([
+        "/ip/firewall/filter/add",
+        "=chain=input",
+        "=protocol=tcp",
+        `=dst-port=${coaPort}`,
+        `=src-address=${options.serverIp}`,
+        "=action=accept",
+        "=comment=tenvik-coa",
+      ]);
+      return {
+        step: "firewall CoA accept",
+        action: "created",
+        detail: `accept input on ${coaPort} from ${options.serverIp}`,
+      };
+    });
+
+    await step("hotspot NAT masquerade", async () => {
+      // Find the hotspot network from the server's address pool.
+      const servers = await this.readMenu("/ip/hotspot");
+      const poolName = servers[0]?.["address-pool"];
+      if (!poolName || poolName === "none") {
+        return {
+          step: "hotspot NAT masquerade",
+          action: "unchanged",
+          detail: "no hotspot address pool configured; skipped",
+        };
+      }
+      const pools = await this.readMenu("/ip/pool");
+      const pool = pools.find((p) => p["name"] === poolName);
+      const range = pool?.["ranges"];
+      if (!range) {
+        return {
+          step: "hotspot NAT masquerade",
+          action: "unchanged",
+          detail: `pool ${poolName} has no range; skipped`,
+        };
+      }
+      // Use the first range's network as the src-address.
+      const firstRange = range.split(",")[0]?.trim() ?? "";
+      const srcAddress = firstRange.includes("/")
+        ? firstRange
+        : firstRange.split("-")[0]?.trim() + "/24";
+
+      const rules = await this.readMenu("/ip/firewall/nat");
+      const existing = rules.find(
+        (r) =>
+          r["comment"] === "tenvik-nat" ||
+          (r["chain"] === "srcnat" && r["src-address"] === srcAddress),
+      );
+      if (existing?.[".id"]) {
+        const already =
+          existing["action"] === "masquerade" &&
+          (existing["disabled"] === "no" || existing["disabled"] === "false");
+        if (!already) {
+          await this.command([
+            "/ip/firewall/nat/set",
+            `=.id=${existing[".id"]}`,
+            "=action=masquerade",
+            "=disabled=no",
+          ]);
+        }
+        return {
+          step: "hotspot NAT masquerade",
+          action: already ? "unchanged" : "updated",
+          detail: `masquerade ${srcAddress}`,
+        };
+      }
+      await this.command([
+        "/ip/firewall/nat/add",
+        "=chain=srcnat",
+        `=src-address=${srcAddress}`,
+        "=action=masquerade",
+        "=comment=tenvik-nat",
+      ]);
+      return {
+        step: "hotspot NAT masquerade",
+        action: "created",
+        detail: `masquerade ${srcAddress}`,
+      };
+    });
+
+    return changes;
+  }
+
+  async verifyFirewallAndNat(options: {
+    serverIp: string;
+    coaPort?: number;
+  }): Promise<RadiusWiringCheck[]> {
+    const coaPort = options.coaPort ?? 3799;
+    const checks: RadiusWiringCheck[] = [];
+
+    const check = async (
+      step: string,
+      run: () => Promise<{ ok: boolean; detail: string }>,
+    ): Promise<void> => {
+      try {
+        const result = await run();
+        checks.push({ step, ok: result.ok, detail: result.detail });
+      } catch (err) {
+        checks.push({
+          step,
+          ok: false,
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    await check("firewall CoA accept", async () => {
+      const rules = await this.readMenu("/ip/firewall/filter");
+      const rule = rules.find(
+        (r) =>
+          r["comment"] === "tenvik-coa" ||
+          (r["chain"] === "input" &&
+            r["dst-port"] === String(coaPort) &&
+            r["src-address"] === options.serverIp),
+      );
+      const ok =
+        !!rule &&
+        rule["action"] === "accept" &&
+        (rule["disabled"] === "no" || rule["disabled"] === "false");
+      return {
+        ok,
+        detail: !rule
+          ? `no accept rule on ${coaPort} from ${options.serverIp}`
+          : ok
+            ? `accept on ${coaPort} from ${options.serverIp}`
+            : `rule exists but action=${rule["action"]} disabled=${rule["disabled"]}`,
+      };
+    });
+
+    await check("hotspot NAT masquerade", async () => {
+      const servers = await this.readMenu("/ip/hotspot");
+      const poolName = servers[0]?.["address-pool"];
+      if (!poolName || poolName === "none") {
+        return { ok: true, detail: "no hotspot address pool; skipped" };
+      }
+      const pools = await this.readMenu("/ip/pool");
+      const pool = pools.find((p) => p["name"] === poolName);
+      const range = pool?.["ranges"];
+      if (!range) {
+        return { ok: true, detail: `pool ${poolName} has no range; skipped` };
+      }
+      const firstRange = range.split(",")[0]?.trim() ?? "";
+      const srcAddress = firstRange.includes("/")
+        ? firstRange
+        : firstRange.split("-")[0]?.trim() + "/24";
+      const rules = await this.readMenu("/ip/firewall/nat");
+      const rule = rules.find(
+        (r) =>
+          r["comment"] === "tenvik-nat" ||
+          (r["chain"] === "srcnat" && r["src-address"] === srcAddress),
+      );
+      const ok =
+        !!rule &&
+        rule["action"] === "masquerade" &&
+        (rule["disabled"] === "no" || rule["disabled"] === "false");
+      return {
+        ok,
+        detail: !rule
+          ? `no masquerade rule for ${srcAddress}`
+          : ok
+            ? `masquerade ${srcAddress}`
+            : `rule exists but action=${rule["action"]} disabled=${rule["disabled"]}`,
+      };
+    });
+
+    return checks;
+  }
+
+  /**
    * Run a command and collect every reply sentence.
    * !re means "another row"; !done ends the reply.
    *
