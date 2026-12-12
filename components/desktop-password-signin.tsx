@@ -17,6 +17,10 @@ export function DesktopPasswordSignIn({ next }: { next?: string | null }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // True when this deployment cannot check the password itself, so the only
+  // working way in is the secure Auth0 page. Showing that instead of a plain
+  // error keeps the operator inside the app window.
+  const [useSecurePage, setUseSecurePage] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,6 +41,10 @@ export function DesktopPasswordSignIn({ next }: { next?: string | null }) {
       };
 
       if (!response.ok) {
+        if (result.error === "password_grant_disabled") {
+          setUseSecurePage(true);
+          return;
+        }
         setError(messageFor(result.error));
         return;
       }
@@ -56,6 +64,36 @@ export function DesktopPasswordSignIn({ next }: { next?: string | null }) {
   // account uses extra verification, a social login, or another account.
   const hostedUrl = new URL("/auth/login", window.location.origin);
   hostedUrl.searchParams.set("returnTo", next ?? "/desktop");
+
+  if (useSecurePage) {
+    return (
+      <div className="space-y-4">
+        <p className="rounded-xl border border-site-hair bg-site-ground px-4 py-3 text-[13px] leading-relaxed text-site-ink">
+          This deployment does not check passwords inside the app yet. Sign in
+          on the secure page. It opens here in this same window, not in a
+          browser.
+        </p>
+
+        <a
+          href={hostedUrl.toString()}
+          className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl bg-site-accent px-4 text-center text-sm font-semibold text-site-ground transition-colors duration-150 hover:bg-site-accentLight"
+        >
+          Continue on the secure page
+        </a>
+
+        <button
+          type="button"
+          onClick={() => {
+            setUseSecurePage(false);
+            setError(null);
+          }}
+          className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-transparent px-4 text-center text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-raised"
+        >
+          Try the email and password again
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -126,7 +164,7 @@ function messageFor(code: string | undefined): string {
     case "mfa_required":
       return "This account uses extra verification. Finish signing in on the website, then return here.";
     case "password_grant_disabled":
-      return "In-app sign-in is not switched on for this deployment yet. Use the website to sign in.";
+      return "This deployment cannot check passwords inside the app yet. Use the secure page.";
     case "organisation_inactive":
       return "Your access to that organisation is not active. Ask an administrator.";
     case "identity_conflict":
