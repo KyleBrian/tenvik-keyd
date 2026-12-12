@@ -23,6 +23,8 @@ export const RouterOsOperationSchema = z.enum([
   "router.queue.simple.reconcile",
   "router.queue.simple.cleanup-orphans",
   "router.access-account.reconcile",
+  "router.radius.wire",
+  "router.hotspot.portal.wire",
 ]);
 
 /**
@@ -78,6 +80,36 @@ export const AccessAccountOperationInputSchema = z
 
 export type AccessAccountOperationInput = z.infer<
   typeof AccessAccountOperationInputSchema
+>;
+
+export const RadiusWireOperationInputSchema = z.object({
+  operation: z.literal("router.radius.wire"),
+  input: z
+    .object({
+      tenantId: z.string().uuid(),
+      serverIp: z.string().min(1).max(64),
+      secret: z.string().min(1).max(256),
+      coaPort: z.number().int().min(1).max(65535),
+      services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
+    })
+    .strict(),
+}).strict();
+
+export type RadiusWireOperationInput = z.infer<typeof RadiusWireOperationInputSchema>;
+
+export const HotspotPortalWireOperationInputSchema = z.object({
+  operation: z.literal("router.hotspot.portal.wire"),
+  input: z
+    .object({
+      tenantId: z.string().uuid(),
+      portalUrl: z.string().url(),
+      walledGardenHosts: z.array(z.string().min(1).max(256)).max(16),
+    })
+    .strict(),
+}).strict();
+
+export type HotspotPortalWireOperationInput = z.infer<
+  typeof HotspotPortalWireOperationInputSchema
 >;
 
 /**
@@ -155,6 +187,28 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
             "A subscriber password must not contain control characters.",
           )
           .optional(),
+      })
+      .strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.radius.wire"),
+    input: z
+      .object({
+        tenantId: z.string().uuid(),
+        serverIp: z.string().min(1).max(64),
+        secret: z.string().min(1).max(256),
+        coaPort: z.number().int().min(1).max(65535),
+        services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
+      })
+      .strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.hotspot.portal.wire"),
+    input: z
+      .object({
+        tenantId: z.string().uuid(),
+        portalUrl: z.string().url(),
+        walledGardenHosts: z.array(z.string().min(1).max(256)).max(16),
       })
       .strict(),
   }).strict(),

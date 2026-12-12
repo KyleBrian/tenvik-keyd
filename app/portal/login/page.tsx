@@ -31,10 +31,12 @@ export const metadata = {
 export default async function PortalLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; sent?: string }>;
+  searchParams: Promise<{ error?: string; sent?: string; account?: string; phone?: string }>;
 }) {
   const params = await searchParams;
   const needsOperator = await portalNeedsOperator();
+  const prefillAccount = params.account ?? "";
+  const prefillPhone = params.phone ?? "";
 
   // A customer who is already signed in and comes back to the sign-in
   // page is sent to their account.
@@ -104,6 +106,7 @@ export default async function PortalLoginPage({
               <input
                 name="accountNumber"
                 required
+                defaultValue={prefillAccount}
                 placeholder="ACC-0001"
                 className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />
@@ -114,6 +117,7 @@ export default async function PortalLoginPage({
               <input
                 name="phone"
                 required
+                defaultValue={prefillPhone}
                 placeholder="254712345001"
                 className="mt-2.5 h-control w-full rounded-panel border border-hair bg-paper px-4 text-[15px] text-ink focus-ring [@media(pointer:coarse)]:h-control-touch transition-colors duration-150 placeholder:text-ink-faint focus:border-viridian"
               />

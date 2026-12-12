@@ -6,6 +6,7 @@ import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
 import { hotspotPortalProfilesReady } from "@/lib/hotspot/router-binding";
 import { walledGardenHosts } from "@/lib/network/walled-garden";
+import { wireHotspotPortalThroughConnector } from "@/lib/network/connector/wiring";
 import { portalHttpServer } from "@/lib/hotspot/portal";
 import { requestOriginOrNull } from "@/lib/request-origin";
 
@@ -72,6 +73,46 @@ export async function POST(req: Request) {
   });
 
   const router = resolved.router;
+
+  // Prefer the site connector when the router is bound to one.
+  const connectorOutcome = await wireHotspotPortalThroughConnector({
+    tenantId,
+    nasDeviceId: router.id,
+    portalUrl,
+    walledGardenHosts: hosts,
+  }).catch((err) => ({
+    status: "failed" as const,
+    detail: err instanceof Error ? err.message : String(err),
+  }));
+
+  if (connectorOutcome.status !== "unmanaged") {
+    const ok = connectorOutcome.status === "applied";
+    if (ok) {
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.update({
+          where: { id: router.id },
+          data: { hotspotPortal: true },
+        }),
+      );
+    }
+    return json({
+      ok,
+      router: { id: router.id, name: router.name },
+      portalUrl,
+      changes: [],
+      readBack: null,
+      error:
+        connectorOutcome.status === "failed"
+          ? connectorOutcome.detail
+          : connectorOutcome.status === "pending"
+            ? connectorOutcome.detail
+            : null,
+      connector: true,
+      commands: [],
+      notes: [],
+    });
+  }
+
   const client = new RouterOsClient({
     host: router.host,
     username: router.username,
@@ -105,12 +146,15 @@ export async function POST(req: Request) {
         "RouterOS did not confirm the local Tenvik login page, active hotspot profile and walled-garden entries.";
     }
   } catch (err) {
-    failure =
+    const base =
       err instanceof RouterOsError
         ? err.message
         : err instanceof Error
           ? err.message
           : String(err);
+    failure = /timed out/i.test(base)
+      ? `${base} — the router did not answer from the cloud. If it is on a private LAN, point it at the portal through the Main site connector instead of a direct connection.`
+      : base;
   } finally {
     client.close();
   }

@@ -74,6 +74,12 @@ public interface IRouterOsReadClient
         string accessType, RouterOsAccessProfileDesired? profile,
         string username, string state, string? password,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> WireRadiusAsync(
+        RouterCredential router, string serverIp, string secret, int coaPort,
+        IReadOnlyList<string> services, CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> WireHotspotPortalAsync(
+        RouterCredential router, string portalUrl, IReadOnlyList<string> walledGardenHosts,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -389,6 +395,300 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         return new RouterOsAccessAccountReconcileResult(
             profileReadback,
             new RouterOsAccessAccountReadback(final.Name, final.Disabled, final.Comment));
+    }
+
+    public async Task<IReadOnlyList<string>> WireRadiusAsync(
+        RouterCredential router, string serverIp, string secret, int coaPort,
+        IReadOnlyList<string> services, CancellationToken cancellationToken)
+    {
+        var changes = new List<string>();
+        var serviceList = services.Distinct().ToList();
+        if (serviceList.Count == 0) serviceList = new List<string> { "ppp", "hotspot" };
+        const int interimSeconds = 300;
+
+        // radius client
+        try
+        {
+            var clients = await ExecuteWordsAsync(router, ["/radius/print"], cancellationToken);
+            var existing = clients.FirstOrDefault(r => r.TryGetValue("address", out var a) && a == serverIp);
+            var existingServices = existing != null && existing.TryGetValue("service", out var s)
+                ? s.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList()
+                : new List<string>();
+            var configured = existingServices.Union(serviceList).Distinct().ToList();
+            var serviceValue = string.Join(",", configured);
+            if (existing != null && existing.TryGetValue(".id", out var id))
+            {
+                await ExecuteWordsAsync(router, ["/radius/set", $"=.id={id}", $"=secret={secret}", $"=service={serviceValue}", "=disabled=no"], cancellationToken);
+                changes.Add($"radius client: updated {serverIp} services={serviceValue}");
+            }
+            else
+            {
+                await ExecuteWordsAsync(router, ["/radius/add", $"=address={serverIp}", $"=secret={secret}", $"=service={serviceValue}"], cancellationToken);
+                changes.Add($"radius client: created {serverIp} services={serviceValue}");
+            }
+        }
+        catch (Exception ex) { changes.Add($"radius client: failed {ex.Message}"); }
+
+        if (serviceList.Contains("ppp"))
+        {
+            try
+            {
+                await ExecuteWordsAsync(router, ["/ppp/aaa/set", "=use-radius=yes", "=accounting=yes", $"=interim-update={interimSeconds}s"], cancellationToken);
+                changes.Add("ppp authentication and accounting: updated");
+            }
+            catch (Exception ex) { changes.Add($"ppp: failed {ex.Message}"); }
+        }
+
+        if (serviceList.Contains("hotspot"))
+        {
+            try
+            {
+                var servers = await ExecuteWordsAsync(router, ["/ip/hotspot/server/print"], cancellationToken);
+                var profileNames = servers
+                    .Select(s => s.TryGetValue("profile", out var p) ? p : null)
+                    .Where(p => !string.IsNullOrEmpty(p))
+                    .Distinct()
+                    .ToList();
+                var profiles = await ExecuteWordsAsync(router, ["/ip/hotspot/profile/print"], cancellationToken);
+                foreach (var name in profileNames)
+                {
+                    var profile = profiles.FirstOrDefault(p => p.TryGetValue("name", out var n) && n == name);
+                    if (profile != null && profile.TryGetValue(".id", out var pid))
+                    {
+                        await ExecuteWordsAsync(router, ["/ip/hotspot/profile/set", $"=.id={pid}", "=use-radius=yes", "=radius-accounting=yes", "=radius-interim-update=received"], cancellationToken);
+                        changes.Add($"hotspot profile {name}: updated");
+                    }
+                }
+            }
+            catch (Exception ex) { changes.Add($"hotspot: failed {ex.Message}"); }
+        }
+
+        if (serviceList.Count > 0)
+        {
+            try
+            {
+                await ExecuteWordsAsync(router, ["/radius/incoming/set", "=accept=yes", $"=port={coaPort}"], cancellationToken);
+                changes.Add($"coa incoming: accept=yes port={coaPort}");
+            }
+            catch (Exception ex) { changes.Add($"coa: failed {ex.Message}"); }
+        }
+
+        // firewall CoA accept
+        try
+        {
+            var rules = await ExecuteWordsAsync(router, ["/ip/firewall/filter/print"], cancellationToken);
+            var existing = rules.FirstOrDefault(r =>
+                (r.TryGetValue("comment", out var c) && c == "tenvik-coa") ||
+                (r.TryGetValue("chain", out var ch) && ch == "input" &&
+                 r.TryGetValue("dst-port", out var dp) && dp == coaPort.ToString() &&
+                 r.TryGetValue("src-address", out var sa) && sa == serverIp));
+            if (existing != null && existing.TryGetValue(".id", out var rid))
+            {
+                await ExecuteWordsAsync(router, ["/ip/firewall/filter/set", $"=.id={rid}", "=action=accept", "=disabled=no"], cancellationToken);
+                changes.Add("firewall CoA accept: updated");
+            }
+            else
+            {
+                await ExecuteWordsAsync(router, ["/ip/firewall/filter/add", "=chain=input", "=protocol=tcp", $"=dst-port={coaPort}", $"=src-address={serverIp}", "=action=accept", "=comment=tenvik-coa"], cancellationToken);
+                changes.Add("firewall CoA accept: created");
+            }
+        }
+        catch (Exception ex) { changes.Add($"firewall: failed {ex.Message}"); }
+
+        // NAT masquerade
+        try
+        {
+            var servers = await ExecuteWordsAsync(router, ["/ip/hotspot/print"], cancellationToken);
+            var server = servers.FirstOrDefault();
+            string? poolName = server != null && server.TryGetValue("address-pool", out var pn) ? pn : null;
+            if (!string.IsNullOrEmpty(poolName) && poolName != "none")
+            {
+                string? srcAddress = null;
+                string? iface = server != null && server.TryGetValue("interface", out var fi) ? fi : null;
+                if (!string.IsNullOrEmpty(iface))
+                {
+                    var addresses = await ExecuteWordsAsync(router, ["/ip/address/print"], cancellationToken);
+                    var addrRow = addresses.FirstOrDefault(r => r.TryGetValue("interface", out var i) && i == iface);
+                    if (addrRow != null && addrRow.TryGetValue("address", out var cidr))
+                        srcAddress = CidrToNetwork(cidr);
+                }
+                if (srcAddress == null)
+                {
+                    var pools = await ExecuteWordsAsync(router, ["/ip/pool/print"], cancellationToken);
+                    var pool = pools.FirstOrDefault(p => p.TryGetValue("name", out var n) && n == poolName);
+                    if (pool != null && pool.TryGetValue("ranges", out var range))
+                    {
+                        var firstRange = range.Split(',')[0].Trim();
+                        var ip = firstRange;
+                        if (firstRange.Contains("-")) ip = firstRange.Split('-')[0].Trim();
+                        srcAddress = firstRange.Contains("/") ? CidrToNetwork(ip) : CidrToNetwork(ip + "/24");
+                    }
+                }
+                if (!string.IsNullOrEmpty(srcAddress))
+                {
+                    var natRules = await ExecuteWordsAsync(router, ["/ip/firewall/nat/print"], cancellationToken);
+                    var existing = natRules.FirstOrDefault(r =>
+                        (r.TryGetValue("comment", out var c) && c == "tenvik-nat") ||
+                        (r.TryGetValue("chain", out var ch) && ch == "srcnat" &&
+                         r.TryGetValue("src-address", out var sa) && sa == srcAddress));
+                    if (existing != null && existing.TryGetValue(".id", out var nid))
+                    {
+                        await ExecuteWordsAsync(router, ["/ip/firewall/nat/set", $"=.id={nid}", "=action=masquerade", "=disabled=no"], cancellationToken);
+                        changes.Add($"hotspot NAT masquerade: updated {srcAddress}");
+                    }
+                    else
+                    {
+                        await ExecuteWordsAsync(router, ["/ip/firewall/nat/add", "=chain=srcnat", $"=src-address={srcAddress}", "=action=masquerade", "=comment=tenvik-nat"], cancellationToken);
+                        changes.Add($"hotspot NAT masquerade: created {srcAddress}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { changes.Add($"nat: failed {ex.Message}"); }
+
+        return changes;
+    }
+
+    public async Task<IReadOnlyList<string>> WireHotspotPortalAsync(
+        RouterCredential router, string portalUrl, IReadOnlyList<string> walledGardenHosts,
+        CancellationToken cancellationToken)
+    {
+        var changes = new List<string>();
+        // build login html
+        var loginHtml = BuildRouterOsLoginHtml(portalUrl, ""); // routerId unknown here; cloud passes via input? input only has portalUrl
+        // Actually routerId needed. The cloud hotspot-portal route passes routerId? No, input has tenantId, portalUrl, walledGardenHosts only.
+        // We'll leave routerId empty for now; better to include routerId in input. But protocol input doesn't have routerId.
+        // The .NET connector knows router.RouterId (Guid). Use that.
+        loginHtml = BuildRouterOsLoginHtml(portalUrl, router.RouterId.ToString());
+
+        var hotspotServers = await ExecuteWordsAsync(router, ["/ip/hotspot/print"], cancellationToken);
+        if (hotspotServers.Count == 0)
+        {
+            changes.Add("hotspot server: failed no hotspot server configured");
+            return changes;
+        }
+
+        var files = await ExecuteWordsAsync(router, ["/file/print"], cancellationToken);
+        var hasFlash = files.Any(r => r.TryGetValue("name", out var n) && n == "flash");
+        var directory = hasFlash ? "flash/tenvik-portal" : "hotspot";
+        var directoryExists = files.Any(r => r.TryGetValue("name", out var n) && n == directory);
+        if (!directoryExists && hasFlash)
+        {
+            try
+            {
+                await ExecuteWordsAsync(router, ["/file/add", $"=name={directory}", "=type=directory"], cancellationToken);
+                changes.Add($"portal directory: created {directory}");
+            }
+            catch
+            {
+                directory = "hotspot";
+                changes.Add($"portal directory: unchanged {directory}");
+            }
+        }
+        else
+        {
+            changes.Add($"portal directory: unchanged {directory}");
+        }
+
+        var loginFileName = $"{directory}/login.html";
+        var currentFiles = await ExecuteWordsAsync(router, ["/file/print"], cancellationToken);
+        var loginFile = currentFiles.FirstOrDefault(r => r.TryGetValue("name", out var n) && n == loginFileName);
+        if (loginFile != null && loginFile.TryGetValue(".id", out var fid))
+        {
+            await ExecuteWordsAsync(router, ["/file/set", $"=.id={fid}", $"=contents={loginHtml}"], cancellationToken);
+            changes.Add($"portal login page: updated {loginFileName}");
+        }
+        else
+        {
+            await ExecuteWordsAsync(router, ["/file/add", $"=name={loginFileName}", $"=contents={loginHtml}", "=type=file"], cancellationToken);
+            changes.Add($"portal login page: created {loginFileName}");
+        }
+
+        // walled garden
+        var garden = await ExecuteWordsAsync(router, ["/ip/hotspot/walled-garden/print"], cancellationToken);
+        foreach (var host in walledGardenHosts)
+        {
+            var already = garden.Any(r => r.TryGetValue("dst-host", out var dh) && dh == host);
+            if (already)
+            {
+                changes.Add($"walled garden: unchanged {host}");
+                continue;
+            }
+            await ExecuteWordsAsync(router, ["/ip/hotspot/walled-garden/add", $"=dst-host={host}"], cancellationToken);
+            changes.Add($"walled garden: created {host}");
+        }
+
+        // profiles
+        var profiles = await ExecuteWordsAsync(router, ["/ip/hotspot/profile/print"], cancellationToken);
+        var profileNames = hotspotServers
+            .Select(s => s.TryGetValue("profile", out var p) ? p.Trim() : "")
+            .Where(p => p.Length > 0)
+            .Distinct()
+            .ToList();
+        if (profileNames.Count == 0) profileNames.Add("default");
+
+        foreach (var profileName in profileNames)
+        {
+            var profile = profiles.FirstOrDefault(p => p.TryGetValue("name", out var n) && n == profileName);
+            if (profile == null || !profile.TryGetValue(".id", out var pid))
+            {
+                changes.Add($"hotspot profile: failed no profile named {profileName}");
+                continue;
+            }
+            var loginMethods = new HashSet<string>(
+                (profile.TryGetValue("login-by", out var lb) ? lb : "")
+                    .Split(',')
+                    .Select(x => x.Trim())
+                    .Where(x => x.Length > 0));
+            foreach (var m in new[] { "mac-cookie", "cookie", "http-chap" }) loginMethods.Add(m);
+            var wanted = new Dictionary<string, string>
+            {
+                ["login-by"] = string.Join(",", loginMethods),
+                ["http-cookie-lifetime"] = "72h",
+                ["html-directory-override"] = directory,
+            };
+            if (profile.ContainsKey("add-mac-cookie")) wanted["add-mac-cookie"] = "yes";
+            if (profile.ContainsKey("mac-cookie-timeout")) wanted["mac-cookie-timeout"] = "72h";
+            var differences = wanted.Where(kv =>
+                !profile.TryGetValue(kv.Key, out var cur) || cur != kv.Value).ToList();
+            if (differences.Count == 0)
+            {
+                changes.Add($"hotspot profile: unchanged {profileName}");
+                continue;
+            }
+            var words = new List<string> { "/ip/hotspot/profile/set", $"=.id={pid}" };
+            foreach (var kv in differences) words.Add($"={kv.Key}={kv.Value}");
+            await ExecuteWordsAsync(router, words, cancellationToken);
+            changes.Add($"hotspot profile: updated {profileName}");
+        }
+
+        return changes;
+    }
+
+    private static string CidrToNetwork(string cidr)
+    {
+        var trimmed = cidr.Trim();
+        var slash = trimmed.IndexOf('/');
+        if (slash < 0) return null!;
+        var ip = trimmed[..slash];
+        if (!int.TryParse(trimmed[(slash + 1)..], out var prefix)) return null!;
+        if (prefix < 0 || prefix > 32) return null!;
+        var octets = ip.Split('.');
+        if (octets.Length != 4) return null!;
+        var nums = new int[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (!int.TryParse(octets[i], out nums[i]) || nums[i] < 0 || nums[i] > 255) return null!;
+        }
+        uint value = ((uint)nums[0] << 24) | ((uint)nums[1] << 16) | ((uint)nums[2] << 8) | (uint)nums[3];
+        uint mask = prefix == 0 ? 0 : (0xFFFFFFFFu << (32 - prefix));
+        uint network = value & mask;
+        return $"{(network >> 24) & 0xFF}.{(network >> 16) & 0xFF}.{(network >> 8) & 0xFF}.{network & 0xFF}/{prefix}";
+    }
+
+    private static string BuildRouterOsLoginHtml(string portalUrl, string routerId)
+    {
+        return $"<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Connecting to WiFi</title>\n</head>\n<body>\n  <p>Connecting to your WiFi provider…</p>\n  <form name=\"redirect\" action=\"{portalUrl}\" method=\"get\">\n    <input type=\"hidden\" name=\"routerId\" value=\"{routerId}\">\n    <input type=\"hidden\" name=\"link-login\" value=\"$(link-login-only-esc)\">\n    <input type=\"hidden\" name=\"link-orig\" value=\"$(link-orig-esc)\">\n    <input type=\"hidden\" name=\"chap-id\" value=\"$(chap-id-esc)\">\n    <input type=\"hidden\" name=\"chap-challenge\" value=\"$(chap-challenge-esc)\">\n    <input type=\"hidden\" name=\"mac\" value=\"$(mac-esc)\">\n    <input type=\"hidden\" name=\"ip\" value=\"$(ip-esc)\">\n    <input type=\"hidden\" name=\"username\" value=\"$(username-esc)\">\n  </form>\n  <noscript><p>Enable JavaScript and reload to continue.</p></noscript>\n  <script>document.forms.redirect.submit();</script>\n</body>\n</html>";
     }
 
     private static async Task<RouterOsAccessProfile> ReconcileAccessProfileAsync(

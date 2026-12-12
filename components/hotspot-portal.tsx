@@ -101,6 +101,7 @@ export function HotspotPortal({
   const [access, setAccess] = useState<PortalGrant | null>(grant);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
   const [pendingIntentId, setPendingIntentId] = useState<string | null>(null);
+  const [renewUrl, setRenewUrl] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
   const accent = branding.accent || "#3BE0A4";
@@ -226,7 +227,22 @@ export function HotspotPortal({
         return;
       }
 
-      setError(err instanceof Error ? err.message : "that did not work.");
+      const message = err instanceof Error ? err.message : "that did not work.";
+      setError(message);
+      if (/expired/i.test(message) || reason === "expired_code") {
+        const digits = input.replace(/\D/g, "");
+        const looksLikePhone = digits.length >= 9;
+        const account = looksLikePhone
+          ? `hs-${digits.startsWith("254") ? digits : `254${digits.slice(-9)}`}`
+          : "";
+        const url = account
+          ? `/portal/login?account=${encodeURIComponent(account)}&phone=${encodeURIComponent(input.trim())}`
+          : "/portal/login";
+        setRenewUrl(url);
+      } else {
+        setRenewUrl(null);
+      }
+      return;
     } finally {
       setBusy(false);
     }
@@ -250,7 +266,18 @@ export function HotspotPortal({
       land(payload);
       setNotice("Your package is active. Finish connecting below.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "that did not work.");
+      const message = err instanceof Error ? err.message : "that did not work.";
+      setError(message);
+      if (/expired/i.test(message)) {
+        const digits = phone.replace(/\D/g, "");
+        const account = digits ? `hs-${digits.startsWith("254") ? digits : `254${digits.slice(-9)}`}` : "";
+        const url = account
+          ? `/portal/login?account=${encodeURIComponent(account)}&phone=${encodeURIComponent(phone.trim())}`
+          : "/portal/login";
+        setRenewUrl(url);
+      } else {
+        setRenewUrl(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -489,6 +516,14 @@ export function HotspotPortal({
               <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 3.2a1 1 0 0 1 1 1v4a1 1 0 0 1-2 0v-4a1 1 0 0 1 1-1Zm0 7.3a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Z" />
             </svg>
             <span>{error}</span>
+          </div>
+        )}
+        {renewUrl && (
+          <div className="mb-5 rounded-2xl border px-4 py-3.5 text-[14px] leading-relaxed shadow-sm" style={{ borderColor: `${accent}55`, background: `${accent}12`, color: "#121815" }}>
+            <p className="font-medium">Renew your package in the customer portal.</p>
+            <a href={renewUrl} className="mt-2 inline-flex font-semibold underline underline-offset-4" style={{ color: accent }}>
+              Open the portal to view your bill and pay →
+            </a>
           </div>
         )}
         {notice && (
@@ -834,6 +869,7 @@ export function HotspotPortal({
               setInput("");
               setPhone("");
               setPendingIntentId(null);
+              setRenewUrl(null);
               try {
                 window.sessionStorage.removeItem(pendingPaymentStorageKey);
               } catch {

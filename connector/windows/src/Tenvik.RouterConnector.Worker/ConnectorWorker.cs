@@ -19,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.3.1";
+    private const string ConnectorVersion = "1.4.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -330,6 +330,50 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.radius.wire")
+            {
+                var input = operation.Input.Deserialize<RadiusWireInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(input.ServerIp) ||
+                    string.IsNullOrWhiteSpace(input.Secret) ||
+                    input.Services is null || input.Services.Count == 0)
+                    return Failure("unsupported_operation");
+
+                var changes = await routerClient.WireRadiusAsync(
+                    router,
+                    input.ServerIp,
+                    input.Secret,
+                    input.CoAPort,
+                    input.Services,
+                    stoppingToken);
+                return Success(new
+                {
+                    kind = "radius_wire",
+                    changes
+                });
+            }
+
+            if (operation.Operation == "router.hotspot.portal.wire")
+            {
+                var input = operation.Input.Deserialize<HotspotPortalWireInput>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(input.PortalUrl))
+                    return Failure("unsupported_operation");
+
+                var changes = await routerClient.WireHotspotPortalAsync(
+                    router,
+                    input.PortalUrl,
+                    input.WalledGardenHosts ?? Array.Empty<string>(),
+                    stoppingToken);
+                return Success(new
+                {
+                    kind = "hotspot_portal_wire",
+                    changes
+                });
+            }
+
             return Failure("unsupported_operation");
         }
         catch (RouterOsAuthenticationException)
@@ -393,6 +437,18 @@ public sealed class ConnectorWorker(
     private sealed record QueueCleanupInput(
         Guid TenantId,
         IReadOnlyList<string> ActiveOwnerHashes);
+
+    private sealed record RadiusWireInput(
+        Guid TenantId,
+        string ServerIp,
+        string Secret,
+        int CoAPort,
+        IReadOnlyList<string> Services);
+
+    private sealed record HotspotPortalWireInput(
+        Guid TenantId,
+        string PortalUrl,
+        IReadOnlyList<string>? WalledGardenHosts);
 
     private sealed record AccessAccountInput(
         Guid TenantId,

@@ -6,6 +6,7 @@ import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { radiusServicesForNas } from "@/lib/network/radius-services";
+import { wireRadiusThroughConnector } from "@/lib/network/connector/wiring";
 
 /**
  * Wire a router to the RADIUS server, and say whether it worked.
@@ -79,6 +80,56 @@ export async function POST(req: Request) {
     );
   }
 
+  const services = await radiusServicesForNas(tenantId, row.id);
+
+  // Prefer the site connector when the router is bound to one. A router on
+  // a private LAN cannot be reached from the cloud, so the direct socket
+  // path below would only ever time out for it.
+  const connectorOutcome = await wireRadiusThroughConnector({
+    tenantId,
+    nasDeviceId: row.id,
+    serverIp,
+    secret: row.radiusSecret ?? "",
+    coaPort: row.coaPort,
+    services,
+  }).catch((err) => ({
+    status: "failed" as const,
+    detail: err instanceof Error ? err.message : String(err),
+  }));
+
+  if (connectorOutcome.status !== "unmanaged") {
+    const wired = connectorOutcome.status === "applied";
+    // A queued request is not a failed wiring. Leave the stored verdict as
+    // it is until the connector reports a result, so a slow connector does
+    // not turn a working router into a broken one.
+    if (connectorOutcome.status !== "pending") {
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.update({
+          where: { id: row.id },
+          data: {
+            wiringStatus: wired ? "wired" : "broken",
+            lastVerifiedAt: new Date(),
+          },
+        }),
+      );
+    }
+    return json({
+      device: { id: row.id, name: row.name, host: row.ipAddress ?? row.nasName },
+      mode,
+      serverIp,
+      ok: wired,
+      changes: ("changes" in connectorOutcome ? connectorOutcome.changes : [])?.map((c: string) => ({ step: c, action: "updated", detail: "" })) ?? [],
+      checks: [],
+      error:
+        connectorOutcome.status === "failed"
+          ? connectorOutcome.detail
+          : connectorOutcome.status === "pending"
+            ? connectorOutcome.detail
+            : null,
+      connector: true,
+    });
+  }
+
   const target = nasTargetsFrom([row], tenantId)[0]!;
 
   if (!row.radiusSecret) {
@@ -129,8 +180,6 @@ export async function POST(req: Request) {
     ReturnType<RouterOsClient["verifyFirewallAndNat"]>
   > = [];
   let failure: string | null = null;
-  const services = await radiusServicesForNas(tenantId, row.id);
-
   try {
     await client.login();
     if (mode === "apply") {
@@ -181,7 +230,13 @@ export async function POST(req: Request) {
       ];
     }
   } catch (err) {
-    failure = err instanceof Error ? err.message : String(err);
+    const base = err instanceof Error ? err.message : String(err);
+    // The router is reachable only through the Main site connector when it
+    // sits on a private LAN. A timeout here means the platform tried to
+    // open a socket to the router's address directly from the cloud.
+    failure = /timed out/i.test(base)
+      ? `${base} — the router did not answer from the cloud. If it is on a private LAN, run the wiring through the Main site connector instead of a direct connection.`
+      : base;
   } finally {
     client.close();
   }
