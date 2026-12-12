@@ -18,6 +18,33 @@ if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost")
 }
 
 const trustedOrigin = parsedAppUrl.origin;
+
+// The hosted sign-in page lives on a different origin. The window holds it
+// instead of sending the operator to the system browser, so the main process
+// asks the platform for that origin once and allows that one origin, and only
+// that one, alongside its own.
+let hostedAuthOrigin = null;
+
+async function loadHostedAuthOrigin() {
+  try {
+    const response = await fetch(new URL("/api/auth/hosted-origin", trustedOrigin), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return;
+    const body = await response.json();
+    const origin = new URL(String(body?.origin ?? "")).origin;
+    if (origin.startsWith("https://") && origin !== trustedOrigin) {
+      hostedAuthOrigin = origin;
+    }
+  } catch {
+    // No hosted origin known: sign-in falls back to the system browser.
+  }
+}
+
+function isSignInOrigin(target) {
+  return Boolean(hostedAuthOrigin) && target.origin === hostedAuthOrigin;
+}
 const desktopEntryUrl = new URL("/desktop", trustedOrigin).toString();
 const offlinePagePath = path.join(__dirname, "offline.html");
 const nativeVerifierPath = path.join(app.getPath("userData"), "native-login.bin");
@@ -667,6 +694,8 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
+      // The bridge is published only on the platform's own origin.
+      additionalArguments: [`--tenvik-trusted-origin=${trustedOrigin}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -692,7 +721,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const target = new URL(url);
-      if (target.origin === trustedOrigin) {
+      if (target.origin === trustedOrigin || isSignInOrigin(target)) {
         showingOfflinePage = false;
         void window.loadURL(target.toString()).catch((error) => {
           console.error("Unable to navigate to an internal Tenvik page:", error);
@@ -735,7 +764,7 @@ function createWindow() {
       return;
     }
 
-    if (target.origin === trustedOrigin) {
+    if (target.origin === trustedOrigin || isSignInOrigin(target)) {
       showingOfflinePage = false;
       return;
     }
@@ -799,7 +828,7 @@ app.on("open-url", (event, url) => {
   void handleNativeCallback(url);
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const initialCallback = process.argv.find((argument) => argument.startsWith("tenvik://"));
   if (initialCallback) void handleNativeCallback(initialCallback);
 
@@ -807,6 +836,7 @@ app.whenReady().then(() => {
     app.setAppUserModelId("ke.co.tenvik.desktop");
   }
 
+  await loadHostedAuthOrigin();
   createWindow();
 
   if (app.isPackaged && ["win32", "linux"].includes(process.platform)) {

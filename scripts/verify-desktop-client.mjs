@@ -44,7 +44,14 @@ assert.ok(desktopEntry.includes("landingFor("), "Returning desktop users must be
 assert.ok(desktopEntry.includes("/organisations"), "New identities without an organisation must enter the organisation setup flow.");
 assert.ok(desktopWelcome.includes("/sign-up?next=%2Fdesktop"), "Desktop welcome must provide a create-account path.");
 assert.ok(desktopWelcome.includes("/login?next=%2Fdesktop"), "Desktop welcome must provide a sign-in path.");
-assert.ok(nativeSignIn.includes("startNativeLogin(mode, forceAccountSelection)"), "Desktop login and account switching must use the native PKCE handoff.");
+assert.ok(
+  nativeSignIn.includes("<DesktopPasswordSignIn") && main.includes("isSignInOrigin(target)"),
+  "Desktop sign-in must stay inside the app window instead of leaving for the system browser.",
+);
+assert.ok(
+  preload.includes("isPlatformPage"),
+  "The desktop bridge must stay on the platform's own origin, not the hosted sign-in page.",
+);
 assert.match(
   offline,
   /https:\/\/v0-tenvikisup\.vercel\.app\//,

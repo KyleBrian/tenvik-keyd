@@ -52,6 +52,11 @@ export function DesktopPasswordSignIn({ next }: { next?: string | null }) {
   const signUpUrl = new URL("/sign-up", window.location.origin);
   signUpUrl.searchParams.set("next", next ?? "/desktop");
 
+  // The hosted page stays in the app window too. It is the way in when the
+  // account uses extra verification, a social login, or another account.
+  const hostedUrl = new URL("/auth/login", window.location.origin);
+  hostedUrl.searchParams.set("returnTo", next ?? "/desktop");
+
   return (
     <form onSubmit={submit} className="space-y-4">
       <label className="block">
@@ -94,6 +99,13 @@ export function DesktopPasswordSignIn({ next }: { next?: string | null }) {
       >
         {busy ? "Signing in…" : "Sign in"}
       </button>
+
+      <a
+        href={hostedUrl.toString()}
+        className="focus-ring flex w-full min-h-control items-center justify-center rounded-xl border border-site-hair bg-site-panel px-4 text-center text-sm font-medium text-site-ink transition-colors duration-150 hover:bg-site-panel/70"
+      >
+        Sign in with the secure page instead
+      </a>
 
       <a
         href={signUpUrl.toString()}
