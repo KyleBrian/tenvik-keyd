@@ -109,7 +109,7 @@ export async function listPlans(session: StaffSession) {
       // catalogue. The page must only ever receive this session's plans.
       where: { tenantId: session.tenantId },
       orderBy: { priceMinor: "asc" },
-      include: { _count: { select: { subscriptions: true } } },
+      include: { _count: { select: { subscriptions: true, vouchers: true } } },
     }),
   );
 }
