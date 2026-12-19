@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { listPayments } from "@/lib/data";
+import { listPayments, listSubscriptions } from "@/lib/data";
+import { withTenant } from "@/lib/db";
+import { CollectPayment } from "@/components/collect-payment";
 import {
   paymentReconciliation,
   RECONCILE_LABELS,
@@ -15,6 +16,18 @@ export async function PaymentsSection() {
   const loaded = await loadTogether([
     listPayments(session),
     paymentReconciliation(session.tenantId),
+    listSubscriptions(session),
+    withTenant(session.tenantId, (tx) =>
+      tx.tenant.findFirst({
+        where: { id: session.tenantId },
+        select: {
+          mpesaConsumerKey: true,
+          mpesaConsumerSecret: true,
+          mpesaShortCode: true,
+          mpesaPasskey: true,
+        },
+      }),
+    ),
   ] as const);
 
   if (!loaded.ok) {
@@ -22,22 +35,36 @@ export async function PaymentsSection() {
       <>
         <PageHeader
           title="Payments"
-          description="Collections, M-Pesa confirmations and reconciliation exceptions."
-          action={
-            <Link
-              href="/dashboard/payments/collect"
-              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
-            >
-              Take a payment
-            </Link>
-          }
+          description="Record money received, request M-Pesa payments and reconcile every transaction."
+
         />
         <PanelProblem label="Payments" />
       </>
     );
   }
 
-  const [payments, reconcile] = loaded.value;
+  const [payments, reconcile, subscriptions, tenant] = loaded.value;
+  const customers = subscriptions
+    .filter(
+      (subscription) =>
+        subscription.plan &&
+        subscription.status !== "cancelled" &&
+        subscription.status !== "churned",
+    )
+    .map((subscription) => ({
+      subscriptionId: subscription.id,
+      customerName: subscription.customer.fullName,
+      accountNumber: subscription.customer.accountNumber,
+      planName: subscription.plan!.name,
+      amountMinor: subscription.plan!.priceMinor.toString(),
+      phone: subscription.customer.phone,
+    }));
+  const mpesaReady = Boolean(
+    tenant?.mpesaConsumerKey &&
+      tenant.mpesaConsumerSecret &&
+      tenant.mpesaShortCode &&
+      tenant.mpesaPasskey,
+  );
 
   // A mismatch is an operational exception, not a settled payment.
   const exceptions = reconcile.filter(
@@ -69,6 +96,10 @@ export async function PaymentsSection() {
             </Link>
           }
         />
+
+      <div className="mb-8">
+        <CollectPayment customers={customers} initialMode="record" mpesaReady={mpesaReady} />
+      </div>
 
       <StatStrip
         className="mb-7"
