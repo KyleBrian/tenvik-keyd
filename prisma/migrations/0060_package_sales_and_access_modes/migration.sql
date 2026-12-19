@@ -3,6 +3,7 @@
 -- availability was represented by the portal flag, so preserve that
 -- capability while keeping PPPoE available for every existing package.
 ALTER TABLE public.plans
+  ADD COLUMN IF NOT EXISTS prepaid_price_minor bigint,
   ADD COLUMN IF NOT EXISTS recurring_enabled boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS prepaid_enabled boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS supports_pppoe boolean NOT NULL DEFAULT true,
