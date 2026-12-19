@@ -523,15 +523,6 @@ export const ROUTES: RouteDef[] = [
     description: "IP pools, router account reconciliation and provisioning health",
   },
   {
-    path: "/dashboard/networking",
-    label: "Legacy networking desk",
-    group: "Network",
-    access: "authenticated",
-    roles: ["admin", "manager", "technician"],
-    hidden: true,
-    description: "Legacy overview retained for URL compatibility; use Network or Addressing & provisioning.",
-  },
-  {
     path: "/dashboard/network",
     label: "MikroTik & RADIUS",
     group: "Network",
