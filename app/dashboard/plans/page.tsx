@@ -71,6 +71,9 @@ export default async function PlansPage() {
                 ...(p.supportsPppoe ? ["PPPoE"] : []),
                 ...(p.supportsHotspot ? ["HotSpot"] : []),
               ].join(" · ");
+              const displayedPriceMinor = p.recurringEnabled
+                ? p.priceMinor
+                : priceForSalesChannel(p, "prepaid");
 
               return (
                 <article
@@ -105,11 +108,13 @@ export default async function PlansPage() {
                       <div className="min-w-0">
                         <div className="text-[11px] text-zinc-500">{p.recurringEnabled ? "Monthly price" : "Prepaid price"}</div>
                         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[22px] leading-none tracking-[-0.02em] text-zinc-100 tabular">
-                          {p.priceMinor === 0n ? "Free" : splitCurrency(formatMoney(p.priceMinor))}
+                          {displayedPriceMinor === 0n ? "Free" : splitCurrency(formatMoney(displayedPriceMinor))}
                         </div>
                         {p.recurringEnabled && p.prepaidEnabled ? (
                           <div className="mt-1 text-[10px] text-zinc-500">
-                            Prepaid: {splitCurrency(formatMoney(priceForSalesChannel(p, "prepaid")))}
+                            Prepaid: {p.prepaidPriceMinor === null
+                              ? "Same as monthly"
+                              : splitCurrency(formatMoney(p.prepaidPriceMinor))}
                           </div>
                         ) : null}
                       </div>
