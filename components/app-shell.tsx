@@ -29,7 +29,6 @@ import { NavLink } from "@/components/ui";
 import { OrganisationSwitcher } from "@/components/organisation-switcher";
 import { MobileNav } from "@/components/console/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { collapsedByDefault } from "@/lib/console/nav";
 
 function GroupGlyph({ group }: { group: string }) {
   const paths: Record<string, React.ReactNode> = {
@@ -61,11 +60,6 @@ function NavGroup({
   onToggle: () => void;
 }) {
   const pathname = usePathname();
-  const active = items.some((item) =>
-    item.path === "/dashboard"
-      ? pathname === "/dashboard"
-      : pathname === item.path || pathname.startsWith(`${item.path}/`),
-  );
   const visible = open;
 
   return (
@@ -151,13 +145,12 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
       <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
-        <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-zinc-800/80 px-5">
-          <div className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] text-sm font-bold tracking-tight text-emerald-400">t.</div>
+        <div className="flex h-[64px] shrink-0 items-center gap-3 border-b border-zinc-800/80 px-5">
+          <Image src="/apple-touch-icon.png" alt="" width={34} height={34} priority className="h-[34px] w-[34px] rounded-[9px] object-cover" />
           <div className="min-w-0">
-            <div className="text-[15px] font-semibold tracking-[-0.035em] text-zinc-100">Tenvik</div>
-            <div className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.18em] text-zinc-600">Operator workspace</div>
+            <div className="font-display text-[17px] font-semibold tracking-[-0.045em] text-zinc-100">Tenvik</div>
+            <div className="mt-0.5 text-[10px] font-medium text-zinc-500">Operator workspace</div>
           </div>
-          <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400/80" aria-label="Workspace" />
         </div>
 
         <nav aria-label="Console navigation" className="min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-3">
