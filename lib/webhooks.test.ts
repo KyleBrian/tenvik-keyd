@@ -25,17 +25,11 @@ test("webhook signature parser rejects malformed and duplicate fields", () => {
   assert.equal(verifyWebhookSignature(secret, "t=999999999999999999999,v1=" + digest, body, now), false);
 });
 
-test("webhook destinations require HTTPS outside local development", () => {
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
-  try {
-    assert.equal(isAllowedWebhookUrl("https://hooks.example.com/events"), true);
-    assert.equal(isAllowedWebhookUrl("http://hooks.example.com/events"), false);
-    assert.equal(isAllowedWebhookUrl("https://user:pass@hooks.example.com/events"), false);
-    assert.equal(isAllowedWebhookUrl("https://hooks.example.com/events#fragment"), false);
-    assert.equal(isAllowedWebhookUrl("file:///etc/passwd"), false);
-  } finally {
-    if (previous === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previous;
-  }
+test("webhook destinations reject insecure and malformed URLs", () => {
+  assert.equal(isAllowedWebhookUrl("https://hooks.example.com/events"), true);
+  assert.equal(isAllowedWebhookUrl("http://hooks.example.com/events"), false);
+  assert.equal(isAllowedWebhookUrl("http://hooks.example.com"), false);
+  assert.equal(isAllowedWebhookUrl("https://user:pass@hooks.example.com/events"), false);
+  assert.equal(isAllowedWebhookUrl("https://hooks.example.com/events#fragment"), false);
+  assert.equal(isAllowedWebhookUrl("file:///etc/passwd"), false);
 });
