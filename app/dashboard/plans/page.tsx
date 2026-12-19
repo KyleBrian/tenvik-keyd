@@ -131,8 +131,8 @@ export default async function PlansPage() {
                       />
                       <Field label="Portal" value={p.isHotspot ? "Published" : "Not published"} />
                       <Field label="Access" value={access || "—"} />
-                      {p.prepaidEnabled ? (
-                        <Field label="Prepaid validity" value={p.validityDays + " days"} />
+                      {p.prepaidEnabled && p.supportsHotspot ? (
+                        <Field label="HotSpot validity" value={p.validityDays + " days"} />
                       ) : null}
                     </dl>
 
