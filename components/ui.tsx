@@ -260,7 +260,7 @@ export function Stat({
         <span className={`metric-number text-metric-md font-medium sm:text-metric-lg ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
-      {hint && <div className="mt-1.5 truncate text-[12px] text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-1.5 truncate text-ui-xs text-zinc-500">{hint}</div>}
     </div>
   );
 }
