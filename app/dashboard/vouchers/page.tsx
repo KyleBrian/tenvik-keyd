@@ -61,8 +61,8 @@ export default async function VouchersPage({
 
   const header = (
     <PageHeader
-      title="Hotspot vouchers"
-      description="Prepaid codes for walk-in customers, and the counter where they are sold"
+      title="Prepaid vouchers"
+      description="Prepaid access codes for HotSpot and PPPoE customers, and the counter where they are sold"
     />
   );
 
@@ -70,7 +70,7 @@ export default async function VouchersPage({
     return (
       <>
         {header}
-        <PanelProblem label="Hotspot vouchers" />
+        <PanelProblem label="Prepaid vouchers" />
       </>
     );
   }
