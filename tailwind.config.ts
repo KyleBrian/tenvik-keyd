@@ -368,11 +368,12 @@ const config: Config = {
         // face, served from here, with a metric-matched fallback.
         display: ["var(--font-display)", "Outfit", "ui-sans-serif", "system-ui", "sans-serif"],
 
-        // FIGTREE FOR THE WORDS, IBM PLEX MONO FOR THE FIGURES.
+        // FIGTREE FOR THE WORDS AND EVERYDAY FIGURES; IBM PLEX MONO
+        // ONLY FOR TECHNICAL IDENTIFIERS AND MACHINE OUTPUT.
         //
-        // One family in two voices, and the figures are the part that
-        // matters: this product talks about money, so the numbers are set in
-        // a mono with tabular figures, down to the ledger.
+        // Financial values use Figtree's tabular lining figures. The mono
+        // face remains available for IP addresses, codes, logs and other
+        // values where fixed-width glyphs improve inspection.
         //
         // Figtree is a UI sans — open, humanist and quiet at 12px, which is
         // the size this console runs its labels at. It replaced IBM Plex
