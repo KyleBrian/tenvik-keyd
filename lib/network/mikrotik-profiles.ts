@@ -17,9 +17,9 @@
  *   /ip/hotspot/user/profile  the hotspot side. The rate and the session
  *                              timeout live here.
  *
- * The platform writes BOTH for every plan, because a plan in this product
- * is not inherently one or the other — the operator decides which side it
- * is sold on, and a plan that is sold on both must be on both.
+ * The platform writes only the profile types the package supports. A
+ * package sold on both methods gets both profiles; a PPPoE-only or
+ * HotSpot-only offer does not create an unused profile on the router.
  *
  * THE RATE STRING
  *
