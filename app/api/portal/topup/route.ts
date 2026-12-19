@@ -112,6 +112,7 @@ export async function POST(req: Request) {
         id: true,
         name: true,
         priceMinor: true,
+        prepaidPriceMinor: true,
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
@@ -120,6 +121,10 @@ export async function POST(req: Request) {
     });
 
     if (!plan) return { error: "That plan is not available." };
+    const salePlan = {
+      ...plan,
+      priceMinor: plan.prepaidPriceMinor ?? plan.priceMinor,
+    };
 
     const customer = await tx.customer.findFirst({
       where: { id: session.customerId, tenantId: session.tenantId },
@@ -156,7 +161,7 @@ export async function POST(req: Request) {
       data: {
         tenantId: session.tenantId,
         customerId: customer.id,
-        amountMinor: plan.priceMinor,
+        amountMinor: salePlan.priceMinor,
         currency: "KES",
         phone: customer.phone,
         status: "initiated",
@@ -171,7 +176,7 @@ export async function POST(req: Request) {
       select: { id: true },
     });
 
-    return { plan, customer, tenant, intent };
+    return { plan: salePlan, customer, tenant, intent };
   });
 
   if (!context) {
