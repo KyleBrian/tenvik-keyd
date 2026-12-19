@@ -226,7 +226,15 @@ export const DEFAULT_PLAN_DEFAULTS = {
  * `configured` preserves existing per-package policy until the operator
  * explicitly adopts one shared policy.
  */
-export const DEFAULT_FAIR_USE = {
+export interface FairUseSettingsValues {
+  configured: boolean;
+  enabled: boolean;
+  access: "both" | "hotspot" | "pppoe" | "none";
+  action: "throttle" | "monitor_only";
+  throttleKbps: number | null;
+}
+
+export const DEFAULT_FAIR_USE: FairUseSettingsValues = {
   configured: false,
   enabled: true,
   access: "both" as "both" | "hotspot" | "pppoe" | "none",
