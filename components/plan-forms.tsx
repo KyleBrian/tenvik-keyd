@@ -38,6 +38,7 @@ function usePlanForm(path: string, method: "POST" | "PUT") {
     | { kind: "saved"; message: string }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+  const [resetToken, setResetToken] = useState(0);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,6 +66,7 @@ function usePlanForm(path: string, method: "POST" | "PUT") {
         kind: "saved",
         message: payload.detail ?? "Saved.",
       });
+      if (path === "/api/plans") setResetToken((value) => value + 1);
       form.reset();
       router.refresh();
     } catch {
@@ -76,7 +78,7 @@ function usePlanForm(path: string, method: "POST" | "PUT") {
     }
   }
 
-  return { state, onSubmit };
+  return { state, onSubmit, resetToken };
 }
 
 /**
@@ -297,11 +299,11 @@ export function PlanCreateForm({
 }: {
   defaultValidityDays?: number;
 }) {
-  const { state, onSubmit } = usePlanForm("/api/plans", "POST");
+  const { state, onSubmit, resetToken } = usePlanForm("/api/plans", "POST");
 
   return (
     <form onSubmit={onSubmit}>
-      <PlanFields defaultValidityDays={defaultValidityDays} />
+      <PlanFields key={resetToken} defaultValidityDays={defaultValidityDays} />
 
       {state.kind === "error" && (
         <p className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
