@@ -188,7 +188,7 @@ export function VoucherStore({
                   : "unlimited data") +
                 (p.supportsHotspot ? " · HotSpot" : "") +
                 (p.supportsPppoe ? " · PPPoE" : "") +
-                (p.supportsHotspot
+                (p.supportsHotspot && accessType === "hotspot"
                   ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access") +
                     " · " + (p.onlineTimeLimitSeconds > 0
                       ? (p.onlineTimeLimitSeconds / 3600) + "h total online"
