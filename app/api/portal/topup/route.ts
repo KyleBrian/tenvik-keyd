@@ -55,6 +55,7 @@ import { readCredential } from "@/lib/credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { seeOther } from "@/lib/http";
 import { appUrlFor } from "@/lib/app-url";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -123,7 +124,7 @@ export async function POST(req: Request) {
     if (!plan) return { error: "That plan is not available." };
     const salePlan = {
       ...plan,
-      priceMinor: plan.prepaidPriceMinor ?? plan.priceMinor,
+      priceMinor: priceForSalesChannel(plan, "prepaid"),
     };
 
     const customer = await tx.customer.findFirst({
