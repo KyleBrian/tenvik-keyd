@@ -170,6 +170,8 @@ export async function POST(
           tenantId: auth.session.tenantId,
         });
 
+        if (!result.ok) return result;
+
         if (alsoExtend) {
           await extendSubscription(tx, {
             subscriptionId: id,
@@ -190,6 +192,13 @@ export async function POST(
         });
         return result;
       });
+
+      if (!resumed.ok) {
+        return json(
+          { error: "Only an account paused by an operator can be re-enabled here. Expired, cancelled, and payment-suspended accounts must follow their own recovery flow." },
+          { status: 409 },
+        );
+      }
 
       // Back onto the network: FreeRADIUS and the routers.
       const enabled = await enableAccessAccount({
