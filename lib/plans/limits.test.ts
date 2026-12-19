@@ -15,14 +15,13 @@ test("treats zero and negative stored quotas as unlimited", () => {
   assert.equal(hotspotDataLimitGigabytes(-1n), 0);
 });
 
-
 test("zero remains the explicit unlimited fair-use allowance", () => {
   assert.equal(fairUseAllowanceBytes(0), 0n);
 });
 
 test("valid positive allowances preserve whole-GiB rounding", () => {
-  assert.equal(fairUseAllowanceBytes(1), GIBIBYTE);
-  assert.equal(fairUseAllowanceBytes(1.6), 2n * GIBIBYTE);
+  assert.equal(fairUseAllowanceBytes(1), GIB);
+  assert.equal(fairUseAllowanceBytes(1.6), 2n * GIB);
 });
 
 test("fractional values below half a GiB preserve the existing zero rounding", () => {
