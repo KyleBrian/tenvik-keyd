@@ -505,7 +505,7 @@ export default async function SubscriberDetailPage({
           ) : (
             <Card title="Create network login" description="Attach PPPoE or Hotspot credentials to this subscriber.">
               <AccessAccountCreateForm
-                fixedAccessType={sub.accessType}
+                fixedAccessType={sub.accessType === "hotspot" ? "hotspot" : "pppoe"}
                 subscribers={accountOptions.subscribers.filter((item) => item.id === sub.id && item.accessType === sub.accessType)}
                 routers={accountOptions.routers}
               />
