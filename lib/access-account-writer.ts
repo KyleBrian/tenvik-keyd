@@ -85,6 +85,7 @@ async function loadSubject(
   onlineTimeLimitSeconds: number;
   supportsHotspot: boolean;
   supportsPppoe: boolean;
+  accessType: string;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
@@ -126,6 +127,7 @@ async function loadSubject(
       onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
       supportsHotspot: subscription.plan.supportsHotspot,
       supportsPppoe: subscription.plan.supportsPppoe,
+      accessType: subscription.accessType,
     };
   });
 }
@@ -339,7 +341,8 @@ export async function createAccessAccount(params: {
 
   if (
     (params.accessType !== "hotspot" && params.accessType !== "pppoe") ||
-    !supportsPackageAccess(subject, params.accessType)
+    (params.accessType !== subject.accessType &&
+      !supportsPackageAccess(subject, params.accessType))
   ) {
     return {
       ok: false,
