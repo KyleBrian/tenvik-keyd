@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The voucher counter.
+ * The prepaid voucher counter for both HotSpot and PPPoE access.
  *
  * Two jobs, and they are the two halves of selling a code:
  *
