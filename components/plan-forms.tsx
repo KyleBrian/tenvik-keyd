@@ -149,15 +149,15 @@ function PlanFields({
             <span><strong className="block font-medium text-zinc-100">Prepaid access</strong><span className="text-[11px] text-zinc-500">A voucher or one-off purchase with validity.</span></span>
           </label>
         </div>
-        {prepaidEnabled && (
+        {prepaidEnabled && supportsHotspot && (
           <div className="mt-3 max-w-xs">
             <Input
-              label="Prepaid service validity (days)"
+              label="HotSpot prepaid service validity (days)"
               name="validityDays"
               type="number"
               defaultValue={plan?.validityDays ?? defaultValidityDays}
               placeholder="1"
-              hint="How long access lasts after activation. Voucher redemption expiry is configured separately."
+              hint="How long HotSpot access lasts after activation. Voucher redeem-by expiry is set when generating the batch."
             />
           </div>
         )}
