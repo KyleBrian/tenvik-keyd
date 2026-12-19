@@ -294,6 +294,7 @@ async function pushToRouters(
   plan: {
     id: string;
     name: string;
+    slug: string;
     radiusGroup: string;
     downloadKbps: number;
     uploadKbps: number;
@@ -330,7 +331,7 @@ async function pushToRouters(
 
   const profileName = profileNameFor({
     radiusGroup: plan.radiusGroup,
-    slug: plan.name,
+    slug: plan.slug,
   });
 
   for (const router of routers) {
