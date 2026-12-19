@@ -117,7 +117,7 @@ export default async function SubscribersPage({
     <>
       <PageHeader
         eyebrow="CUSTOMER OPERATIONS"
-        title="Subscribers"
+        title="PPPoE Users"
         description={
           metricLabel
             ? `${filtered.length} shown — ${metricLabel}`
@@ -128,7 +128,7 @@ export default async function SubscribersPage({
             href="/dashboard/subscribers/new"
             className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
-            Add subscriber
+            Add user
           </Link>
         }
       />
@@ -215,8 +215,8 @@ export default async function SubscribersPage({
           <EmptyState
             message={
               all.length === 0
-                ? "No subscribers yet."
-                : "No subscribers match those filters."
+                ? "No users yet."
+                : "No users match those filters."
             }
             action={
               all.length === 0 ? (
@@ -375,7 +375,7 @@ export default async function SubscribersPage({
 
       <section className="mt-6 border-t border-zinc-800 pt-5">
         <h2 className="text-sm font-semibold text-zinc-100">Network logins</h2>
-        <p className="mb-4 mt-1 text-xs text-zinc-500">Create or attach PPPoE and Hotspot credentials to an existing subscriber.</p>
+        <p className="mb-4 mt-1 text-xs text-zinc-500">Manage PPPoE users and Hotspot accounts, including their network credentials.</p>
         <AccessAccountCreateForm
           subscribers={accountOptions.subscribers}
           routers={accountOptions.routers}
