@@ -143,12 +143,14 @@ export function SubscriberForm({
   sites = [],
   routers = [],
   nextAccountNumber = "",
+  fixedAccessType,
 }: {
   plans: PlanOption[];
   trialDays: number;
   sites?: SiteOption[];
   routers?: RouterOption[];
   nextAccountNumber?: string;
+  fixedAccessType?: "pppoe" | "hotspot";
 }) {
   const router = useRouter();
   const [state, setState] = useState<
@@ -335,15 +337,19 @@ export function SubscriberForm({
               label: `${p.name} — KES ${(p.priceMinor / 100).toLocaleString("en-KE")}${p.priceMinor === 0 ? " (free)" : ""}`,
             }))}
           />
-          <Select
-            label="Account type"
-            name="accessType"
-            defaultValue="pppoe"
-            options={[
-              { value: "pppoe", label: "PPPoE" },
-              { value: "hotspot", label: "Hotspot" },
-            ]}
-          />
+          {fixedAccessType ? (
+            <input type="hidden" name="accessType" value={fixedAccessType} />
+          ) : (
+            <Select
+              label="Account type"
+              name="accessType"
+              defaultValue="pppoe"
+              options={[
+                { value: "pppoe", label: "PPPoE" },
+                { value: "hotspot", label: "Hotspot" },
+              ]}
+            />
+          )}
           <Select
             label="Authentication authority"
             name="authAuthority"
