@@ -157,7 +157,7 @@ export function verifyWebhookSignature(
 
   const timestampText = parsed.get("t");
   const signature = parsed.get("v1");
-  if (!timestampText || !/^\\d{1,12}$/.test(timestampText)) return false;
+  if (!timestampText || !/^\d{1,12}$/.test(timestampText)) return false;
   if (!signature || !/^[0-9a-f]{64}$/.test(signature)) return false;
 
   const timestamp = Number(timestampText);
