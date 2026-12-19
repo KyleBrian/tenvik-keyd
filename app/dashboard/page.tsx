@@ -479,7 +479,6 @@ export default async function DashboardPage({
           </div>
 
           <Reading>{readCashPosition(cash)}</Reading>
-        </div>
       </section>
         );
       })}
