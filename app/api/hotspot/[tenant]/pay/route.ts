@@ -164,10 +164,11 @@ export async function POST(
         prepaidEnabled: true,
         supportsHotspot: true,
       },
-      select: { id: true, name: true, priceMinor: true, validityDays: true },
+      select: { id: true, name: true, priceMinor: true, prepaidPriceMinor: true, validityDays: true },
     });
     if (!plan) return { error: "that package is not available" };
-    if (plan.priceMinor <= 0n) {
+    const salePriceMinor = plan.prepaidPriceMinor ?? plan.priceMinor;
+    if (salePriceMinor <= 0n) {
       return { error: "that package cannot be bought — redeem a code instead" };
     }
 
@@ -230,7 +231,7 @@ export async function POST(
         tenantId: tenant.id,
         customerId: customer.id,
         subscriptionId: subscription.id,
-        amountMinor: plan.priceMinor,
+        amountMinor: salePriceMinor,
         currency: "KES",
         phone: `254${phone.replace(/\D/g, "").slice(-9)}`,
         status: "initiated",
