@@ -173,13 +173,10 @@ export async function POST(req: Request) {
       ? (BigInt(Math.round(hotspotDataLimitGb * 100)) * 1024n * 1024n * 1024n) / 100n
       : 0n;
 
-  const requestedGroup = text("radiusGroup");
-  const group =
-    requestedGroup.length > 0
-      ? requestedGroup
-      : groupNameFor(name);
-
   const slug = await uniqueSlug(session.tenantId, name);
+  // The tenant-unique slug gives the generated RADIUS group a collision-free
+  // initial name. It is persisted and never regenerated on package rename.
+  const group = groupNameFor(slug);
 
   const plan = await withTenant(session.tenantId, (tx) =>
     tx.plan.create({
