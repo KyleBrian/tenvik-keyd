@@ -51,11 +51,13 @@ export default async function PortalTopUpPage({
       orderBy: { priceMinor: "asc" },
     }),
   );
-  const plans = rawPlans.map(({ prepaidPriceMinor, ...plan }) => ({
-    ...plan,
-    priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
-    creditPriceMinor: plan.priceMinor,
-  }));
+  const plans = rawPlans
+    .map(({ prepaidPriceMinor, ...plan }) => ({
+      ...plan,
+      priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
+      creditPriceMinor: plan.priceMinor,
+    }))
+    .sort((a, b) => (a.priceMinor < b.priceMinor ? -1 : a.priceMinor > b.priceMinor ? 1 : 0));
 
   return (
     <>
