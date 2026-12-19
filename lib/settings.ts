@@ -418,7 +418,7 @@ export type SettingsSection =
   | "access"
   | "setup";
 
-const DEFAULTS = {
+const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   trial: DEFAULT_TRIAL,
   dunning: DEFAULT_DUNNING,
   branding: DEFAULT_BRANDING,
@@ -436,7 +436,7 @@ const DEFAULTS = {
   // themselves done. It is a setting rather than a table because it is one
   // small document per organisation and nothing queries it from SQL.
   setup: { completedAt: null, mpesaSkipped: false },
-} satisfies Record<SettingsSection, Record<string, unknown>>;
+};
 
 /**
  * The defaults for a section, as a fresh object.
@@ -520,6 +520,13 @@ export async function readSettings<T extends SettingsSection>(
     defaults as Record<string, unknown>,
     stored,
   ) as (typeof DEFAULTS)[T];
+}
+
+/** Read the tenant-owned fair-use policy with its validated value shape. */
+export async function readFairUseSettings(
+  tenantId: string,
+): Promise<FairUseSettingsValues> {
+  return (await readSettings(tenantId, "fair_use")) as unknown as FairUseSettingsValues;
 }
 
 /**
