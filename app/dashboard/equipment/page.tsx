@@ -366,6 +366,7 @@ export default async function EquipmentPage({
         >
           <EquipmentCreateForm customers={customers} />
         </Card>
+      </div>
 
       <section className="mt-5">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -422,8 +423,6 @@ export default async function EquipmentPage({
           </Table>
         )}
       </section>
-      </div>
     </>
   );
 }
-
