@@ -406,6 +406,12 @@ model Plan {
 
   isActive Boolean @default(true) @map("is_active")
 
+  // Commercial availability is independent of the access technology.
+  recurringEnabled Boolean @default(true) @map("recurring_enabled")
+  prepaidEnabled   Boolean @default(true) @map("prepaid_enabled")
+  supportsPppoe    Boolean @default(true) @map("supports_pppoe")
+  supportsHotspot  Boolean @default(false) @map("supports_hotspot")
+
   // Whether this package can be sold on the hotspot portal.
   //
   // A monthly subscription and a packet bought on the portal are the same
