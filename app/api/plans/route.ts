@@ -289,11 +289,14 @@ export async function PUT(req: Request) {
   const plan = await withTenant(session.tenantId, (tx) =>
     tx.plan.findFirst({
       where: { id: planId, tenantId: session.tenantId },
-      select: { id: true },
+      select: { id: true, supportsHotspot: true, prepaidEnabled: true },
     }),
   );
   if (!plan) {
     return json({ error: "that package does not exist" }, { status: 404 });
+  }
+  if (isHotspot && (!plan.supportsHotspot || !plan.prepaidEnabled)) {
+    return json({ error: "Only prepaid packages that support HotSpot can be published on the customer portal." }, { status: 400 });
   }
 
   const updated = await withTenant(session.tenantId, (tx) =>
