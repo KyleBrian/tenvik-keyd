@@ -100,8 +100,8 @@ export default async function OrganisationAnalyticsPage({
               href={`/dashboard/analytics?window=${w.key}`}
               className={
                 active
-                  ? "rounded-panel bg-emerald-500/15 px-3 py-1.5 text-[13px] font-medium text-emerald-400"
-                  : "rounded-panel border border-zinc-800 px-3 py-1.5 text-[13px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
+                  ? "rounded-panel bg-emerald-500/15 px-3 py-1.5 text-ui-sm font-medium text-emerald-400"
+                  : "rounded-panel border border-zinc-800 px-3 py-1.5 text-ui-sm text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
               }
             >
               Last {w.label}
@@ -151,25 +151,25 @@ export default async function OrganisationAnalyticsPage({
           ].map((item) => (
             <div
               key={item.label}
-              className="rounded-panel border border-zinc-800 bg-zinc-900 p-4"
+              className="min-w-0 border-t border-zinc-800 pt-3"
             >
-              <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+              <p className="text-ui-sm text-zinc-500">
                 {item.label}
               </p>
               <p
                 className={
                   item.value.rate === null
-                    ? "mt-2 font-mono text-[19px] leading-none text-zinc-500"
+                    ? "metric-number mt-1.5 text-metric-md font-medium leading-none text-zinc-500"
                     : rateTone(item.value.rate) === "bad"
-                      ? "mt-2 font-mono text-[26px] leading-none text-rose-500 tabular"
+                      ? "metric-number mt-1.5 text-metric-lg font-medium leading-none text-rose-500"
                       : rateTone(item.value.rate) === "warn"
-                        ? "mt-2 font-mono text-[26px] leading-none text-amber-500 tabular"
-                        : "mt-2 font-mono text-[26px] leading-none text-emerald-400 tabular"
+                        ? "metric-number mt-1.5 text-metric-lg font-medium leading-none text-amber-500"
+                        : "metric-number mt-1.5 text-metric-lg font-medium leading-none text-emerald-400"
                 }
               >
                 {rateText(item.value.rate)}
               </p>
-              <p className="mt-2 text-[12.5px] text-zinc-500">
+              <p className="mt-2 text-ui-xs text-zinc-500">
                 {item.value.ok} of {item.value.total} {item.hint}
               </p>
             </div>
@@ -250,13 +250,13 @@ export default async function OrganisationAnalyticsPage({
                 },
               ].map((item) => (
                 <div key={item.label}>
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">
+                  <p className="text-ui-sm text-zinc-500">
                     {item.label}
                   </p>
-                  <p className="mt-1.5 font-mono text-[18px] leading-none text-zinc-200 tabular">
+                  <p className="metric-number mt-1.5 text-metric-md font-medium leading-none text-zinc-200">
                     {item.value}
                   </p>
-                  <p className="mt-1.5 text-[12px] text-zinc-500">{item.hint}</p>
+                  <p className="mt-1.5 text-ui-xs text-zinc-500">{item.hint}</p>
                 </div>
               ))}
             </div>
@@ -350,7 +350,7 @@ export default async function OrganisationAnalyticsPage({
               {a.adoption.bySite.map((site) => (
                 <tr key={site.id}>
                   <td className="px-3 py-2 text-zinc-300">{site.name}</td>
-                  <td className="px-3 py-2 font-mono text-zinc-400 tabular">
+                  <td className="px-3 py-2 metric-number text-ui-sm text-zinc-400">
                     {site.subscribers}
                   </td>
                   <td className="px-3 py-2">
@@ -379,10 +379,10 @@ export default async function OrganisationAnalyticsPage({
               {net.byAccess.map((entry) => (
                 <div key={entry.label}>
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[13px] text-zinc-300">
+                    <span className="text-ui-sm text-zinc-300">
                       {entry.label}
                     </span>
-                    <span className="font-mono text-[13px] text-zinc-400 tabular">
+                    <span className="metric-number text-ui-sm text-zinc-400">
                       {formatBytes(entry.value)}
                       <span className="ml-2 text-zinc-500">
                         {Math.round((entry.value / (totalBytes || 1)) * 100)}%
@@ -410,22 +410,22 @@ export default async function OrganisationAnalyticsPage({
         >
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <p className="font-mono text-[24px] leading-none text-zinc-200 tabular">
+              <p className="metric-number text-metric-lg font-medium leading-none text-zinc-200">
                 {a.adoption.vouchersMade}
               </p>
-              <p className="mt-1.5 text-[12.5px] text-zinc-500">Made</p>
+              <p className="mt-1.5 text-ui-xs text-zinc-500">Made</p>
             </div>
             <div>
-              <p className="font-mono text-[24px] leading-none text-emerald-400 tabular">
+              <p className="metric-number text-metric-lg font-medium leading-none text-emerald-400">
                 {a.adoption.vouchersRedeemed}
               </p>
-              <p className="mt-1.5 text-[12.5px] text-zinc-500">Sold</p>
+              <p className="mt-1.5 text-ui-xs text-zinc-500">Sold</p>
             </div>
             <div>
-              <p className="font-mono text-[24px] leading-none text-zinc-200 tabular">
+              <p className="metric-number text-metric-lg font-medium leading-none text-zinc-200">
                 {a.adoption.hotspotCustomers}
               </p>
-              <p className="mt-1.5 text-[12.5px] text-zinc-500">
+              <p className="mt-1.5 text-ui-xs text-zinc-500">
                 Customers online
               </p>
             </div>
