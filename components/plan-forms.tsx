@@ -116,7 +116,8 @@ function PlanFields({
             name="price"
             type="number"
             value={priceValue}
-            onChange={(value) => {
+            onChange={(event) => {
+              const value = event.target.value;
               if (recurringEnabled) {
                 setRecurringPriceValue(value);
                 if (!prepaidPriceValue) setPrepaidPriceValue(value);
@@ -132,7 +133,7 @@ function PlanFields({
               name="prepaidPrice"
               type="number"
               value={prepaidPriceValue}
-              onChange={setPrepaidPriceValue}
+              onChange={(event) => setPrepaidPriceValue(event.target.value)}
               placeholder="Same as monthly price"
               hint="Separate price for prepaid sales. Leave blank to use the monthly price."
             />
