@@ -96,8 +96,8 @@ function PlanFields({
   const [supportsPppoe, setSupportsPppoe] = useState(plan?.supportsPppoe ?? true);
   const [supportsHotspot, setSupportsHotspot] = useState(plan?.supportsHotspot ?? false);
   const [recurringPriceValue, setRecurringPriceValue] = useState(plan?.price ?? "");
-  const [prepaidPriceValue, setPrepaidPriceValue] = useState(plan?.prepaidPrice ?? plan?.price ?? "");
-  const priceValue = recurringEnabled ? recurringPriceValue : prepaidPriceValue;
+  const [prepaidPriceValue, setPrepaidPriceValue] = useState(plan?.prepaidPrice ?? "");
+  const priceValue = recurringEnabled ? recurringPriceValue : (prepaidPriceValue || recurringPriceValue);
 
   return (
     <div className="space-y-5">
