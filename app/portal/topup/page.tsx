@@ -36,7 +36,7 @@ export default async function PortalTopUpPage({
 
   const plans = await withTenant(session.tenantId, (tx) =>
     tx.plan.findMany({
-      where: { tenantId: session.tenantId, isActive: true },
+      where: { tenantId: session.tenantId, isActive: true, prepaidEnabled: true },
       select: {
         id: true,
         name: true,
