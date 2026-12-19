@@ -421,7 +421,6 @@ export const ROUTES: RouteDef[] = [
     group: "Subscribers",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    hidden: true,
   },
   {
     path: "/dashboard/subscribers/new",
@@ -548,7 +547,8 @@ export const ROUTES: RouteDef[] = [
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    description: "Which subscribers can connect, and which cannot",
+    hidden: true,
+    description: "Redirects to Addressing & provisioning",
   },
   {
     path: "/dashboard/hotspot",
@@ -564,7 +564,8 @@ export const ROUTES: RouteDef[] = [
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    description: "What is on the routers, compared with the platform",
+    hidden: true,
+    description: "Redirects to Addressing & provisioning",
   },
   {
     path: "/dashboard/accounts",
@@ -630,6 +631,8 @@ export const ROUTES: RouteDef[] = [
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
+    hidden: true,
+    description: "Redirects to Addressing & provisioning",
   },
   {
     path: "/dashboard/sites",
