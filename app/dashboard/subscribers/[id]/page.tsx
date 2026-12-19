@@ -19,6 +19,9 @@ import { PlanDialog } from "@/components/console/plan-dialog";
 import { DangerZone } from "@/components/console/danger-zone";
 import { parseDetailTab } from "@/lib/console/tabs";
 import { formatExpiry } from "@/lib/console/format";
+import { loadAccessAccounts, loadAccountOptions, formatBytes } from "@/lib/access-accounts";
+import { AccessAccountActions } from "@/components/access-account-actions";
+import { AccessAccountCreateForm } from "@/components/access-account-create-form";
 
 export const dynamic = "force-dynamic";
 
@@ -58,15 +61,19 @@ export default async function SubscriberDetailPage({
     getSubscriber(session, id),
     listPlans(session),
     listSites(session),
+    loadAccessAccounts(session.tenantId),
+    loadAccountOptions(session.tenantId),
   ] as const);
 
   if (!loaded.ok) {
     return <PanelProblem label="Subscriber" />;
   }
 
-  const [sub, plans, sites] = loaded.value;
+  const [sub, plans, sites, accessAccounts, accountOptions] = loaded.value;
 
   if (!sub) notFound();
+  const accessAccount = accessAccounts.find((account) => account.id === sub.id && account.accessType === sub.accessType) ?? null;
+  const canRevealAccessPassword = session.role === "admin" || session.role === "manager";
 
   // The money: what is owed, what is overpaid, and the payments with the
   // split of each one.
@@ -472,6 +479,38 @@ export default async function SubscriberDetailPage({
           >
             <RadiusReadBack subscriptionId={sub.id} />
           </Card>
+
+          {accessAccount ? (
+            <Card
+              title={sub.accessType === "hotspot" ? "Hotspot login" : "PPPoE login"}
+              description="Credential state, usage, provisioning and actions for this subscriber's network login"
+            >
+              <div className="mb-4 grid gap-2 text-xs text-zinc-400 sm:grid-cols-3">
+                <div><span className="text-zinc-600">Username</span><div className="mt-1 font-mono text-zinc-100">{accessAccount.username}</div></div>
+                <div><span className="text-zinc-600">Network state</span><div className="mt-1 text-zinc-100">{accessAccount.status}</div></div>
+                <div><span className="text-zinc-600">Traffic</span><div className="mt-1 text-zinc-100">{accessAccount.sessions} sessions · {formatBytes(accessAccount.bytesIn)} in / {formatBytes(accessAccount.bytesOut)} out</div></div>
+              </div>
+              {session.role === "accountant" ? (
+                <p className="text-xs text-zinc-500">Credential actions are restricted to network operators.</p>
+              ) : (
+                <AccessAccountActions
+                  accountId={accessAccount.id}
+                  username={accessAccount.username}
+                  status={accessAccount.status}
+                  hasPassword={accessAccount.hasPassword}
+                  canReveal={canRevealAccessPassword}
+                />
+              )}
+            </Card>
+          ) : (
+            <Card title="Create network login" description="Attach PPPoE or Hotspot credentials to this subscriber.">
+              <AccessAccountCreateForm
+                fixedAccessType={sub.accessType}
+                subscribers={accountOptions.subscribers.filter((item) => item.id === sub.id && item.accessType === sub.accessType)}
+                routers={accountOptions.routers}
+              />
+            </Card>
+          )}
 
           <SubscriberConnection subscriptionId={sub.id} />
         </div>
