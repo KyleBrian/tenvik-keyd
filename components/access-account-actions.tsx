@@ -71,11 +71,13 @@ export function AccessAccountActions({
   const [password, setPassword] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
+  const [copied, setCopied] = useState(false);
 
   async function act(action: string, body: Record<string, string> = {}) {
     setBusy(action);
     setResult(null);
     setPassword(null);
+    setCopied(false);
 
     const done: Record<string, string> = {
       disable: "Saved. The account cannot connect now.",
@@ -148,6 +150,8 @@ export function AccessAccountActions({
       {result ? (
         <div className="mb-3">
           <p
+            role={result.tone === "bad" ? "alert" : "status"}
+            aria-live={result.tone === "bad" ? "assertive" : "polite"}
             className={`text-[12px] leading-relaxed ${
               result.tone === "bad"
                 ? "text-rose-400"
@@ -184,12 +188,17 @@ export function AccessAccountActions({
           <div className="mt-1 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(password);
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(password);
+                  setCopied(true);
+                } catch {
+                  setCopied(false);
+                }
               }}
               className="text-[10.5px] text-amber-300 underline-offset-2 hover:underline"
             >
-              Copy it
+              {copied ? "Copied" : "Copy it"}
             </button>
             <span className="text-[10.5px] text-amber-300/60">
               shown once — write it down
