@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hotspotDataLimitGigabytes } from "./limits";
+import { fairUseAllowanceBytes, hotspotDataLimitGigabytes } from "./limits";
 
 const GIB = 1024n * 1024n * 1024n;
 
@@ -16,7 +16,6 @@ test("treats zero and negative stored quotas as unlimited", () => {
 });
 
 
-import { fairUseAllowanceBytes } from "./limits";
 
 const GIBIBYTE = 1024n * 1024n * 1024n;
 
