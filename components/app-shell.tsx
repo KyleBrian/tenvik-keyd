@@ -84,10 +84,6 @@ function NavGroup({
         hidden={!visible}
         className="ml-2 mt-1 max-h-[min(52vh,28rem)] overflow-y-auto overscroll-contain rounded-lg border border-zinc-800 bg-zinc-900/95 p-2 shadow-inner"
       >
-          <div className="mb-1 flex items-center justify-between border-b border-zinc-800 px-2 pb-2 pt-1">
-            <span className="font-display text-[12px] font-semibold text-zinc-300">{group}</span>
-            <span className="text-[10px] tabular-nums text-zinc-600">{items.length}</span>
-          </div>
           <div className="space-y-0.5">
             {items.map((item) => {
               const itemActive =
