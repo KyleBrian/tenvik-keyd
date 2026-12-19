@@ -7,6 +7,7 @@ import { PanelProblem } from "@/components/panel-status";
 import { loadTogether } from "@/lib/safe-load";
 import {
   AccessSettings,
+  FairUseSettings,
   AirtelSettings,
   MpesaTillSettings,
   RadiusServerSettings,
@@ -39,6 +40,7 @@ export default async function SettingsPage() {
     readMpesaSettings(session.tenantId),
     readSettings(session.tenantId, "support"),
     readSettings(session.tenantId, "access"),
+    readSettings(session.tenantId, "fair_use"),
     withTenant(session.tenantId, (tx) =>
       tx.tenant.findUnique({ where: { id: session.tenantId } }),
     ),
@@ -68,7 +70,7 @@ export default async function SettingsPage() {
     );
   }
 
-  const [mpesa, support, access, tenant, staff, nasCount, planCount] =
+  const [mpesa, support, access, fairUse, tenant, staff, nasCount, planCount] =
     loaded.value;
 
   const supportDoc = support as unknown as Record<string, unknown>;
@@ -165,6 +167,20 @@ export default async function SettingsPage() {
           reassignmentNoticeBody={String(supportDoc.reassignmentNoticeBody ?? "")}
           agentRules={rules}
           sources={sources}
+        />
+      </Card>
+
+      <Card
+        className="mb-4"
+        title="Fair-use policy"
+        description="One enforcement policy for this ISP; package allowances remain defined on each package"
+      >
+        <FairUseSettings
+          configured={fairUse.configured}
+          enabled={fairUse.enabled}
+          access={fairUse.access}
+          action={fairUse.action}
+          throttleKbps={fairUse.throttleKbps}
         />
       </Card>
 
