@@ -408,8 +408,8 @@ export const ROUTES: RouteDef[] = [
   // Subscribers
   {
     path: "/dashboard/pppoe-users",
-    label: "Subscribers",
-    group: "Subscribers",
+    label: "PPPoE users",
+    group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     description: "All customers on this platform",
@@ -424,8 +424,8 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/pppoe-users/[id]",
-    label: "Subscriber detail",
-    group: "Subscribers",
+    label: "PPPoE user detail",
+    group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
     dynamic: true,
