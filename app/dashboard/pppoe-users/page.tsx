@@ -249,6 +249,8 @@ export default async function SubscribersPage({
                 { hideBelow: "xl" },
                 { hideBelow: "lg" },
                 {},
+                { hideBelow: "lg" },
+                { hideBelow: "lg" },
                 { align: "right" },
                 { align: "right", numeric: true },
                 {},
