@@ -1,10 +1,9 @@
-# Runs Tenvik's existing background-job dispatcher.
-# GitHub Actions is the scheduler; Vercel continues to host the application.
+# Manually runs Tenvik's background-job dispatcher.
+# Production scheduling is owned by Vercel Schedules in vercel.json. This
+# workflow stays manual-only so two schedulers do not dispatch the same queue.
 name: Tenvik Worker
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -39,7 +38,7 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             --header "Accept: application/json" \
-            https://v0-tenvikisup.vercel.app/api/jobs/run)"
+            https://tenvik-keyd.vercel.app/api/jobs/run)"
           printf '%s\n' "$response"
           node -e '
             const result = JSON.parse(process.argv[1]);
