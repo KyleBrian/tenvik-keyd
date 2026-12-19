@@ -20,6 +20,7 @@ import {
 } from "@/lib/network/connector/access-account";
 import { resolveSubscriptionProvisioningTarget } from "@/lib/radius/target";
 import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
+import { canCreateRecurringSubscription } from "@/lib/plans/availability";
 
 const Body = z.object({
   fullName: z.string().min(1),
@@ -259,15 +260,9 @@ export async function POST(req: Request) {
       where: { id: input.planId, tenantId: session.tenantId },
     });
     if (!plan) return { error: "Plan not found" };
-    if (!plan.recurringEnabled) {
-      return { error: "This package is not available for recurring subscriptions." };
-    }
     const accessType = input.accessType ?? "pppoe";
-    if (accessType === "pppoe" && !plan.supportsPppoe) {
-      return { error: "This package does not support PPPoE access." };
-    }
-    if (accessType === "hotspot" && !plan.supportsHotspot) {
-      return { error: "This package does not support HotSpot access." };
+    if (!canCreateRecurringSubscription(plan, accessType)) {
+      return { error: "This package is not available for recurring sales over the selected access method." };
     }
 
     const existing = await tx.customer.findFirst({
