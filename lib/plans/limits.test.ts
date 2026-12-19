@@ -16,9 +16,6 @@ test("treats zero and negative stored quotas as unlimited", () => {
 });
 
 
-
-const GIBIBYTE = 1024n * 1024n * 1024n;
-
 test("zero remains the explicit unlimited fair-use allowance", () => {
   assert.equal(fairUseAllowanceBytes(0), 0n);
 });
@@ -36,5 +33,6 @@ test("negative, non-finite and database-overflowing allowances are rejected", ()
   assert.equal(fairUseAllowanceBytes(-1), null);
   assert.equal(fairUseAllowanceBytes(Number.NaN), null);
   assert.equal(fairUseAllowanceBytes(Number.POSITIVE_INFINITY), null);
+  assert.equal(fairUseAllowanceBytes(9_000_000_000), null);
   assert.equal(fairUseAllowanceBytes(Number.MAX_VALUE), null);
 });
