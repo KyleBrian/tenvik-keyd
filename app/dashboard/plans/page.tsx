@@ -112,6 +112,9 @@ export default async function PlansPage() {
                         <div className="mt-1 font-mono text-[15px] leading-none text-zinc-200 tabular">
                           {p._count.subscriptions}
                         </div>
+                        <div className="mt-1 text-[10px] text-zinc-500">
+                          {p._count.vouchers} vouchers
+                        </div>
                       </div>
                     </div>
 
@@ -126,7 +129,7 @@ export default async function PlansPage() {
                             : "Unlimited"
                         }
                       />
-                      <Field label="Sales" value={sales || "—"} />
+                      <Field label="Portal" value={p.isHotspot ? "Published" : "Not published"} />
                       <Field label="Access" value={access || "—"} />
                       {p.prepaidEnabled ? (
                         <Field label="Prepaid validity" value={p.validityDays + " days"} />
