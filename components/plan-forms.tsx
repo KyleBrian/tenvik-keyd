@@ -137,7 +137,7 @@ function PlanFields({
               className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
             />
             <input type="hidden" name="recurringEnabled" value="off" />
-            <span><strong className="block font-medium text-zinc-100">Recurring subscription</strong><span className="text-[11px] text-zinc-500">A billed service with a renewal period.</span></span>
+            <span><strong className="block font-medium text-zinc-100">Monthly recurring subscription</strong><span className="text-[11px] text-zinc-500">A billed service with a monthly renewal period.</span></span>
           </label>
           <label className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
             <input
