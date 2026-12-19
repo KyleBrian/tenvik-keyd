@@ -34,7 +34,7 @@ export default async function PortalTopUpPage({
   const session = await requirePortalSession();
   const params = await searchParams;
 
-  const plans = await withTenant(session.tenantId, (tx) =>
+  const rawPlans = await withTenant(session.tenantId, (tx) =>
     tx.plan.findMany({
       where: { tenantId: session.tenantId, isActive: true, prepaidEnabled: true },
       select: {
@@ -42,6 +42,7 @@ export default async function PortalTopUpPage({
         name: true,
         description: true,
         priceMinor: true,
+        prepaidPriceMinor: true,
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
@@ -49,6 +50,10 @@ export default async function PortalTopUpPage({
       orderBy: { priceMinor: "asc" },
     }),
   );
+  const plans = rawPlans.map(({ prepaidPriceMinor, ...plan }) => ({
+    ...plan,
+    priceMinor: prepaidPriceMinor ?? plan.priceMinor,
+  }));
 
   return (
     <>
