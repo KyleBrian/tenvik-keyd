@@ -199,7 +199,7 @@ export interface VoucherTemplate {
 export async function resolveVoucherPlan(
   tenantId: string,
   planId: string,
-): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean; prepaidEnabled: boolean; supportsHotspot: boolean; supportsPppoe: boolean } | null> {
+): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean; recurringEnabled: boolean; prepaidEnabled: boolean; supportsHotspot: boolean; supportsPppoe: boolean } | null> {
   const plan = await withTenant(tenantId, (tx) =>
     tx.plan.findFirst({
       where: { id: planId, tenantId },
@@ -209,6 +209,7 @@ export async function resolveVoucherPlan(
         priceMinor: true,
         prepaidPriceMinor: true,
         isActive: true,
+        recurringEnabled: true,
         prepaidEnabled: true,
         supportsHotspot: true,
         supportsPppoe: true,
