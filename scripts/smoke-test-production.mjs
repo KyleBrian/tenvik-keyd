@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const base = new URL(process.env.TENVIK_SMOKE_URL ?? "https://tenvik-keyd.vercel.app");
+const base = new URL(process.env.TENVIK_SMOKE_URL ?? "https://v0-tenvikisup.vercel.app");
 async function request(path, init = {}) {
   return fetch(new URL(path, base), {
     redirect: "manual",
