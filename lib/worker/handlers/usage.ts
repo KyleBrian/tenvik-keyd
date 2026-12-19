@@ -1024,7 +1024,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       ...subscription.plan,
       fairUseThrottleKbps: fairUsePolicy.throttleKbps,
     };
-    const throttleRates = throttleRatesFor(throttlePlan, throttleOverride);
+    const throttleRates = throttleRatesFor(throttlePlan, tenantFairUse.configured ? null : throttleOverride);
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
@@ -1354,7 +1354,7 @@ async function enforceLocalAuthFairUse(
     };
     const throttleRates = throttleRatesFor(
       throttlePlan,
-      envInt("FUP_THROTTLE_KBPS", 0) || null,
+      tenantFairUse.configured ? null : (envInt("FUP_THROTTLE_KBPS", 0) || null),
     );
     const decision = evaluateFup({
       usedBytes: used,
