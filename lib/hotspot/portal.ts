@@ -145,7 +145,7 @@ export async function hotspotBranding(tenantId: string): Promise<HotspotBranding
 export async function hotspotPackages(
   tenantId: string,
 ): Promise<HotspotPackage[]> {
-  return withTenant(tenantId, (tx) =>
+  const plans = await withTenant(tenantId, (tx) =>
     tx.plan.findMany({
       where: { tenantId, isActive: true, isHotspot: true, prepaidEnabled: true, supportsHotspot: true },
       select: {
@@ -153,6 +153,7 @@ export async function hotspotPackages(
         name: true,
         description: true,
         priceMinor: true,
+        prepaidPriceMinor: true,
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
@@ -165,6 +166,10 @@ export async function hotspotPackages(
       orderBy: { priceMinor: "asc" },
     }),
   );
+  return plans.map(({ prepaidPriceMinor, ...plan }) => ({
+    ...plan,
+    priceMinor: prepaidPriceMinor ?? plan.priceMinor,
+  }));
 }
 
 /** Where the portal lives, for this deployment. */
