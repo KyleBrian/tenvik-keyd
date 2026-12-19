@@ -22,6 +22,10 @@
  * without the framework objecting.
  */
 
+import { withTenant } from "@/lib/db";
+import { slugify } from "./identity";
+export { groupNameFor, slugify } from "./identity";
+
 /**
  * A slug for the plan, unique inside this operator's tenant.
  *
