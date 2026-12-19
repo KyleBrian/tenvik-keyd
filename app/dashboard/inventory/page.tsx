@@ -13,5 +13,10 @@ export default async function LegacyInventoryPage({
     if (value) query.set(key, value);
   }
 
-  redirect(`/dashboard/equipment${query.size ? `?${query.toString()}` : ""}`);
+  const queryString = query.toString();
+  redirect(
+    queryString
+      ? "/dashboard/equipment?" + queryString
+      : "/dashboard/equipment",
+  );
 }
