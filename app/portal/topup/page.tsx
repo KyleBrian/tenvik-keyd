@@ -72,19 +72,23 @@ export default async function PortalTopUpPage({
   );
   const accessType = currentSubscription?.accessType === "hotspot" ? "hotspot" : "pppoe";
   const plans = rawPlans
-    .map((plan) => ({
-      ...plan,
-      priceMinor: priceForSalesChannel(plan, "prepaid"),
-      creditPriceMinor: priceForSalesChannel(
+    .map((plan) => {
+      const prepaidPriceMinor = priceForSalesChannel(plan, "prepaid");
+      const creditPriceMinor = priceForSalesChannel(
         plan,
         plan.recurringEnabled ? "recurring" : "prepaid",
-      ),
-      canBuyBundle: Boolean(
-        currentSubscription &&
-        plan.prepaidEnabled &&
-        (accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe),
-      ),
-    }))
+      );
+      return {
+        ...plan,
+        priceMinor: plan.prepaidEnabled ? prepaidPriceMinor : creditPriceMinor,
+        creditPriceMinor,
+        canBuyBundle: Boolean(
+          currentSubscription &&
+          plan.prepaidEnabled &&
+          (accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe),
+        ),
+      };
+    })
     .sort((a, b) => (a.priceMinor < b.priceMinor ? -1 : a.priceMinor > b.priceMinor ? 1 : 0));
 
   return (
