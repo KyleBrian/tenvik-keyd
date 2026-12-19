@@ -307,15 +307,20 @@ export function TrendChart({
             {/* The points, in HTML, so they stay round. The SVG is
                 stretched to fill the panel, so a circle drawn inside it
                 would come out as an ellipse. */}
-            <div aria-hidden className="pointer-events-none absolute inset-0">
+            <div className="absolute inset-0">
               {series.map((s) =>
                 data.map((d, i) => {
                   const v = Number(d[s.key] ?? 0);
                   const isLast = i === data.length - 1;
+                  const pointLabel = String(d.label ?? "");
                   return (
                     <span
                       key={`${s.key}-${i}`}
-                      className={`absolute rounded-full ring-2 ring-zinc-900 ${s.dot}`}
+                      tabIndex={0}
+                      role="img"
+                      aria-label={pointLabel + ", " + s.label + ": " + formatValue(v)}
+                      title={pointLabel + " — " + s.label + ": " + formatValue(v)}
+                      className={`group absolute z-10 rounded-full ring-2 ring-zinc-900 outline-none transition-transform duration-150 hover:scale-150 focus-visible:scale-150 focus-visible:ring-2 focus-visible:ring-emerald-300 motion-reduce:transition-none ${s.dot}`}
                       style={{
                         left: `${xFor(i)}%`,
                         top: yFor(v),
