@@ -298,7 +298,7 @@ export function voucherSheet(params: {
 <body>
   <div class="bar">
     <div>
-      <h1>Hotspot vouchers</h1>
+      <h1>Prepaid access vouchers</h1>
       <p>${vouchers.length} voucher${vouchers.length === 1 ? "" : "s"} — ${escapeHtml(operatorName)}</p>
     </div>
     <p>${escapeHtml(params.supportPhone ?? "")}</p>
