@@ -860,7 +860,7 @@ export function capUsageDistribution(rows: UsageRow[]): CapUsage {
 }
 
 // ---------------------------------------------------------------------------
-// Hotspot vouchers
+// Prepaid vouchers
 // ---------------------------------------------------------------------------
 
 export interface VoucherSnapshot {
@@ -1374,7 +1374,7 @@ export function readTraffic(usage: CapUsage): string {
  */
 export function readVouchers(summary: VoucherSummary): string {
   if (summary.total === 0) {
-    return "No hotspot vouchers have been made yet.";
+    return "No prepaid vouchers have been made yet.";
   }
 
   const sold = `${plural(
@@ -1406,10 +1406,10 @@ export function readVouchers(summary: VoucherSummary): string {
  */
 export function readHotspotRevenue(summary: VoucherSummary): string {
   if (summary.redeemedCount === 0) {
-    return "No hotspot voucher has been redeemed yet.";
+    return "No prepaid voucher has been redeemed yet.";
   }
 
-  return `Hotspot took ${formatMoneyShort(
+  return `Prepaid vouchers brought in ${formatMoneyShort(
     summary.soldLast7Value,
   )} in the last seven days across ${plural(
     summary.soldLast7Count,
