@@ -299,8 +299,24 @@ async function pushToRouters(
     uploadKbps: number;
     sessionTimeoutSeconds: number;
     maxDevices: number;
+    supportsHotspot: boolean;
+    supportsPppoe: boolean;
   },
 ): Promise<{ notes: string[]; failures: string[] }> {
+  const existingAccessTypes = await withTenant(tenantId, (tx) =>
+    tx.subscription.findMany({
+      where: {
+        tenantId,
+        planId: plan.id,
+        status: { in: ["active", "grace", "past_due"] },
+      },
+      select: { accessType: true },
+      distinct: ["accessType"],
+    }),
+  );
+  const hasHotspotSubscribers = existingAccessTypes.some((item) => item.accessType === "hotspot");
+  const hasPppoeSubscribers = existingAccessTypes.some((item) => item.accessType === "pppoe");
+
   const routers = await withTenant(tenantId, (tx) =>
     tx.nasDevice.findMany({
       where: { tenantId, isActive: true },
@@ -342,8 +358,9 @@ async function pushToRouters(
           Math.round(plan.sessionTimeoutSeconds / 60),
         ),
         sharedUsers: plan.maxDevices,
-        hotspot: plan.supportsHotspot,
-        pppoe: plan.supportsPppoe,
+        // A sales toggle must not remove the profile used by existing subscribers.
+        hotspot: plan.supportsHotspot || hasHotspotSubscribers,
+        pppoe: plan.supportsPppoe || hasPppoeSubscribers,
       });
 
       if (result.ok) {
