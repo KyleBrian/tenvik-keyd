@@ -391,6 +391,7 @@ model Plan {
   downloadKbps          Int    @map("download_kbps")
   uploadKbps            Int    @map("upload_kbps")
   dataCapBytes          BigInt  @map("data_cap_bytes")
+  // Legacy per-plan fallback; tenant fair-use settings override after activation.
   fairUseEnabled        Boolean @default(true) @map("fair_use_enabled")
   fairUseAccess         String  @default("both") @map("fair_use_access")
   fairUseAction         String  @default("throttle") @map("fair_use_action")
