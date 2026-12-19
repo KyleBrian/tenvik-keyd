@@ -338,6 +338,8 @@ async function pushToRouters(
           Math.round(plan.sessionTimeoutSeconds / 60),
         ),
         sharedUsers: plan.maxDevices,
+        hotspot: plan.supportsHotspot,
+        pppoe: plan.supportsPppoe,
       });
 
       if (result.ok) {
