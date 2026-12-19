@@ -44,7 +44,7 @@ export function AccessAccountCreateForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const [accessType, setAccessType] = useState(fixedAccessType ?? "pppoe");
+  const [accessType, setAccessType] = useState<"pppoe" | "hotspot">(fixedAccessType ?? "pppoe");
   const [routerId, setRouterId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +173,7 @@ export function AccessAccountCreateForm({
             label="Access type"
             name="accessType"
             value={accessType}
-            onChange={(event) => setAccessType(event.target.value)}
+            onChange={(event) => setAccessType(event.target.value as "pppoe" | "hotspot")}
             options={[
               { value: "pppoe", label: "PPPoE secret" },
               { value: "hotspot", label: "Hotspot user" },
