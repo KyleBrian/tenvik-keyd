@@ -29,6 +29,7 @@ import { generateRadiusPassword } from "@/lib/radius/password";
 import { resolveRouter } from "@/lib/network/router-target";
 import { reconcileAccessAccountThroughConnector } from "@/lib/network/connector/access-account";
 import { profileNameFor } from "@/lib/network/mikrotik-profiles";
+import { supportsPackageAccess } from "@/lib/plans/availability";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { writeAccount } from "@/lib/radius/router-writer";
 import { suspendSubscriptionInRadius } from "@/lib/radius/sync";
@@ -82,6 +83,8 @@ async function loadSubject(
   siteId: string | null;
   nasDeviceId: string | null;
   onlineTimeLimitSeconds: number;
+  supportsHotspot: boolean;
+  supportsPppoe: boolean;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
@@ -96,6 +99,8 @@ async function loadSubject(
             radiusGroup: true,
             slug: true,
             onlineTimeLimitSeconds: true,
+            supportsHotspot: true,
+            supportsPppoe: true,
           },
         },
       },
@@ -119,6 +124,8 @@ async function loadSubject(
       siteId: subscription.siteId,
       nasDeviceId: subscription.nasDeviceId,
       onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
+      supportsHotspot: subscription.plan.supportsHotspot,
+      supportsPppoe: subscription.plan.supportsPppoe,
     };
   });
 }
@@ -327,6 +334,16 @@ export async function createAccessAccount(params: {
       error:
         `${subject.accountNumber} already has an access account. Reset the ` +
         "password from the list instead of creating a second one.",
+    };
+  }
+
+  if (
+    (params.accessType !== "hotspot" && params.accessType !== "pppoe") ||
+    !supportsPackageAccess(subject, params.accessType)
+  ) {
+    return {
+      ok: false,
+      error: "This package does not support the selected access method.",
     };
   }
 
