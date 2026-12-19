@@ -120,7 +120,6 @@ function PlanFields({
               const value = event.target.value;
               if (recurringEnabled) {
                 setRecurringPriceValue(value);
-                if (!prepaidPriceValue) setPrepaidPriceValue(value);
               } else {
                 setPrepaidPriceValue(value);
               }
