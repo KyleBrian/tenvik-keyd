@@ -10,7 +10,7 @@ A package is the ISP's reusable service offer. It is not a subscriber, subscript
 
 One package may be offered through both commercial paths:
 - **Recurring:** a subscriber receives a monthly billed service relationship with renewal and invoice lifecycle.
-- **Prepaid:** an operator sells a voucher/batch or a one-off access purchase with activation and expiry semantics.
+- **Prepaid:** an operator sells a voucher/batch or a one-off access purchase with activation and expiry semantics. Prepaid pricing can differ from the monthly recurring price; legacy offers without an override continue using the original price.
 
 Commercial availability is independent from access technology:
 - **PPPoE** and **HotSpot** are access methods.
@@ -57,7 +57,7 @@ Commercial availability is independent from access technology:
 The package form should ask only for:
 1. Identity: name and description.
 2. Sales channels: recurring, prepaid, or both.
-3. Price: KES amount and applicable prepaid validity.
+3. Pricing: monthly recurring price and, when both paths are enabled, an optional prepaid price (blank inherits the monthly price). Prepaid HotSpot service validity is separate from voucher redeem-by expiry.
 4. Service: supported access methods, download/upload speeds, allowance, simultaneous devices.
 5. Portal publication: whether this offer is shown on the HotSpot portal.
 
