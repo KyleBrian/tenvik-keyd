@@ -114,7 +114,7 @@ export function Figure({
         {label}
       </div>
       <div
-        className={`mt-1.5 flex items-baseline gap-1.5 font-mono leading-none tabular ${valueClass} ${toneClass}`}
+        className={`mt-1.5 flex items-baseline gap-1.5 metric-number leading-none ${valueClass} ${toneClass}`}
       >
         {money ? (
           <>
@@ -232,7 +232,7 @@ export function TrendChart({
           {ticks.map((tick) => (
             <span
               key={tick}
-              className="absolute right-0 -translate-y-1/2 whitespace-nowrap font-mono text-[11px] leading-none text-zinc-500"
+              className="absolute right-0 -translate-y-1/2 whitespace-nowrap metric-number text-ui-xs leading-none text-zinc-500"
               style={{ top: yFor(tick) }}
             >
               {formatValue(tick)}
@@ -422,7 +422,7 @@ export function DivergingBars({
             title={d.label + " — " + formatValue(d.added) + " joined · " + formatValue(d.churned) + " left"}
             className="group flex min-w-0 flex-1 flex-col items-center rounded-md outline-none transition-colors hover:bg-white/[0.02] focus-visible:ring-2 focus-visible:ring-emerald-400/80"
           >
-            <span className="font-mono text-[11px] tabular text-emerald-400">
+            <span className="metric-number text-ui-xs text-emerald-400">
               {d.added > 0 ? d.added : ""}
             </span>
             <div className="relative w-full" style={{ height: half - 18 }}>
@@ -440,7 +440,7 @@ export function DivergingBars({
                 style={{ height: `${(d.churned / max) * 100}%` }}
               />
             </div>
-            <span className="font-mono text-[11px] tabular text-rose-500">
+            <span className="metric-number text-ui-xs text-rose-500">
               {d.churned > 0 ? d.churned : ""}
             </span>
           </div>
@@ -533,10 +533,10 @@ export function MixBar({
               <dt className="min-w-0 flex-1 truncate text-[12.5px] text-zinc-500">
                 {s.label}
               </dt>
-              <dd className="shrink-0 font-mono text-[12.5px] tabular text-zinc-200">
+              <dd className="shrink-0 metric-number text-ui-sm text-zinc-200">
                 {s.value}
               </dd>
-              <dd className="w-12 shrink-0 text-right font-mono text-[12px] tabular text-zinc-500">
+              <dd className="w-12 shrink-0 text-right metric-number text-ui-xs text-zinc-500">
                 {Math.round((s.value / total) * 100)}%
               </dd>
             </div>
@@ -666,7 +666,7 @@ export function SplitRows({
               style={{ width: `${(row.value / total) * 100}%` }}
             />
           </span>
-          <span className="w-8 shrink-0 text-right font-mono text-[12.5px] tabular text-zinc-200">
+          <span className="w-8 shrink-0 text-right metric-number text-ui-sm text-zinc-200">
             {row.value}
           </span>
         </li>
@@ -754,7 +754,7 @@ export function GroupedColumns({
                   title={column.label + ": " + formatValue(value.value)}
                   className="group flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm outline-none transition-transform duration-150 hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-emerald-400/80 motion-reduce:transition-none"
                 >
-                  <span className="mb-1 text-center font-mono text-[11px] tabular text-zinc-400">
+                  <span className="mb-1 text-center metric-number text-ui-xs text-zinc-400">
                     {value.value > 0 ? formatValue(value.value) : ""}
                   </span>
                   <div
@@ -927,14 +927,14 @@ export function CashMeter({
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-500" />
           <span className="text-[12.5px] text-zinc-500">{labels[0]}</span>
-          <span className="font-mono text-[12.5px] tabular text-zinc-200">
+          <span className="metric-number text-ui-sm text-zinc-200">
             {collected.toLocaleString("en-KE")}
           </span>
         </div>
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-500" />
           <span className="text-[12.5px] text-zinc-500">{labels[1]}</span>
-          <span className="font-mono text-[12.5px] tabular text-zinc-200">
+          <span className="metric-number text-ui-sm text-zinc-200">
             {outstanding.toLocaleString("en-KE")}
           </span>
         </div>
