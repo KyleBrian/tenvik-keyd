@@ -2,7 +2,7 @@
 
 **Purpose:** Safely install the Tenvik Windows connector on a trusted machine inside the ISP LAN, enrol it with the hosted Tenvik instance, and prove the supported remote operations against the lab MikroTik.
 
-**Target environment:** Hosted Tenvik at https://tenvik-keyd.vercel.app/; Windows x64 connector; lab MikroTik reachable on the private management LAN. The previously documented lab target is a hAP lite running RouterOS 6.47.9 at 192.168.50.1. Confirm the router's current address and RouterOS version locally before proceeding; do not assume old lab values are still current.
+**Target environment:** Hosted Tenvik at https://v0-tenvikisup.vercel.app/; Windows x64 connector; lab MikroTik reachable on the private management LAN. The previously documented lab target is a hAP lite running RouterOS 6.47.9 at 192.168.50.1. Confirm the router's current address and RouterOS version locally before proceeding; do not assume old lab values are still current.
 
 **Safety classification:** Installation and read-only checks first. Fair-use queue tests are a separate, explicitly approved write phase. This procedure does not authorize firewall, NAT, address, DHCP, subscriber credential, profile, or session-disconnect changes.
 
@@ -27,7 +27,7 @@ Record these values locally before installation. Do not commit secrets or includ
 
 | Item | Expected / actual value |
 |---|---|
-| Tenvik cloud URL | `https://tenvik-keyd.vercel.app/` |
+| Tenvik cloud URL | `https://v0-tenvikisup.vercel.app/` |
 | Windows host | Record hostname and Windows version |
 | Windows host network | Record active LAN interface and private IP |
 | MikroTik model | Confirm locally |
@@ -136,7 +136,7 @@ For session reads, the connector has a 100-row cap per snapshot. If the router e
 1. Complete Phase A while the Windows connector remains on the ISP LAN.
 2. Leave the connector and router powered on.
 3. Move the operator's laptop/phone to a genuinely different internet connection (for example, mobile data). Do not move the connector off the ISP LAN.
-4. Sign in to `https://tenvik-keyd.vercel.app/` and repeat system identity and resource reads.
+4. Sign in to `https://v0-tenvikisup.vercel.app/` and repeat system identity and resource reads.
 5. Confirm the operation completes through the connector and no public RouterOS address, inbound port-forward or direct cloud-to-router socket was needed.
 
 This proves remote operator access, not remote exposure of RouterOS itself.
