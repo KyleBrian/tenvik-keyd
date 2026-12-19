@@ -48,6 +48,11 @@ export const SUSPEND_REASON = {
 
 export type SuspendReason = (typeof SUSPEND_REASON)[keyof typeof SUSPEND_REASON];
 
+/** Only an explicit operator pause can be resumed from the subscriber screen. */
+export function canResumeSubscription(status: string, suspendReason: string | null): boolean {
+  return status === "suspended" && suspendReason === SUSPEND_REASON.operatorPause;
+}
+
 /**
  * Does a payment clear this suspension?
  *
@@ -114,13 +119,17 @@ export async function resumeSubscription(
 ): Promise<{ ok: boolean; status: string }> {
   const subscription = await tx.subscription.findFirst({
     where: { id: input.subscriptionId, tenantId: input.tenantId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, suspendReason: true },
   });
 
   if (!subscription) {
     throw new Error(
       `Subscription ${input.subscriptionId} was not found for tenant ${input.tenantId}`,
     );
+  }
+
+  if (!canResumeSubscription(subscription.status, subscription.suspendReason)) {
+    return { ok: false, status: subscription.status };
   }
 
   await tx.subscription.update({
