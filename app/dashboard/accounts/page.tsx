@@ -118,7 +118,7 @@ export default async function AccountsPage({
       {header}
 
       <StatStrip
-        className="mb-6"
+        className="mb-6 lg:!grid-cols-3 xl:!grid-cols-6"
         stats={[
           {
             label: "Accounts",
@@ -258,13 +258,21 @@ export default async function AccountsPage({
         className="mb-6"
         title="Accounts"
         description={
-          shown.length === accounts.length
-            ? "Every account on this platform. Open one to see it in full, or to change it."
-            : `${shown.length} of ${accounts.length} accounts. Open one to see it in full, or to change it.`
+          accounts.length === 0
+            ? "No access accounts have been created yet."
+            : shown.length === accounts.length
+              ? "Every account on this platform. Open one to see it in full, or to change it."
+              : `${shown.length} of ${accounts.length} accounts. Open one to see it in full, or to change it.`
         }
       >
         {shown.length === 0 ? (
-          <EmptyState message="No account matches those filters. Clear them and try again." />
+          <EmptyState
+            message={
+              accounts.length === 0
+                ? "There are no access accounts yet. Create one below, or add an account from a subscriber."
+                : "No account matches those filters. Clear them and try again."
+            }
+          />
         ) : (
           <Table
             headers={[
