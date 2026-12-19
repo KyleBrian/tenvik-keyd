@@ -98,7 +98,7 @@ export async function POST(request: Request) {
   // A form post came from the console and goes back to it.
   if (!contentType.includes("application/json")) {
     const destination = new URL(
-      "/dashboard/subscriptions",
+      `/dashboard/subscribers/${parsed.data.subscriptionId}`,
       request.url,
     );
     destination.searchParams.set(
