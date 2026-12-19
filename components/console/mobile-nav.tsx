@@ -138,7 +138,7 @@ export function MobileNav({
                   <Link
                     key={item.path}
                     href={item.path}
-                    className={`relative flex min-h-9 items-center rounded-md px-3 py-2 text-[13px] transition-colors ${
+                    className={`relative flex min-h-9 items-center rounded-md px-3 py-2 font-display text-[13px] tracking-[-0.015em] transition-colors ${
                       active
                         ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
                         : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
