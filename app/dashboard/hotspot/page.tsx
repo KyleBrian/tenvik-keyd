@@ -4,6 +4,7 @@ import { withTenant } from "@/lib/db";
 import { hotspotBranding, portalUrlOrNull } from "@/lib/hotspot/portal";
 import { requestOriginOrNull } from "@/lib/request-origin";
 import { readMpesaSettings } from "@/lib/mpesa-settings";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 import { Card, PageHeader } from "@/components/ui";
 import { HotspotSettings } from "@/components/hotspot-settings";
 import { PanelProblem } from "@/components/panel-status";
@@ -104,11 +105,11 @@ export default async function HotspotPortalPage() {
           showPackages: branding.showPackages,
           notes: branding.notes ?? "",
         }}
-        plans={plans.map((plan) => ({
+        plans={plans.filter((plan) => plan.prepaidEnabled && plan.supportsHotspot).map((plan) => ({
           id: plan.id,
           name: plan.name,
           description: plan.description,
-          priceMinor: plan.priceMinor.toString(),
+          priceMinor: priceForSalesChannel(plan, "prepaid").toString(),
           downloadKbps: plan.downloadKbps,
           uploadKbps: plan.uploadKbps,
           dataCapBytes: plan.dataCapBytes.toString(),
