@@ -5,7 +5,7 @@
 # endpoint. Something has to call it. This is that something.
 #
 # It POSTs to /api/jobs/run on a loop, authenticated with CRON_SECRET as a
-# bearer token. That is the same credential Vercel Cron uses, so the endpoint
+# bearer token. That is the same credential Vercel Schedules uses, so the endpoint
 # has one machine-to-machine path and no staff password lives on the server.
 #
 # Environment:
