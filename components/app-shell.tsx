@@ -163,9 +163,23 @@ export function AppShell({
         </div>
 
         <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-3">
-          {groups.map((group) => (
-            <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
-          ))}
+          {groups.map((group) => {
+            if (group.group === "Billing") {
+              const item = group.items[0];
+              const active = pathname === item.path || pathname.startsWith(`${item.path}/`);
+              return (
+                <NavLink key={group.group} href={item.path} active={active}>
+                  <span className="flex min-h-8 items-center gap-2.5">
+                    <GroupGlyph group="Billing" />
+                    <span>Billing</span>
+                  </span>
+                </NavLink>
+              );
+            }
+            return (
+              <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
+            );
+          })}
         </nav>
 
         <div className="border-t border-zinc-800/80 bg-zinc-950/80 px-3 py-3">
