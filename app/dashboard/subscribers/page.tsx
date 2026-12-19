@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { listSubscribers, subscriberFacts } from "@/lib/data";
+import { loadAccessAccounts, loadAccountOptions, describeProvision, formatBytes } from "@/lib/access-accounts";
+import { AccessAccountCreateForm } from "@/components/access-account-create-form";
 import {
   METRICS,
   selectMetric,
@@ -33,11 +35,20 @@ export default async function SubscribersPage({
     metric?: string;
     site?: string;
     billing?: string;
+    accessType?: string;
   }>;
 }) {
-  const { q, status, metric, site, billing } = await searchParams;
+  const { q, status, metric, site, billing, accessType } = await searchParams;
   const session = await requireStaff("/dashboard/subscribers");
-  const all = await listSubscribers(session);
+  const [all, facts, accessAccounts, accountOptions] = await Promise.all([
+    listSubscribers(session),
+    subscriberFacts(session),
+    loadAccessAccounts(session.tenantId),
+    loadAccountOptions(session.tenantId),
+  ]);
+  const accountsBySubscription = new Map(
+    accessAccounts.map((account) => [account.id, account]),
+  );
 
   // The facts behind the panel: the sessions, the money and the periods.
   //
@@ -45,7 +56,6 @@ export default async function SubscribersPage({
   // answered from them — so the number on the strip and the rows in the
   // table are the same question asked twice, at the same moment.
   const now = new Date();
-  const facts = await subscriberFacts(session);
 
   // The metric the operator pressed. An unknown metric is not an error;
   // it is the whole list, because a link from somewhere else may carry a
@@ -73,6 +83,7 @@ export default async function SubscribersPage({
   const filtered = all.filter((s) => {
     if (activeMetric !== "all" && !inMetric.has(s.id)) return false;
     if (status && status !== "all" && s.status !== status) return false;
+    if (accessType && accessType !== "all" && s.accessType !== accessType) return false;
     if (site && site !== "all" && s.siteId !== site) return false;
     if (billing === "staff" && !s.customer.isStaff) return false;
     if (billing === "billable" && s.customer.isStaff) return false;
@@ -95,7 +106,8 @@ export default async function SubscribersPage({
   const filterCount =
     (status && status !== "all" ? 1 : 0) +
     (site && site !== "all" ? 1 : 0) +
-    (billing && billing !== "all" ? 1 : 0);
+    (billing && billing !== "all" ? 1 : 0) +
+    (accessType && accessType !== "all" ? 1 : 0);
 
   return (
     <>
@@ -165,6 +177,15 @@ export default async function SubscribersPage({
             </select>
           ) : null}
           <select
+            name="accessType"
+            defaultValue={accessType ?? "all"}
+            className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          >
+            <option value="all">All access types</option>
+            <option value="pppoe">PPPoE</option>
+            <option value="hotspot">Hotspot</option>
+          </select>
+          <select
             name="billing"
             defaultValue={billing ?? "all"}
             className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
@@ -225,6 +246,9 @@ export default async function SubscribersPage({
                 "Site",
                 "Plan",
                 "Status",
+                "Access",
+                "Login",
+                "Network",
                 "Period ends",
                 "Price",
                 "",
@@ -236,6 +260,9 @@ export default async function SubscribersPage({
                 { hideBelow: "xl" },
                 { hideBelow: "lg" },
                 {},
+                { hideBelow: "lg" },
+                { hideBelow: "lg" },
+                { hideBelow: "lg" },
                 { align: "right" },
                 { align: "right", numeric: true },
                 {},
@@ -291,6 +318,16 @@ export default async function SubscribersPage({
                             : s.status}
                       </Badge>
                     </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-[11px] uppercase tracking-wide text-zinc-500">
+                      {s.accessType === "hotspot" ? "Hotspot" : "PPPoE"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] text-zinc-400">
+                      {accountsBySubscription.get(s.id)?.username ?? "Not provisioned"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-zinc-400">
+                      {describeProvision(accountsBySubscription.get(s.id) ?? { provisionState: null, provisionError: null })?.label ?? "Not provisioned"}
+                      {accountsBySubscription.get(s.id) ? <span className="ml-1 text-zinc-600">{formatBytes(accountsBySubscription.get(s.id)!.bytesIn + accountsBySubscription.get(s.id)!.bytesOut)}</span> : null}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5">
                       <div className="flex items-baseline justify-end gap-2">
                         <span className="text-zinc-500">
@@ -331,6 +368,15 @@ export default async function SubscribersPage({
           </>
         )}
       </Card>
+
+      <section className="mt-6 border-t border-zinc-800 pt-5">
+        <h2 className="text-sm font-semibold text-zinc-100">Network logins</h2>
+        <p className="mb-4 mt-1 text-xs text-zinc-500">Create or attach PPPoE and Hotspot credentials to an existing subscriber.</p>
+        <AccessAccountCreateForm
+          subscribers={accountOptions.subscribers}
+          routers={accountOptions.routers}
+        />
+      </section>
     </>
   );
 }
