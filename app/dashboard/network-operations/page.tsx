@@ -16,7 +16,7 @@ type View = (typeof VIEWS)[number]["id"];
 export default async function NetworkOperationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; [key: string]: string | undefined }>;
+  searchParams: Promise<{ view?: string; pool?: string; error?: string; added?: string; allocated?: string }>;
 }) {
   const params = await searchParams;
   const requested = params.view;
