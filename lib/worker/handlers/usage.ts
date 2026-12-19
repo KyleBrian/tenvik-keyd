@@ -25,6 +25,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { withTenant, type TenantClient } from "@/lib/db";
+import { DEFAULT_FAIR_USE, readSettings } from "@/lib/settings";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import {
@@ -75,6 +76,7 @@ import {
   coaRestoreFromPlan,
   coaThrottleFromDecision,
   evaluateFup,
+  resolveFairUsePolicy,
   isUsageMeasurementFresh,
   shouldPauseFairUseEnforcement,
   sessionsNeedingCoa,
@@ -890,6 +892,12 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const url = radiusTarget.url;
   const now = new Date();
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
+  let tenantFairUse = DEFAULT_FAIR_USE;
+  try {
+    tenantFairUse = await readSettings(ctx.tenantId, "fair_use");
+  } catch (error) {
+    return degrade(ctx, `fup_enforce: could not read the ISP fair-use policy: ${message(error)}`);
+  }
 
   let state: FupSubscription[];
   try {
@@ -913,7 +921,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const localState = state.filter((subscription) => subscription.accountingSource === "routeros");
 
   if (radiusState.length === 0) {
-    return enforceLocalAuthFairUse(ctx, localState);
+    return enforceLocalAuthFairUse(ctx, localState, new Set(), tenantFairUse);
   }
 
   if (!url) {
@@ -921,6 +929,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       ctx,
       localState,
       new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+      tenantFairUse,
     );
     return degrade(
       ctx,
@@ -1009,7 +1018,12 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       subscription.currentPeriodEnd,
     );
 
-    const throttleRates = throttleRatesFor(subscription.plan, throttleOverride);
+    const fairUsePolicy = resolveFairUsePolicy(subscription.plan, tenantFairUse);
+    const throttlePlan = {
+      ...subscription.plan,
+      fairUseThrottleKbps: fairUsePolicy.throttleKbps,
+    };
+    const throttleRates = throttleRatesFor(throttlePlan, throttleOverride);
     const decision = evaluateFup({
       usedBytes: used,
       capBytes: cap,
@@ -1018,9 +1032,9 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
-      fairUseEnabled: subscription.plan.fairUseEnabled,
-      fairUseAccess: subscription.plan.fairUseAccess,
-      fairUseAction: subscription.plan.fairUseAction,
+      fairUseEnabled: fairUsePolicy.enabled,
+      fairUseAccess: fairUsePolicy.access,
+      fairUseAction: fairUsePolicy.action,
     });
 
     const applied = await readAppliedAttributes(ctx.tenantId, subscription.id);
@@ -1242,7 +1256,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       preserveQueueOwners.add(subscription.radiusUsername);
     }
   }
-  const localResult = await enforceLocalAuthFairUse(ctx, localState, preserveQueueOwners);
+  const localResult = await enforceLocalAuthFairUse(ctx, localState, preserveQueueOwners, tenantFairUse);
   if (!localResult.ok) {
     failed++;
     problems.push(localResult.detail ?? "local RouterOS enforcement failed");
@@ -1272,6 +1286,7 @@ async function enforceLocalAuthFairUse(
   ctx: JobContext,
   state: FupSubscription[],
   preserveQueueOwners: ReadonlySet<string> = new Set(),
+  tenantFairUse: typeof DEFAULT_FAIR_USE = DEFAULT_FAIR_USE,
 ): Promise<JobResult> {
   const [allRouterIds, connectorBindings] = await Promise.all([
     withTenant(ctx.tenantId, (tx) =>
@@ -1331,8 +1346,13 @@ async function enforceLocalAuthFairUse(
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
     );
+    const fairUsePolicy = resolveFairUsePolicy(subscription.plan, tenantFairUse);
+    const throttlePlan = {
+      ...subscription.plan,
+      fairUseThrottleKbps: fairUsePolicy.throttleKbps,
+    };
     const throttleRates = throttleRatesFor(
-      subscription.plan,
+      throttlePlan,
       envInt("FUP_THROTTLE_KBPS", 0) || null,
     );
     const decision = evaluateFup({
@@ -1343,9 +1363,9 @@ async function enforceLocalAuthFairUse(
       throttleUploadKbps: throttleRates.uploadKbps,
       vendor: vendorOf(subscription.plan),
       accessType: subscription.accessType,
-      fairUseEnabled: subscription.plan.fairUseEnabled,
-      fairUseAccess: subscription.plan.fairUseAccess,
-      fairUseAction: subscription.plan.fairUseAction,
+      fairUseEnabled: fairUsePolicy.enabled,
+      fairUseAccess: fairUsePolicy.access,
+      fairUseAction: fairUsePolicy.action,
     });
     const exceeded = decision.action === "throttle";
     const liveSessions = exceeded || connectorManagedRouterIds.size > 0
