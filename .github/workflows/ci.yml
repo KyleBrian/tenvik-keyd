@@ -223,7 +223,7 @@ jobs:
               - 'scripts/smoke-test-desktop.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
-                - '.github/workflows/desktop-release.yml'
+              - '.github/workflows/desktop-release.yml'
               - '.github/desktop-release.json'
 
   # -------------------------------------------------------------------------
