@@ -4,6 +4,7 @@ import { listSubscribers, subscriberFacts } from "@/lib/data";
 import { loadAccessAccounts, loadAccountOptions, describeProvision, formatBytes } from "@/lib/access-accounts";
 import { loadTogether } from "@/lib/safe-load";
 import { AccessAccountCreateForm } from "@/components/access-account-create-form";
+import { PanelProblem } from "@/components/panel-status";
 import {
   METRICS,
   selectMetric,
@@ -41,9 +42,11 @@ export default async function SubscribersPage({
   const { q, status, metric, site, billing } = await searchParams;
   const session = await requireStaff("/dashboard/pppoe-users");
   const loaded = await loadTogether([listSubscribers(session), subscriberFacts(session), loadAccessAccounts(session.tenantId), loadAccountOptions(session.tenantId)] as const);
-  if (!loaded.ok) throw new Error("Could not load PPPoE user workspace.");
-  const [allSubscribers, facts, accessAccounts, accountOptions] = loaded.value;
+  if (!loaded.ok) return <PanelProblem label="PPPoE users" />;
+  const [allSubscribers, allFacts, accessAccounts, accountOptions] = loaded.value;
   const all = allSubscribers.filter((subscriber) => subscriber.accessType === "pppoe");
+  const pppoeIds = new Set(all.map((subscriber) => subscriber.id));
+  const facts = allFacts.filter((fact) => pppoeIds.has(fact.id));
 
   // The facts behind the panel: the sessions, the money and the periods.
   //
