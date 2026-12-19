@@ -163,7 +163,7 @@ export default async function PlansPage() {
                             name: p.name,
                             description: p.description ?? "",
                             price: String(Number(p.priceMinor) / 100),
-                            prepaidPrice: String(Number(priceForSalesChannel(p, "prepaid")) / 100),
+                            prepaidPrice: p.prepaidPriceMinor === null ? "" : String(Number(p.prepaidPriceMinor) / 100),
                             downloadKbps: p.downloadKbps,
                             uploadKbps: p.uploadKbps ?? 0,
                             dataCapGb: Number(p.dataCapBytes / (1024n * 1024n * 1024n)),
