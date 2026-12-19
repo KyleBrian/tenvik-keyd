@@ -19,7 +19,7 @@ import { PlanDialog } from "@/components/console/plan-dialog";
 import { DangerZone } from "@/components/console/danger-zone";
 import { parseDetailTab } from "@/lib/console/tabs";
 import { formatExpiry } from "@/lib/console/format";
-import { loadAccessAccounts, loadAccountOptions, type AccessAccount } from "@/lib/access-accounts";
+import { loadAccessAccounts, loadAccountOptions } from "@/lib/access-accounts";
 import { AccessAccountActions } from "@/components/access-account-actions";
 import { AccessAccountCreateForm } from "@/components/access-account-create-form";
 
