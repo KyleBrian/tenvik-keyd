@@ -1,14 +1,9 @@
 /**
- * The six questions the operator console asks on every page load.
+ * Tenant-scoped reporting queries shared by the operator console.
  *
- * Each one is answered by a SQL function in migration 0012 rather than by
- * assembling rows in the application. The reasons are the same in every
- * case: the same question is asked on every page load, the answer has one
- * shape every time, and the counting is the part that has to be right.
- *
- * The functions run as the invoking role, so the row-level security
- * policies on the tables underneath still apply. A forgotten tenant filter
- * returns nothing rather than returning another operator's money.
+ * Aggregate counts live in SQL where that keeps their definitions consistent.
+ * The functions run as the invoking role, so row-level security remains in
+ * force underneath every query.
  */
 
 import { withTenant } from "@/lib/db";
