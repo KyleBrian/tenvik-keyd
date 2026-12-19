@@ -254,6 +254,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Dashboard quantities use the interface face, not the technical mono.
+   Tabular lining figures keep columns aligned without the dotted/slashed
+   zero that makes everyday financial values look like terminal output. */
+.metric-number {
+  font-family: var(--font-sans), Figtree, ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
 ::selection {
   @apply bg-viridian/20;
 }
