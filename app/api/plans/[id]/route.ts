@@ -9,7 +9,7 @@ import {
   profileNameFor,
   writeProfile,
 } from "@/lib/network/mikrotik-profiles";
-import { hotspotDataLimitGigabytes } from "@/lib/plans/limits";
+import { fairUseAllowanceBytes, hotspotDataLimitGigabytes } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -105,10 +105,13 @@ export async function POST(
   }
 
   const dataCapGb = Number(text("dataCapGb"));
-  const dataCapBytes =
-    Number.isFinite(dataCapGb) && dataCapGb > 0
-      ? BigInt(Math.round(dataCapGb)) * 1024n * 1024n * 1024n
-      : 0n;
+  const dataCapBytes = fairUseAllowanceBytes(dataCapGb);
+  if (dataCapBytes === null) {
+    return json(
+      { error: "Fair-use allowance must be zero (unlimited) or a valid non-negative number of GB." },
+      { status: 400 },
+    );
+  }
 
   const name = text("name");
   const description = text("description");
