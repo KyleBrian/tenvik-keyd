@@ -129,8 +129,8 @@ function PlanFields({
               type="number"
               value={prepaidPriceValue}
               onChange={setPrepaidPriceValue}
-              placeholder="200"
-              hint="Separate price for prepaid sales. Defaults to the monthly price for existing packages."
+              placeholder="Same as monthly price"
+              hint="Separate price for prepaid sales. Leave blank to use the monthly price."
             />
           ) : null}
           <Textarea
