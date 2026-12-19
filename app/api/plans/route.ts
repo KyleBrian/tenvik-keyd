@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission, apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { fairUseAllowanceBytes } from "@/lib/plans/limits";
 import { audit, auditContext } from "@/lib/audit";
 import { groupNameFor, uniqueSlug } from "@/lib/plans/naming";
 import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
@@ -99,10 +100,13 @@ export async function POST(req: Request) {
   }
 
   const dataCapGb = Number(text("dataCapGb"));
-  const dataCapBytes =
-    Number.isFinite(dataCapGb) && dataCapGb > 0
-      ? BigInt(Math.round(dataCapGb)) * 1024n * 1024n * 1024n
-      : 0n;
+  const dataCapBytes = fairUseAllowanceBytes(dataCapGb);
+  if (dataCapBytes === null) {
+    return json(
+      { error: "Fair-use allowance must be zero (unlimited) or a valid non-negative number of GB." },
+      { status: 400 },
+    );
+  }
 
   const rawValidityDays = text("validityDays");
   const validityDays = rawValidityDays
