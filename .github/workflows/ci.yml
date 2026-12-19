@@ -176,9 +176,6 @@ jobs:
       - name: Check the migration ledger
         run: pnpm db:status
 
-      - name: Unit and regression tests
-        run: pnpm test
-
       - name: Typecheck
         run: pnpm typecheck
 
@@ -196,6 +193,9 @@ jobs:
 
       - name: Check the schema
         run: pnpm db:check
+
+      - name: Unit and regression tests
+        run: pnpm test
 
 
   # -------------------------------------------------------------------------
