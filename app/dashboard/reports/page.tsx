@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { getOverview } from "@/lib/data";
 import {
@@ -623,7 +622,7 @@ export default async function ReportsPage() {
           spreadsheet can sum it.
         </p>
         <div className="mt-3">
-          <ExportLinks bare />
+          <ExportLinks />
         </div>
       </Card>
     </>
@@ -648,7 +647,7 @@ function Figure({ label, value }: { label: string; value: string }) {
  * Plain anchors rather than a router: these are downloads, and a client-side
  * navigation to a file is a navigation that renders nothing.
  */
-function ExportLinks({ bare = false }: { bare?: boolean }) {
+function ExportLinks() {
   const reports: Array<{ report: string; label: string }> = [
     { report: "cohorts", label: "Cohorts" },
     { report: "churn", label: "Churn" },
@@ -669,19 +668,5 @@ function ExportLinks({ bare = false }: { bare?: boolean }) {
     </a>
   ));
 
-  if (bare) {
-    return <div className="flex flex-wrap gap-2">{links}</div>;
-  }
-
-  return (
-    <div className="flex flex-wrap gap-2">
-      {links}
-      <Link
-        href="/dashboard/attention"
-        className="rounded-panel border border-zinc-800 px-3 py-1.5 text-[12.5px] font-medium text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
-      >
-        Action centre
-      </Link>
-    </div>
-  );
+  return <div className="flex flex-wrap gap-2">{links}</div>;
 }
