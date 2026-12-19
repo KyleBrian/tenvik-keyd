@@ -162,7 +162,7 @@ export function verifyWebhookSignature(
 
   const timestamp = Number(timestampText);
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false;
-  if (!Number.isSafeInteger(nowSeconds) || toleranceSeconds < 0) return false;
+  if (!Number.isSafeInteger(nowSeconds) || !Number.isSafeInteger(toleranceSeconds) || toleranceSeconds < 0) return false;
   if (Math.abs(nowSeconds - timestamp) > toleranceSeconds) return false;
 
   const expected = Buffer.from(webhookSignatureHex(secret, timestamp, body), "hex");
