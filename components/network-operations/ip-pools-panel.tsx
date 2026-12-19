@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { poolsWithState, allocationsFor } from "@/lib/ipam";
-import { Card, Table, PageHeader, EmptyState, Badge } from "@/components/ui";
+import { Card, Table, EmptyState, Badge } from "@/components/ui";
 
 /**
  * IP pools and the addresses in them.
@@ -50,11 +50,6 @@ export async function IpPoolsPanel({
 
   return (
     <>
-      <PageHeader
-        title="IP pools"
-        description="Address space allocated to each service type"
-      />
-
       {params.error ? (
         <div className="mb-4 rounded-panel border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">
           {params.error}
