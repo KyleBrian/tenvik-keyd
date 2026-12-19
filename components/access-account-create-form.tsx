@@ -40,6 +40,8 @@ export function AccessAccountCreateForm({
   const [subscriptionId, setSubscriptionId] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [accessType, setAccessType] = useState("pppoe");
   const [routerId, setRouterId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +60,7 @@ export function AccessAccountCreateForm({
     setBusy(true);
     setError(null);
     setCreated(null);
+    setCopyState("idle");
 
     try {
       const form = new FormData();
@@ -85,6 +88,7 @@ export function AccessAccountCreateForm({
         routers: payload.routers ?? [],
       });
       setPassword("");
+      setShowPassword(false);
       setSubscriptionId("");
       setUsername("");
       router.refresh();
@@ -137,15 +141,28 @@ export function AccessAccountCreateForm({
           hint="What the subscriber types to connect."
         />
 
-        <Input
-          label="Password"
-          name="password"
-          type="text"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder="leave blank for one to be made"
-          hint="Eight characters or more. Blank makes one."
-        />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Input
+              label="Password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="leave blank for one to be made"
+              hint="Eight characters or more. Blank makes one."
+            />
+          </div>
+          <button
+            type="button"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((visible) => !visible)}
+            className="mt-7 rounded-panel border border-zinc-800 px-3 py-2 text-[11px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100"
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </div>
 
         <Select
           label="Access type"
@@ -184,13 +201,21 @@ export function AccessAccountCreateForm({
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400"
+        >
           {error}
         </p>
       ) : null}
 
       {created ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5"
+        >
           <div className="text-sm text-amber-200">
             {created.username} was created.
           </div>
@@ -200,12 +225,21 @@ export function AccessAccountCreateForm({
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(created.password);
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(created.password);
+                  setCopyState("copied");
+                } catch {
+                  setCopyState("failed");
+                }
               }}
               className="text-[11px] text-amber-400/90 underline-offset-2 hover:underline"
             >
-              Copy the password
+              {copyState === "copied"
+                ? "Copied"
+                : copyState === "failed"
+                  ? "Copy unavailable"
+                  : "Copy the password"}
             </button>
             <span className="text-[11px] text-amber-400/70">
               shown once — write it down or send it to the subscriber
