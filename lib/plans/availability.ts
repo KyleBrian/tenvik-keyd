@@ -1,15 +1,18 @@
 export type PackageAccessType = "pppoe" | "hotspot";
 
-export interface PackageAvailability {
-  recurringEnabled: boolean;
-  prepaidEnabled: boolean;
+export interface PackageAccessCapabilities {
   supportsPppoe: boolean;
   supportsHotspot: boolean;
 }
 
+export interface PackageAvailability extends PackageAccessCapabilities {
+  recurringEnabled: boolean;
+  prepaidEnabled: boolean;
+}
+
 /** Whether the package's network contract supports the requested access method. */
 export function supportsPackageAccess(
-  plan: PackageAvailability,
+  plan: PackageAccessCapabilities,
   accessType: PackageAccessType,
 ): boolean {
   return accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe;
