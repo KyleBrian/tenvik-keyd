@@ -245,7 +245,7 @@ function PlanFields({
           />
           {supportsHotspot && (
             <Input
-              label="Maximum simultaneous devices"
+              label="Maximum simultaneous HotSpot devices"
               name="maxDevices"
               type="number"
               defaultValue={plan?.maxDevices ?? 1}
