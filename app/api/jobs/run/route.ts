@@ -10,7 +10,7 @@
  * The endpoint answers to two callers:
  *
  *   1. A staff session, which is how scripts/worker.sh drives it today.
- *   2. A bearer token matching CRON_SECRET, which is how Vercel Cron and
+ *   2. A bearer token matching CRON_SECRET, which is how Vercel Schedules and
  *      every other scheduler drives it.
  *
  * Both do exactly the same thing afterwards. There is one contract, and
