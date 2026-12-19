@@ -524,12 +524,12 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/networking",
-    label: "Networking",
+    label: "Legacy networking desk",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    description:
-      "The network desk — RADIUS, addressing, failover, the router estate and the traffic policy",
+    hidden: true,
+    description: "Legacy overview retained for URL compatibility; use Network or Addressing & provisioning.",
   },
   {
     path: "/dashboard/network",
