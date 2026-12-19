@@ -33,7 +33,8 @@ export interface VoucherPlan {
   onlineTimeLimitSeconds: number;
   maxDevices: number;
   hotspotDataLimitBytes: string;
-  isHotspot: boolean;
+  supportsHotspot: boolean;
+  supportsPppoe: boolean;
 }
 
 export interface VoucherRouter {
@@ -61,7 +62,11 @@ export function VoucherStore({
   const [price, setPrice] = useState("");
   const [validityDays, setValidityDays] = useState("1");
   const selectedPlan = plans.find((plan) => plan.id === planId);
-  const accessType = selectedPlan?.isHotspot ? "hotspot" : "pppoe";
+  const [accessType, setAccessType] = useState<"hotspot" | "pppoe">(initialPlan?.supportsHotspot ? "hotspot" : "pppoe");
+  const accessOptions = [
+    ...(selectedPlan?.supportsHotspot ? [{ value: "hotspot", label: "HotSpot" }] : []),
+    ...(selectedPlan?.supportsPppoe ? [{ value: "pppoe", label: "PPPoE" }] : []),
+  ];
   const [batchName, setBatchName] = useState("");
   const [generatedBatchName, setGeneratedBatchName] = useState("");
   const [batchId, setBatchId] = useState<string | null>(null);
@@ -181,7 +186,9 @@ export function VoucherStore({
                 (Number(p.dataCapBytes) > 0
                   ? (Number(p.dataCapBytes) / (1024 ** 3)).toFixed(1) + " GB fair-use"
                   : "unlimited data") +
-                (p.isHotspot
+                (p.supportsHotspot ? " · HotSpot" : "") +
+                (p.supportsPppoe ? " · PPPoE" : "") +
+                (p.supportsHotspot
                   ? " · " + p.validityDays + (p.validityDays === 1 ? " day access" : " days access") +
                     " · " + (p.onlineTimeLimitSeconds > 0
                       ? (p.onlineTimeLimitSeconds / 3600) + "h total online"
@@ -190,10 +197,15 @@ export function VoucherStore({
                     (Number(p.hotspotDataLimitBytes) > 0
                       ? " · " + (Number(p.hotspotDataLimitBytes) / (1024 ** 3)).toFixed(1) + " GB hard cap"
                       : "")
-                  : " · monthly access"),
+                  : ""),
             }))}
             value={planId}
-            onChange={(e) => setPlanId(e.target.value)}
+            onChange={(e) => {
+              const nextPlanId = e.target.value;
+              const nextPlan = plans.find((plan) => plan.id === nextPlanId);
+              setPlanId(nextPlanId);
+              setAccessType(nextPlan?.supportsHotspot ? "hotspot" : "pppoe");
+            }}
           />
           <Input
             label="Batch name (optional)"
@@ -232,14 +244,15 @@ export function VoucherStore({
               hint="Leave blank to use the plan's price"
             />
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-zinc-400">
-                Grants
-              </label>
-              <p className="rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200">
-                {accessType === "hotspot" ? "Hotspot access" : "PPPoE access"}
-              </p>
+              <Select
+                label="Access method"
+                name="accessType"
+                options={accessOptions}
+                value={accessType}
+                onChange={(e) => setAccessType(e.target.value as "hotspot" | "pppoe")}
+              />
               <p className="text-xs text-zinc-500">
-                Access type follows the selected plan.
+                Choose how this prepaid code will authenticate.
               </p>
             </div>
           </div>
