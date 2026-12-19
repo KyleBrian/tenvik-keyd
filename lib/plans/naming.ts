@@ -23,36 +23,6 @@
  */
 
 /**
- * A name, as a slug.
- *
- * The same words, lowercased, with anything that is not a letter or a
- * digit turned into a dash. A name in Swahili, or a product code like
- * "5M-Bundle", survives the trip.
- */
-import { withTenant } from "@/lib/db";
-
-export function slugify(name: string): string {
-  const cleaned = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  return cleaned.length > 0 ? cleaned.slice(0, 60) : "plan";
-}
-
-/**
- * The initial RADIUS group generated for a new plan.
- *
- * This helper is for creation only. Once persisted, the group's identity is
- * stable and package edits must preserve it.
- */
-export function groupNameFor(name: string): string {
-  const slug = slugify(name);
-  return slug === "plan" ? "default" : slug;
-}
-
-/**
  * A slug for the plan, unique inside this operator's tenant.
  *
  * The name is the source and the suffix is the disambiguator, because
