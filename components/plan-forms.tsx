@@ -5,18 +5,12 @@ import { useRouter } from "next/navigation";
 import { Button, Input, Textarea } from "@/components/ui";
 
 /**
- * The operator's packages.
+ * Package creation and editing.
  *
- * A plan is the operator's own product, so the form is theirs: the name
- * the customer sees, the price they charge, the speed they sell, the cap
- * they promise, and the profile the router enforces.
- *
- * The RADIUS group is shown, because it is the binding contract between
- * the plan and the network — but it is derived unless the operator wants
- * to name it themselves, because a group has to exist and a name is the
- * only sensible thing to derive one from.
+ * The form describes the commercial offer and the service customers receive.
+ * Network identity and enforcement settings are managed by Tenvik and ISP
+ * settings rather than exposed as package-level implementation details.
  */
-
 export interface PlanFormValues {
   id?: string;
   name: string;
