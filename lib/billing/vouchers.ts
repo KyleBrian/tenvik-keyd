@@ -128,6 +128,11 @@ export function voucherExpiry(
   return expiry;
 }
 
+/** A voucher is expired at its exact redeem-by instant, not after it. */
+export function isVoucherExpired(expiresAt: Date, now: Date = new Date()): boolean {
+  return expiresAt.getTime() <= now.getTime();
+}
+
 /**
  * The status an operator should see for a voucher.
  *
@@ -140,7 +145,7 @@ export function effectiveVoucherStatus(
   expiresAt: Date,
   now: Date = new Date(),
 ): string {
-  return status === "unused" && expiresAt.getTime() <= now.getTime()
+  return status === "unused" && isVoucherExpired(expiresAt, now)
     ? "expired"
     : status;
 }
