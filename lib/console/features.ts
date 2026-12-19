@@ -314,11 +314,11 @@ export const FEATURES: Feature[] = [
   },
   {
     id: "subscriptions",
-    name: "Subscriptions and trials",
+    name: "Users and service periods",
     category: "Subscribers",
     status: "live",
-    summary: "What is active, what is on trial, what is about to expire.",
-    href: "/dashboard/subscriptions",
+    summary: "Customer access, active service periods, trials and expiries.",
+    href: "/dashboard/subscribers",
   },
   {
     id: "invoices",
