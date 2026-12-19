@@ -75,8 +75,8 @@ function NavGroup({
         <GroupGlyph group={group} />
         <span className="flex-1 font-display text-[13px] tracking-[-0.025em]">{group}</span>
         <span className="text-[10px] font-medium tabular-nums text-zinc-600">{items.length}</span>
-        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "translate-x-0.5" : ""}`}>
-          <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "rotate-180" : ""}`}>
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
       {visible ? (
