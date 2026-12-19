@@ -1089,7 +1089,7 @@ export default async function DashboardPage({
           description="What is still running on the platform"
           action={
             <Link
-              href="/dashboard/subscribers?status=trial
+              href="/dashboard/subscribers?status=trial"
               className="text-xs text-zinc-400 transition hover:text-emerald-400"
             >
               Open
