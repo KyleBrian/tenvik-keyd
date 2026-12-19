@@ -2,6 +2,8 @@ import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
 import { resolveHotspotTenant } from "@/lib/hotspot/portal";
 import { getHotspotGrant } from "@/lib/hotspot/session";
+import { readSettings } from "@/lib/settings";
+import { resolveFairUsePolicy } from "@/lib/usage/fup";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +54,9 @@ export async function GET(
             dataCapBytes: true,
             hotspotDataLimitBytes: true,
             fairUseEnabled: true,
+            fairUseAccess: true,
             fairUseAction: true,
+            fairUseThrottleKbps: true,
           },
         },
       },
@@ -63,8 +67,9 @@ export async function GET(
     return json({ error: "that service could not be found" }, { status: 404 });
   }
 
-  const rollups = await withTenant(tenant.id, (tx) =>
-    tx.usageRollup.findMany({
+  const [rollups, tenantFairUse] = await Promise.all([
+    withTenant(tenant.id, (tx) =>
+      tx.usageRollup.findMany({
       where: {
         tenantId: tenant.id,
         subscriptionId: grant.subscriptionId,
@@ -77,9 +82,12 @@ export async function GET(
         updatedAt: true,
       },
       orderBy: { updatedAt: "desc" },
-    }),
-  );
+      }),
+    ),
+    readSettings(tenant.id, "fair_use"),
+  ]);
 
+  const fairUsePolicy = resolveFairUsePolicy(subscription.plan, tenantFairUse);
   const total = rollups.reduce(
     (sum, row) => sum + row.inputOctets + row.outputOctets,
     0n,
@@ -89,8 +97,8 @@ export async function GET(
     usageBytes: rollups.length === 0 ? null : total.toString(),
     dataCapBytes: subscription.plan.dataCapBytes.toString(),
     hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes.toString(),
-    fairUseEnabled: subscription.plan.fairUseEnabled,
-    fairUseAction: subscription.plan.fairUseAction,
+    fairUseEnabled: fairUsePolicy.enabled,
+    fairUseAction: fairUsePolicy.action,
     usageUpdatedAt: rollups[0]?.updatedAt.toISOString() ?? null,
     usageEstimated: rollups.some((row) => row.estimated),
     currentPeriodEnd: (subscription.currentPeriodEnd ?? new Date()).toISOString(),
