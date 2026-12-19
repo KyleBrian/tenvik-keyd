@@ -107,7 +107,7 @@ export async function POST(req: Request) {
     // The plan is looked up inside the tenant's own scope. A plan id from
     // another operator is not found, so it cannot be bought here.
     const plan = await tx.plan.findFirst({
-      where: { id: planId, tenantId: session.tenantId, isActive: true },
+      where: { id: planId, tenantId: session.tenantId, isActive: true, prepaidEnabled: true },
       select: {
         id: true,
         name: true,
