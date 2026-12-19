@@ -201,8 +201,8 @@ export async function POST(
   if (!supportsPppoe && !supportsHotspot) {
     return json({ error: "Choose at least one access method." }, { status: 400 });
   }
-  if (isHotspot && !supportsHotspot) {
-    return json({ error: "Only packages that support HotSpot can be published on the HotSpot portal." }, { status: 400 });
+  if (isHotspot && (!supportsHotspot || !prepaidEnabled)) {
+    return json({ error: "Only prepaid packages that support HotSpot can be published on the HotSpot portal." }, { status: 400 });
   }
   if (!supportsHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
     return json(
