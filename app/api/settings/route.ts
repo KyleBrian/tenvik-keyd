@@ -42,6 +42,7 @@ const SECTIONS: SettingsSection[] = [
   "portal",
   "hotspot",
   "plan_defaults",
+  "fair_use",
 ];
 
 function isSection(value: unknown): value is SettingsSection {
@@ -159,11 +160,32 @@ export async function POST(request: Request) {
     );
   }
 
+  const values = body.values as Record<string, unknown>;
+  if (body.section === "fair_use") {
+    const access = values.access;
+    const action = values.action;
+    const throttleKbps = values.throttleKbps;
+    if (typeof values.enabled !== "boolean") {
+      return json({ error: "Fair-use enabled must be a boolean." }, { status: 400 });
+    }
+    if (!["both", "hotspot", "pppoe", "none"].includes(String(access))) {
+      return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
+    }
+    if (!["throttle", "monitor_only"].includes(String(action))) {
+      return json({ error: "Choose a supported fair-use action." }, { status: 400 });
+    }
+    if (throttleKbps !== null && throttleKbps !== undefined &&
+        (!Number.isInteger(throttleKbps) || Number(throttleKbps) <= 0)) {
+      return json({ error: "A custom throttle speed must be a positive whole number of kbps." }, { status: 400 });
+    }
+    values.configured = true;
+  }
+
   const before = await readSettings(session.tenantId, body.section);
   const saved = await saveSettings(
     session.tenantId,
     body.section,
-    body.values as Record<string, unknown>,
+    values,
   );
 
   // A settings change is exactly the kind of thing the audit log exists
