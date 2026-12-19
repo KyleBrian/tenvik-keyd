@@ -209,10 +209,24 @@ export async function resolveVoucherPlan(
   tenantId: string,
   planId: string,
 ): Promise<{ id: string; name: string; priceMinor: bigint; isActive: boolean; prepaidEnabled: boolean; supportsHotspot: boolean; supportsPppoe: boolean } | null> {
-  return withTenant(tenantId, (tx) =>
+  const plan = await withTenant(tenantId, (tx) =>
     tx.plan.findFirst({
       where: { id: planId, tenantId },
-      select: { id: true, name: true, priceMinor: true, isActive: true, prepaidEnabled: true, supportsHotspot: true, supportsPppoe: true },
+      select: {
+        id: true,
+        name: true,
+        priceMinor: true,
+        prepaidPriceMinor: true,
+        isActive: true,
+        prepaidEnabled: true,
+        supportsHotspot: true,
+        supportsPppoe: true,
+      },
     }),
   );
+  if (!plan) return null;
+  return {
+    ...plan,
+    priceMinor: plan.prepaidPriceMinor ?? plan.priceMinor,
+  };
 }
