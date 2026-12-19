@@ -33,6 +33,7 @@
 
 import { randomInt } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 import { hashSecret, secretContext } from "@/lib/crypto";
 
 /**
@@ -227,6 +228,6 @@ export async function resolveVoucherPlan(
   if (!plan) return null;
   return {
     ...plan,
-    priceMinor: plan.prepaidPriceMinor ?? plan.priceMinor,
+    priceMinor: priceForSalesChannel(plan, "prepaid"),
   };
 }
