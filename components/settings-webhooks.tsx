@@ -157,7 +157,7 @@ export function SettingsWebhooks({ events }: { events: readonly string[] }) {
 
       {secret ? (
         <div className="border-y border-emerald-500/30 py-3">
-          <p className="text-sm text-emerald-300">Signing secret — shown once. Save it in your receiver's secret store now.</p>
+          <p className="text-sm text-emerald-300">Signing secret — shown once. Save it in your receiver&apos;s secret store now.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <code className="break-all rounded bg-zinc-950 px-3 py-2 text-xs text-zinc-100">{secret}</code>
             <Button type="button" onClick={copySecret}>{copied ? "Copied" : "Copy secret"}</Button>
