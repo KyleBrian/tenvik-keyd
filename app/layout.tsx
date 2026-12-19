@@ -139,8 +139,9 @@ export default function RootLayout({
 
           Outfit is the statement face: page titles and the site's
           headlines. Figtree is the interface sans — names, labels,
-          buttons, body copy. IBM Plex Mono is for the figures, because a
-          column of amounts has to be scanned, not read.
+          buttons and body copy. IBM Plex Mono is reserved for technical
+          identifiers and machine output; everyday figures use tabular
+          lining numerals in the interface face.
 
           They are declared at the top of this file with `next/font`, so
           there is no font link here and no request to Google before the
