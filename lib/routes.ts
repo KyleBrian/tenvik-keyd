@@ -424,7 +424,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/subscribers/new",
-    label: "Add subscriber",
+    label: "Add user",
     group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
@@ -432,7 +432,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/subscribers/[id]",
-    label: "Subscriber detail",
+    label: "User detail",
     group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
