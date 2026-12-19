@@ -2,7 +2,7 @@ import { json } from "@/lib/http";
 import { withTenant } from "@/lib/db";
 import { resolveHotspotTenant } from "@/lib/hotspot/portal";
 import { getHotspotGrant } from "@/lib/hotspot/session";
-import { readSettings } from "@/lib/settings";
+import { readFairUseSettings } from "@/lib/settings";
 import { resolveFairUsePolicy } from "@/lib/usage/fup";
 
 export const dynamic = "force-dynamic";
@@ -84,7 +84,7 @@ export async function GET(
       orderBy: { updatedAt: "desc" },
       }),
     ),
-    readSettings(tenant.id, "fair_use"),
+    readFairUseSettings(tenant.id),
   ]);
 
   const fairUsePolicy = resolveFairUsePolicy(subscription.plan, tenantFairUse);
