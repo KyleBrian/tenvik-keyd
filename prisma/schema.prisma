@@ -382,8 +382,9 @@ model Plan {
   name        String
   slug        String
   description String?
+  // Recurring/base price. Kept stable when only prepaid pricing changes.
   priceMinor  BigInt  @map("price_minor")
-  // Optional prepaid price; null falls back to price_minor for legacy offers.
+  // Optional prepaid override; null inherits price_minor.
   prepaidPriceMinor BigInt? @map("prepaid_price_minor")
 
   // Service parameters, projected into RADIUS reply attributes.
@@ -394,6 +395,7 @@ model Plan {
   fairUseAccess         String  @default("both") @map("fair_use_access")
   fairUseAction         String  @default("throttle") @map("fair_use_action")
   fairUseThrottleKbps   Int?    @map("fair_use_throttle_kbps")
+  // Generated from the tenant-unique slug at creation; stable across renames.
   radiusGroup           String  @map("radius_group")
   radiusVendor          String @default("mikrotik") @map("radius_vendor")
   sessionTimeoutSeconds Int @default(3600) @map("session_timeout_seconds")
@@ -414,11 +416,8 @@ model Plan {
   supportsPppoe    Boolean @default(true) @map("supports_pppoe")
   supportsHotspot  Boolean @default(false) @map("supports_hotspot")
 
-  // Whether this package can be sold on the hotspot portal.
-  //
-  // A monthly subscription and a packet bought on the portal are the same
-  // plan row with a different way of selling it. The portal only offers
-  // the ones that are marked, so the shelf is what the operator chose.
+  // Portal publication only. This does not determine whether the package
+  // supports HotSpot authentication; supportsHotspot is that capability.
   isHotspot Boolean @default(false) @map("is_hotspot")
 
   createdAt DateTime @default(now()) @map("created_at")
