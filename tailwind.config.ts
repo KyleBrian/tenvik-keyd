@@ -296,6 +296,18 @@ const config: Config = {
     },
     extend: {
       /**
+       * A restrained interface type scale. Shared components use these
+       * semantic steps rather than inventing a new pixel size per screen.
+       */
+      fontSize: {
+        "ui-xs": ["0.75rem", { lineHeight: "1rem" }],
+        "ui-sm": ["0.8125rem", { lineHeight: "1.25rem" }],
+        "ui-base": ["0.875rem", { lineHeight: "1.375rem" }],
+        "metric-md": ["1.5rem", { lineHeight: "1" }],
+        "metric-lg": ["1.75rem", { lineHeight: "1" }],
+      },
+
+      /**
        * THE SPACING RHYTHM — the macOS model.
        *
        * The site used raw Tailwind padding utilities — `px-6`, `py-16`,
