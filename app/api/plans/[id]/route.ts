@@ -130,11 +130,11 @@ export async function POST(
   }
   // price_minor remains the recurring/base price used by existing
   // subscriptions. A prepaid-only edit must never reprice those subscribers.
-  const nextPrepaidPriceMinor = prepaidEnabled
-    ? (recurringEnabled
+  const nextPrepaidPriceMinor = !prepaidEnabled
+    ? plan.prepaidPriceMinor
+    : recurringEnabled
       ? (rawPrepaidPrice ? BigInt(Math.round(prepaidPrice * 100)) : null)
-      : BigInt(Math.round(Number(price) * 100)))
-    : null;
+      : BigInt(Math.round(Number(price) * 100));
   const supportsPppoe = form.has("supportsPppoe")
     ? form.get("supportsPppoe") === "on"
     : plan.supportsPppoe;
