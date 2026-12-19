@@ -5,12 +5,13 @@
  * of its names:
  *
  *   slug        the plan's own identifier in a URL
- *   radiusGroup the name the plan becomes on the network — the profile on
- *               the MikroTik, the group in FreeRADIUS
+ *   radiusGroup the generated, persisted name the plan uses on the network —
+ *               the profile on the MikroTik and the group in FreeRADIUS.
  *
- * Both are derived from the plan's NAME, because a name is what the
- * operator already chose and what they will recognise when they see it on
- * a router.
+ * Both are derived from the plan's NAME at creation time. The group is then
+ * stored on the plan and is never regenerated when the display name changes,
+ * so an edit cannot silently move existing subscribers to a different
+ * network policy.
  *
  * WHY THEY LIVE HERE AND NOT IN THE ROUTE
  *
@@ -41,11 +42,10 @@ export function slugify(name: string): string {
 }
 
 /**
- * The RADIUS group a plan gets when the operator does not name one.
+ * The initial RADIUS group generated for a new plan.
  *
- * The group's name is the plan's name with the spaces turned into
- * dashes, because that is what the group becomes on the router and the
- * operator should recognise it there.
+ * This helper is for creation only. Once persisted, the group's identity is
+ * stable and package edits must preserve it.
  */
 export function groupNameFor(name: string): string {
   const slug = slugify(name);
