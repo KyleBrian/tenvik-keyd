@@ -415,9 +415,9 @@ export const ROUTES: RouteDef[] = [
     description: "All customers on this platform",
   },
   {
-    path: "/dashboard/subscribers/new",
-    label: "Add subscriber",
-    group: "Subscribers",
+    path: "/dashboard/pppoe-users/new",
+    label: "Add PPPoE user",
+    group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     hidden: true,
