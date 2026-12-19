@@ -546,7 +546,7 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
         ...plan,
         fairUseThrottleKbps: fairUsePolicy.throttleKbps,
       };
-      const throttleRates = throttleRatesFor(throttlePlan, override);
+      const throttleRates = throttleRatesFor(throttlePlan, tenantFairUse.configured ? null : override);
       const throttleKbps = throttleRates.downloadKbps;
       const vendor = vendorOf(plan);
 
