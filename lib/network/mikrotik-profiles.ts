@@ -17,9 +17,9 @@
  *   /ip/hotspot/user/profile  the hotspot side. The rate and the session
  *                              timeout live here.
  *
- * The platform writes only the profile types the package supports. A
- * package sold on both methods gets both profiles; a PPPoE-only or
- * HotSpot-only offer does not create an unused profile on the router.
+ * The platform writes the profile types the package supports, plus any
+ * access method still used by existing subscribers. Withdrawing a method
+ * from new sales must not remove the profile an active subscriber needs.
  *
  * THE RATE STRING
  *
