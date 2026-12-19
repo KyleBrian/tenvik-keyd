@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canApplyScheduledRecurringPlan,
   canCreateRecurringSubscription,
   canIssuePrepaidVoucher,
   canPublishHotspotOffer,
@@ -51,4 +52,13 @@ test("existing subscribers can retain their access method when sales are withdra
   assert.equal(supportsPackageAccess(withdrawn, "hotspot"), true);
   assert.equal(canCreateRecurringSubscription(withdrawn, "pppoe"), false);
   assert.equal(canIssuePrepaidVoucher(withdrawn, "hotspot"), false);
+});
+
+test("scheduled recurring changes require an active package with compatible recurring access", () => {
+  const eligible = { ...both, isActive: true };
+  assert.equal(canApplyScheduledRecurringPlan(eligible, "pppoe"), true);
+  assert.equal(canApplyScheduledRecurringPlan({ ...eligible, isActive: false }, "pppoe"), false);
+  assert.equal(canApplyScheduledRecurringPlan({ ...eligible, recurringEnabled: false }, "pppoe"), false);
+  assert.equal(canApplyScheduledRecurringPlan({ ...eligible, supportsPppoe: false }, "pppoe"), false);
+  assert.equal(canApplyScheduledRecurringPlan({ ...eligible, supportsHotspot: false }, "hotspot"), false);
 });
