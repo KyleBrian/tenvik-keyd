@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
-import { Card, PageHeader, EmptyState } from "@/components/ui";
+import { Card, EmptyState } from "@/components/ui";
 import { AccessConsole } from "@/components/access-console";
 
 /**
@@ -32,11 +32,6 @@ export async function RouterAccountsPanel() {
 
   return (
     <>
-      <PageHeader
-        title="Access accounts"
-        description="Hotspot users and PPPoE secrets, read off the routers and compared against the subscribers you are billing"
-      />
-
       {devices.length === 0 ? (
         <Card title="No routers yet">
           <EmptyState message="Register a MikroTik on the network page first." />
