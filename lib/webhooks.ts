@@ -138,22 +138,37 @@ export function verifyWebhookSignature(
   secret: string,
   header: string,
   body: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+  toleranceSeconds = 300,
 ): boolean {
-  const timestamp = /(?:^|,)t=(\d+)(?:,|$)/.exec(header);
-  const signature = /(?:^|,)v1=([0-9a-f]+)(?:,|$)/.exec(header);
-  if (!timestamp || !signature) return false;
+  // Reject ambiguous headers instead of allowing different parsers to disagree.
+  const fields = header.split(",").map((part) => part.trim());
+  if (fields.length !== 2) return false;
 
-  const expected = Buffer.from(
-    webhookSignatureHex(secret, Number(timestamp[1]), body),
-    "utf8",
-  );
-  const received = Buffer.from(signature[1], "utf8");
+  const parsed = new Map<string, string>();
+  for (const field of fields) {
+    const separator = field.indexOf("=");
+    if (separator < 1) return false;
+    const name = field.slice(0, separator);
+    const value = field.slice(separator + 1);
+    if ((name !== "t" && name !== "v1") || !value || parsed.has(name)) return false;
+    parsed.set(name, value);
+  }
 
-  return (
-    expected.length === received.length && timingSafeEqual(expected, received)
-  );
+  const timestampText = parsed.get("t");
+  const signature = parsed.get("v1");
+  if (!timestampText || !/^\\d{1,12}$/.test(timestampText)) return false;
+  if (!signature || !/^[0-9a-f]{64}$/.test(signature)) return false;
+
+  const timestamp = Number(timestampText);
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false;
+  if (!Number.isSafeInteger(nowSeconds) || toleranceSeconds < 0) return false;
+  if (Math.abs(nowSeconds - timestamp) > toleranceSeconds) return false;
+
+  const expected = Buffer.from(webhookSignatureHex(secret, timestamp, body), "hex");
+  const received = Buffer.from(signature, "hex");
+  return expected.length === received.length && timingSafeEqual(expected, received);
 }
-
 /** A URL is only accepted if it is HTTPS, or local HTTP outside production. */
 export function isAllowedWebhookUrl(raw: string): boolean {
   let url: URL;
