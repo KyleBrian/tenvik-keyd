@@ -8,7 +8,7 @@ test("new RADIUS group identity is derived from the tenant-unique package slug",
   assert.equal(groupNameFor(slug), slug);
 });
 
-test("renaming a package does not mutate its already-persisted RADIUS group", () => {
+test("a different package slug produces a different initial RADIUS identity", () => {
   const persistedGroup = groupNameFor("home-10mbps");
   const renamedPackageSlug = "family-10mbps";
   assert.equal(persistedGroup, "home-10mbps");
