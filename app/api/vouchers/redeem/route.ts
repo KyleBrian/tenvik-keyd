@@ -259,8 +259,9 @@ export async function POST(req: Request) {
           uploadKbps: found.plan.uploadKbps,
           sessionTimeoutMinutes: Math.round(found.plan.sessionTimeoutSeconds / 60),
           sharedUsers: found.plan.maxDevices,
-          hotspot: found.accessType === "hotspot" && found.plan.supportsHotspot,
-          pppoe: found.accessType === "pppoe" && found.plan.supportsPppoe,
+          // A voucher was validated when issued; later sales changes do not invalidate it.
+          hotspot: found.accessType === "hotspot",
+          pppoe: found.accessType === "pppoe",
         });
         if (!profileResult.ok) {
           throw new Error(profileResult.reason ?? "The package profile could not be applied.");
