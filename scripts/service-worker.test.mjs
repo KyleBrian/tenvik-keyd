@@ -17,7 +17,7 @@ function createHarness({ cached = {}, failOpen = false, failMatch = false, failP
   const cache = {
     async addAll() {},
     async keys() {
-      return [...stores.keys()].map((path) => ({ url: `https://tenvik-keyd.vercel.app${path}` }));
+      return [...stores.keys()].map((path) => ({ url: `https://v0-tenvikisup.vercel.app${path}` }));
     },
     async delete(input) {
       const path = typeof input === "string" ? input : new URL(input.url).pathname;
@@ -46,7 +46,7 @@ function createHarness({ cached = {}, failOpen = false, failMatch = false, failP
   };
 
   const self = {
-    location: { origin: "https://tenvik-keyd.vercel.app" },
+    location: { origin: "https://v0-tenvikisup.vercel.app" },
     clients: { async claim() {} },
     addEventListener(type, handler) { handlers.set(type, handler); },
     async skipWaiting() {},
@@ -69,7 +69,7 @@ function createHarness({ cached = {}, failOpen = false, failMatch = false, failP
 
   return {
     async request({ path, mode = "no-cors", method = "GET" }) {
-      const request = { method, mode, url: `https://tenvik-keyd.vercel.app${path}` };
+      const request = { method, mode, url: `https://v0-tenvikisup.vercel.app${path}` };
       let responsePromise;
       let intercepted = false;
       handlers.get("fetch")({
@@ -178,7 +178,7 @@ test("static asset cache remains bounded on long-lived devices", async () => {
 });
 
 test("offline retry reloads the exact current URL, including query parameters", () => {
-  const currentUrl = "https://tenvik-keyd.vercel.app/email-change?token=one-time-secret&state=abc";
+  const currentUrl = "https://v0-tenvikisup.vercel.app/email-change?token=one-time-secret&state=abc";
   let reloadCalled = false;
   let clickHandler;
   const location = {
