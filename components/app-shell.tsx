@@ -143,12 +143,38 @@ export function AppShell({
     setExpandedGroup(activeGroup);
   }, [activeGroup]);
 
-  // The operator workspace has one stable browser identity. Page labels and
-  // live counters belong inside the app, never in the browser tab title.
-  // Sign-in routes sit outside AppShell and keep their own document metadata.
+  // The operator workspace has one stable browser identity. Next.js can
+  // reconcile page metadata during client navigation, so pin both the title
+  // and favicon links for the lifetime of this authenticated shell.
+  // Sign-in routes sit outside AppShell and retain their own metadata.
   useEffect(() => {
-    document.title = "Tenvik";
-  }, [pathname]);
+    const title = "Tenvik";
+    const icons: Array<[string, string]> = [
+      ['link[rel~="icon"]', "/favicon.ico"],
+      ['link[rel="apple-touch-icon"]', "/apple-touch-icon.png"],
+    ];
+
+    const enforceBrand = () => {
+      if (document.title !== title) document.title = title;
+      for (const [selector, href] of icons) {
+        document.head.querySelectorAll<HTMLLinkElement>(selector).forEach((link) => {
+          if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+        });
+      }
+    };
+
+    enforceBrand();
+    const observer = new MutationObserver(enforceBrand);
+    observer.observe(document.head, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["href", "rel"],
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
