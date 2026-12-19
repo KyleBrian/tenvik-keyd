@@ -281,8 +281,8 @@ export default async function DashboardPage({
       {panelOf([attentionSrc] as const, "What needs you", (attention) => {
         const attentionItems = prioritise(attention);
         return attentionItems.length > 0 ? (
-        <section className="mb-4 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 shadow-console">
-          <div className="flex items-center justify-between border-b border-zinc-800/70 px-5 py-3">
+        <section className="mb-6 border-t border-zinc-800 pt-4">
+          <div className="flex items-center justify-between gap-4 pb-3">
             <div className="flex items-center gap-2.5">
               <span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />
               <SectionHeading>
@@ -296,14 +296,14 @@ export default async function DashboardPage({
               Action centre →
             </Link>
           </div>
-          <ul className="divide-y divide-zinc-800/70">
+          <ul className="divide-y divide-zinc-800/70 border-t border-zinc-800">
             {attentionItems.slice(0, 4).map((item) => {
               const link = ATTENTION_LINKS[item.kind];
               return (
                 <li key={item.kind}>
                   <Link
                     href={link?.href ?? "/dashboard/attention"}
-                    className="flex items-center gap-3 px-5 py-2.5 transition hover:bg-zinc-900"
+                    className="flex items-center gap-3 py-3 transition-colors hover:bg-white/[0.02]"
                   >
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -317,11 +317,11 @@ export default async function DashboardPage({
                     <span className="min-w-0 flex-1 truncate text-sm text-zinc-300">
                       {item.label}
                     </span>
-                    <span className="shrink-0 font-mono text-xs text-zinc-500 tabular">
+                    <span className="shrink-0 metric-number text-ui-xs text-zinc-500">
                       {item.itemCount}
                     </span>
                     {item.amountMinor > 0n && (
-                      <span className="shrink-0 font-mono text-xs text-zinc-400 tabular">
+                      <span className="shrink-0 metric-number text-ui-xs text-zinc-400">
                         {formatMoney(item.amountMinor)}
                       </span>
                     )}
@@ -354,7 +354,7 @@ export default async function DashboardPage({
             provisioning.find((entry) => entry.state === "failed")?.itemCount ?? 0;
 
           return (
-      <section className="mb-8 grid gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 shadow-console sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mb-8 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           <OpsCell
             href="/dashboard/network"
             label="Routers"
@@ -414,22 +414,20 @@ export default async function DashboardPage({
         const states = stateMix(data.subscriptions);
 
         return (
-      <section className="relative mb-8 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900">
-        <span aria-hidden className="block h-px bg-emerald-400/60" />
-        <div className="relative px-5 py-6 sm:px-7 sm:py-7">
+      <section className="relative mb-8 border-t border-emerald-400/60 pt-5 sm:pt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-400">BUSINESS PERFORMANCE</div>
-              <h2 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
+              <div className="mb-1 text-ui-xs font-medium text-emerald-400">Business performance</div>
+              <h2 className="text-lg font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
                 The state of the business
               </h2>
             </div>
-            <span className="text-[12px] text-zinc-500">
+            <span className="text-ui-xs text-zinc-500">
               {now.toISOString().slice(0, 10)} · {session.tenantName}
             </span>
           </div>
 
-          <div className="mt-5 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+          <div className="mt-5 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
             <div className="min-w-0">
               <Figure
                 label="Cash collected"
@@ -1185,17 +1183,17 @@ export default async function DashboardPage({
 
       {/* The screens that answer a question this page can only summarise. */}
       <SectionLabel>Go deeper</SectionLabel>
-      <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-8 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">
         {DEEPER_LINKS.map((link) => (
           <Link
             key={link.href}
             href={link.href}
-            className="group rounded-panel border border-zinc-800 bg-zinc-900 px-4 py-3 transition hover:border-emerald-500/40 hover:bg-zinc-900"
+            className="group border-t border-zinc-800 py-3 transition-colors hover:border-emerald-500/50"
           >
-            <div className="text-[13px] font-medium text-zinc-200">
+            <div className="text-ui-sm font-medium text-zinc-200">
               {link.title}
             </div>
-            <div className="mt-1 text-[12px] leading-snug text-zinc-500">
+            <div className="mt-1 text-ui-xs leading-snug text-zinc-500">
               {link.description}
             </div>
           </Link>
@@ -1236,13 +1234,13 @@ function OpsCell({
   return (
     <Link
       href={href}
-      className="bg-zinc-900 px-4 py-3 transition-colors hover:bg-zinc-800/60"
+      className="border-t border-zinc-800 px-1 py-3 transition-colors hover:bg-white/[0.02]"
     >
-      <span className="block text-[11.5px] text-zinc-500">{label}</span>
-      <span className="mt-1 block font-mono text-[22px] leading-none text-zinc-100 tabular">
+      <span className="block text-ui-sm text-zinc-500">{label}</span>
+      <span className="metric-number mt-1 block text-metric-lg font-medium leading-none text-zinc-100">
         {value}
       </span>
-      <span className={`mt-1.5 block text-[11.5px] ${toneClass}`}>{hint}</span>
+      <span className={`mt-1.5 block text-ui-xs ${toneClass}`}>{hint}</span>
     </Link>
   );
 }
@@ -1258,8 +1256,8 @@ function Row({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="text-[12.5px] text-zinc-500">{label}</dt>
-      <dd className={`font-mono text-[12.5px] tabular ${tone}`}>{value}</dd>
+      <dt className="text-ui-sm text-zinc-500">{label}</dt>
+      <dd className={`metric-number text-ui-sm ${tone}`}>{value}</dd>
     </div>
   );
 }
