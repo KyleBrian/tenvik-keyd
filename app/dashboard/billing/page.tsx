@@ -17,19 +17,19 @@ export default async function BillingPage() {
         description="Invoices, payments, collections and the financial performance of your plans."
       />
 
-      <section id="invoices" aria-labelledby="invoices-heading">
+      <section id="invoices" aria-label="Invoices">
         <InvoicesSection />
       </section>
 
-      <section id="payments" aria-labelledby="payments-heading" className="scroll-mt-24 border-t border-zinc-800 pt-8">
+      <section id="payments" aria-label="Payments" className="scroll-mt-24 border-t border-zinc-800 pt-8">
         <PaymentsSection />
       </section>
 
-      <section id="arrears" aria-labelledby="arrears-heading" className="scroll-mt-24 border-t border-zinc-800 pt-8">
+      <section id="arrears" aria-label="Arrears" className="scroll-mt-24 border-t border-zinc-800 pt-8">
         <ArrearsSection />
       </section>
 
-      <section id="plan-economics" aria-labelledby="plan-economics-heading" className="scroll-mt-24 border-t border-zinc-800 pt-8">
+      <section id="plan-economics" aria-label="Plan economics" className="scroll-mt-24 border-t border-zinc-800 pt-8">
         <PlanEconomicsSection />
       </section>
     </div>
