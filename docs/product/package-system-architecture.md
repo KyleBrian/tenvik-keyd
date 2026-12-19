@@ -69,6 +69,7 @@ The catalogue should summarise the product (sales paths, access methods, price, 
 
 - Additive migrations only; no destructive rename or drop in the first pass.
 - Existing plans retain their current portal visibility and current access-method behaviour through explicit backfills.
+- Sales-channel and access-method flags govern new sales only. Existing subscriptions continue to provision on their recorded access method, and already-issued vouchers remain redeemable even if an offer is later withdrawn.
 - Existing subscriptions, vouchers, invoice history, price history and usage rollups retain their original records and period boundaries.
 - Existing `radiusGroup` values are not rewritten.
 - Legacy per-plan fair-use columns remain readable during a compatibility window. A tenant-level policy must be introduced with an explicit migration/activation strategy; do not silently collapse conflicting per-plan policies into one tenant setting.
