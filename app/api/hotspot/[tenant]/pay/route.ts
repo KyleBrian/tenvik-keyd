@@ -17,6 +17,7 @@ import {
 } from "@/lib/payments/daraja";
 import { readCredential } from "@/lib/credentials";
 import { appUrlFor } from "@/lib/app-url";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -167,7 +168,7 @@ export async function POST(
       select: { id: true, name: true, priceMinor: true, prepaidPriceMinor: true, validityDays: true },
     });
     if (!plan) return { error: "that package is not available" };
-    const salePriceMinor = plan.prepaidPriceMinor ?? plan.priceMinor;
+    const salePriceMinor = priceForSalesChannel(plan, "prepaid");
     if (salePriceMinor <= 0n) {
       return { error: "that package cannot be bought — redeem a code instead" };
     }
