@@ -69,7 +69,7 @@ The catalogue should summarise the product (sales paths, access methods, price, 
 
 - Additive migrations only; no destructive rename or drop in the first pass.
 - Existing plans retain their current portal visibility and current access-method behaviour through explicit backfills.
-- Sales-channel and access-method flags govern new sales only. Existing subscriptions continue to provision on their recorded access method, and already-issued vouchers remain redeemable even if an offer is later withdrawn.
+- Sales-channel and access-method flags govern new sales only. Existing subscriptions continue to provision on their recorded access method, and already-issued vouchers remain redeemable even if an offer is later withdrawn. Turning off recurring sales or editing a prepaid-only price does not overwrite the recurring/base price used by existing subscriptions.
 - Existing subscriptions, vouchers, invoice history, price history and usage rollups retain their original records and period boundaries.
 - Existing `radiusGroup` values are not rewritten.
 - Legacy per-plan fair-use columns remain readable during a compatibility window. The tenant-level policy is opt-in: existing per-package behaviour remains authoritative until the ISP explicitly saves its shared policy. Saving it makes the tenant policy authoritative without rewriting package allowances or historical usage.
