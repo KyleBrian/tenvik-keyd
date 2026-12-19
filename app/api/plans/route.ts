@@ -54,6 +54,16 @@ export async function POST(req: Request) {
   };
 
   const name = text("name");
+  const recurringEnabled = form.get("recurringEnabled") === "on";
+  const prepaidEnabled = form.get("prepaidEnabled") === "on";
+  const supportsPppoe = form.get("supportsPppoe") === "on";
+  const supportsHotspot = form.get("supportsHotspot") === "on";
+  if (!recurringEnabled && !prepaidEnabled) {
+    return json({ error: "Choose at least one way to sell this package." }, { status: 400 });
+  }
+  if (!supportsPppoe && !supportsHotspot) {
+    return json({ error: "Choose at least one access method." }, { status: 400 });
+  }
   if (name.length === 0) {
     return json({ error: "Give the package a name." }, { status: 400 });
   }
@@ -139,7 +149,10 @@ export async function POST(req: Request) {
   const sessionTimeoutSeconds = sessionTimeoutMinutes * 60;
   const onlineTimeLimitSeconds = onlineTimeLimitHours * 3600;
   const isHotspot = form.get("isHotspot") === "on";
-  if (!isHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
+  if (isHotspot && !supportsHotspot) {
+    return json({ error: "Only packages that support HotSpot can be published on the HotSpot portal." }, { status: 400 });
+  }
+  if (!supportsHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
     return json(
       { error: "Cumulative online-time and hard data quotas are HotSpot-only policies. Mark this package as a HotSpot package or remove those limits." },
       { status: 400 },
@@ -170,7 +183,11 @@ export async function POST(req: Request) {
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
-        fairUseEnabled: form.get("fairUseEnabled") === "on",
+        recurringEnabled,
+        prepaidEnabled,
+        supportsPppoe,
+        supportsHotspot,
+        fairUseEnabled: DEFAULT_PLAN_DEFAULTS.fupEnabled,
         fairUseAccess,
         fairUseAction,
         fairUseThrottleKbps,
