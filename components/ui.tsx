@@ -25,7 +25,8 @@
  */
 
 import Link from "next/link";
-import { Children, cloneElement, isValidElement } from "react";
+import { Children, cloneElement, isValidElement, useId } from "react";
+import { smoothPath } from "@/components/charts";
 
 export function Card({
   title,
@@ -402,13 +403,14 @@ export function Sparkline({
   const max = Math.max(...points);
   const span = max - min || 1;
 
-  const path = points
-    .map((point, index) => {
-      const x = (index / (points.length - 1)) * width;
-      const y = height - ((point - min) / span) * (height - 4) - 2;
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const gradientId = useId().replace(/:/g, "");
+  const coordinates = points.map((point, index) => ({
+    x: (index / (points.length - 1)) * width,
+    y: height - ((point - min) / span) * (height - 4) - 2,
+  }));
+  const path = smoothPath(coordinates);
+  const area = `${path} L${width} ${height} L0 ${height} Z`;
+  const last = coordinates[coordinates.length - 1]!;
 
   return (
     <svg
@@ -418,7 +420,23 @@ export function Sparkline({
       className={`overflow-visible ${className}`}
       aria-hidden
     >
-      <path d={path} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" />
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.2" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${gradientId})`} />
+      <path
+        d={path}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle cx={last.x} cy={last.y} r="2.2" fill={stroke} />
     </svg>
   );
 }
