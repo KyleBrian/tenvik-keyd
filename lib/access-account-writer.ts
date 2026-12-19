@@ -85,7 +85,6 @@ async function loadSubject(
   onlineTimeLimitSeconds: number;
   supportsHotspot: boolean;
   supportsPppoe: boolean;
-  accessType: string;
 } | null> {
   return withTenant(tenantId, async (tx) => {
     const subscription = await tx.subscription.findFirst({
