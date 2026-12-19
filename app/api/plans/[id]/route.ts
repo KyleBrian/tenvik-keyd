@@ -204,9 +204,13 @@ export async function POST(
   if (isHotspot && (!supportsHotspot || !prepaidEnabled)) {
     return json({ error: "Only prepaid packages that support HotSpot can be published on the HotSpot portal." }, { status: 400 });
   }
-  if (!supportsHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
+  if (
+    !supportsHotspot &&
+    ((form.has("onlineTimeLimitHours") && onlineTimeLimitHours > 0) ||
+      (form.has("hotspotDataLimitGb") && hotspotDataLimitGb > 0))
+  ) {
     return json(
-      { error: "Cumulative online-time and hard data quotas are HotSpot-only policies. Mark this package as a HotSpot package or remove those limits." },
+      { error: "Cumulative online-time and hard data quotas require HotSpot access." },
       { status: 400 },
     );
   }
