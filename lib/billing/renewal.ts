@@ -289,7 +289,9 @@ export async function renewSubscription(
               ? "That subscription is suspended. Reinstate it before renewing."
               : prepared.error === "pending-plan-not-found"
                 ? "The scheduled package no longer exists. Review the package change before renewing."
-                : "That subscription has already been renewed for this period.",
+                : prepared.error === "pending-plan-unavailable"
+                  ? "The scheduled package is no longer active or eligible for this access method. Choose an available package before renewing."
+                  : "That subscription has already been renewed for this period.",
       error: prepared.error,
     };
   }
