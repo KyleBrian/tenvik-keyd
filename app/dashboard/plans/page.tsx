@@ -102,10 +102,15 @@ export default async function PlansPage() {
 
                     <div className="mt-5 flex items-end justify-between gap-3 border-b border-zinc-800 pb-4">
                       <div className="min-w-0">
-                        <div className="text-[11px] text-zinc-500">Price</div>
+                        <div className="text-[11px] text-zinc-500">{p.recurringEnabled ? "Monthly price" : "Prepaid price"}</div>
                         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[22px] leading-none tracking-[-0.02em] text-zinc-100 tabular">
                           {p.priceMinor === 0n ? "Free" : splitCurrency(formatMoney(p.priceMinor))}
                         </div>
+                        {p.recurringEnabled && p.prepaidEnabled ? (
+                          <div className="mt-1 text-[10px] text-zinc-500">
+                            Prepaid: {splitCurrency(formatMoney(p.prepaidPriceMinor ?? p.priceMinor))}
+                          </div>
+                        ) : null}
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="text-[11px] text-zinc-500">Subscribers</div>
@@ -157,6 +162,7 @@ export default async function PlansPage() {
                             name: p.name,
                             description: p.description ?? "",
                             price: String(Number(p.priceMinor) / 100),
+                            prepaidPrice: String(Number(p.prepaidPriceMinor ?? p.priceMinor) / 100),
                             downloadKbps: p.downloadKbps,
                             uploadKbps: p.uploadKbps ?? 0,
                             dataCapGb: Number(p.dataCapBytes / (1024n * 1024n * 1024n)),
