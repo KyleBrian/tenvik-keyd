@@ -157,7 +157,7 @@ export function StatStrip({
 }) {
   return (
     <div
-      className={`grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-zinc-800 bg-zinc-800 lg:grid-cols-4 ${className}`}
+      className={`grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4 ${className}`}
     >
       {stats.map((stat) => {
         const toneClass = {
@@ -168,7 +168,7 @@ export function StatStrip({
         }[stat.tone ?? "neutral"];
 
         return (
-          <div key={stat.label} className="min-w-0 bg-zinc-900 px-5 py-4">
+          <div key={stat.label} className="min-w-0 border-t border-zinc-800 pt-3">
             {/* THE LABEL IS QUIET AND THE FIGURE IS THE HERO.
                 The label is a word, so it is set in the sans at a size a
                 person can read at arm's length. The figure below it is the
@@ -179,14 +179,14 @@ export function StatStrip({
                 in a small uppercase face and the label below it in a
                 LARGER one, so the figure was smaller than the word
                 describing it. */}
-            <div className="truncate text-[13px] text-zinc-500">{stat.label}</div>
+            <div className="truncate text-ui-sm text-zinc-500">{stat.label}</div>
             <div
-              className={`mt-1.5 flex items-baseline gap-1.5 text-[21px] font-medium leading-none tabular sm:text-[24px] lg:text-[27px] ${toneClass}`}
+              className={`metric-number mt-1.5 flex items-baseline gap-1.5 text-metric-md font-medium sm:text-metric-lg ${toneClass}`}
             >
               {splitCurrency(stat.value)}
             </div>
             {stat.hint && (
-              <div className="mt-2 truncate text-[12px] text-zinc-500">{stat.hint}</div>
+              <div className="mt-2 truncate text-ui-xs text-zinc-500">{stat.hint}</div>
             )}
           </div>
         );
@@ -254,10 +254,10 @@ export function Stat({
   }[tone];
 
   return (
-    <div className="min-w-0 rounded-panel border border-zinc-800 bg-zinc-900 px-4 py-3">
-      <div className="truncate text-[13px] text-zinc-500">{label}</div>
+    <div className="min-w-0 border-t border-zinc-800 pt-3">
+      <div className="truncate text-ui-sm text-zinc-500">{label}</div>
       <div className="mt-1.5 flex items-baseline gap-2">
-        <span className={`text-[21px] font-medium leading-none tabular sm:text-[24px] lg:text-[27px] ${toneClass}`}>{value}</span>
+        <span className={`metric-number text-metric-md font-medium sm:text-metric-lg ${toneClass}`}>{value}</span>
         {delta && <DeltaPill {...delta} />}
       </div>
       {hint && <div className="mt-1.5 truncate text-[12px] text-zinc-500">{hint}</div>}
@@ -333,24 +333,12 @@ export function Kpi({
   }[tone];
 
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-panel border border-zinc-800 bg-zinc-900 px-5 py-4">
-      <span
-        aria-hidden
-        className={`absolute inset-x-0 top-0 h-px ${
-          tone === "bad"
-            ? "bg-rose-500/60"
-            : tone === "warn"
-              ? "bg-amber-500/60"
-              : tone === "good"
-                ? "bg-emerald-500/60"
-                : "bg-zinc-700"
-        }`}
-      />
-      <div className="truncate text-[13px] text-zinc-500">{label}</div>
+    <div className="relative min-w-0 border-t border-zinc-800 pt-3">
+      <div className="truncate text-ui-sm text-zinc-500">{label}</div>
       <div className="mt-1.5 flex items-end justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
           <span
-            className={`font-medium leading-none tabular ${
+            className={`metric-number font-medium leading-none ${
               // The headline scales to the number rather than the number
               // being shortened to fit the tile. A money figure that
               // wraps across two lines in a four-up row is worse than one
@@ -358,8 +346,8 @@ export function Kpi({
               // would hide the difference between two numbers the
               // operator is comparing.
               typeof value === "string" && value.length > 11
-                ? "text-[19px] sm:text-[21px]"
-                : "text-[21px] sm:text-[24px] lg:text-[26px]"
+                ? "text-metric-md sm:text-[1.375rem]"
+                : "text-metric-md sm:text-metric-lg"
             } ${toneClass}`}
           >
             {value}
@@ -368,7 +356,7 @@ export function Kpi({
         </div>
         {trend && trend.length > 1 && <Sparkline points={trend} />}
       </div>
-      {hint && <div className="mt-2 text-[12px] text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-2 text-ui-xs text-zinc-500">{hint}</div>}
     </div>
   );
 }
