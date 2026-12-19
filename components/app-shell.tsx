@@ -21,7 +21,7 @@
  * leaves that decision to the toggle.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
@@ -61,6 +61,7 @@ function NavGroup({
 }) {
   const pathname = usePathname();
   const visible = open;
+  const panelId = useId();
 
   return (
     <section className="group/nav relative space-y-1">
@@ -68,7 +69,7 @@ function NavGroup({
         type="button"
         onClick={onToggle}
         aria-expanded={visible}
-        aria-haspopup="true"
+        aria-controls={panelId}
         className={`group flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[12px] font-semibold tracking-[-0.01em] transition-colors ${visible ? "text-zinc-200" : "text-zinc-500 hover:bg-zinc-900/70 hover:text-zinc-300"}`}
       >
         <GroupGlyph group={group} />
@@ -78,24 +79,24 @@ function NavGroup({
           <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
-      <div className={`absolute left-[calc(100%+12px)] top-0 z-50 max-h-[calc(100dvh-2rem)] w-[280px] max-w-[calc(100vw-280px)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-1 ring-black/40 transition-[opacity,transform] duration-150 ${visible ? "visible translate-x-0 opacity-100" : "invisible -translate-x-1 opacity-0"}`}>
-        <div className="mb-1 flex items-center justify-between border-b border-zinc-800 px-2 pb-2 pt-1">
-          <span className="font-display text-[13px] font-semibold text-zinc-200">{group}</span>
-          <span className="text-[10px] tabular-nums text-zinc-500">{items.length} destinations</span>
-        </div>
-        <div className="space-y-0.5">
+      {visible ? (
+        <div
+          id={panelId}
+          className="ml-2 mt-1 max-h-[min(52vh,28rem)] overflow-y-auto overscroll-contain rounded-lg border border-zinc-800 bg-zinc-900/95 p-2 shadow-inner"
+        >
+          <div className="mb-1 flex items-center justify-between border-b border-zinc-800 px-2 pb-2 pt-1">
+            <span className="font-display text-[12px] font-semibold text-zinc-300">{group}</span>
+            <span className="text-[10px] tabular-nums text-zinc-600">{items.length}</span>
+          </div>
+          <div className="space-y-0.5">
             {items.map((item) => {
               const itemActive =
                 item.path === "/dashboard"
                   ? pathname === "/dashboard"
                   : pathname === item.path || pathname.startsWith(`${item.path}/`);
               return (
-                <NavLink
-                  key={item.path}
-                  href={item.path}
-                  active={itemActive}
-                >
-                  <span className="flex min-h-7 items-center justify-between gap-2">
+                <NavLink key={item.path} href={item.path} active={itemActive}>
+                  <span className="flex min-h-8 items-center justify-between gap-2">
                     <span className="truncate">{item.label}</span>
                     {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
                       <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
@@ -107,7 +108,8 @@ function NavGroup({
               );
             })}
           </div>
-      </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -140,21 +142,11 @@ export function AppShell({
     ),
   )?.group ?? null;
   const [expandedGroup, setExpandedGroup] = useState<string | null>(activeGroup);
-  const navigationRef = useRef<HTMLElement | null>(null);
+  
 
   useEffect(() => {
     setExpandedGroup(activeGroup);
   }, [activeGroup]);
-
-  useEffect(() => {
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!navigationRef.current?.contains(event.target as Node)) {
-        setExpandedGroup(null);
-      }
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, []);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -175,7 +167,7 @@ export function AppShell({
           </div>
         </div>
 
-        <nav ref={navigationRef} aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-visible px-3 pb-3 pt-3">
+        <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-3">
           {groups.map((group) => (
             <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
           ))}
