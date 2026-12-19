@@ -126,7 +126,6 @@ async function loadSubject(
       onlineTimeLimitSeconds: subscription.plan.onlineTimeLimitSeconds,
       supportsHotspot: subscription.plan.supportsHotspot,
       supportsPppoe: subscription.plan.supportsPppoe,
-      accessType: subscription.accessType,
     };
   });
 }
