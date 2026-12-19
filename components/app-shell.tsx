@@ -143,6 +143,13 @@ export function AppShell({
     setExpandedGroup(activeGroup);
   }, [activeGroup]);
 
+  // The operator workspace has one stable browser identity. Page labels and
+  // live counters belong inside the app, never in the browser tab title.
+  // Sign-in routes sit outside AppShell and keep their own document metadata.
+  useEffect(() => {
+    document.title = "Tenvik";
+  }, [pathname]);
+
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpandedGroup(null);
