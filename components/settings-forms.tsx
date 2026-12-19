@@ -877,3 +877,115 @@ export function RadiusServerSettings({
     </form>
   );
 }
+
+/**
+ * The ISP-wide fair-use policy. Packages define allowances; this form
+ * defines what the operator does when a subscriber exceeds one.
+ */
+export function FairUseSettings({
+  configured,
+  enabled,
+  access,
+  action,
+  throttleKbps,
+}: {
+  configured: boolean;
+  enabled: boolean;
+  access: string;
+  action: string;
+  throttleKbps: number | null;
+}) {
+  const router = useRouter();
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "saving" }
+    | { kind: "saved" }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const rawThrottle = String(form.get("throttleKbps") ?? "").trim();
+    setState({ kind: "saving" });
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section: "fair_use",
+          values: {
+            enabled: form.get("enabled") === "on",
+            access: String(form.get("access") ?? "both"),
+            action: String(form.get("action") ?? "throttle"),
+            throttleKbps: rawThrottle ? Number(rawThrottle) : null,
+          },
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setState({ kind: "error", message: payload.error ?? "The fair-use policy could not be saved." });
+        return;
+      }
+      setState({ kind: "saved" });
+      router.refresh();
+    } catch {
+      setState({ kind: "error", message: "The platform could not be reached. Check the server and try again." });
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      {!configured && (
+        <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+          Existing packages are still using their saved fair-use rules. Saving this policy makes the ISP-wide rules authoritative for every package.
+        </p>
+      )}
+      <label className="flex items-center gap-2 text-[13px] text-zinc-300">
+        <input type="checkbox" name="enabled" defaultChecked={enabled} className="h-3.5 w-3.5 accent-emerald-600" />
+        Enforce fair use across this ISP
+      </label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Select
+          label="Apply to access methods"
+          name="access"
+          defaultValue={access}
+          options={[
+            { value: "both", label: "PPPoE and HotSpot" },
+            { value: "pppoe", label: "PPPoE only" },
+            { value: "hotspot", label: "HotSpot only" },
+            { value: "none", label: "Neither" },
+          ]}
+        />
+        <Select
+          label="When an allowance is exceeded"
+          name="action"
+          defaultValue={action}
+          options={[
+            { value: "throttle", label: "Reduce speed" },
+            { value: "monitor_only", label: "Monitor only" },
+          ]}
+        />
+        <Input
+          label="Reduced speed ceiling (kbps)"
+          name="throttleKbps"
+          type="number"
+          defaultValue={throttleKbps ?? ""}
+          placeholder="Automatic — 25% of package speed"
+          hint="Optional ISP-wide ceiling. Each subscriber is still capped at their purchased speed. Leave blank for the standard 25% policy."
+        />
+      </div>
+      {state.kind === "error" && (
+        <p role="alert" className="mt-3 rounded-panel border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{state.message}</p>
+      )}
+      {state.kind === "saved" && (
+        <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">Saved. The ISP policy now governs fair-use enforcement across packages.</p>
+      )}
+      <div className="mt-4">
+        <Button type="submit" disabled={state.kind === "saving"}>
+          {state.kind === "saving" ? "Saving…" : "Save ISP fair-use policy"}
+        </Button>
+      </div>
+    </form>
+  );
+}
