@@ -25,8 +25,8 @@ const VOUCHER_STATUS: Record<string, string> = {
 };
 
 /**
- * Hotspot vouchers.
- *
+ * Prepaid vouchers for PPPoE and HotSpot access.
+*
  * The counter. A batch of codes is made here and sold off the shelf; a
  * code is redeemed here when somebody pays for it.
  *
