@@ -7,7 +7,6 @@ export function hotspotDataLimitGigabytes(bytes: bigint): number {
   return Number((bytes * 100n + gibibyte / 2n) / gibibyte) / 100;
 }
 
-
 const GIBIBYTE = 1024n * 1024n * 1024n;
 const POSTGRES_BIGINT_MAX = 9_223_372_036_854_775_807n;
 
