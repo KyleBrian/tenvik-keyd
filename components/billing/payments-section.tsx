@@ -86,15 +86,7 @@ export async function PaymentsSection() {
     <>
       <PageHeader
           title="Payments"
-          description="Collections, M-Pesa confirmations and reconciliation exceptions."
-          action={
-            <Link
-              href="/dashboard/payments/collect"
-              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
-            >
-              Take a payment
-            </Link>
-          }
+          description="Record money received, request M-Pesa payments and reconcile every transaction."
         />
 
       <div className="mb-8">
