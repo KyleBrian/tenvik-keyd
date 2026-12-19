@@ -14,7 +14,7 @@ import {
   SupportSettings,
 } from "@/components/settings-forms";
 import { readMpesaSettings } from "@/lib/mpesa-settings";
-import { readSettings } from "@/lib/settings";
+import { readSettings, readFairUseSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,7 @@ export default async function SettingsPage() {
     readMpesaSettings(session.tenantId),
     readSettings(session.tenantId, "support"),
     readSettings(session.tenantId, "access"),
-    readSettings(session.tenantId, "fair_use"),
+    readFairUseSettings(session.tenantId),
     withTenant(session.tenantId, (tx) =>
       tx.tenant.findUnique({ where: { id: session.tenantId } }),
     ),
