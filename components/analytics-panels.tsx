@@ -414,7 +414,14 @@ export function DivergingBars({
     <div className="w-full">
       <div className="flex items-stretch gap-1">
         {data.map((d) => (
-          <div key={d.label} className="flex min-w-0 flex-1 flex-col items-center">
+          <div
+            key={d.label}
+            tabIndex={0}
+            role="img"
+            aria-label={d.label + ": " + formatValue(d.added) + " joined, " + formatValue(d.churned) + " left"}
+            title={d.label + " — " + formatValue(d.added) + " joined · " + formatValue(d.churned) + " left"}
+            className="group flex min-w-0 flex-1 flex-col items-center rounded-md outline-none transition-colors hover:bg-white/[0.02] focus-visible:ring-2 focus-visible:ring-emerald-400/80"
+          >
             <span className="font-mono text-[11px] tabular text-emerald-400">
               {d.added > 0 ? d.added : ""}
             </span>
@@ -642,7 +649,14 @@ export function SplitRows({
   return (
     <ul className="space-y-2.5">
       {rows.map((row) => (
-        <li key={row.label} className="flex items-center gap-3">
+        <li
+          key={row.label}
+          tabIndex={0}
+          role="img"
+          aria-label={row.label + ": " + row.value + " of " + total}
+          title={row.label + ": " + row.value + " of " + total}
+          className="flex items-center gap-3 rounded-md outline-none transition-colors hover:bg-white/[0.02] focus-visible:ring-2 focus-visible:ring-emerald-400/80"
+        >
           <span className="w-32 shrink-0 truncate text-[12.5px] text-zinc-500">
             {row.label}
           </span>
@@ -734,7 +748,11 @@ export function GroupedColumns({
               return (
                 <div
                   key={`${column.label}-${i}`}
-                  className="group flex h-full min-w-0 flex-1 flex-col justify-end"
+                  tabIndex={0}
+                  role="img"
+                  aria-label={column.label + ": " + formatValue(value.value)}
+                  title={column.label + ": " + formatValue(value.value)}
+                  className="group flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm outline-none transition-transform duration-150 hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-emerald-400/80 motion-reduce:transition-none"
                 >
                   <span className="mb-1 text-center font-mono text-[11px] tabular text-zinc-400">
                     {value.value > 0 ? formatValue(value.value) : ""}
@@ -827,8 +845,11 @@ export function DayColumns({
         {days.map((day) => (
           <div
             key={day.day}
-            className="group flex h-full min-w-0 flex-1 items-end"
-            title={`${day.day}: ${day.count}`}
+            tabIndex={0}
+            role="img"
+            aria-label={day.day + ": " + day.count + " sales"}
+            className="group flex h-full min-w-0 flex-1 items-end rounded-sm outline-none transition-transform duration-150 hover:scale-y-[1.03] focus-visible:ring-2 focus-visible:ring-emerald-400/80 motion-reduce:transition-none"
+            title={`${day.day}: ${day.count} sales`}
           >
             <div
               className="w-full rounded-t-[2px] bg-emerald-500"
