@@ -41,12 +41,15 @@ export default async function SubscribersPage({
 }) {
   const { q, status, metric, site, billing, accessType } = await searchParams;
   const session = await requireStaff("/dashboard/subscribers");
-  const [all, facts, accessAccounts, accountOptions] = await Promise.all([
+  const [all, allFacts, accessAccounts, accountOptions] = await Promise.all([
     listSubscribers(session),
     subscriberFacts(session),
     loadAccessAccounts(session.tenantId),
     loadAccountOptions(session.tenantId),
   ]);
+  const facts = accessType && accessType !== "all"
+    ? allFacts.filter((fact) => all.some((subscriber) => subscriber.id === fact.id && subscriber.accessType === accessType))
+    : allFacts;
   const accountsBySubscription = new Map(
     accessAccounts.map((account) => [account.id, account]),
   );
