@@ -18,12 +18,12 @@
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
-import { getPrisma, withTenant } from "@/lib/db";
+import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import {
   WEBHOOK_EVENTS,
   createWebhookEndpoint,
-  isAllowedWebhookUrl,
+  resolveWebhookTarget,
 } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -95,11 +95,11 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isAllowedWebhookUrl(parsed.data.url)) {
+  if (!(await resolveWebhookTarget(parsed.data.url))) {
     return json(
       {
         error:
-          "The URL must be https. http is accepted only for localhost, because a webhook carries invoice and payment data.",
+          "The URL must use HTTPS and resolve only to public addresses. Local HTTP is available only outside production.",
       },
       { status: 400 },
     );
@@ -143,16 +143,16 @@ export async function DELETE(request: Request) {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return json({ error: "Pass ?id=<endpoint id>." }, { status: 400 });
 
-  const prisma = getPrisma();
-  const endpoint = await prisma.webhookEndpoint.findFirst({
-    where: { id, tenantId: auth.session.tenantId },
-    select: { id: true },
-  });
+  const tenantId = auth.session.tenantId;
+  const endpoint = await withTenant(tenantId, (tx) =>
+    tx.webhookEndpoint.findFirst({ where: { id, tenantId }, select: { id: true, isActive: true } }),
+  );
   if (!endpoint) return json({ error: "No such endpoint." }, { status: 404 });
+  if (!endpoint.isActive) return json({ disabled: id, detail: "Already disabled." });
 
-  await withTenant(auth.session.tenantId, (tx) =>
+  await withTenant(tenantId, (tx) =>
     tx.webhookEndpoint.update({ where: { id }, data: { isActive: false } }),
   );
 
-  return json({ disabled: id });
+  return json({ disabled: id, detail: "The endpoint is disabled. Its delivery history is retained." });
 }
