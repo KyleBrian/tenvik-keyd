@@ -1,6 +1,7 @@
 -- Separate commercial sales paths from network access technology.
--- Legacy behaviour was inferred from is_hotspot, so backfill the explicit
--- access capabilities to preserve existing package behaviour.
+-- Legacy subscriber creation allowed PPPoE for every package. HotSpot
+-- availability was represented by the portal flag, so preserve that
+-- capability while keeping PPPoE available for every existing package.
 ALTER TABLE public.plans
   ADD COLUMN IF NOT EXISTS recurring_enabled boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS prepaid_enabled boolean NOT NULL DEFAULT true,
@@ -10,7 +11,7 @@ ALTER TABLE public.plans
 UPDATE public.plans
 SET
   supports_hotspot = is_hotspot,
-  supports_pppoe = NOT is_hotspot;
+  supports_pppoe = true;
 
 DO $migration$
 BEGIN
