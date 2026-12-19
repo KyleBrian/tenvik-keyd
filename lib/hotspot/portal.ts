@@ -167,10 +167,12 @@ export async function hotspotPackages(
       orderBy: { priceMinor: "asc" },
     }),
   );
-  return plans.map(({ prepaidPriceMinor, ...plan }) => ({
-    ...plan,
-    priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
-  }));
+  return plans
+    .map(({ prepaidPriceMinor, ...plan }) => ({
+      ...plan,
+      priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
+    }))
+    .sort((a, b) => (a.priceMinor < b.priceMinor ? -1 : a.priceMinor > b.priceMinor ? 1 : 0));
 }
 
 /** Where the portal lives, for this deployment. */
