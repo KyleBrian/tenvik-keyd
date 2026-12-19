@@ -39,7 +39,7 @@ export default async function SubscribersPage({
   }>;
 }) {
   const { q, status, metric, site, billing } = await searchParams;
-  const session = await requireStaff("/dashboard/subscribers");
+  const session = await requireStaff("/dashboard/pppoe-users");
   const loaded = await loadTogether([listSubscribers(session), subscriberFacts(session), loadAccessAccounts(session.tenantId), loadAccountOptions(session.tenantId)] as const);
   if (!loaded.ok) throw new Error("Could not load PPPoE user workspace.");
   const [allSubscribers, facts, accessAccounts, accountOptions] = loaded.value;
@@ -117,7 +117,7 @@ export default async function SubscribersPage({
         }
         action={
           <Link
-            href="/dashboard/subscribers/new"
+            href="/dashboard/pppoe-users/new"
             className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Add PPPoE user
@@ -186,7 +186,7 @@ export default async function SubscribersPage({
           </button>
           {activeMetric !== "all" || filterCount > 0 ? (
             <Link
-              href="/dashboard/subscribers"
+              href="/dashboard/pppoe-users"
               className="rounded-panel border border-zinc-800 px-3.5 py-2 text-sm text-zinc-500 hover:border-emerald-500/60 hover:text-emerald-400"
             >
               Clear the filters
@@ -204,7 +204,7 @@ export default async function SubscribersPage({
             action={
               all.length === 0 ? (
                 <Link
-                  href="/dashboard/subscribers/new"
+                  href="/dashboard/pppoe-users/new"
                   className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
                   Add subscriber
@@ -261,7 +261,7 @@ export default async function SubscribersPage({
                   <tr key={s.id} className="transition-colors hover:bg-zinc-800/25">
                     <td className="whitespace-nowrap px-3 py-2.5">
                       <Link
-                        href={`/dashboard/subscribers/${s.id}`}
+                        href={`/dashboard/pppoe-users/${s.id}`}
                         className="font-mono text-[12.5px] text-emerald-400 hover:underline"
                       >
                         {s.customer.accountNumber}
@@ -357,6 +357,7 @@ export default async function SubscribersPage({
         <h2 className="text-sm font-semibold text-zinc-100">Create a PPPoE login</h2>
         <p className="mb-4 mt-1 text-xs text-zinc-500">Attach network credentials to an existing PPPoE user.</p>
         <AccessAccountCreateForm
+          fixedAccessType="pppoe"
           subscribers={accountOptions.subscribers.filter((item) => item.accessType === "pppoe")}
           routers={accountOptions.routers}
         />
@@ -388,7 +389,7 @@ function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
-            href={`/dashboard/subscribers/${s.id}`}
+            href={`/dashboard/pppoe-users/${s.id}`}
             className="block truncate text-[14px] font-medium text-zinc-100"
           >
             {s.customer.fullName}
