@@ -4,7 +4,7 @@ import {
   provisioningIssues,
   PROVISION_LABELS,
 } from "@/lib/console/insights";
-import { Card, StatStrip, Table, Badge, PageHeader, EmptyState } from "@/components/ui";
+import { Card, StatStrip, Table, Badge, EmptyState } from "@/components/ui";
 import { MixStrip } from "@/components/charts";
 import { PanelProblem } from "@/components/panel-status";
 import { loadTogether } from "@/lib/safe-load";
@@ -32,19 +32,9 @@ export async function ProvisioningPanel() {
     provisioningIssues(session.tenantId),
   ] as const);
 
-  const header = (
-    <PageHeader
-      title="Provisioning health"
-      description="Which subscribers can connect, and which cannot"
-    />
-  );
-
   if (!loaded.ok) {
     return (
-      <>
-        {header}
-        <PanelProblem label="Provisioning health" />
-      </>
+      <PanelProblem label="Provisioning health" />
     );
   }
 
@@ -60,8 +50,6 @@ export async function ProvisioningPanel() {
 
   return (
     <>
-      {header}
-
       <StatStrip
         className="mb-4"
         stats={[
