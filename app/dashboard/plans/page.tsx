@@ -2,7 +2,6 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { listPlans } from "@/lib/data";
 import { formatMoney } from "@/lib/analytics";
-import { projectPlanToAttributes } from "@/lib/radius/provisioner";
 import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
 import {
   Badge,
@@ -28,7 +27,7 @@ export default async function PlansPage() {
       <PageHeader
         eyebrow="PRODUCTS"
         title="Service catalogue"
-        description="What you sell, and the network profile behind it."
+        description="The services you offer, how customers buy them, and where they can connect."
         action={
           <Link href="#create-package" className={ACTION_LINK}>
             <span aria-hidden className="text-base leading-none">
@@ -61,17 +60,16 @@ export default async function PlansPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {plans.map((p) => {
-              const attrs = projectPlanToAttributes(
-                {
-                  downloadKbps: p.downloadKbps,
-                  uploadKbps: p.uploadKbps,
-                  dataCapBytes: p.dataCapBytes,
-                },
-                p.radiusVendor as "mikrotik",
-              );
-              const rate = attrs.find((a) => a.attribute === "Mikrotik-Rate-Limit")?.value;
-              const down = p.downloadKbps ? `${(p.downloadKbps / 1000).toFixed(0)} Mbps` : "Unspecified";
-              const up = p.uploadKbps ? `${(p.uploadKbps / 1000).toFixed(0)} Mbps` : "Unspecified";
+              const down = p.downloadKbps ? (p.downloadKbps / 1000).toFixed(0) + " Mbps" : "Unspecified";
+              const up = p.uploadKbps ? (p.uploadKbps / 1000).toFixed(0) + " Mbps" : "Unspecified";
+              const sales = [
+                ...(p.recurringEnabled ? ["Recurring"] : []),
+                ...(p.prepaidEnabled ? ["Prepaid"] : []),
+              ].join(" · ");
+              const access = [
+                ...(p.supportsPppoe ? ["PPPoE"] : []),
+                ...(p.supportsHotspot ? ["HotSpot"] : []),
+              ].join(" · ");
 
               return (
                 <article
@@ -88,7 +86,7 @@ export default async function PlansPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-zinc-500">
-                          {p.isHotspot ? "Hotspot" : "Fixed service"}
+                          {sales || "Not available for sale"}
                         </div>
                         <h3 className="mt-1.5 truncate text-[16px] font-semibold leading-tight tracking-[-0.01em] text-zinc-50">
                           {p.name}
@@ -128,36 +126,18 @@ export default async function PlansPage() {
                             : "Unlimited"
                         }
                       />
-                      <Field
-                        label={p.isHotspot ? "Validity" : "Access type"}
-                        value={p.isHotspot ? `${p.validityDays} days` : "Fixed service"}
-                      />
+                      <Field label="Sales" value={sales || "—"} />
+                      <Field label="Access" value={access || "—"} />
+                      {p.prepaidEnabled ? (
+                        <Field label="Prepaid validity" value={p.validityDays + " days"} />
+                      ) : null}
                     </dl>
 
-                    <div className="mt-4 space-y-1 border-t border-zinc-800 pt-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[11px] text-zinc-500">Router profile</span>
-                        <span className="truncate font-mono text-[11.5px] text-zinc-300">
-                          {p.radiusGroup ?? "Not set"}
-                        </span>
-                      </div>
-                      {rate ? (
-                        <div className="truncate font-mono text-[10.5px] text-zinc-500">
-                          {rate}
-                        </div>
+                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-zinc-800 pt-3 text-[11px] text-zinc-500">
+                      <span>Fair-use allowance · ISP policy</span>
+                      {p.supportsHotspot ? (
+                        <span>{p.maxDevices} device{p.maxDevices === 1 ? "" : "s"}</span>
                       ) : null}
-                      <div className="flex items-center justify-between gap-3 text-[11px] text-zinc-500">
-                        <span>
-                          {p.fairUseEnabled
-                            ? `Fair use · ${p.fairUseAction === "monitor_only" ? "monitor" : "throttle"}`
-                            : "Fair use off"}
-                        </span>
-                        {p.isHotspot ? (
-                          <span>
-                            {p.maxDevices} device{p.maxDevices === 1 ? "" : "s"}
-                          </span>
-                        ) : null}
-                      </div>
                     </div>
 
                     <details className="group/edit mt-4 border-t border-zinc-800 pt-3">
@@ -177,16 +157,12 @@ export default async function PlansPage() {
                             downloadKbps: p.downloadKbps,
                             uploadKbps: p.uploadKbps ?? 0,
                             dataCapGb: Number(p.dataCapBytes / (1024n * 1024n * 1024n)),
-                            fairUseEnabled: p.fairUseEnabled,
-                            fairUseAccess: p.fairUseAccess,
-                            fairUseAction: p.fairUseAction,
-                            fairUseThrottleKbps: p.fairUseThrottleKbps,
-                            sessionTimeoutMinutes: Math.round(p.sessionTimeoutSeconds / 60),
-                            onlineTimeLimitHours: Math.round(p.onlineTimeLimitSeconds / 3600),
-                            maxDevices: p.maxDevices,
-                            hotspotDataLimitGb: Number(p.hotspotDataLimitBytes) / 1024 ** 3,
                             validityDays: p.validityDays,
-                            radiusGroup: p.radiusGroup,
+                            maxDevices: p.maxDevices,
+                            recurringEnabled: p.recurringEnabled,
+                            prepaidEnabled: p.prepaidEnabled,
+                            supportsPppoe: p.supportsPppoe,
+                            supportsHotspot: p.supportsHotspot,
                             isHotspot: p.isHotspot,
                             isActive: p.isActive,
                           }}
@@ -204,7 +180,7 @@ export default async function PlansPage() {
       <div id="create-package" className="scroll-mt-24">
         <Card
           title="Create a package"
-          description="Price, speed and fair-use policy."
+          description="Define the offer and the service. Tenvik handles network identity and ISP policy."
           bodyClassName="pt-4"
         >
           <PlanCreateForm defaultValidityDays={DEFAULT_PLAN_DEFAULTS.defaultValidityDays} />
