@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupNameFor, slugify } from "./naming";
+import { groupNameFor, slugify } from "./identity";
 
 test("new RADIUS group identity is derived from the tenant-unique package slug", () => {
   const slug = "home-10mbps-2";
