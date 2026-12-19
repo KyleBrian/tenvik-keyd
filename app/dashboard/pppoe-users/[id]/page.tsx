@@ -19,7 +19,7 @@ import { PlanDialog } from "@/components/console/plan-dialog";
 import { DangerZone } from "@/components/console/danger-zone";
 import { parseDetailTab } from "@/lib/console/tabs";
 import { formatExpiry } from "@/lib/console/format";
-import { loadAccessAccounts, loadAccountOptions } from "@/lib/access-accounts";
+import { loadAccessAccounts, loadAccountOptions, formatBytes } from "@/lib/access-accounts";
 import { AccessAccountActions } from "@/components/access-account-actions";
 import { AccessAccountCreateForm } from "@/components/access-account-create-form";
 
@@ -488,15 +488,19 @@ export default async function SubscriberDetailPage({
               <div className="mb-4 grid gap-2 text-xs text-zinc-400 sm:grid-cols-3">
                 <div><span className="text-zinc-600">Username</span><div className="mt-1 font-mono text-zinc-100">{accessAccount.username}</div></div>
                 <div><span className="text-zinc-600">Network state</span><div className="mt-1 text-zinc-100">{accessAccount.status}</div></div>
-                <div><span className="text-zinc-600">Traffic</span><div className="mt-1 text-zinc-100">{accessAccount.sessions} sessions · {accessAccount.bytesIn.toString()} in / {accessAccount.bytesOut.toString()} out</div></div>
+                <div><span className="text-zinc-600">Traffic</span><div className="mt-1 text-zinc-100">{accessAccount.sessions} sessions · {formatBytes(accessAccount.bytesIn)} in / {formatBytes(accessAccount.bytesOut)} out</div></div>
               </div>
-              <AccessAccountActions
-                accountId={accessAccount.id}
-                username={accessAccount.username}
-                status={accessAccount.status}
-                hasPassword={accessAccount.hasPassword}
-                canReveal={canRevealAccessPassword}
-              />
+              {session.role === "accountant" ? (
+                <p className="text-xs text-zinc-500">Credential actions are restricted to network operators.</p>
+              ) : (
+                <AccessAccountActions
+                  accountId={accessAccount.id}
+                  username={accessAccount.username}
+                  status={accessAccount.status}
+                  hasPassword={accessAccount.hasPassword}
+                  canReveal={canRevealAccessPassword}
+                />
+              )}
             </Card>
           ) : (
             <Card title="Create the PPPoE login" description="This user has no network credentials yet.">
