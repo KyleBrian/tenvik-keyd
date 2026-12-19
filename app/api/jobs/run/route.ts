@@ -252,7 +252,7 @@ export async function POST(request: Request) {
   const failed: string[] = [];
   let expiredLoginAttemptsDeleted = 0;
   try {
-    // The worker runs every five minutes. The database DELETE policy permits
+    // The production schedule runs every fifteen minutes. The database DELETE policy permits
     // removal only after the fixed 90-day retention window.
     expiredLoginAttemptsDeleted = await cleanupExpiredLoginAttempts();
   } catch (error) {
