@@ -46,7 +46,7 @@
  */
 
 import { withTenant } from "@/lib/db";
-import { readSettings } from "@/lib/settings";
+import { readFairUseSettings } from "@/lib/settings";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
@@ -392,7 +392,7 @@ function parseMikrotikRate(value: string): number | null {
  */
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
-  const tenantFairUse = await readSettings(tenantId, "fair_use");
+  const tenantFairUse = await readFairUseSettings(tenantId);
   let radiusAvailable = false;
   let sourceResolutionAvailable = false;
   let sharedRadius = false;
