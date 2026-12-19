@@ -575,18 +575,20 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/equipment",
-    label: "Equipment",
+    label: "Equipment & stock",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
+    description: "Equipment register, stock and movement history",
   },
   {
     path: "/dashboard/inventory",
-    label: "Warehouse",
+    label: "Legacy warehouse route",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
-    description: "What is in stock, what has moved and who has it",
+    hidden: true,
+    description: "Redirects to the combined equipment and stock workspace",
   },
   {
     path: "/dashboard/customers",
