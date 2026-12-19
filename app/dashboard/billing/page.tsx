@@ -4,15 +4,17 @@ import { PageHeader } from "@/components/ui";
 import { InvoicesSection } from "@/components/billing/invoices-section";
 import { PaymentsSection } from "@/components/billing/payments-section";
 import { ArrearsSection } from "@/components/billing/arrears-section";
+import { PlanEconomicsSection } from "@/components/billing/plan-economics-section";
 
 export const dynamic = "force-dynamic";
 
-type BillingView = "invoices" | "payments" | "arrears";
+type BillingView = "invoices" | "payments" | "arrears" | "economics";
 
 const VIEWS: Array<{ id: BillingView; label: string }> = [
   { id: "invoices", label: "Invoices" },
   { id: "payments", label: "Payments" },
   { id: "arrears", label: "Arrears" },
+  { id: "economics", label: "Plan economics" },
 ];
 
 export default async function BillingPage({
@@ -23,7 +25,7 @@ export default async function BillingPage({
   await requireStaff("/dashboard/billing");
   const params = await searchParams;
   const view: BillingView =
-    params.view === "payments" || params.view === "arrears"
+    params.view === "payments" || params.view === "arrears" || params.view === "economics"
       ? params.view
       : "invoices";
 
@@ -74,6 +76,7 @@ export default async function BillingPage({
       {view === "invoices" ? <InvoicesSection /> : null}
       {view === "payments" ? <PaymentsSection /> : null}
       {view === "arrears" ? <ArrearsSection /> : null}
+      {view === "economics" ? <PlanEconomicsSection /> : null}
     </>
   );
 }
