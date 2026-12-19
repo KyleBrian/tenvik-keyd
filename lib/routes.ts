@@ -405,7 +405,7 @@ export const ROUTES: RouteDef[] = [
     description: "What is live, what is being connected, and where Tenvik is headed",
   },
 
-  // Subscribers
+  // PPPoE users
   {
     path: "/dashboard/pppoe-users",
     label: "PPPoE users",
@@ -413,6 +413,31 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     description: "All customers on this platform",
+  },
+  {
+    path: "/dashboard/subscribers",
+    label: "Legacy subscribers route",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    hidden: true,
+  },
+  {
+    path: "/dashboard/subscribers/new",
+    label: "Legacy subscriber creation",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    hidden: true,
+  },
+  {
+    path: "/dashboard/subscribers/[id]",
+    label: "Legacy subscriber detail",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician", "accountant"],
+    dynamic: true,
+    hidden: true,
   },
   {
     path: "/dashboard/pppoe-users/new",
@@ -537,8 +562,9 @@ export const ROUTES: RouteDef[] = [
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
+    hidden: true,
     description:
-      "The username and password every subscriber dials in with, and what each one has been doing",
+      "Legacy account route retained for compatibility",
   },
   {
     path: "/dashboard/usage",
