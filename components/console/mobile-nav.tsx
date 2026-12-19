@@ -33,7 +33,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
+import Link from "next/link";\nimport Image from "next/image";
 import { createPortal } from "react-dom";
 
 export interface MobileNavGroup {
@@ -97,9 +97,9 @@ export function MobileNav({
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] text-sm font-bold text-emerald-400">t.</div>
+            <Image src="/apple-touch-icon.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-cover" />
             <div className="min-w-0">
-              <div className="truncate text-[14px] font-semibold text-zinc-100">Tenvik</div>
+              <div className="font-display text-[16px] font-semibold tracking-[-0.04em] text-zinc-100">Tenvik</div>
               <div className="mt-0.5 truncate text-[10px] text-zinc-500">{tenantName}</div>
             </div>
           </div>
@@ -123,9 +123,9 @@ export function MobileNav({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {groups.map((g) => (
             <div key={g.group} className="mb-5">
-              <div className="flex items-center gap-2 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <div className="flex items-center gap-2 px-3 pb-2 text-[12px] font-semibold tracking-[-0.01em] text-zinc-400">
                 {g.group}
-                <span className="ml-auto text-[9px] font-medium text-zinc-600">{g.items.length.toString().padStart(2, "0")}</span>
+                <span className="ml-auto text-[10px] font-medium text-zinc-600">{g.items.length}</span>
               </div>
               {g.items.map((item) => {
                 const active =
