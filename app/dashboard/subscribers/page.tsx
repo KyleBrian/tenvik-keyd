@@ -41,6 +41,7 @@ export default async function SubscribersPage({
 }) {
   const { q, status, metric, site, billing, accessType } = await searchParams;
   const session = await requireStaff("/dashboard/subscribers");
+  const canCreateUser = session.role !== "accountant";
   const [all, allFacts, accessAccounts, accountOptions] = await Promise.all([
     listSubscribers(session),
     subscriberFacts(session),
@@ -124,12 +125,14 @@ export default async function SubscribersPage({
             : `${filtered.length} of ${all.length} shown`
         }
         action={
-          <Link
-            href="/dashboard/subscribers/new"
-            className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-          >
-            Add user
-          </Link>
+          canCreateUser ? (
+            <Link
+              href="/dashboard/subscribers/new"
+              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              Add user
+            </Link>
+          ) : undefined
         }
       />
 
@@ -219,7 +222,7 @@ export default async function SubscribersPage({
                 : "No users match those filters."
             }
             action={
-              all.length === 0 ? (
+              all.length === 0 && canCreateUser ? (
                 <Link
                   href="/dashboard/subscribers/new"
                   className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
