@@ -383,6 +383,8 @@ model Plan {
   slug        String
   description String?
   priceMinor  BigInt  @map("price_minor")
+  // Optional prepaid price; null falls back to price_minor for legacy offers.
+  prepaidPriceMinor BigInt? @map("prepaid_price_minor")
 
   // Service parameters, projected into RADIUS reply attributes.
   downloadKbps          Int    @map("download_kbps")
