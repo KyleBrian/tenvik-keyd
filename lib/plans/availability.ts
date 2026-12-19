@@ -43,8 +43,11 @@ export function canPublishHotspotOffer(
 
 /** Whether a selected package is still eligible when a recurring change is applied. */
 export function canApplyScheduledRecurringPlan(
-  plan: PackageAvailability & { isActive: boolean },
+  plan: Pick<PackageAccessCapabilities, "supportsPppoe" | "supportsHotspot"> & {
+    recurringEnabled: boolean;
+    isActive: boolean;
+  },
   accessType: PackageAccessType,
 ): boolean {
-  return plan.isActive && canCreateRecurringSubscription(plan, accessType);
+  return plan.isActive && plan.recurringEnabled && supportsPackageAccess(plan, accessType);
 }
