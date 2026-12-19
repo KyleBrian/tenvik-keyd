@@ -2,7 +2,7 @@
 
 **Status:** Architecture baseline and sequenced implementation plan  
 **Baseline:** `main` at `44f8e5ee62a22a155191d016f0dcffc9d8229ded`  
-**Production application:** `https://tenvik-keyd.vercel.app/`  
+**Production application:** `https://v0-tenvikisup.vercel.app/`  
 **Purpose:** Establish one verified architecture and deliver the remaining network-management and onboarding work in reviewable phases.
 
 > This document distinguishes implemented code, partially implemented code, and proposed work. A design document or passing unit test is not evidence that a physical router has been reached or changed successfully.
