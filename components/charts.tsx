@@ -193,7 +193,7 @@ function Gridlines({
       {ticks.map((tick) => (
         <div
           key={tick}
-          className="absolute inset-x-0 h-px bg-zinc-800/70"
+          className="absolute inset-x-0 h-px bg-zinc-800/45"
           style={{ top: positionOf(tick) }}
         />
       ))}
@@ -342,8 +342,9 @@ export function BarChart({
                     </span>
                   )}
                   <div
-                    className={`w-full rounded-t-[3px] bg-gradient-to-t ${gradient} transition-opacity group-hover:opacity-80`}
+                    className={`w-full rounded-t-md bg-gradient-to-t ${gradient} shadow-[0_0_18px_-12px_currentColor] transition-[height,opacity,filter] duration-700 ease-out group-hover:brightness-110 group-hover:saturate-125 motion-reduce:transition-none`}
                     style={{ height: h }}
+                    title={`${String(d[labelKey] ?? "")}: ${formatValue(v)}`}
                   />
                 </div>
               );
@@ -434,9 +435,9 @@ export function HorizontalBarChart({
                 {String(d[labelKey] ?? "")}
               </div>
               <div className="flex min-w-0 items-center gap-2">
-                <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-800/70">
+                <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-800/55 ring-1 ring-inset ring-white/[0.035]">
                   <div
-                    className={`h-full rounded-full bg-gradient-to-r ${gradient} transition-opacity group-hover:opacity-80`}
+                    className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_16px_-10px_currentColor] transition-[width,filter] duration-700 ease-out group-hover:brightness-110 motion-reduce:transition-none`}
                     style={{ width: `${Math.max(pct, v > 0 ? 1.5 : 0)}%` }}
                   />
                 </div>
@@ -632,7 +633,7 @@ export function LineChart({
                   x2={600}
                   y2={yFor(tick)}
                   stroke="currentColor"
-                  className="text-zinc-700"
+                  className="text-zinc-800/75"
                   strokeWidth={1}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -675,7 +676,7 @@ export function LineChart({
                     d={smoothPath(points)}
                     fill="none"
                     stroke={s.color}
-                    strokeWidth={2}
+                    strokeWidth={2.25}
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
@@ -792,7 +793,7 @@ export function MixStrip({
         {present.map((d) => (
           <div
             key={d.label}
-            className="h-full transition-opacity hover:opacity-80"
+            className="h-full transition-[width,opacity] duration-700 ease-out hover:opacity-90 motion-reduce:transition-none"
             style={{
               width: `${(d.value / total) * 100}%`,
               backgroundColor: d.color,
@@ -862,6 +863,7 @@ export function DonutChart({
                 fill="none"
                 stroke={d.color}
                 strokeWidth={14}
+                strokeLinecap="round"
                 strokeDasharray={`${dash} ${circumference - dash}`}
                 strokeDashoffset={-offset}
               >
