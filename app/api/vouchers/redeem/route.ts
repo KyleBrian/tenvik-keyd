@@ -13,6 +13,7 @@ import {
   looksLikeVoucherCode,
   hashVoucherCode,
   normaliseVoucherCode,
+  isVoucherExpired,
 } from "@/lib/billing/vouchers";
 import { resolveRouter } from "@/lib/network/router-target";
 import { enforceSubscriberAllowance } from "@/lib/platform/allowance";
@@ -96,7 +97,7 @@ export async function POST(req: Request) {
       { status: 409 },
     );
   }
-  if (found.expiresAt.getTime() < Date.now()) {
+  if (isVoucherExpired(found.expiresAt)) {
     return json({ error: "that voucher has expired" }, { status: 409 });
   }
 
@@ -147,7 +148,7 @@ export async function POST(req: Request) {
     if (currentVoucher.status !== "unused") {
       return { kind: "error" as const, error: `that voucher has already been ${currentVoucher.status}` };
     }
-    if (currentVoucher.expiresAt.getTime() < now.getTime()) {
+    if (isVoucherExpired(currentVoucher.expiresAt, now)) {
       return { kind: "error" as const, error: "that voucher has expired" };
     }
 
