@@ -46,11 +46,13 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { readSettings } from "@/lib/settings";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { resolveRadiusTarget } from "@/lib/radius/database";
 import {
   capBytesForPlan,
   evaluateFup,
+  resolveFairUsePolicy,
   isUsageMeasurementFresh,
   throttleRatesFor,
   usedBytesForPeriod,
@@ -390,6 +392,7 @@ function parseMikrotikRate(value: string): number | null {
  */
 export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> {
   const override = throttleOverride();
+  const tenantFairUse = await readSettings(tenantId, "fair_use");
   let radiusAvailable = false;
   let sourceResolutionAvailable = false;
   let sharedRadius = false;
@@ -538,7 +541,12 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
     for (const subscription of subscriptions) {
       const plan = subscription.plan;
       const capBytes = capBytesForPlan(plan);
-      const throttleRates = throttleRatesFor(plan, override);
+      const fairUsePolicy = resolveFairUsePolicy(plan, tenantFairUse);
+      const throttlePlan = {
+        ...plan,
+        fairUseThrottleKbps: fairUsePolicy.throttleKbps,
+      };
+      const throttleRates = throttleRatesFor(throttlePlan, override);
       const throttleKbps = throttleRates.downloadKbps;
       const vendor = vendorOf(plan);
 
@@ -665,9 +673,9 @@ export async function loadFairUseBoard(tenantId: string): Promise<FairUseBoard> 
           throttleUploadKbps: throttleRates.uploadKbps,
           vendor,
           accessType: subscription.accessType,
-          fairUseEnabled: plan.fairUseEnabled,
-          fairUseAccess: plan.fairUseAccess,
-          fairUseAction: plan.fairUseAction,
+          fairUseEnabled: fairUsePolicy.enabled,
+          fairUseAccess: fairUsePolicy.access,
+          fairUseAction: fairUsePolicy.action,
         });
 
         policyAction = decision.action;
