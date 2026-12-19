@@ -21,7 +21,8 @@
  * leaves that decision to the toggle.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
 import { NavLink } from "@/components/ui";
@@ -50,10 +51,14 @@ function NavGroup({
   group,
   items,
   unreadMessages = 0,
+  open,
+  onToggle,
 }: {
   group: string;
   items: Array<{ path: string; label: string }>;
   unreadMessages?: number;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const pathname = usePathname();
   const active = items.some((item) =>
@@ -61,27 +66,26 @@ function NavGroup({
       ? pathname === "/dashboard"
       : pathname === item.path || pathname.startsWith(`${item.path}/`),
   );
-  const [open, setOpen] = useState(!collapsedByDefault(group));
-  const visible = open || active;
+  const visible = open;
 
   return (
     <section className="space-y-1">
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={onToggle}
         aria-expanded={visible}
-        className="group flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500 transition-colors hover:bg-zinc-900/70 hover:text-zinc-300"
+        className={`group flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[12px] font-semibold tracking-[-0.01em] transition-colors ${visible ? "text-zinc-200" : "text-zinc-500 hover:bg-zinc-900/70 hover:text-zinc-300"}`}
       >
         <GroupGlyph group={group} />
         <span className="flex-1">{group}</span>
-        <span className="text-[9px] font-medium tabular-nums text-zinc-600">{items.length.toString().padStart(2, "0")}</span>
+        <span className="text-[10px] font-medium tabular-nums text-zinc-600">{items.length}</span>
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "rotate-90" : ""}`}>
           <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
       <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${visible ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="min-h-0 overflow-hidden">
-          <div className="ml-[17px] space-y-0.5 border-l border-zinc-800/90 py-0.5 pl-3">
+          <div className="ml-[17px] space-y-0 border-l border-zinc-800/90 py-0.5 pl-3">
             {items.map((item) => {
               const itemActive =
                 item.path === "/dashboard"
@@ -93,7 +97,7 @@ function NavGroup({
                   href={item.path}
                   active={itemActive}
                 >
-                  <span className="flex min-h-8 items-center justify-between gap-2">
+                  <span className="flex min-h-7 items-center justify-between gap-2">
                     <span className="truncate">{item.label}</span>
                     {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
                       <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
@@ -131,10 +135,22 @@ export function AppShell({
       ? pathname === "/dashboard"
       : pathname === item.path || pathname.startsWith(`${item.path}/`),
   );
+  const activeGroup = groups.find((group) =>
+    group.items.some((item) =>
+      item.path === "/dashboard"
+        ? pathname === "/dashboard"
+        : pathname === item.path || pathname.startsWith(`${item.path}/`),
+    ),
+  )?.group ?? null;
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(activeGroup);
+
+  useEffect(() => {
+    setExpandedGroup(activeGroup);
+  }, [activeGroup]);
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
         <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-zinc-800/80 px-5">
           <div className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] text-sm font-bold tracking-tight text-emerald-400">t.</div>
           <div className="min-w-0">
@@ -144,15 +160,15 @@ export function AppShell({
           <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400/80" aria-label="Workspace" />
         </div>
 
-        <nav aria-label="Console navigation" className="console-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-5 pt-4">
+        <nav aria-label="Console navigation" className="min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-3">
           {groups.map((group) => (
-            <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} />
+            <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
           ))}
         </nav>
 
-        <div className="border-t border-zinc-800/80 bg-zinc-950/80 p-4">
+        <div className="border-t border-zinc-800/80 bg-zinc-950/80 px-3 py-3">
           <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-emerald-400/25 bg-emerald-400/10 text-xs font-semibold text-emerald-400">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-zinc-700 bg-zinc-900 text-xs font-semibold text-zinc-300">
               {fullName.trim().charAt(0).toUpperCase() || "T"}
             </div>
             <div className="min-w-0 flex-1">
@@ -160,7 +176,7 @@ export function AppShell({
               <div className="mt-0.5 text-[10px] capitalize text-zinc-500">{role}</div>
             </div>
             <form action="/api/auth/logout" method="post">
-              <button type="submit" className="rounded-panel border border-zinc-800 px-2.5 py-2 text-[10px] text-zinc-400 transition hover:border-rose-400/30 hover:text-rose-400">
+              <button type="submit" className="rounded-md border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-400 transition hover:border-rose-400/30 hover:text-rose-400">
                 Sign out
               </button>
             </form>
