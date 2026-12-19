@@ -1,7 +1,7 @@
 import Link from "next/link";
-import IpamPage from "@/app/dashboard/ipam/page";
-import AccessPage from "@/app/dashboard/access/page";
-import ProvisioningPage from "@/app/dashboard/provisioning/page";
+import { IpPoolsPanel } from "@/components/network-operations/ip-pools-panel";
+import { RouterAccountsPanel } from "@/components/network-operations/router-accounts-panel";
+import { ProvisioningPanel } from "@/components/network-operations/provisioning-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -52,16 +52,16 @@ export default async function NetworkOperationsPage({
 
       <div className="min-w-0">
         {view === "addressing" ? (
-          <IpamPage searchParams={Promise.resolve({
+          <IpPoolsPanel searchParams={Promise.resolve({
             pool: params.pool,
             error: params.error,
             added: params.added,
             allocated: params.allocated,
           })} />
         ) : view === "router-accounts" ? (
-          <AccessPage />
+          <RouterAccountsPanel />
         ) : (
-          <ProvisioningPage />
+          <ProvisioningPanel />
         )}
       </div>
     </>
