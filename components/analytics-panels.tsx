@@ -585,18 +585,18 @@ export function ProportionTiles({
   }[columns];
 
   return (
-    <div className={`grid gap-3 ${gridClass}`}>
+    <div className={`grid gap-x-5 gap-y-6 ${gridClass}`}>
       {tiles.map((tile) => (
         <div
           key={tile.label}
-          className="min-w-0 rounded-panel border border-zinc-800 bg-zinc-900 px-3.5 py-3"
+          className="min-w-0 border-t border-zinc-800 pt-3"
         >
-          <div className="truncate text-[12.5px] text-zinc-500">{tile.label}</div>
-          <div className="mt-1.5 font-mono text-xl leading-none tabular text-zinc-100">
+          <div className="truncate text-ui-sm text-zinc-500">{tile.label}</div>
+          <div className="metric-number mt-1.5 text-metric-md font-medium text-zinc-100">
             {tile.value}
           </div>
           {tile.detail ? (
-            <div className="mt-1.5 truncate text-[12px] text-zinc-500">
+            <div className="mt-1.5 truncate text-ui-xs text-zinc-500">
               {tile.detail}
             </div>
           ) : null}
