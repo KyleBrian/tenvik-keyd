@@ -9,7 +9,9 @@ import { TRIAL_DAYS } from "@/lib/billing/trial";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewSubscriberPage() {
+export default async function NewSubscriberPage({ searchParams }: { searchParams: Promise<{ accessType?: string }> }) {
+  const { accessType } = await searchParams;
+  const fixedAccessType = accessType === "pppoe" || accessType === "hotspot" ? accessType : undefined;
   const session = await requireStaff("/dashboard/subscribers/new");
   const loaded = await loadTogether([
     listPlans(session),
@@ -63,6 +65,7 @@ export default async function NewSubscriberPage() {
       <div className="max-w-3xl">
         <SubscriberForm
           trialDays={TRIAL_DAYS}
+          fixedAccessType={fixedAccessType}
           nextAccountNumber={nextAccountNumber}
           plans={plans.map((p) => ({
             id: p.id,
