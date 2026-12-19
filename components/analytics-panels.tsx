@@ -35,6 +35,7 @@ import {
   axisColumnWidth,
   axisTicks,
   niceCeiling,
+  smoothPath,
 } from "@/components/charts";
 
 // ---------------------------------------------------------------------------
@@ -273,30 +274,28 @@ export function TrendChart({
                   const v = Number(d[s.key] ?? 0);
                   const x =
                     data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
-                  return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
+                  return { x, y: yFor(v) };
                 });
-                const area = `M0,${baseline} L${points.join(" L")} L600,${baseline} Z`;
+                const area = `${smoothPath(points)} L600,${baseline} L0,${baseline} Z`;
                 return (
                   <path key={`fill-${s.key}`} d={area} className={s.fill} />
                 );
               })}
 
               {series.map((s) => {
-                const points = data
-                  .map((d, i) => {
-                    const v = Number(d[s.key] ?? 0);
-                    const x =
-                      data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
-                    return `${x.toFixed(1)},${yFor(v).toFixed(1)}`;
-                  })
-                  .join(" ");
+                const points = data.map((d, i) => {
+                  const v = Number(d[s.key] ?? 0);
+                  const x =
+                    data.length > 1 ? (i / (data.length - 1)) * 600 : 0;
+                  return { x, y: yFor(v) };
+                });
                 return (
-                  <polyline
+                  <path
                     key={`line-${s.key}`}
-                    points={points}
+                    d={smoothPath(points)}
                     fill="none"
                     className={s.stroke}
-                    strokeWidth={2}
+                    strokeWidth={2.25}
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
