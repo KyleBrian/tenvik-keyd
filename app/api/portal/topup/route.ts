@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     if (!plan) return { error: "That plan is not available." };
     const salePlan = {
       ...plan,
-      priceMinor: priceForSalesChannel(plan, "prepaid"),
+      priceMinor: priceForSalesChannel(plan, kind === "bundle" ? "prepaid" : "recurring"),
     };
 
     const customer = await tx.customer.findFirst({
