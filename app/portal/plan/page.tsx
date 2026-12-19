@@ -34,7 +34,7 @@ export default async function PortalPlanPage({
   const subscription = overview?.subscriptions[0];
   const availablePlans = await withTenant(session.tenantId, (tx) =>
     tx.plan.findMany({
-      where: { tenantId: session.tenantId, isActive: true },
+      where: { tenantId: session.tenantId, isActive: true, recurringEnabled: true, ...(subscription?.accessType === "hotspot" ? { supportsHotspot: true } : { supportsPppoe: true }) },
       orderBy: { priceMinor: "asc" },
       select: { id: true, name: true, description: true, priceMinor: true, downloadKbps: true, uploadKbps: true },
     }),
