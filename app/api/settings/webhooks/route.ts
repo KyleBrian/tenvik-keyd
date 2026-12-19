@@ -18,6 +18,7 @@
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
+import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import {
@@ -121,6 +122,8 @@ export async function POST(request: Request) {
     events: parsed.data.events,
   });
 
+  await audit(auditContext(auth.session, request), "webhook.created", "webhook_endpoint", created.id, { after: { url: parsed.data.url, events: parsed.data.events } });
+
   return json(
     {
       id: created.id,
@@ -153,6 +156,8 @@ export async function DELETE(request: Request) {
   await withTenant(tenantId, (tx) =>
     tx.webhookEndpoint.update({ where: { id }, data: { isActive: false } }),
   );
+
+  await audit(auditContext(auth.session, request), "webhook.revoked", "webhook_endpoint", id, { before: { isActive: true }, after: { isActive: false } });
 
   return json({ disabled: id, detail: "The endpoint is disabled. Its delivery history is retained." });
 }
