@@ -638,7 +638,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/vouchers",
-    label: "Hotspot vouchers",
+    label: "Prepaid vouchers",
     group: "Support",
     access: "authenticated",
     roles: ["admin", "manager"],
