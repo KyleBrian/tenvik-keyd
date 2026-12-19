@@ -96,9 +96,11 @@ export function MobileNav({
         className="absolute inset-y-0 left-0 flex w-[292px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-5">
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-semibold text-zinc-100">
-              {tenantName}
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] text-sm font-bold text-emerald-400">t.</div>
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-semibold text-zinc-100">Tenvik</div>
+              <div className="mt-0.5 truncate text-[10px] text-zinc-500">{tenantName}</div>
             </div>
           </div>
           <button
@@ -123,6 +125,7 @@ export function MobileNav({
             <div key={g.group} className="mb-5">
               <div className="flex items-center gap-2 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
                 {g.group}
+                <span className="ml-auto text-[9px] font-medium text-zinc-600">{g.items.length.toString().padStart(2, "0")}</span>
               </div>
               {g.items.map((item) => {
                 const active =
