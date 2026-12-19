@@ -121,10 +121,11 @@ export async function POST(
   const prepaidEnabled = form.has("prepaidEnabled")
     ? form.get("prepaidEnabled") === "on"
     : plan.prepaidEnabled;
+  const rawPrepaidPrice = text("prepaidPrice");
   const prepaidPrice = recurringEnabled && prepaidEnabled
-    ? (form.has("prepaidPrice")
-      ? Number(text("prepaidPrice"))
-      : Number(plan.prepaidPriceMinor ?? plan.priceMinor) / 100)
+    ? (rawPrepaidPrice
+      ? Number(rawPrepaidPrice)
+      : Number(price))
     : Number(price);
   if (recurringEnabled && prepaidEnabled && (!Number.isFinite(prepaidPrice) || prepaidPrice < 0)) {
     return json({ error: "The prepaid price has to be a non-negative amount of shillings." }, { status: 400 });
