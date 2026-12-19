@@ -518,6 +518,14 @@ export const ROUTES: RouteDef[] = [
 
   // Network
   {
+    path: "/dashboard/network-operations",
+    label: "Addressing & provisioning",
+    group: "Network",
+    access: "authenticated",
+    roles: ["admin", "manager", "technician"],
+    description: "IP pools, router account reconciliation and provisioning health",
+  },
+  {
     path: "/dashboard/networking",
     label: "Networking",
     group: "Network",
@@ -536,7 +544,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/provisioning",
-    label: "Provisioning",
+    label: "Legacy provisioning route",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
@@ -552,7 +560,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/access",
-    label: "Router accounts",
+    label: "Legacy router accounts route",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
@@ -618,7 +626,7 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/ipam",
-    label: "IP pools",
+    label: "Legacy IP pools route",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
