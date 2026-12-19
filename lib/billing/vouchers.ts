@@ -1,36 +1,26 @@
 /**
- * Hotspot vouchers: the codes an operator sells at the counter.
+ * Prepaid access vouchers: the codes an operator sells at the counter.
  *
- * A voucher is prepaid access for somebody who will not open an account.
- * They buy a code, they type it into the hotspot login page, and they get
- * wifi for an hour or a day. It is how a Kenyan ISP sells to the person
- * who only wants wifi for the length of a football match.
+ * A voucher is prepaid access issued without a recurring customer sale.
+ * The package defines the service and price; the voucher records the
+ * selected access method, redemption window and resulting access identity.
  *
- * The thing that makes a voucher worth selling is that it works without
- * paperwork. So the platform has to be able to do three things at once:
+ * A voucher can provision either:
  *
- *   1. make a batch of codes, so the operator can sell them off the shelf
- *   2. turn a code into a subscriber when somebody pays for it
- *   3. leave the router with the account the subscriber is going to use
+ *   1. a HotSpot user for a HotSpot access package, or
+ *   2. a PPPoE account for a PPPoE access package.
  *
- * The third one is where a voucher differs from a normal subscription. A
- * normal subscriber is created by the office and provisioned by the
- * background worker into RADIUS. A voucher subscriber is created at the
- * counter, in front of the person, and their hotspot account has to exist
- * on the router before they walk out of the door — otherwise they type the
- * code at the hotspot login and it is rejected because nobody created
- * anything.
+ * The access method is selected independently of whether the package is
+ * published on the HotSpot portal. The selected package must explicitly
+ * allow prepaid sales and support the chosen access method.
  *
- * So the account name is DERIVED from the voucher code. The same code
- * always maps to the same router account, which means a redemption that
- * half-failed can be finished by running it again, and it means the
- * operator can look at the router and recognise whose account it is.
+ * The account name is derived from the voucher code. The same code always
+ * maps to the same router account, so a redemption that partially failed
+ * can be safely retried.
  *
- * The codes are read aloud at a counter and typed on a phone keyboard, so
- * they avoid the characters people get wrong: no O/0, no I/1/L, and they
- * are grouped in fours so they can be written down.
+ * Codes are read aloud at a counter and typed on a phone keyboard, so they
+ * avoid ambiguous characters and are grouped for easier transcription.
  */
-
 import { randomInt } from "node:crypto";
 import { withTenant } from "@/lib/db";
 import { priceForSalesChannel } from "@/lib/plans/pricing";
