@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
 import { InvoicesSection } from "@/components/billing/invoices-section";
 import { PaymentsSection } from "@/components/billing/payments-section";
 import { ArrearsSection } from "@/components/billing/arrears-section";
@@ -31,22 +30,6 @@ export default async function BillingPage({
 
   return (
     <>
-      <PageHeader
-        eyebrow="FINANCIAL OPERATIONS"
-        title="Billing"
-        description="One ledger workspace for invoices, collections and overdue balances."
-        action={
-          view === "payments" ? (
-            <Link
-              href="/dashboard/payments/collect"
-              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
-            >
-              Take a payment
-            </Link>
-          ) : undefined
-        }
-      />
-
       <nav
         aria-label="Billing sections"
         className="mb-6 flex flex-wrap items-center gap-1 border-b border-zinc-800"
