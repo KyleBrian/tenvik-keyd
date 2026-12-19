@@ -429,7 +429,11 @@ export function HorizontalBarChart({
           return (
             <div
               key={i}
-              className="group grid items-center gap-3 py-2"
+              tabIndex={0}
+              role="img"
+              aria-label={String(d[labelKey] ?? "") + ": " + formatValue(v)}
+              title={String(d[labelKey] ?? "") + ": " + formatValue(v)}
+              className="group grid items-center gap-3 rounded-md py-2 outline-none transition-colors hover:bg-white/[0.02] focus-visible:ring-2 focus-visible:ring-emerald-400/80"
               style={{ gridTemplateColumns: `${labelWidth}px minmax(0,1fr)` }}
             >
               <div
