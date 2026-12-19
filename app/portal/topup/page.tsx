@@ -54,6 +54,7 @@ export default async function PortalTopUpPage({
   const plans = rawPlans.map(({ prepaidPriceMinor, ...plan }) => ({
     ...plan,
     priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
+    creditPriceMinor: plan.priceMinor,
   }));
 
   return (
