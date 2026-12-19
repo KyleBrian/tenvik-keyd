@@ -25,6 +25,7 @@ export const dynamic = "force-dynamic";
 
 /** One row of the subscriber list, as the data layer returns it. */
 type SubscriberRow = Awaited<ReturnType<typeof listSubscribers>>[number];
+type AccessAccountRow = Awaited<ReturnType<typeof loadAccessAccounts>>[number];
 
 export default async function SubscribersPage({
   searchParams,
@@ -232,7 +233,7 @@ export default async function SubscribersPage({
                 the medium breakpoint the row is not a row. */}
             <ul className="space-y-2 md:hidden">
               {filtered.map((s) => (
-                <SubscriberCard key={s.id} subscriber={s} />
+                <SubscriberCard key={s.id} subscriber={s} accessAccount={accountsBySubscription.get(s.id) ?? null} />
               ))}
             </ul>
 
@@ -395,7 +396,7 @@ export default async function SubscribersPage({
  * next, the period and the countdown under that. Every figure is still
  * there, and none of it is cut off.
  */
-function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
+function SubscriberCard({ subscriber: s, accessAccount }: { subscriber: SubscriberRow; accessAccount: AccessAccountRow | null }) {
   const expiry = formatExpiry(s.currentPeriodEnd);
   const trialDays = s.trialEndsAt ? trialDaysRemaining(s.trialEndsAt) : null;
 
@@ -452,6 +453,17 @@ function SubscriberCard({ subscriber: s }: { subscriber: SubscriberRow }) {
             {expiry.label}
           </span>
         ) : null}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3 text-[12px]">
+        <span className="text-zinc-500">{s.accessType === "hotspot" ? "Hotspot" : "PPPoE"} login</span>
+        <span className="truncate font-mono text-zinc-300">{accessAccount?.username ?? "Not provisioned"}</span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-3 text-[12px]">
+        <span className="text-zinc-500">Network</span>
+        <span className="truncate text-zinc-400">
+          {describeProvision(accessAccount ?? { provisionState: null, provisionError: null })?.label ?? "Not provisioned"}
+        </span>
       </div>
 
       <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-3">
