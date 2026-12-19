@@ -451,30 +451,40 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/subscriptions",
-    label: "Subscriptions",
-    group: "Billing",
+    label: "Legacy subscriptions route",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-    description: "Active services, trials and expiries",
+    hidden: true,
+    description: "Redirects to Users; service periods are managed on each user",
   },
 
   // Billing
   {
+    path: "/dashboard/billing",
+    label: "Billing",
+    group: "Billing",
+    access: "authenticated",
+    roles: ["admin", "manager", "accountant"],
+    description: "Invoices, collections, reconciliation and arrears",
+  },
+  {
     path: "/dashboard/invoices",
-    label: "Invoices",
+    label: "Legacy invoice register",
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-  },
-  {
+    hidden: true,
+    description: "Redirects to the Billing workspace",
+  },  {
     path: "/dashboard/payments",
-    label: "Payments",
+    label: "Legacy payment history",
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-    description: "M-Pesa transactions and reconciliation state",
-  },
-  {
+    hidden: true,
+    description: "Redirects to the Billing workspace",
+  },  {
     path: "/dashboard/payments/collect",
     label: "Take a payment",
     group: "Billing",
@@ -484,13 +494,13 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/arrears",
-    label: "Arrears",
+    label: "Legacy arrears view",
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-    description: "What is owed, how old it is, and what was done about it",
-  },
-  {
+    hidden: true,
+    description: "Redirects to the Billing workspace",
+  },  {
     path: "/dashboard/profitability",
     label: "Plan economics",
     group: "Billing",
