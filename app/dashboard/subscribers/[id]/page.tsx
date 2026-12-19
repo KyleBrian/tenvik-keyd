@@ -502,6 +502,10 @@ export default async function SubscriberDetailPage({
                 />
               )}
             </Card>
+          ) : session.role === "accountant" ? (
+            <Card title="Network login" description="Credential management is restricted to network operators.">
+              <p className="text-xs text-zinc-500">No network login is attached to this subscriber yet.</p>
+            </Card>
           ) : (
             <Card title="Create network login" description="Attach PPPoE or Hotspot credentials to this subscriber.">
               <AccessAccountCreateForm
