@@ -4,6 +4,7 @@ import { listSubscribers, subscriberFacts } from "@/lib/data";
 import { loadAccessAccounts, loadAccountOptions, describeProvision, formatBytes } from "@/lib/access-accounts";
 import { loadTogether } from "@/lib/safe-load";
 import { AccessAccountCreateForm } from "@/components/access-account-create-form";
+import { PanelProblem } from "@/components/panel-status";
 import {
   METRICS,
   selectMetric,
@@ -39,11 +40,13 @@ export default async function SubscribersPage({
   }>;
 }) {
   const { q, status, metric, site, billing } = await searchParams;
-  const session = await requireStaff("/dashboard/subscribers");
+  const session = await requireStaff("/dashboard/pppoe-users");
   const loaded = await loadTogether([listSubscribers(session), subscriberFacts(session), loadAccessAccounts(session.tenantId), loadAccountOptions(session.tenantId)] as const);
-  if (!loaded.ok) throw new Error("Could not load PPPoE user workspace.");
-  const [allSubscribers, facts, accessAccounts, accountOptions] = loaded.value;
+  if (!loaded.ok) return <PanelProblem label="PPPoE users" />;
+  const [allSubscribers, allFacts, accessAccounts, accountOptions] = loaded.value;
   const all = allSubscribers.filter((subscriber) => subscriber.accessType === "pppoe");
+  const pppoeIds = new Set(all.map((subscriber) => subscriber.id));
+  const facts = allFacts.filter((fact) => pppoeIds.has(fact.id));
 
   // The facts behind the panel: the sessions, the money and the periods.
   //
@@ -186,7 +189,7 @@ export default async function SubscribersPage({
           </button>
           {activeMetric !== "all" || filterCount > 0 ? (
             <Link
-              href="/dashboard/subscribers"
+              href="/dashboard/pppoe-users"
               className="rounded-panel border border-zinc-800 px-3.5 py-2 text-sm text-zinc-500 hover:border-emerald-500/60 hover:text-emerald-400"
             >
               Clear the filters
@@ -198,16 +201,16 @@ export default async function SubscribersPage({
           <EmptyState
             message={
               all.length === 0
-                ? "No subscribers yet."
-                : "No subscribers match those filters."
+                ? "No PPPoE users yet."
+                : "No PPPoE users match those filters."
             }
             action={
               all.length === 0 ? (
                 <Link
-                  href="/dashboard/subscribers/new"
+                  href="/dashboard/pppoe-users/new"
                   className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
-                  Add subscriber
+                  Add PPPoE user
                 </Link>
               ) : undefined
             }
@@ -246,6 +249,8 @@ export default async function SubscribersPage({
                 { hideBelow: "xl" },
                 { hideBelow: "lg" },
                 {},
+                { hideBelow: "lg" },
+                { hideBelow: "lg" },
                 { align: "right" },
                 { align: "right", numeric: true },
                 {},
@@ -357,6 +362,7 @@ export default async function SubscribersPage({
         <h2 className="text-sm font-semibold text-zinc-100">Create a PPPoE login</h2>
         <p className="mb-4 mt-1 text-xs text-zinc-500">Attach network credentials to an existing PPPoE user.</p>
         <AccessAccountCreateForm
+          fixedAccessType="pppoe"
           subscribers={accountOptions.subscribers.filter((item) => item.accessType === "pppoe")}
           routers={accountOptions.routers}
         />
