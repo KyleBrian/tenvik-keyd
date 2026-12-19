@@ -14,10 +14,6 @@ import {
   topLoginRequests,
 } from "@/lib/subscriber-metrics";
 import {
-  attentionSummary,
-  prioritise,
-  attentionCount,
-  ATTENTION_LINKS,
   provisioningHealth,
   PROVISION_LABELS,
 } from "@/lib/console/insights";
@@ -60,7 +56,6 @@ import {
   Card,
   PageHeader,
   EmptyState,
-  SectionHeading,
   Table,
   splitCurrency,
 } from "@/components/ui";
@@ -156,11 +151,6 @@ const DEEPER_LINKS = [
     title: "Usage and FUP",
     description: "Every metered subscriber and how much they used",
   },
-  {
-    href: "/dashboard/attention",
-    title: "Action centre",
-    description: "Everything that needs a decision, worst first",
-  },
 ];
 
 /**
@@ -211,7 +201,6 @@ export default async function DashboardPage({
     dataSrc,
     countsSrc,
     networkSrc,
-    attentionSrc,
     provisioningSrc,
     factsSrc,
     salesSrc,
@@ -220,7 +209,6 @@ export default async function DashboardPage({
     load(getDashboardAnalytics(session)),
     load(getSubscriberCounts(session)),
     load(getNetworkStatus(session)),
-    load(attentionSummary(session.tenantId)),
     load(provisioningHealth(session.tenantId)),
     load(subscriberFacts(session)),
     load(subscriberSales(session)),
@@ -277,62 +265,6 @@ export default async function DashboardPage({
       )}
 
       <QuickActions />
-
-      {panelOf([attentionSrc] as const, "What needs you", (attention) => {
-        const attentionItems = prioritise(attention);
-        return attentionItems.length > 0 ? (
-        <section className="mb-6 border-t border-zinc-800 pt-4">
-          <div className="flex items-center justify-between gap-4 pb-3">
-            <div className="flex items-center gap-2.5">
-              <span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" />
-              <SectionHeading>
-                {attentionCount(attentionItems)} things need you
-              </SectionHeading>
-            </div>
-            <Link
-              href="/dashboard/attention"
-              className="text-xs text-zinc-400 transition hover:text-emerald-400"
-            >
-              Action centre →
-            </Link>
-          </div>
-          <ul className="divide-y divide-zinc-800/70 border-t border-zinc-800">
-            {attentionItems.slice(0, 4).map((item) => {
-              const link = ATTENTION_LINKS[item.kind];
-              return (
-                <li key={item.kind}>
-                  <Link
-                    href={link?.href ?? "/dashboard/attention"}
-                    className="flex items-center gap-3 py-3 transition-colors hover:bg-white/[0.02]"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        item.severity === "bad"
-                          ? "bg-rose-400"
-                          : item.severity === "warn"
-                            ? "bg-amber-400"
-                            : "bg-zinc-600"
-                      }`}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-sm text-zinc-300">
-                      {item.label}
-                    </span>
-                    <span className="shrink-0 metric-number text-ui-xs text-zinc-500">
-                      {item.itemCount}
-                    </span>
-                    {item.amountMinor > 0n && (
-                      <span className="shrink-0 metric-number text-ui-xs text-zinc-400">
-                        {formatMoney(item.amountMinor)}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-        ) : null;
-      })}
 
       {/* OPERATIONS.
           Money is the first question a dashboard answers. The second is
@@ -1182,7 +1114,7 @@ export default async function DashboardPage({
 
       {/* The screens that answer a question this page can only summarise. */}
       <SectionLabel>Go deeper</SectionLabel>
-      <div className="mb-8 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-8 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
         {DEEPER_LINKS.map((link) => (
           <Link
             key={link.href}
