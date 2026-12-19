@@ -64,9 +64,13 @@ export async function POST(req: Request) {
         orderBy: { createdAt: "desc" },
       });
       const nextPlan = await tx.plan.findFirst({
-        where: { id: parsed.data.planId, tenantId: session.tenantId, isActive: true },
+        where: { id: parsed.data.planId, tenantId: session.tenantId, isActive: true, recurringEnabled: true },
       });
       if (!subscription || !nextPlan) return { error: "not-found" as const };
+      if (
+        (subscription.accessType === "hotspot" && !nextPlan.supportsHotspot) ||
+        (subscription.accessType !== "hotspot" && !nextPlan.supportsPppoe)
+      ) return { error: "not-found" as const };
       if (subscription.planId === nextPlan.id) return { error: "same-plan" as const };
 
       if (parsed.data.strategy === "period_end") {
