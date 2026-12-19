@@ -27,6 +27,7 @@ import {
   EquipmentStatusSelect,
 } from "@/components/equipment-actions";
 import { EquipmentCreateForm } from "@/components/equipment-create-form";
+import { listWarehouseMovements, warehouseSummary } from "@/lib/inventory-warehouse";
 
 export const dynamic = "force-dynamic";
 
@@ -80,12 +81,14 @@ export default async function EquipmentPage({
   const loaded = await loadTogether([
     loadEquipmentRegister(session.tenantId),
     loadEquipmentCustomers(session.tenantId),
+    listWarehouseMovements(session),
+    warehouseSummary(session),
   ] as const);
 
   const header = (
     <PageHeader
-      title="Equipment"
-      description="Routers, OLTs, switches and customer-premises devices — what the ISP owns, and what has happened to it"
+      title="Equipment & stock"
+      description="The equipment register, what is on the shelf, what is deployed, and the movement history behind it."
       action={
         <a
           href="#add-equipment"
@@ -106,7 +109,7 @@ export default async function EquipmentPage({
     );
   }
 
-  const [items, customers] = loaded.value;
+  const [items, customers, movements, warehouse] = loaded.value;
 
   const shown = filterEquipment(items, filters);
   const summary = summariseEquipment(items);
@@ -363,6 +366,62 @@ export default async function EquipmentPage({
         >
           <EquipmentCreateForm customers={customers} />
         </Card>
+
+      <section className="mt-5">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">Movement history</h2>
+            <p className="mt-1 text-xs text-zinc-500">
+              {warehouse.lastMovementAt
+                ? `${warehouse.movements} recorded movements · last ${warehouse.lastMovementAt.toISOString().slice(0, 16).replace("T", " ")}`
+                : `${warehouse.movements} recorded movements`}
+            </p>
+          </div>
+          <span className="text-xs text-zinc-500">Latest 100 movements</span>
+        </div>
+        {movements.length === 0 ? (
+          <p className="border-t border-zinc-800 py-5 text-sm text-zinc-500">Nothing has moved yet.</p>
+        ) : (
+          <Table
+            headers={["When", "Item", "Movement", "From", "To", "By", "Reason"]}
+            columns={[
+              {},
+              {},
+              {},
+              { hideBelow: "lg" },
+              {},
+              { hideBelow: "xl" },
+              { hideBelow: "xl" },
+            ]}
+          >
+            {movements.map((movement) => (
+              <tr key={movement.id} className="transition-colors hover:bg-zinc-800/25">
+                <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-zinc-500">
+                  {movement.movedAt.toISOString().slice(0, 16).replace("T", " ")}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-zinc-200">
+                  {movement.equipmentName}
+                </td>
+                <td className="px-3 py-2.5">
+                  <span className="text-xs text-zinc-300">{movement.kind.replace(/_/g, " ")}</span>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
+                  {movement.fromCustomerName ?? "—"}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-zinc-400">
+                  {movement.toCustomerName ?? "—"}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
+                  {movement.movedByName ?? "—"}
+                </td>
+                <td className="max-w-[28ch] truncate px-3 py-2.5 text-[12px] text-zinc-500">
+                  {movement.reason ?? "—"}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </section>
       </div>
     </>
   );
