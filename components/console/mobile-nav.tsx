@@ -95,7 +95,7 @@ export function MobileNav({
         aria-label="Console navigation"
         className="absolute inset-y-0 left-0 flex w-[292px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-5">
           <div className="min-w-0">
             <div className="truncate text-[14px] font-semibold text-zinc-100">
               {tenantName}
@@ -118,10 +118,10 @@ export function MobileNav({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {groups.map((g) => (
             <div key={g.group} className="mb-5">
-              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-600">
+              <div className="flex items-center gap-2 px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
                 {g.group}
               </div>
               {g.items.map((item) => {
@@ -134,10 +134,10 @@ export function MobileNav({
                   <Link
                     key={item.path}
                     href={item.path}
-                    className={`block rounded-panel px-3 py-2 text-[13.5px] ${
+                    className={`relative flex min-h-9 items-center rounded-md px-3 py-2 text-[13px] transition-colors ${
                       active
-                        ? "bg-emerald-500/10 font-semibold text-emerald-400"
-                        : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-100"
+                        ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
+                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                     }`}
                   >
                     {item.label}
