@@ -45,7 +45,7 @@ export async function PaymentsSection() {
 
   return (
     <>
-      {header}
+      <PageHeader title="Payments" description="Collections, M-Pesa confirmations and reconciliation exceptions." />
 
       <StatStrip
         className="mb-7"
