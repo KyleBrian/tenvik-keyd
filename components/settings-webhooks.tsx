@@ -60,9 +60,10 @@ export function SettingsWebhooks({ events }: { events: readonly string[] }) {
       : [...current, event]);
   }
 
-  async function add(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function add(submission: React.FormEvent<HTMLFormElement>) {
+    submission.preventDefault();
+    const formElement = submission.currentTarget;
+    const form = new FormData(formElement);
     if (chosen.length === 0) {
       setError("Choose at least one event.");
       return;
@@ -80,7 +81,7 @@ export function SettingsWebhooks({ events }: { events: readonly string[] }) {
       if (!response.ok) throw new Error(data.error ?? "The endpoint was not added.");
       setSecret(data.secret);
       setCopied(false);
-      (event.currentTarget as HTMLFormElement).reset();
+      formElement.reset();
       await refresh();
       router.refresh();
     } catch (reason) {
