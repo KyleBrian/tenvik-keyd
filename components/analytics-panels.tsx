@@ -110,7 +110,7 @@ export function Figure({
 
   return (
     <div className="min-w-0">
-      <div className="text-[12px] font-medium uppercase tracking-[0.1em] text-zinc-500">
+      <div className="text-ui-sm text-zinc-500">
         {label}
       </div>
       <div
@@ -144,7 +144,7 @@ export function Figure({
  */
 export function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mb-3 mt-8 text-[12px] font-semibold uppercase tracking-[0.16em] text-zinc-500 first:mt-0">
+    <h2 className="mb-3 mt-8 border-t border-zinc-800 pt-4 text-base font-semibold tracking-tight text-zinc-200 first:mt-0 first:border-0 first:pt-0">
       {children}
     </h2>
   );
