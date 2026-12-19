@@ -362,6 +362,15 @@ public sealed class ConnectorWorkerTests
             CleanupActiveOwnerHashes = activeOwnerHashes;
             return Task.FromResult(new RouterOsQueueCleanupResult(0, 0));
         }
+        public Task<IReadOnlyList<string>> WireRadiusAsync(
+            RouterCredential router, string serverIp, string secret, int coaPort,
+            IReadOnlyList<string> services, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyList<string>> WireHotspotPortalAsync(
+            RouterCredential router, string portalUrl, IReadOnlyList<string> walledGardenHosts,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
     }
 
     private sealed class StubCloudClient(
