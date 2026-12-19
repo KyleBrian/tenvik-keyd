@@ -41,6 +41,7 @@
 
 import { randomBytes } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { selectVoucherRouterId } from "@/lib/hotspot/voucher-router";
 import { normalisePhone, samePhone } from "@/lib/phone";
@@ -168,7 +169,7 @@ export async function hotspotPackages(
   );
   return plans.map(({ prepaidPriceMinor, ...plan }) => ({
     ...plan,
-    priceMinor: prepaidPriceMinor ?? plan.priceMinor,
+    priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
   }));
 }
 
