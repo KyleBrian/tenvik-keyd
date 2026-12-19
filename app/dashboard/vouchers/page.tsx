@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { listVouchers, listVoucherBatches, listPlans, listNasDevices } from "@/lib/data";
 import { voucherSales } from "@/lib/console/insights";
 import { formatMoney } from "@/lib/analytics";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 import { Card, Table, Badge, PageHeader, EmptyState, Stat } from "@/components/ui";
 import { VoucherStore } from "@/components/voucher-store";
 import { DisableVoucherBatch } from "@/components/disable-voucher-batch";
@@ -113,10 +114,12 @@ export default async function VouchersPage({
 
       <div className="mb-4">
         <VoucherStore
-          plans={plans.map((p) => ({
+          plans={plans
+            .filter((p) => p.isActive && p.prepaidEnabled && (p.supportsHotspot || p.supportsPppoe))
+            .map((p) => ({
             id: p.id,
             name: p.name,
-            priceMinor: p.priceMinor.toString(),
+            priceMinor: priceForSalesChannel(p, "prepaid").toString(),
             validityDays: p.validityDays,
             downloadKbps: p.downloadKbps,
             uploadKbps: p.uploadKbps,
@@ -125,9 +128,8 @@ export default async function VouchersPage({
             onlineTimeLimitSeconds: p.onlineTimeLimitSeconds,
             maxDevices: p.maxDevices,
             hotspotDataLimitBytes: p.hotspotDataLimitBytes.toString(),
-            // The client derives voucher access type from the actual plan.
-            // Keep this contract sourced from the tenant-scoped plan record.
-            isHotspot: p.isHotspot,
+            supportsHotspot: p.supportsHotspot,
+            supportsPppoe: p.supportsPppoe,
           }))}
           routers={devices.map((d) => ({ id: d.id, name: d.name }))}
         />
