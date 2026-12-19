@@ -60,8 +60,8 @@ assert.ok(
 );
 assert.match(
   offline,
-  /https:\/\/v0-tenvikisup\.vercel\.app\//,
-  "Desktop offline retry must default to the canonical Tenvik production URL.",
+  /https:\/\/tenvik-keyd\.vercel\.app\//,
+  "Desktop offline retry must default to the current Tenvik production URL.",
 );
 assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
 assert.ok(main.includes('ipcMain.handle("tenvik:site-runtime-status"'), "Desktop main process must broker the site-runtime status request.");
@@ -142,7 +142,11 @@ assert.match(desktopReleaseWorkflow, /runs-on: macos-latest/, "The desktop relea
 assert.match(desktopReleaseWorkflow, /--mac dmg zip --universal/, "The desktop release workflow must publish universal macOS DMG and ZIP packages.");
 assert.match(desktopReleaseWorkflow, /unsigned and not notarized/, "The release notes must disclose the unsigned macOS distribution status.");
 assert.match(ciWorkflow, /platform: macos[\s\S]*?os: macos-latest/, "CI must include the macOS build target.");
-assert.match(main, /https:\/\/v0-tenvikisup\.vercel\.app/, "Desktop must default to the canonical Tenvik production URL.");
+assert.match(main, /https:\/\/tenvik-keyd\.vercel\.app/, "Desktop must default to the current Tenvik production URL.");
+assert.doesNotMatch(main, /v0-tenvikisup\.vercel\.app/, "Desktop main process must not retain the retired Vercel deployment.");
+assert.doesNotMatch(offline, /v0-tenvikisup\.vercel\.app/, "Desktop offline page must not retain the retired Vercel deployment.");
+assert.match(desktopReleaseWorkflow, /TENVIK_APP_URL:\s*https:\/\/tenvik-keyd\.vercel\.app/, "Desktop release builds must target the current Tenvik production deployment.");
+assert.doesNotMatch(desktopReleaseWorkflow, /v0-tenvikisup\.vercel\.app/, "Desktop release workflow must not target the retired Vercel deployment.");
 assert.match(main, /contextIsolation:\s*true/, "Electron context isolation must remain enabled.");
 assert.match(main, /nodeIntegration:\s*false/, "Electron Node integration must remain disabled.");
 assert.match(main, /sandbox:\s*true/, "Electron renderer sandboxing must remain enabled.");
