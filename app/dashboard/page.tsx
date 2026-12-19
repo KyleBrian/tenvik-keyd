@@ -505,11 +505,11 @@ export default async function DashboardPage({
       <div className="mb-8 grid gap-4 lg:grid-cols-3">
         <Card
           title="By window"
-          description="Registrations, package sales and hotspot vouchers"
+          description="Registrations, package sales and prepaid vouchers"
           className="lg:col-span-2"
         >
           <Table
-            headers={["Window", "Registered", "Packages", "Hotspot"]}
+            headers={["Window", "Registered", "Packages", "Prepaid vouchers"]}
             columns={[
               {},
               { align: "right", numeric: true },
