@@ -504,13 +504,13 @@ export const ROUTES: RouteDef[] = [
     description: "Redirects to the Billing workspace",
   },  {
     path: "/dashboard/profitability",
-    label: "Plan economics",
+    label: "Legacy plan economics route",
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-    description: "What each plan brings in, and what it is not collecting",
+    hidden: true,
+    description: "Redirects to Plan economics in the Billing workspace",
   },
-
   // Network
   {
     path: "/dashboard/network-operations",
