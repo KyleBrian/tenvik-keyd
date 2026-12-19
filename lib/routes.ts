@@ -407,7 +407,7 @@ export const ROUTES: RouteDef[] = [
 
   // Subscribers
   {
-    path: "/dashboard/subscribers",
+    path: "/dashboard/pppoe-users",
     label: "Subscribers",
     group: "Subscribers",
     access: "authenticated",
@@ -423,7 +423,7 @@ export const ROUTES: RouteDef[] = [
     hidden: true,
   },
   {
-    path: "/dashboard/subscribers/[id]",
+    path: "/dashboard/pppoe-users/[id]",
     label: "Subscriber detail",
     group: "Subscribers",
     access: "authenticated",
