@@ -121,6 +121,17 @@ export async function POST(
   const prepaidEnabled = form.has("prepaidEnabled")
     ? form.get("prepaidEnabled") === "on"
     : plan.prepaidEnabled;
+  const prepaidPrice = recurringEnabled && prepaidEnabled
+    ? (form.has("prepaidPrice")
+      ? Number(text("prepaidPrice"))
+      : Number(plan.prepaidPriceMinor ?? plan.priceMinor) / 100)
+    : Number(price);
+  if (recurringEnabled && prepaidEnabled && (!Number.isFinite(prepaidPrice) || prepaidPrice < 0)) {
+    return json({ error: "The prepaid price has to be a non-negative amount of shillings." }, { status: 400 });
+  }
+  const prepaidPriceMinor = recurringEnabled && prepaidEnabled
+    ? BigInt(Math.round(prepaidPrice * 100))
+    : null;
   const supportsPppoe = form.has("supportsPppoe")
     ? form.get("supportsPppoe") === "on"
     : plan.supportsPppoe;
@@ -206,6 +217,7 @@ export async function POST(
         ...(name.length > 0 ? { name } : {}),
         ...(form.has("description") ? { description: description || null } : {}),
         priceMinor: BigInt(Math.round(price * 100)),
+        prepaidPriceMinor,
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
@@ -242,6 +254,7 @@ export async function POST(
       after: {
         name: updated.name,
         priceMinor: updated.priceMinor.toString(),
+        prepaidPriceMinor: updated.prepaidPriceMinor?.toString() ?? null,
         downloadKbps: updated.downloadKbps,
         uploadKbps: updated.uploadKbps,
         radiusGroup: updated.radiusGroup,
