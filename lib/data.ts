@@ -566,7 +566,7 @@ export { getPrisma };
  *
  * The dashboard asks for the same rows from half a dozen panels — the
  * subscriptions, the invoices, the payments, the metered traffic and the
- * hotspot vouchers — and each panel wants them as plain snapshots, not as
+ * prepaid vouchers — and each panel wants them as plain snapshots, not as
  * Prisma rows. Fetching them here and reducing them to snapshots keeps the
  * analytics pure (they take plain data) and keeps the page free of Prisma.
  *
