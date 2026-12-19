@@ -15,6 +15,8 @@ import {
 } from "@/components/settings-forms";
 import { readMpesaSettings } from "@/lib/mpesa-settings";
 import { readSettings, readFairUseSettings } from "@/lib/settings";
+import { WEBHOOK_EVENTS } from "@/lib/webhooks";
+import { SettingsWebhooks } from "@/components/settings-webhooks";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +142,10 @@ export default async function SettingsPage() {
           secret, the passkey and the initiator password are encrypted at rest
           with APP_ENCRYPTION_KEY and are never returned by any endpoint.
         </p>
+      </Card>
+
+      <Card className="mb-4" title="Webhooks" description="Secure event delivery to systems you control">
+        <SettingsWebhooks events={WEBHOOK_EVENTS} />
       </Card>
 
       <Card
