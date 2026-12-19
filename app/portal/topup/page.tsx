@@ -35,15 +35,34 @@ export default async function PortalTopUpPage({
   const session = await requirePortalSession();
   const params = await searchParams;
 
+  const currentSubscription = await withTenant(session.tenantId, (tx) =>
+    tx.subscription.findFirst({
+      where: {
+        tenantId: session.tenantId,
+        customerId: session.customerId,
+        status: { in: ["active", "grace"] },
+      },
+      orderBy: { currentPeriodEnd: "desc" },
+      select: { accessType: true },
+    }),
+  );
   const rawPlans = await withTenant(session.tenantId, (tx) =>
     tx.plan.findMany({
-      where: { tenantId: session.tenantId, isActive: true, prepaidEnabled: true },
+      where: {
+        tenantId: session.tenantId,
+        isActive: true,
+        OR: [{ recurringEnabled: true }, { prepaidEnabled: true }],
+      },
       select: {
         id: true,
         name: true,
         description: true,
         priceMinor: true,
         prepaidPriceMinor: true,
+        recurringEnabled: true,
+        prepaidEnabled: true,
+        supportsHotspot: true,
+        supportsPppoe: true,
         downloadKbps: true,
         uploadKbps: true,
         dataCapBytes: true,
@@ -51,11 +70,20 @@ export default async function PortalTopUpPage({
       orderBy: { priceMinor: "asc" },
     }),
   );
+  const accessType = currentSubscription?.accessType === "hotspot" ? "hotspot" : "pppoe";
   const plans = rawPlans
-    .map(({ prepaidPriceMinor, ...plan }) => ({
+    .map((plan) => ({
       ...plan,
-      priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
-      creditPriceMinor: plan.priceMinor,
+      priceMinor: priceForSalesChannel(plan, "prepaid"),
+      creditPriceMinor: priceForSalesChannel(
+        plan,
+        plan.recurringEnabled ? "recurring" : "prepaid",
+      ),
+      canBuyBundle: Boolean(
+        currentSubscription &&
+        plan.prepaidEnabled &&
+        (accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe),
+      ),
     }))
     .sort((a, b) => (a.priceMinor < b.priceMinor ? -1 : a.priceMinor > b.priceMinor ? 1 : 0));
 
