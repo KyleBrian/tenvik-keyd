@@ -42,7 +42,6 @@ function configuredOrigins(): string[] {
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
     // The canonical production host.
     "https://tenvik-keyd.vercel.app",
-    "https://tenvik-keyd.vercel.app",
     // Local development.
     "http://localhost:3000",
     "http://127.0.0.1:3000",
