@@ -136,6 +136,7 @@ function PlanFields({
               onChange={(event) => setRecurringEnabled(event.target.checked)}
               className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
             />
+            <input type="hidden" name="recurringEnabled" value="off" />
             <span><strong className="block font-medium text-zinc-100">Recurring subscription</strong><span className="text-[11px] text-zinc-500">A billed service with a renewal period.</span></span>
           </label>
           <label className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
@@ -146,6 +147,7 @@ function PlanFields({
               onChange={(event) => setPrepaidEnabled(event.target.checked)}
               className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
             />
+            <input type="hidden" name="prepaidEnabled" value="off" />
             <span><strong className="block font-medium text-zinc-100">Prepaid access</strong><span className="text-[11px] text-zinc-500">A voucher or one-off purchase with validity.</span></span>
           </label>
         </div>
@@ -175,6 +177,7 @@ function PlanFields({
               onChange={(event) => setSupportsPppoe(event.target.checked)}
               className="h-3.5 w-3.5 accent-emerald-600"
             />
+            <input type="hidden" name="supportsPppoe" value="off" />
             PPPoE
           </label>
           <label className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
@@ -185,6 +188,7 @@ function PlanFields({
               onChange={(event) => setSupportsHotspot(event.target.checked)}
               className="h-3.5 w-3.5 accent-emerald-600"
             />
+            <input type="hidden" name="supportsHotspot" value="off" />
             HotSpot
           </label>
         </div>
@@ -241,10 +245,8 @@ function PlanFields({
             className="h-3.5 w-3.5 accent-emerald-600"
           />
           Show this package on the HotSpot customer portal
-        </label>
-        {!supportsHotspot && (
           <input type="hidden" name="isHotspot" value="off" />
-        )}
+        </label>
       </section>
 
       {showActive && (
