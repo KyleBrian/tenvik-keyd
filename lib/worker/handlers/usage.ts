@@ -25,7 +25,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { withTenant, type TenantClient } from "@/lib/db";
-import { DEFAULT_FAIR_USE, readSettings } from "@/lib/settings";
+import { DEFAULT_FAIR_USE, readFairUseSettings } from "@/lib/settings";
 import { accountingSourceForSubscription } from "@/lib/network/access-policy";
 import { nasTargetsFrom, type NasTarget } from "@/lib/network/nas";
 import {
@@ -894,7 +894,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
   const throttleOverride = envInt("FUP_THROTTLE_KBPS", 0) || null;
   let tenantFairUse = DEFAULT_FAIR_USE;
   try {
-    tenantFairUse = await readSettings(ctx.tenantId, "fair_use");
+    tenantFairUse = await readFairUseSettings(ctx.tenantId);
   } catch (error) {
     return degrade(ctx, `fup_enforce: could not read the ISP fair-use policy: ${message(error)}`);
   }
