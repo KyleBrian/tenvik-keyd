@@ -155,7 +155,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
+      <aside className="sticky top-0 z-40 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
         <div className="flex h-[64px] shrink-0 items-center gap-3 border-b border-zinc-800/80 px-5">
           <Image src="/apple-touch-icon.png" alt="" width={34} height={34} priority className="h-[34px] w-[34px] rounded-[9px] object-cover" />
           <div className="min-w-0">
