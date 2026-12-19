@@ -969,6 +969,7 @@ export async function fupEnforce(ctx: JobContext): Promise<JobResult> {
       ctx,
       localState,
       new Set(radiusState.map((subscription) => subscription.radiusUsername)),
+      tenantFairUse,
     );
     return degrade(
       ctx,
