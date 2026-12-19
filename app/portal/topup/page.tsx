@@ -2,6 +2,7 @@ import { Card, PageHeader } from "@/components/portal-ui";
 import { formatMoney } from "@/lib/analytics";
 import { withTenant } from "@/lib/db";
 import { requirePortalSession } from "@/lib/portal/session";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function PortalTopUpPage({
   );
   const plans = rawPlans.map(({ prepaidPriceMinor, ...plan }) => ({
     ...plan,
-    priceMinor: prepaidPriceMinor ?? plan.priceMinor,
+    priceMinor: priceForSalesChannel({ ...plan, prepaidPriceMinor }, "prepaid"),
   }));
 
   return (
