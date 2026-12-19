@@ -123,15 +123,17 @@ export async function POST(
     : plan.prepaidEnabled;
   const rawPrepaidPrice = text("prepaidPrice");
   const prepaidPrice = recurringEnabled && prepaidEnabled
-    ? (rawPrepaidPrice
-      ? Number(rawPrepaidPrice)
-      : Number(price))
+    ? (rawPrepaidPrice ? Number(rawPrepaidPrice) : Number(price))
     : Number(price);
   if (recurringEnabled && prepaidEnabled && (!Number.isFinite(prepaidPrice) || prepaidPrice < 0)) {
     return json({ error: "The prepaid price has to be a non-negative amount of shillings." }, { status: 400 });
   }
-  const prepaidPriceMinor = recurringEnabled && prepaidEnabled
-    ? BigInt(Math.round(prepaidPrice * 100))
+  // price_minor remains the recurring/base price used by existing
+  // subscriptions. A prepaid-only edit must never reprice those subscribers.
+  const nextPrepaidPriceMinor = prepaidEnabled
+    ? (recurringEnabled
+      ? (rawPrepaidPrice ? BigInt(Math.round(prepaidPrice * 100)) : null)
+      : BigInt(Math.round(Number(price) * 100)))
     : null;
   const supportsPppoe = form.has("supportsPppoe")
     ? form.get("supportsPppoe") === "on"
@@ -221,8 +223,8 @@ export async function POST(
       data: {
         ...(name.length > 0 ? { name } : {}),
         ...(form.has("description") ? { description: description || null } : {}),
-        priceMinor: BigInt(Math.round(price * 100)),
-        prepaidPriceMinor,
+        priceMinor: recurringEnabled ? BigInt(Math.round(price * 100)) : plan.priceMinor,
+        prepaidPriceMinor: nextPrepaidPriceMinor,
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
