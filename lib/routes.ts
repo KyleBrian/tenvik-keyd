@@ -21,7 +21,7 @@ export interface RouteDef {
   path: string;
   label: string;
   /** Which nav group this belongs to. Omit for top-level or utility routes. */
-  group?: "Overview" | "Subscribers" | "Billing" | "Network" | "Support" | "System";
+  group?: "Overview" | "Users" | "Billing" | "Network" | "Support" | "System";
   access: Access;
   /** Roles permitted. Undefined means any authenticated staff. */
   roles?: StaffRole[];
@@ -409,7 +409,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/pppoe-users",
     label: "Legacy PPPoE users route",
-    group: "Subscribers",
+    group: "Users",
     hidden: true,
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
@@ -417,15 +417,15 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/subscribers",
-    label: "Subscribers",
-    group: "Subscribers",
+    label: "PPPoE Users",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
   },
   {
     path: "/dashboard/subscribers/new",
     label: "Add subscriber",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     hidden: true,
@@ -433,7 +433,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/subscribers/[id]",
     label: "Subscriber detail",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
     dynamic: true,
@@ -442,7 +442,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/pppoe-users/new",
     label: "Legacy PPPoE creation",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     hidden: true,
@@ -450,7 +450,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/pppoe-users/[id]",
     label: "Legacy PPPoE detail",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
     dynamic: true,
@@ -459,7 +459,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/plans",
     label: "Plans",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager"],
     description: "Packages, pricing and RADIUS profiles",
@@ -467,7 +467,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/subscriptions",
     label: "Subscriptions",
-    group: "Subscribers",
+    group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
     description: "Active services, trials and expiries",
@@ -603,7 +603,7 @@ export const ROUTES: RouteDef[] = [
   {
     path: "/dashboard/customers",
     label: "Customer timeline",
-    group: "Subscribers",
+    group: "Users",
     access: "authenticated",
     roles: ["admin", "manager", "technician", "accountant"],
     description: "One customer's contacts, service changes, payments and notes",
@@ -859,7 +859,7 @@ export const ALL_ROUTES = [...ROUTES, ...API_ROUTES];
 
 export const NAV_GROUPS = [
   "Overview",
-  "Subscribers",
+  "Users",
   "Billing",
   "Network",
   "Support",
