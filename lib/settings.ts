@@ -214,8 +214,25 @@ export const DEFAULT_PLAN_DEFAULTS = {
   defaultTrial: false,
   /** The default session timeout, in seconds. */
   defaultSessionTimeoutSeconds: 3600,
-  /** Whether the fair-use cap is enforced. */
+  /** Default inherited by new packages until an ISP fair-use policy is configured. */
   fupEnabled: true,
+};
+
+/**
+ * The ISP's fair-use enforcement policy.
+ *
+ * Package records keep their allowance. This tenant-owned policy decides
+ * whether and how that allowance is enforced across the operator's services.
+ * `configured` preserves existing per-package policy until the operator
+ * explicitly adopts one shared policy.
+ */
+export const DEFAULT_FAIR_USE = {
+  configured: false,
+  enabled: true,
+  access: "both" as "both" | "hotspot" | "pppoe" | "none",
+  action: "throttle" as "throttle" | "monitor_only",
+  /** Null means the standard 25% of the package's contracted rate. */
+  throttleKbps: null as number | null,
 };
 
 /**
@@ -395,6 +412,7 @@ export type SettingsSection =
   | "portal"
   | "hotspot"
   | "plan_defaults"
+  | "fair_use"
   | "mpesa"
   | "support"
   | "access"
@@ -410,6 +428,7 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   portal: DEFAULT_PORTAL,
   hotspot: DEFAULT_HOTSPOT,
   plan_defaults: DEFAULT_PLAN_DEFAULTS,
+  fair_use: DEFAULT_FAIR_USE,
   mpesa: DEFAULT_MPESA,
   support: DEFAULT_SUPPORT,
   access: DEFAULT_ACCESS,
