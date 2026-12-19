@@ -476,7 +476,8 @@ export const ROUTES: RouteDef[] = [
     roles: ["admin", "manager", "accountant"],
     hidden: true,
     description: "Redirects to the Billing workspace",
-  },  {
+  },
+  {
     path: "/dashboard/payments",
     label: "Legacy payment history",
     group: "Billing",
@@ -490,7 +491,8 @@ export const ROUTES: RouteDef[] = [
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
-    description: "Record a payment already received, or send an M-Pesa request",
+    hidden: true,
+    description: "Payment collection action inside the Billing workspace",
   },
   {
     path: "/dashboard/arrears",
