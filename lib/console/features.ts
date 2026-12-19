@@ -133,7 +133,7 @@ export const NETWORK_FEATURES: Feature[] = [
     status: "partial",
     summary:
       "Pools, allocation, overlap checking, and the address a subscriber is handed.",
-    href: "/dashboard/ipam",
+    href: "/dashboard/network-operations?view=addressing",
     mechanics:
       "Pools are held as a CIDR with a gateway and a DNS, and addresses are allocated as a 32-bit integer offset into that range. Allocation checks for overlap before it writes, so two pools cannot claim the same address.",
     toLive:
@@ -430,7 +430,7 @@ export const FEATURES: Feature[] = [
     status: "live",
     summary:
       "What equipment exists, what has been issued, and what has come back.",
-    href: "/dashboard/inventory",
+    href: "/dashboard/equipment",
   },
   {
     id: "crm-timeline",
