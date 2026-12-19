@@ -122,34 +122,39 @@ export function MobileNav({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {groups.map((g) => (
-            <div key={g.group} className="mb-5">
-              <div className="flex items-center gap-2 px-3 pb-2 text-[12px] font-semibold tracking-[-0.01em] text-zinc-400">
-                {g.group}
-                <span className="ml-auto text-[10px] font-medium text-zinc-600">{g.items.length}</span>
+          {groups.map((g) => {
+            const billing = g.group === "Billing";
+            return (
+              <div key={g.group} className="mb-5">
+                {!billing ? (
+                  <div className="flex items-center gap-2 px-3 pb-2 text-[12px] font-semibold tracking-[-0.01em] text-zinc-400">
+                    {g.group}
+                    <span className="ml-auto text-[10px] font-medium text-zinc-600">{g.items.length}</span>
+                  </div>
+                ) : null}
+                {g.items.map((item) => {
+                  const active =
+                    item.path === "/dashboard"
+                      ? pathname === "/dashboard"
+                      : pathname === item.path ||
+                        pathname.startsWith(`${item.path}/`);
+                  return (
+                    <Link
+                      key={item.path}
+                      href={item.path}
+                      className={`relative flex min-h-9 items-center rounded-md px-3 py-2 font-display text-[13px] tracking-[-0.015em] transition-colors ${
+                        active
+                          ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
+                          : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+                      }`}
+                    >
+                      {billing ? "Billing" : item.label}
+                    </Link>
+                  );
+                })}
               </div>
-              {g.items.map((item) => {
-                const active =
-                  item.path === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname === item.path ||
-                      pathname.startsWith(`${item.path}/`);
-                return (
-                  <Link
-                    key={item.path}
-                    href={item.path}
-                    className={`relative flex min-h-9 items-center rounded-md px-3 py-2 font-display text-[13px] tracking-[-0.015em] transition-colors ${
-                      active
-                        ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
-                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </nav>
     </div>
