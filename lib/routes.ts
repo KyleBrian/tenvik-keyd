@@ -485,7 +485,8 @@ export const ROUTES: RouteDef[] = [
     roles: ["admin", "manager", "accountant"],
     hidden: true,
     description: "Redirects to the Billing workspace",
-  },  {
+  },
+  {
     path: "/dashboard/payments/collect",
     label: "Take a payment",
     group: "Billing",
@@ -502,7 +503,8 @@ export const ROUTES: RouteDef[] = [
     roles: ["admin", "manager", "accountant"],
     hidden: true,
     description: "Redirects to the Billing workspace",
-  },  {
+  },
+  {
     path: "/dashboard/profitability",
     label: "Legacy plan economics route",
     group: "Billing",
