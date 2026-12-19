@@ -5,6 +5,7 @@ import { z } from "zod";
 import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
+import { canIssuePrepaidVoucher } from "@/lib/plans/availability";
 import { encryptSecret, secretContext } from "@/lib/crypto";
 import {
   makeUniqueCodes,
@@ -78,19 +79,9 @@ export async function POST(req: Request) {
   if (!plan) {
     return json({ error: "that plan is not one of yours" }, { status: 404 });
   }
-  if (!plan.isActive || !plan.prepaidEnabled) {
+  if (!plan.isActive || !canIssuePrepaidVoucher(plan, input.accessType)) {
     return json(
-      { error: "that package is not available for prepaid sales" },
-      { status: 400 },
-    );
-  }
-
-  const accessSupported = input.accessType === "hotspot"
-    ? plan.supportsHotspot
-    : plan.supportsPppoe;
-  if (!accessSupported) {
-    return json(
-      { error: `that package does not support ${input.accessType} access` },
+      { error: "that package is not available for prepaid sales over the selected access method" },
       { status: 400 },
     );
   }
