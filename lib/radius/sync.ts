@@ -676,8 +676,9 @@ async function syncSubscriptionToRouter(
         subscription.plan.sessionTimeoutSeconds / 60,
       ),
       sharedUsers: subscription.plan.maxDevices,
-      hotspot: kind === "hotspot" && subscription.plan.supportsHotspot,
-      pppoe: kind === "pppoe" && subscription.plan.supportsPppoe,
+      // Sales capabilities never revoke an existing subscriber's access.
+      hotspot: kind === "hotspot",
+      pppoe: kind === "pppoe",
     });
     if (!profileResult.ok) {
       return {
