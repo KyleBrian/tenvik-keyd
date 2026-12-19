@@ -21,7 +21,7 @@ Commercial availability is independent from access technology:
 
 | Concern | Owner | Package stores |
 |---|---|---|
-| Name, description, price | Package | Yes |
+| Name, description, recurring price, prepaid price | Package | Yes; prepaid price falls back to recurring price for legacy offers |
 | Download/upload contract | Package | Yes |
 | Fair-use allowance | Package | Yes; zero means unlimited |
 | Recurring/prepaid availability | Package | Yes |
