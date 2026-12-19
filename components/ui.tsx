@@ -395,6 +395,8 @@ export function Sparkline({
     zinc: "#7A8797",
   }[tone];
 
+  const gradientId = useId().replace(/:/g, "");
+
   if (points.length < 2) return null;
 
   const width = 88;
@@ -403,7 +405,6 @@ export function Sparkline({
   const max = Math.max(...points);
   const span = max - min || 1;
 
-  const gradientId = useId().replace(/:/g, "");
   const coordinates = points.map((point, index) => ({
     x: (index / (points.length - 1)) * width,
     y: height - ((point - min) / span) * (height - 4) - 2,
