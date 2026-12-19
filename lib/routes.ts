@@ -405,7 +405,7 @@ export const ROUTES: RouteDef[] = [
     label: "PPPoE Users",
     group: "Users",
     access: "authenticated",
-    roles: ["admin", "manager", "technician"],
+    roles: ["admin", "manager", "technician", "accountant"],
   },
   {
     path: "/dashboard/subscribers/new",
