@@ -19,8 +19,8 @@ export default async function NewSubscriberPage() {
 
   const header = (
     <PageHeader
-      title="Add subscriber"
-      description="Create a customer and put them on service"
+      title="Add PPPoE user"
+      description="Create a PPPoE customer and put them on service"
     />
   );
 
@@ -28,7 +28,7 @@ export default async function NewSubscriberPage() {
     return (
       <>
         {header}
-        <PanelProblem label="Add subscriber" />
+        <PanelProblem label="Add PPPoE user" />
       </>
     );
   }
@@ -62,6 +62,7 @@ export default async function NewSubscriberPage() {
 
       <div className="max-w-3xl">
         <SubscriberForm
+          fixedAccessType="pppoe"
           trialDays={TRIAL_DAYS}
           nextAccountNumber={nextAccountNumber}
           plans={plans.map((p) => ({
