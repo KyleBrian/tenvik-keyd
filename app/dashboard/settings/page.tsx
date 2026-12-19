@@ -249,7 +249,7 @@ export default async function SettingsPage() {
             <EmptyState message="No staff accounts." />
           ) : (
             <Table headers={["Name", "Email", "Role", "Status", "Last login"]}>
-              {staff.map((s) => (
+              {staff.map((s: { id: string; fullName: string; email: string; role: string; status: string; lastLoginAt: Date | null }) => (
                 <tr key={s.id}>
                   <td className="px-3 py-2 text-zinc-200">{s.fullName}</td>
                   <td className="px-3 py-2 font-mono text-zinc-400">{s.email}</td>
