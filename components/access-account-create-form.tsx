@@ -30,11 +30,13 @@ export interface AccessAccountSubscriber {
 export interface AccessAccountCreateFormProps {
   subscribers: AccessAccountSubscriber[];
   routers: Array<{ id: string; name: string }>;
+  fixedAccessType?: "pppoe" | "hotspot";
 }
 
 export function AccessAccountCreateForm({
   subscribers,
   routers,
+  fixedAccessType,
 }: AccessAccountCreateFormProps) {
   const router = useRouter();
   const [subscriptionId, setSubscriptionId] = useState("");
@@ -42,7 +44,7 @@ export function AccessAccountCreateForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const [accessType, setAccessType] = useState("pppoe");
+  const [accessType, setAccessType] = useState(fixedAccessType ?? "pppoe");
   const [routerId, setRouterId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,17 +166,21 @@ export function AccessAccountCreateForm({
           </button>
         </div>
 
-        <Select
-          label="Access type"
-          name="accessType"
-          value={accessType}
-          onChange={(event) => setAccessType(event.target.value)}
-          options={[
-            { value: "pppoe", label: "PPPoE secret" },
-            { value: "hotspot", label: "Hotspot user" },
-          ]}
-          hint="The kind of record the router holds."
-        />
+        {fixedAccessType ? (
+          <input type="hidden" name="accessType" value={fixedAccessType} />
+        ) : (
+          <Select
+            label="Access type"
+            name="accessType"
+            value={accessType}
+            onChange={(event) => setAccessType(event.target.value)}
+            options={[
+              { value: "pppoe", label: "PPPoE secret" },
+              { value: "hotspot", label: "Hotspot user" },
+            ]}
+            hint="The kind of record the router holds."
+          />
+        )}
 
         <Select
           label="Put it on a router as well"
