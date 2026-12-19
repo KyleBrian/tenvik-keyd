@@ -854,7 +854,7 @@ export function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`relative block rounded-r-md border-l-2 px-3 py-1 text-[13px] leading-5 transition-colors ${
+      className={`relative block rounded-r-md border-l-2 px-3 py-1 font-display text-[13px] leading-5 tracking-[-0.015em] transition-colors ${
         active
           ? "border-emerald-400 bg-emerald-400/[0.07] font-medium text-emerald-300"
           : "border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"
