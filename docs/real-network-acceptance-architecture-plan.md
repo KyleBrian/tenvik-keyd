@@ -4,8 +4,8 @@
 **Target branch:** `main`  
 **Programme:** Production-to-RouterOS acceptance  
 **Status:** Execution plan — architecture and algorithm audit precede hardware connection  
-**Production application:** `https://tenvik-keyd.vercel.app/`  
-**Production origin:** `https://tenvik-keyd.vercel.app/` (Vercel deployment)  
+**Production application:** `https://v0-tenvikisup.vercel.app/`  
+**Production origin:** `https://v0-tenvikisup.vercel.app/` (Vercel deployment)  
 **Android release baseline:** 1.0.6
 
 ---
@@ -39,7 +39,7 @@ The following is the programme starting point, not a claim that all acceptance r
 The production worker execution completed successfully:
 
 - GitHub Actions run: [47504116299](https://github.com/KyleBrian/tenvik-keyd/actions/runs/47504116299)
-- Endpoint called: `POST https://tenvik-keyd.vercel.app/api/jobs/run`
+- Endpoint called: `POST https://v0-tenvikisup.vercel.app/api/jobs/run`
 - Claimed: 10 jobs
 - Failed: 0
 - Scheduled: 14 tenants / 126 jobs
