@@ -201,8 +201,8 @@ export default async function SubscribersPage({
           <EmptyState
             message={
               all.length === 0
-                ? "No subscribers yet."
-                : "No subscribers match those filters."
+                ? "No PPPoE users yet."
+                : "No PPPoE users match those filters."
             }
             action={
               all.length === 0 ? (
@@ -210,7 +210,7 @@ export default async function SubscribersPage({
                   href="/dashboard/pppoe-users/new"
                   className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
-                  Add subscriber
+                  Add PPPoE user
                 </Link>
               ) : undefined
             }
