@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 export default async function LegacyPppoeUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<{ q?: string; status?: string; metric?: string; site?: string; billing?: string }>;
 }) {
   const params = await searchParams;
   const query = new URLSearchParams({ accessType: "pppoe" });
