@@ -418,7 +418,7 @@ export type SettingsSection =
   | "access"
   | "setup";
 
-const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
+const DEFAULTS = {
   trial: DEFAULT_TRIAL,
   dunning: DEFAULT_DUNNING,
   branding: DEFAULT_BRANDING,
@@ -436,7 +436,7 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   // themselves done. It is a setting rather than a table because it is one
   // small document per organisation and nothing queries it from SQL.
   setup: { completedAt: null, mpesaSkipped: false },
-};
+} satisfies Record<SettingsSection, Record<string, unknown>>;
 
 /**
  * The defaults for a section, as a fresh object.
