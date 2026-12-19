@@ -63,23 +63,27 @@ function NavGroup({
   const visible = open;
 
   return (
-    <section className="space-y-1">
+    <section className="group/nav relative space-y-1">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={visible}
+        aria-haspopup="true"
         className={`group flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[12px] font-semibold tracking-[-0.01em] transition-colors ${visible ? "text-zinc-200" : "text-zinc-500 hover:bg-zinc-900/70 hover:text-zinc-300"}`}
       >
         <GroupGlyph group={group} />
         <span className="flex-1 font-display text-[13px] tracking-[-0.025em]">{group}</span>
         <span className="text-[10px] font-medium tabular-nums text-zinc-600">{items.length}</span>
-        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "rotate-90" : ""}`}>
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "translate-x-0.5" : ""}`}>
           <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
-      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${visible ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="min-h-0 overflow-hidden">
-          <div className="ml-[17px] space-y-0 border-l border-zinc-800/90 py-0.5 pl-3">
+      <div className={`absolute left-[calc(100%+12px)] top-0 z-50 w-[224px] rounded-lg border border-zinc-800 bg-zinc-950 p-2 shadow-2xl shadow-black/40 transition-[opacity,transform] duration-150 ${visible ? "visible translate-x-0 opacity-100" : "invisible -translate-x-1 opacity-0"}`}>
+        <div className="mb-1 flex items-center justify-between border-b border-zinc-800 px-2 pb-2 pt-1">
+          <span className="font-display text-[13px] font-semibold text-zinc-200">{group}</span>
+          <span className="text-[10px] tabular-nums text-zinc-500">{items.length} destinations</span>
+        </div>
+        <div className="space-y-0.5">
             {items.map((item) => {
               const itemActive =
                 item.path === "/dashboard"
@@ -103,7 +107,6 @@ function NavGroup({
               );
             })}
           </div>
-        </div>
       </div>
     </section>
   );
@@ -142,6 +145,14 @@ export function AppShell({
     setExpandedGroup(activeGroup);
   }, [activeGroup]);
 
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpandedGroup(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
       <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
@@ -153,7 +164,7 @@ export function AppShell({
           </div>
         </div>
 
-        <nav aria-label="Console navigation" className="min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-3">
+        <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-visible px-3 pb-3 pt-3">
           {groups.map((group) => (
             <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
           ))}
