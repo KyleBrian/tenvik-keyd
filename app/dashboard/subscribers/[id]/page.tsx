@@ -161,7 +161,7 @@ export default async function SubscriberDetailPage({
             href="/dashboard/subscribers"
             className="text-[13px] text-zinc-500 hover:text-zinc-100"
           >
-            ← All subscribers
+            ← All users
           </Link>
         </div>
 
@@ -483,7 +483,7 @@ export default async function SubscriberDetailPage({
           {accessAccount ? (
             <Card
               title={sub.accessType === "hotspot" ? "Hotspot login" : "PPPoE login"}
-              description="Credential state, usage, provisioning and actions for this subscriber's network login"
+              description="Credential state, usage, provisioning and actions for this user's network login"
             >
               <div className="mb-4 grid gap-2 text-xs text-zinc-400 sm:grid-cols-3">
                 <div><span className="text-zinc-600">Username</span><div className="mt-1 font-mono text-zinc-100">{accessAccount.username}</div></div>
@@ -504,10 +504,10 @@ export default async function SubscriberDetailPage({
             </Card>
           ) : session.role === "accountant" ? (
             <Card title="Network login" description="Credential management is restricted to network operators.">
-              <p className="text-xs text-zinc-500">No network login is attached to this subscriber yet.</p>
+              <p className="text-xs text-zinc-500">No network login is attached to this user yet.</p>
             </Card>
           ) : (
-            <Card title="Create network login" description="Attach PPPoE or Hotspot credentials to this subscriber.">
+            <Card title="Create network login" description="Attach PPPoE or Hotspot credentials to this user.">
               <AccessAccountCreateForm
                 fixedAccessType={sub.accessType === "hotspot" ? "hotspot" : "pppoe"}
                 subscribers={accountOptions.subscribers.filter((item) => item.id === sub.id && item.accessType === sub.accessType)}
