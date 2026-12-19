@@ -7,13 +7,20 @@ export interface PackageAvailability {
   supportsHotspot: boolean;
 }
 
+/** Whether the package's network contract supports the requested access method. */
+export function supportsPackageAccess(
+  plan: PackageAvailability,
+  accessType: PackageAccessType,
+): boolean {
+  return accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe;
+}
+
 /** Whether a package can start a recurring service over the requested access method. */
 export function canCreateRecurringSubscription(
   plan: PackageAvailability,
   accessType: PackageAccessType,
 ): boolean {
-  return plan.recurringEnabled &&
-    (accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe);
+  return plan.recurringEnabled && supportsPackageAccess(plan, accessType);
 }
 
 /** Whether a package can be issued as a prepaid voucher over the requested access method. */
@@ -21,8 +28,7 @@ export function canIssuePrepaidVoucher(
   plan: PackageAvailability,
   accessType: PackageAccessType,
 ): boolean {
-  return plan.prepaidEnabled &&
-    (accessType === "hotspot" ? plan.supportsHotspot : plan.supportsPppoe);
+  return plan.prepaidEnabled && supportsPackageAccess(plan, accessType);
 }
 
 /** Whether a prepaid HotSpot offer is eligible for the customer portal shelf. */
