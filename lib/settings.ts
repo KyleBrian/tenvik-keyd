@@ -226,7 +226,7 @@ export const DEFAULT_PLAN_DEFAULTS = {
  * `configured` preserves existing per-package policy until the operator
  * explicitly adopts one shared policy.
  */
-export interface FairUseSettingsValues {
+export interface FairUseSettingsValues extends Record<string, unknown> {
   configured: boolean;
   enabled: boolean;
   access: "both" | "hotspot" | "pppoe" | "none";
