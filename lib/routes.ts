@@ -373,14 +373,6 @@ export const ROUTES: RouteDef[] = [
     description: "Revenue, subscriber and network health at a glance",
   },
   {
-    path: "/dashboard/attention",
-    label: "Action centre",
-    group: "Overview",
-    access: "authenticated",
-    roles: ["admin", "manager", "technician", "accountant"],
-    description: "Everything that needs a decision, worst first",
-  },
-  {
     path: "/dashboard/reports",
     label: "Reports",
     group: "Overview",
@@ -396,13 +388,6 @@ export const ROUTES: RouteDef[] = [
     access: "authenticated",
     roles: ["admin"],
     description: "Operational performance and activity for this organisation"
-  },
-  {
-    path: "/dashboard/capabilities",
-    label: "Capabilities",
-    group: "Overview",
-    access: "authenticated",
-    description: "What is live, what is being connected, and where Tenvik is headed",
   },
 
   // PPPoE users
@@ -800,7 +785,6 @@ export const API_ROUTES: RouteDef[] = [
   // before the route handler can validate the bearer token.
   { path: "/api/jobs/run", label: "Worker tick", access: "public" },
   { path: "/api/analytics/overview", label: "Overview analytics", access: "authenticated" },
-  { path: "/api/attention", label: "Action centre summary", access: "authenticated" },
   { path: "/api/arrears", label: "Invoice ageing", access: "authenticated" },
   { path: "/api/profitability", label: "Plan economics", access: "authenticated" },
   { path: "/api/provisioning", label: "Provisioning health", access: "authenticated" },
