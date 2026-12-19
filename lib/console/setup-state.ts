@@ -108,10 +108,10 @@ export async function readSetupState(tenantId: string): Promise<SetupState> {
         tx.customer.count(),
         tx.subscription.count({ where: { status: "active" } }),
         tx.subscription.count({
-          where: { status: "active", plan: { isHotspot: false } },
+          where: { status: "active", accessType: "pppoe" },
         }),
         tx.subscription.count({
-          where: { status: "active", plan: { isHotspot: true } },
+          where: { status: "active", accessType: "hotspot" },
         }),
       ]);
 
