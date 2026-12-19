@@ -161,6 +161,8 @@ export async function POST(
         tenantId: tenant.id,
         isActive: true,
         isHotspot: true,
+        prepaidEnabled: true,
+        supportsHotspot: true,
       },
       select: { id: true, name: true, priceMinor: true, validityDays: true },
     });
