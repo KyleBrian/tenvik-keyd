@@ -264,7 +264,7 @@ function PlanFields({
             name="isHotspot"
             value="on"
             defaultChecked={plan?.isHotspot ?? false}
-            disabled={!supportsHotspot}
+            disabled={!supportsHotspot || !prepaidEnabled}
             className="h-3.5 w-3.5 accent-emerald-600"
           />
           Show this package on the HotSpot customer portal
