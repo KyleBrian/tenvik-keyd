@@ -16,6 +16,7 @@ export interface PlanFormValues {
   name: string;
   description: string;
   price: string;
+  prepaidPrice: string;
   downloadKbps: number;
   uploadKbps: number;
   dataCapGb: number;
@@ -94,6 +95,9 @@ function PlanFields({
   const [prepaidEnabled, setPrepaidEnabled] = useState(plan?.prepaidEnabled ?? true);
   const [supportsPppoe, setSupportsPppoe] = useState(plan?.supportsPppoe ?? true);
   const [supportsHotspot, setSupportsHotspot] = useState(plan?.supportsHotspot ?? false);
+  const [recurringPriceValue, setRecurringPriceValue] = useState(plan?.price ?? "");
+  const [prepaidPriceValue, setPrepaidPriceValue] = useState(plan?.prepaidPrice ?? plan?.price ?? "");
+  const priceValue = recurringEnabled ? recurringPriceValue : prepaidPriceValue;
 
   return (
     <div className="space-y-5">
@@ -108,12 +112,27 @@ function PlanFields({
             placeholder="Home 10 Mbps"
           />
           <Input
-            label="Price (KES)"
+            label={recurringEnabled ? "Monthly price (KES)" : "Prepaid price (KES)"}
             name="price"
             type="number"
-            defaultValue={plan?.price ?? ""}
+            value={priceValue}
+            onChange={(value) => {
+              if (recurringEnabled) setRecurringPriceValue(value);
+              else setPrepaidPriceValue(value);
+            }}
             placeholder="2000"
           />
+          {recurringEnabled && prepaidEnabled ? (
+            <Input
+              label="Prepaid price (KES)"
+              name="prepaidPrice"
+              type="number"
+              value={prepaidPriceValue}
+              onChange={setPrepaidPriceValue}
+              placeholder="200"
+              hint="Separate price for prepaid sales. Defaults to the monthly price for existing packages."
+            />
+          ) : null}
           <Textarea
             label="Description"
             name="description"
