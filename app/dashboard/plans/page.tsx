@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { listPlans } from "@/lib/data";
 import { formatMoney } from "@/lib/analytics";
 import { DEFAULT_PLAN_DEFAULTS } from "@/lib/settings";
+import { priceForSalesChannel } from "@/lib/plans/pricing";
 import {
   Badge,
   Card,
@@ -108,7 +109,7 @@ export default async function PlansPage() {
                         </div>
                         {p.recurringEnabled && p.prepaidEnabled ? (
                           <div className="mt-1 text-[10px] text-zinc-500">
-                            Prepaid: {splitCurrency(formatMoney(p.prepaidPriceMinor ?? p.priceMinor))}
+                            Prepaid: {splitCurrency(formatMoney(priceForSalesChannel(p, "prepaid")))}
                           </div>
                         ) : null}
                       </div>
@@ -162,7 +163,7 @@ export default async function PlansPage() {
                             name: p.name,
                             description: p.description ?? "",
                             price: String(Number(p.priceMinor) / 100),
-                            prepaidPrice: String(Number(p.prepaidPriceMinor ?? p.priceMinor) / 100),
+                            prepaidPrice: String(Number(priceForSalesChannel(p, "prepaid")) / 100),
                             downloadKbps: p.downloadKbps,
                             uploadKbps: p.uploadKbps ?? 0,
                             dataCapGb: Number(p.dataCapBytes / (1024n * 1024n * 1024n)),
