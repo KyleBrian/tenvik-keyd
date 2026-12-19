@@ -33,7 +33,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";\nimport Image from "next/image";
+import Link from "next/link";
+import Image from "next/image";
 import { createPortal } from "react-dom";
 
 export interface MobileNavGroup {
