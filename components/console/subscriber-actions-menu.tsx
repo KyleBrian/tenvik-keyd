@@ -30,6 +30,8 @@ export function SubscriberActionsMenu({
   isStaff,
   accountNumber,
   currentPeriodEnd,
+  canRenew,
+  isTrial,
 }: {
   subscriptionId: string;
   status: string;
@@ -37,6 +39,8 @@ export function SubscriberActionsMenu({
   isStaff: boolean;
   accountNumber: string;
   currentPeriodEnd: string;
+  canRenew: boolean;
+  isTrial: boolean;
 }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
@@ -149,6 +153,23 @@ export function SubscriberActionsMenu({
           {busy === "pause" ? "Pausing…" : "Pause"}
         </button>
       )}
+
+      {canRenew &&
+      !isTrial &&
+      status !== "suspended" &&
+      status !== "cancelled" &&
+      status !== "churned" &&
+      new Date(currentPeriodEnd).getTime() < Date.now() ? (
+        <form action="/api/subscriptions/renew" method="post">
+          <input type="hidden" name="subscriptionId" value={subscriptionId} />
+          <button
+            type="submit"
+            className={`${button} bg-emerald-500 text-white hover:bg-emerald-600`}
+          >
+            Renew
+          </button>
+        </form>
+      ) : null}
 
       <button
         type="button"
