@@ -97,7 +97,7 @@ export async function GET(
     usageBytes: rollups.length === 0 ? null : total.toString(),
     dataCapBytes: subscription.plan.dataCapBytes.toString(),
     hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes.toString(),
-    fairUseEnabled: fairUsePolicy.enabled,
+    fairUseEnabled: fairUsePolicy.enabled && (fairUsePolicy.access === "both" || fairUsePolicy.access === "hotspot"),
     fairUseAction: fairUsePolicy.action,
     usageUpdatedAt: rollups[0]?.updatedAt.toISOString() ?? null,
     usageEstimated: rollups.some((row) => row.estimated),
