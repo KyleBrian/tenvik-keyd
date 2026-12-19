@@ -71,13 +71,13 @@ export function AccessAccountActions({
   const [password, setPassword] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   async function act(action: string, body: Record<string, string> = {}) {
     setBusy(action);
     setResult(null);
     setPassword(null);
-    setCopied(false);
+    setCopyState("idle");
 
     const done: Record<string, string> = {
       disable: "Saved. The account cannot connect now.",
@@ -191,14 +191,14 @@ export function AccessAccountActions({
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(password);
-                  setCopied(true);
+                  setCopyState("copied");
                 } catch {
-                  setCopied(false);
+                  setCopyState("failed");
                 }
               }}
               className="text-[10.5px] text-amber-300 underline-offset-2 hover:underline"
             >
-              {copied ? "Copied" : "Copy it"}
+              {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy unavailable" : "Copy it"}
             </button>
             <span className="text-[10.5px] text-amber-300/60">
               shown once — write it down
