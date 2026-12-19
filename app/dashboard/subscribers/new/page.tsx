@@ -21,7 +21,7 @@ export default async function NewSubscriberPage({ searchParams }: { searchParams
 
   const header = (
     <PageHeader
-      title="Add subscriber"
+      title="Add user"
       description="Create a customer and put them on service"
     />
   );
@@ -30,7 +30,7 @@ export default async function NewSubscriberPage({ searchParams }: { searchParams
     return (
       <>
         {header}
-        <PanelProblem label="Add subscriber" />
+        <PanelProblem label="Add user" />
       </>
     );
   }
