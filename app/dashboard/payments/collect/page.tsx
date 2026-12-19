@@ -71,7 +71,7 @@ export default async function CollectPaymentPage({
         description="Record money you already have, or ask M-Pesa to collect it."
         action={
           <Link
-            href="/dashboard/payments"
+            href="/dashboard/billing?view=payments
             className="inline-flex items-center rounded-panel border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
           >
             Payment history <span aria-hidden className="ml-2">↗</span>
