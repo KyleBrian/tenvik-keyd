@@ -72,8 +72,9 @@ export async function POST(req: Request) {
   if (!Number.isFinite(price) || price < 0) {
     return json({ error: "The price has to be a number of shillings." }, { status: 400 });
   }
+  const rawPrepaidPrice = text("prepaidPrice");
   const prepaidPrice = recurringEnabled && prepaidEnabled
-    ? Number(text("prepaidPrice"))
+    ? (rawPrepaidPrice ? Number(rawPrepaidPrice) : price)
     : price;
   if (recurringEnabled && prepaidEnabled && (!Number.isFinite(prepaidPrice) || prepaidPrice < 0)) {
     return json({ error: "The prepaid price has to be a non-negative amount of shillings." }, { status: 400 });
