@@ -369,10 +369,10 @@ export const FEATURES: Feature[] = [
   },
   {
     id: "vouchers",
-    name: "Hotspot vouchers",
+    name: "Prepaid vouchers",
     category: "Support",
     status: "live",
-    summary: "Codes made, sold, redeemed and expired, with the sheet to print.",
+    summary: "PPPoE and HotSpot access codes made, sold, redeemed and expired, with sheets to print.",
     href: "/dashboard/vouchers",
   },
   {
