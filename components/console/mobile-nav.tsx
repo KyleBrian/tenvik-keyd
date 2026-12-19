@@ -94,9 +94,9 @@ export function MobileNav({
       />
       <nav
         aria-label="Console navigation"
-        className="absolute inset-y-0 left-0 flex w-[292px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
+        className="absolute inset-y-0 left-0 flex w-[264px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-5">
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <Image src="/apple-touch-icon.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-cover" />
             <div className="min-w-0">
@@ -121,41 +121,27 @@ export function MobileNav({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {groups.map((g) => {
-            const billing = g.group === "Billing";
+        <nav aria-label="Console navigation" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
+          {groups.flatMap((group) => group.items).map((item) => {
+            const active =
+              item.path === "/dashboard"
+                ? pathname === "/dashboard"
+                : pathname === item.path || pathname.startsWith(`${item.path}/`);
             return (
-              <div key={g.group} className="mb-5">
-                {!billing ? (
-                  <div className="flex items-center gap-2 px-3 pb-2 text-[12px] font-semibold tracking-[-0.01em] text-zinc-400">
-                    {g.group}
-                    <span className="ml-auto text-[10px] font-medium text-zinc-600">{g.items.length}</span>
-                  </div>
-                ) : null}
-                {g.items.map((item) => {
-                  const active =
-                    item.path === "/dashboard"
-                      ? pathname === "/dashboard"
-                      : pathname === item.path ||
-                        pathname.startsWith(`${item.path}/`);
-                  return (
-                    <Link
-                      key={item.path}
-                      href={item.path}
-                      className={`relative flex min-h-9 items-center rounded-md px-3 py-2 font-display text-[13px] tracking-[-0.015em] transition-colors ${
-                        active
-                          ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
-                          : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                      }`}
-                    >
-                      {billing ? "Billing" : item.label}
-                    </Link>
-                  );
-                })}
-              </div>
+              <Link
+                key={item.path}
+                href={item.path}
+                className={`relative flex min-h-9 items-center rounded-md px-3 py-1.5 text-[13px] leading-tight tracking-[-0.01em] transition-colors ${
+                  active
+                    ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
+                    : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
+                }`}
+              >
+                <span className="truncate">{item.label}</span>
+              </Link>
             );
           })}
-        </div>
+        </nav>
       </nav>
     </div>
   ) : null;
