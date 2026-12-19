@@ -88,19 +88,25 @@ export async function GET(
   ]);
 
   const fairUsePolicy = resolveFairUsePolicy(subscription.plan, tenantFairUse);
-  const total = rollups.reduce(
+  const usageRollups = rollups as Array<{
+    inputOctets: bigint;
+    outputOctets: bigint;
+    estimated: boolean;
+    updatedAt: Date;
+  }>;
+  const total = usageRollups.reduce(
     (sum, row) => sum + row.inputOctets + row.outputOctets,
     0n,
   );
 
   return json({
-    usageBytes: rollups.length === 0 ? null : total.toString(),
+    usageBytes: usageRollups.length === 0 ? null : total.toString(),
     dataCapBytes: subscription.plan.dataCapBytes.toString(),
     hotspotDataLimitBytes: subscription.plan.hotspotDataLimitBytes.toString(),
     fairUseEnabled: fairUsePolicy.enabled && (fairUsePolicy.access === "both" || fairUsePolicy.access === "hotspot"),
     fairUseAction: fairUsePolicy.action,
-    usageUpdatedAt: rollups[0]?.updatedAt.toISOString() ?? null,
-    usageEstimated: rollups.some((row) => row.estimated),
+    usageUpdatedAt: usageRollups[0]?.updatedAt.toISOString() ?? null,
+    usageEstimated: usageRollups.some((row) => row.estimated),
     currentPeriodEnd: (subscription.currentPeriodEnd ?? new Date()).toISOString(),
     status: subscription.status,
   });
