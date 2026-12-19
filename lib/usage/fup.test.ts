@@ -12,6 +12,7 @@ import {
   shouldPauseFairUseEnforcement,
   throttleKbpsFor,
   throttleRatesFor,
+  resolveFairUsePolicy,
 } from "./fup";
 
 const base = {
@@ -267,4 +268,47 @@ test("fair-use refuses to apply a zero-rate direction from an invalid legacy pla
   assert.equal(decision.action, "none");
   assert.match(decision.reason, /does not have valid positive upload and download rates/);
   assert.deepEqual(decision.attributes, []);
+});
+
+test("tenant fair-use policy overrides package enforcement without changing package allowances", () => {
+  const legacyPlan = {
+    fairUseEnabled: false,
+    fairUseAccess: "pppoe",
+    fairUseAction: "monitor_only",
+    fairUseThrottleKbps: 700,
+  };
+  const tenantPolicy = {
+    configured: true,
+    enabled: true,
+    access: "both",
+    action: "throttle",
+    throttleKbps: 300,
+  };
+
+  assert.deepEqual(resolveFairUsePolicy(legacyPlan, tenantPolicy), {
+    enabled: true,
+    access: "both",
+    action: "throttle",
+    throttleKbps: 300,
+  });
+});
+
+test("tenant fair-use defaults do not silently overwrite legacy package policy", () => {
+  assert.deepEqual(resolveFairUsePolicy({
+    fairUseEnabled: false,
+    fairUseAccess: "hotspot",
+    fairUseAction: "monitor_only",
+    fairUseThrottleKbps: 512,
+  }, {
+    configured: false,
+    enabled: true,
+    access: "both",
+    action: "throttle",
+    throttleKbps: null,
+  }), {
+    enabled: false,
+    access: "hotspot",
+    action: "monitor_only",
+    throttleKbps: 512,
+  });
 });
