@@ -117,8 +117,12 @@ function PlanFields({
             type="number"
             value={priceValue}
             onChange={(value) => {
-              if (recurringEnabled) setRecurringPriceValue(value);
-              else setPrepaidPriceValue(value);
+              if (recurringEnabled) {
+                setRecurringPriceValue(value);
+                if (!prepaidPriceValue) setPrepaidPriceValue(value);
+              } else {
+                setPrepaidPriceValue(value);
+              }
             }}
             placeholder="2000"
           />
