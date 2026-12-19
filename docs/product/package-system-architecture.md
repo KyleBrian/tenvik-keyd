@@ -9,7 +9,7 @@
 A package is the ISP's reusable service offer. It is not a subscriber, subscription, voucher, login credential, RADIUS group, or router profile.
 
 One package may be offered through both commercial paths:
-- **Recurring:** a subscriber receives a service relationship with a billing period, renewal and invoice lifecycle.
+- **Recurring:** a subscriber receives a monthly billed service relationship with renewal and invoice lifecycle.
 - **Prepaid:** an operator sells a voucher/batch or a one-off access purchase with activation and expiry semantics.
 
 Commercial availability is independent from access technology:
