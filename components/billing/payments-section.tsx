@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { listPayments } from "@/lib/data";
 import {
@@ -19,7 +20,18 @@ export async function PaymentsSection() {
   if (!loaded.ok) {
     return (
       <>
-        <PageHeader title="Payments" description="Collections, M-Pesa confirmations and reconciliation exceptions." />
+        <PageHeader
+          title="Payments"
+          description="Collections, M-Pesa confirmations and reconciliation exceptions."
+          action={
+            <Link
+              href="/dashboard/payments/collect"
+              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
+            >
+              Take a payment
+            </Link>
+          }
+        />
         <PanelProblem label="Payments" />
       </>
     );
@@ -45,7 +57,18 @@ export async function PaymentsSection() {
 
   return (
     <>
-      <PageHeader title="Payments" description="Collections, M-Pesa confirmations and reconciliation exceptions." />
+      <PageHeader
+          title="Payments"
+          description="Collections, M-Pesa confirmations and reconciliation exceptions."
+          action={
+            <Link
+              href="/dashboard/payments/collect"
+              className="rounded-panel bg-emerald-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
+            >
+              Take a payment
+            </Link>
+          }
+        />
 
       <StatStrip
         className="mb-7"
