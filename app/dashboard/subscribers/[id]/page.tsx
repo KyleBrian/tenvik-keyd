@@ -50,10 +50,10 @@ export default async function SubscriberDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; renewed?: string; message?: string }>;
 }) {
   const { id } = await params;
-  const { tab } = await searchParams;
+  const { tab, renewed, message } = await searchParams;
   const activeTab = parseDetailTab(tab);
 
   const session = await requireStaff(`/dashboard/subscribers/${id}`);
@@ -204,6 +204,8 @@ export default async function SubscriberDetailPage({
               isStaff={sub.customer.isStaff}
               accountNumber={sub.customer.accountNumber}
               currentPeriodEnd={sub.currentPeriodEnd.toISOString()}
+              canRenew={["admin", "manager", "accountant"].includes(session.role)}
+              isTrial={sub.isTrial}
             />
           </div>
         </div>
@@ -211,6 +213,21 @@ export default async function SubscriberDetailPage({
         {sub.customer.isStaff ? (
           <p className="mt-4 rounded-panel border border-zinc-800 bg-zinc-900 px-3 py-2 text-[12.5px] text-zinc-500">
             Staff account — on the network, not billed.
+          </p>
+        ) : null}
+
+        {renewed ? (
+          <p
+            role="status"
+            className={`mt-4 rounded-panel border px-3 py-2 text-[12.5px] ${
+              renewed === "1"
+                ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-300"
+                : "border-rose-500/30 bg-rose-500/5 text-rose-300"
+            }`}
+          >
+            {renewed === "1"
+              ? "Subscription renewed and the new invoice was issued."
+              : message ?? "The subscription could not be renewed."}
           </p>
         ) : null}
 
