@@ -21,7 +21,7 @@
  * leaves that decision to the toggle.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
@@ -78,7 +78,7 @@ function NavGroup({
           <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
-      <div className={`absolute left-[calc(100%+12px)] top-0 z-50 w-[224px] rounded-lg border border-zinc-800 bg-zinc-950 p-2 shadow-2xl shadow-black/40 transition-[opacity,transform] duration-150 ${visible ? "visible translate-x-0 opacity-100" : "invisible -translate-x-1 opacity-0"}`}>
+      <div className={`absolute left-[calc(100%+12px)] top-0 z-50 max-h-[calc(100dvh-2rem)] w-[280px] max-w-[calc(100vw-280px)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-1 ring-black/40 transition-[opacity,transform] duration-150 ${visible ? "visible translate-x-0 opacity-100" : "invisible -translate-x-1 opacity-0"}`}>
         <div className="mb-1 flex items-center justify-between border-b border-zinc-800 px-2 pb-2 pt-1">
           <span className="font-display text-[13px] font-semibold text-zinc-200">{group}</span>
           <span className="text-[10px] tabular-nums text-zinc-500">{items.length} destinations</span>
@@ -140,10 +140,21 @@ export function AppShell({
     ),
   )?.group ?? null;
   const [expandedGroup, setExpandedGroup] = useState<string | null>(activeGroup);
+  const navigationRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setExpandedGroup(activeGroup);
   }, [activeGroup]);
+
+  useEffect(() => {
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!navigationRef.current?.contains(event.target as Node)) {
+        setExpandedGroup(null);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, []);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -155,7 +166,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
-      <aside className="sticky top-0 z-40 hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
+      <aside className="sticky top-0 z-40 isolate hidden h-screen w-[256px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
         <div className="flex h-[64px] shrink-0 items-center gap-3 border-b border-zinc-800/80 px-5">
           <Image src="/apple-touch-icon.png" alt="" width={34} height={34} priority className="h-[34px] w-[34px] rounded-[9px] object-cover" />
           <div className="min-w-0">
@@ -164,7 +175,7 @@ export function AppShell({
           </div>
         </div>
 
-        <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-visible px-3 pb-3 pt-3">
+        <nav ref={navigationRef} aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-visible px-3 pb-3 pt-3">
           {groups.map((group) => (
             <NavGroup key={group.group} group={group.group} items={group.items} unreadMessages={unreadMessages} open={expandedGroup === group.group} onToggle={() => setExpandedGroup((current) => current === group.group ? null : group.group)} />
           ))}
