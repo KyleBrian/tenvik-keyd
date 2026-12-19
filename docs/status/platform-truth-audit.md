@@ -50,7 +50,7 @@ directly is a button that works in a lab and not on a customer site.
 The hotspot is not one feature. For a customer to get online, all of these must be
 true at the same time:
 
-1. A plan exists with `isHotspot` set and a price.
+1. An active package supports HotSpot access and prepaid sales, and `isHotspot` publishes it on the portal. The portal flag is not the access method itself.
 2. The portal branding is configured and the deployment has a public URL
    (`APP_URL`/`NEXT_PUBLIC_SITE_URL`); without it the portal address cannot be copied
    to a router and M-Pesa cannot call back.
