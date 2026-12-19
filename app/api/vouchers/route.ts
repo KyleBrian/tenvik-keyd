@@ -18,7 +18,7 @@ import {
 } from "@/lib/billing/vouchers";
 
 /**
- * Make a batch of hotspot vouchers.
+ * Make a batch of prepaid access vouchers.
  *
  * The operator sells these off the counter, so the batch is the unit: one
  * plan, one price, one redeem-by expiry, and a number of codes. The codes are
