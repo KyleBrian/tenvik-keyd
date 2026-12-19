@@ -295,10 +295,10 @@ export default async function IntegrationsPage() {
           — the same shape Stripe and GitHub use, so a receiver has probably
           implemented it before. The published API itself is at{" "}
           <Link
-            href="/dashboard/capabilities"
+            href="/api/v1/me"
             className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 hover:text-emerald-400"
           >
-            /api/v1
+            /api/v1/me
           </Link>
           .
         </p>
