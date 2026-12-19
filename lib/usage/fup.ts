@@ -67,6 +67,54 @@ export interface FupPlan {
   fairUseThrottleKbps?: number | null;
 }
 
+export interface TenantFairUsePolicy {
+  configured?: boolean;
+  enabled: boolean;
+  access: string;
+  action: string;
+  throttleKbps: number | null;
+}
+
+export interface EffectiveFairUsePolicy {
+  enabled: boolean;
+  access: string;
+  action: string;
+  throttleKbps: number | null;
+}
+
+/**
+ * Resolve the policy without silently changing legacy packages.
+ * Until an ISP explicitly saves its shared policy, existing per-package
+ * enforcement settings remain authoritative. Once configured, the tenant
+ * policy overrides every package's enforcement behaviour; package caps
+ * remain untouched.
+ */
+export function resolveFairUsePolicy(
+  plan: {
+    fairUseEnabled?: boolean;
+    fairUseAccess?: string;
+    fairUseAction?: string;
+    fairUseThrottleKbps?: number | null;
+  },
+  tenantPolicy: TenantFairUsePolicy,
+): EffectiveFairUsePolicy {
+  if (tenantPolicy.configured !== true) {
+    return {
+      enabled: plan.fairUseEnabled !== false,
+      access: plan.fairUseAccess ?? "both",
+      action: plan.fairUseAction ?? "throttle",
+      throttleKbps: plan.fairUseThrottleKbps ?? null,
+    };
+  }
+
+  return {
+    enabled: tenantPolicy.enabled,
+    access: tenantPolicy.access,
+    action: tenantPolicy.action,
+    throttleKbps: tenantPolicy.throttleKbps,
+  };
+}
+
 /** A rollup as far as the policy is concerned. */
 export interface FupUsage {
   inputOctets: bigint;
