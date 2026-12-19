@@ -443,7 +443,6 @@ export const ROUTES: RouteDef[] = [
     path: "/dashboard/pppoe-users/new",
     label: "Legacy PPPoE creation",
     group: "Subscribers",
-    hidden: true,
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
     hidden: true,
