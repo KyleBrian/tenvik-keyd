@@ -5,6 +5,7 @@ import { applyPlanChange } from "@/lib/billing/proration";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { seeOther } from "@/lib/http";
+import { canCreateRecurringSubscription } from "@/lib/plans/availability";
 
 const Body = z.object({
   planId: z.string().uuid(),
@@ -67,10 +68,9 @@ export async function POST(req: Request) {
         where: { id: parsed.data.planId, tenantId: session.tenantId, isActive: true, recurringEnabled: true },
       });
       if (!subscription || !nextPlan) return { error: "not-found" as const };
-      if (
-        (subscription.accessType === "hotspot" && !nextPlan.supportsHotspot) ||
-        (subscription.accessType !== "hotspot" && !nextPlan.supportsPppoe)
-      ) return { error: "not-found" as const };
+      if (!canCreateRecurringSubscription(nextPlan, subscription.accessType === "hotspot" ? "hotspot" : "pppoe")) {
+        return { error: "not-found" as const };
+      }
       if (subscription.planId === nextPlan.id) return { error: "same-plan" as const };
 
       if (parsed.data.strategy === "period_end") {
