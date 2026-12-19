@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { applyPlanChange, advancePeriod } from "@/lib/billing/proration";
+import { canCreateRecurringSubscription } from "@/lib/plans/availability";
 
 const Body = z.object({
   planId: z.string().uuid(),
@@ -49,6 +50,9 @@ export async function POST(
       where: { id: planId, tenantId: session.tenantId },
     });
     if (!newPlan) return { error: "plan not found", status: 404 };
+    if (!canCreateRecurringSubscription(newPlan, sub.accessType === "hotspot" ? "hotspot" : "pppoe")) {
+      return { error: "This package is not available for recurring sales over this subscriber's access method.", status: 400 };
+    }
 
     if (strategy === "period_end") {
       await tx.subscription.update({
