@@ -4,6 +4,7 @@ import {
   canCreateRecurringSubscription,
   canIssuePrepaidVoucher,
   canPublishHotspotOffer,
+  supportsPackageAccess,
   type PackageAvailability,
 } from "./availability";
 
@@ -42,4 +43,12 @@ test("HotSpot portal publication requires an active prepaid HotSpot offer", () =
   assert.equal(canPublishHotspotOffer({ ...both, isActive: true, isHotspot: false }), false);
   assert.equal(canPublishHotspotOffer({ ...both, prepaidEnabled: false, isActive: true, isHotspot: true }), false);
   assert.equal(canPublishHotspotOffer({ ...both, supportsHotspot: false, isActive: true, isHotspot: true }), false);
+});
+
+test("existing subscribers can retain their access method when sales are withdrawn", () => {
+  const withdrawn = { ...both, recurringEnabled: false, prepaidEnabled: false };
+  assert.equal(supportsPackageAccess(withdrawn, "pppoe"), true);
+  assert.equal(supportsPackageAccess(withdrawn, "hotspot"), true);
+  assert.equal(canCreateRecurringSubscription(withdrawn, "pppoe"), false);
+  assert.equal(canIssuePrepaidVoucher(withdrawn, "hotspot"), false);
 });
