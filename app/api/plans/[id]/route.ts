@@ -9,7 +9,6 @@ import {
   profileNameFor,
   writeProfile,
 } from "@/lib/network/mikrotik-profiles";
-import { groupNameFor } from "@/lib/plans/naming";
 import { hotspotDataLimitGigabytes } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
@@ -112,10 +111,22 @@ export async function POST(
       : 0n;
 
   const name = text("name");
-  const nextName = name || plan.name;
   const description = text("description");
-  const radiusGroup = text("radiusGroup");
-  const validityDays = Number(text("validityDays"));
+  const validityDays = form.has("validityDays")
+    ? Number(text("validityDays"))
+    : plan.validityDays;
+  const recurringEnabled = form.has("recurringEnabled")
+    ? form.get("recurringEnabled") === "on"
+    : plan.recurringEnabled;
+  const prepaidEnabled = form.has("prepaidEnabled")
+    ? form.get("prepaidEnabled") === "on"
+    : plan.prepaidEnabled;
+  const supportsPppoe = form.has("supportsPppoe")
+    ? form.get("supportsPppoe") === "on"
+    : plan.supportsPppoe;
+  const supportsHotspot = form.has("supportsHotspot")
+    ? form.get("supportsHotspot") === "on"
+    : plan.supportsHotspot;
   const sessionTimeoutMinutes = form.has("sessionTimeoutMinutes")
     ? Number(text("sessionTimeoutMinutes"))
     : Math.round(plan.sessionTimeoutSeconds / 60);
@@ -128,10 +139,18 @@ export async function POST(
   const hotspotDataLimitGb = form.has("hotspotDataLimitGb")
     ? Number(text("hotspotDataLimitGb"))
     : hotspotDataLimitGigabytes(plan.hotspotDataLimitBytes);
-  const fairUseAccess = text("fairUseAccess") || "both";
-  const fairUseAction = text("fairUseAction") || "throttle";
-  const fairUseThrottleRaw = text("fairUseThrottleKbps");
-  const fairUseThrottleKbps = fairUseThrottleRaw ? Number(fairUseThrottleRaw) : null;
+  const fairUseAccess = form.has("fairUseAccess")
+    ? text("fairUseAccess") || "both"
+    : plan.fairUseAccess;
+  const fairUseAction = form.has("fairUseAction")
+    ? text("fairUseAction") || "throttle"
+    : plan.fairUseAction;
+  const fairUseThrottleRaw = form.has("fairUseThrottleKbps")
+    ? text("fairUseThrottleKbps")
+    : "";
+  const fairUseThrottleKbps = form.has("fairUseThrottleKbps")
+    ? (fairUseThrottleRaw ? Number(fairUseThrottleRaw) : null)
+    : plan.fairUseThrottleKbps;
   if (!["both", "hotspot", "pppoe", "none"].includes(fairUseAccess)) {
     return json({ error: "Choose a valid fair-use access scope." }, { status: 400 });
   }
@@ -161,8 +180,19 @@ export async function POST(
     return json({ error: "HotSpot data limit must be 0 (unlimited) or a valid number of GB." }, { status: 400 });
   }
 
-  const isHotspot = form.get("isHotspot") === "on";
-  if (!isHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
+  const isHotspot = form.has("isHotspot")
+    ? form.get("isHotspot") === "on"
+    : plan.isHotspot;
+  if (!recurringEnabled && !prepaidEnabled) {
+    return json({ error: "Choose at least one way to sell this package." }, { status: 400 });
+  }
+  if (!supportsPppoe && !supportsHotspot) {
+    return json({ error: "Choose at least one access method." }, { status: 400 });
+  }
+  if (isHotspot && !supportsHotspot) {
+    return json({ error: "Only packages that support HotSpot can be published on the HotSpot portal." }, { status: 400 });
+  }
+  if (!supportsHotspot && (onlineTimeLimitHours > 0 || hotspotDataLimitGb > 0)) {
     return json(
       { error: "Cumulative online-time and hard data quotas are HotSpot-only policies. Mark this package as a HotSpot package or remove those limits." },
       { status: 400 },
@@ -175,14 +205,17 @@ export async function POST(
       data: {
         ...(name.length > 0 ? { name } : {}),
         ...(form.has("description") ? { description: description || null } : {}),
-        ...(form.has("radiusGroup")
-          ? { radiusGroup: radiusGroup || groupNameFor(nextName) }
-          : {}),
         priceMinor: BigInt(Math.round(price * 100)),
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
-        fairUseEnabled: form.get("fairUseEnabled") === "on",
+        recurringEnabled,
+        prepaidEnabled,
+        supportsPppoe,
+        supportsHotspot,
+        fairUseEnabled: form.has("fairUseEnabled")
+          ? form.get("fairUseEnabled") === "on"
+          : plan.fairUseEnabled,
         fairUseAccess,
         fairUseAction,
         fairUseThrottleKbps,
