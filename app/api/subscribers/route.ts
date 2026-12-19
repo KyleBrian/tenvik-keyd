@@ -259,6 +259,16 @@ export async function POST(req: Request) {
       where: { id: input.planId, tenantId: session.tenantId },
     });
     if (!plan) return { error: "Plan not found" };
+    if (!plan.recurringEnabled) {
+      return { error: "This package is not available for recurring subscriptions." };
+    }
+    const accessType = input.accessType ?? "pppoe";
+    if (accessType === "pppoe" && !plan.supportsPppoe) {
+      return { error: "This package does not support PPPoE access." };
+    }
+    if (accessType === "hotspot" && !plan.supportsHotspot) {
+      return { error: "This package does not support HotSpot access." };
+    }
 
     const existing = await tx.customer.findFirst({
       where: {
@@ -332,7 +342,7 @@ export async function POST(req: Request) {
         currentPeriodStart: start,
         currentPeriodEnd: end,
         radiusUsername,
-        accessType: input.accessType ?? "pppoe",
+        accessType,
         authAuthority: input.authAuthority,
         connectionType: input.connectionType ?? null,
         siteId: input.siteId ?? null,
