@@ -78,17 +78,19 @@ export async function POST(req: Request) {
   if (!plan) {
     return json({ error: "that plan is not one of yours" }, { status: 404 });
   }
-  if (!plan.isActive) {
+  if (!plan.isActive || !plan.prepaidEnabled) {
     return json(
-      { error: "that plan is switched off, so it cannot be sold" },
+      { error: "that package is not available for prepaid sales" },
       { status: 400 },
     );
   }
 
-  const expectedAccessType = plan.isHotspot ? "hotspot" : "pppoe";
-  if (input.accessType !== expectedAccessType) {
+  const accessSupported = input.accessType === "hotspot"
+    ? plan.supportsHotspot
+    : plan.supportsPppoe;
+  if (!accessSupported) {
     return json(
-      { error: `that plan can only be sold as ${expectedAccessType}` },
+      { error: `that package does not support ${input.accessType} access` },
       { status: 400 },
     );
   }
