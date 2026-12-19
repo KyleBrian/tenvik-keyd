@@ -462,7 +462,7 @@ export const ROUTES: RouteDef[] = [
   // Billing
   {
     path: "/dashboard/billing",
-    label: "Billing",
+    label: "Ledger",
     group: "Billing",
     access: "authenticated",
     roles: ["admin", "manager", "accountant"],
