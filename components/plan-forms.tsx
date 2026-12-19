@@ -25,16 +25,12 @@ export interface PlanFormValues {
   downloadKbps: number;
   uploadKbps: number;
   dataCapGb: number;
-  fairUseEnabled: boolean;
-  fairUseAccess: string;
-  fairUseAction: string;
-  fairUseThrottleKbps: number | null;
-  sessionTimeoutMinutes: number;
-  onlineTimeLimitHours: number;
-  maxDevices: number;
-  hotspotDataLimitGb: number;
   validityDays: number;
-  radiusGroup: string;
+  maxDevices: number;
+  recurringEnabled: boolean;
+  prepaidEnabled: boolean;
+  supportsPppoe: boolean;
+  supportsHotspot: boolean;
   isHotspot: boolean;
   isActive: boolean;
 }
@@ -100,159 +96,175 @@ function PlanFields({
   showActive?: boolean;
   defaultValidityDays?: number;
 }) {
+  const [recurringEnabled, setRecurringEnabled] = useState(plan?.recurringEnabled ?? true);
+  const [prepaidEnabled, setPrepaidEnabled] = useState(plan?.prepaidEnabled ?? true);
+  const [supportsPppoe, setSupportsPppoe] = useState(plan?.supportsPppoe ?? true);
+  const [supportsHotspot, setSupportsHotspot] = useState(plan?.supportsHotspot ?? false);
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Input
-        label="Name"
-        name="name"
-        defaultValue={plan?.name ?? ""}
-        placeholder="Unlimited 10 Mbps"
-        hint="What the customer sees."
-      />
-      <Input
-        label="Price (KES)"
-        name="price"
-        type="number"
-        defaultValue={plan?.price ?? ""}
-        placeholder="2000"
-        hint="What they pay for this package."
-      />
-      <Input
-        label="Download (kbps)"
-        name="downloadKbps"
-        type="number"
-        defaultValue={plan?.downloadKbps ?? 0}
-        placeholder="10000"
-      />
-      <Input
-        label="Upload (kbps)"
-        name="uploadKbps"
-        type="number"
-        defaultValue={plan?.uploadKbps ?? 0}
-        placeholder="2000"
-      />
-      <Input
-        label="Fair-use allowance (GB)"
-        name="dataCapGb"
-        type="number"
-        defaultValue={plan?.dataCapGb ?? 0}
-        placeholder="Unlimited"
-        hint="After this allowance, the fair-use policy reduces speed; leave empty for unlimited."
-      />
-      <label className="flex items-center gap-2 text-[13px] text-zinc-400">
-        <input
-          type="checkbox"
-          name="fairUseEnabled"
-          defaultChecked={plan?.fairUseEnabled ?? true}
-          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
-        />
-        Enable fair-use enforcement for this package
-      </label>
-      <label className="block text-[13px] text-zinc-400">
-        Access types covered
-        <select
-          name="fairUseAccess"
-          defaultValue={plan?.fairUseAccess ?? "both"}
-          className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200"
-        >
-          <option value="both">Hotspot and PPPoE</option>
-          <option value="hotspot">Hotspot only</option>
-          <option value="pppoe">PPPoE only</option>
-          <option value="none">No access type</option>
-        </select>
-      </label>
-      <label className="block text-[13px] text-zinc-400">
-        When allowance is exceeded
-        <select
-          name="fairUseAction"
-          defaultValue={plan?.fairUseAction ?? "throttle"}
-          className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200"
-        >
-          <option value="throttle">Reduce speed</option>
-          <option value="monitor_only">Monitor only; keep package speed</option>
-        </select>
-      </label>
-      <Input
-        label="Reduced speed ceiling (kbps)"
-        name="fairUseThrottleKbps"
-        type="number"
-        defaultValue={plan?.fairUseThrottleKbps ?? ""}
-        placeholder="Automatic (25% of package speed)"
-        hint="Leave empty for 25% of package speed. Never above it."
-      />
-      <Input
-        label="Session timeout (minutes)"
-        name="sessionTimeoutMinutes"
-        type="number"
-        defaultValue={plan?.sessionTimeoutMinutes ?? 60}
-        placeholder="60"
-        hint="Maximum length of one login. Use 0 for no per-session timeout."
-      />
-      <Input
-        label="Total online time (hours)"
-        name="onlineTimeLimitHours"
-        type="number"
-        defaultValue={plan?.onlineTimeLimitHours ?? 0}
-        placeholder="Unlimited"
-        hint="Total connected time across sessions. 0 = unlimited."
-      />
-      <Input
-        label="Maximum simultaneous devices"
-        name="maxDevices"
-        type="number"
-        defaultValue={plan?.maxDevices ?? 1}
-        placeholder="1"
-        hint="Maximum devices logged in with the same HotSpot voucher/account."
-      />
-      <Input
-        label="Hard HotSpot data limit (GB)"
-        name="hotspotDataLimitGb"
-        type="number"
-        defaultValue={plan?.hotspotDataLimitGb ?? 0}
-        placeholder="Unlimited"
-        hint="Disconnects at this total traffic limit. Separate from the fair-use speed reduction above."
-      />
-      <Input
-        label="Hotspot access (days)"
-        name="validityDays"
-        type="number"
-        defaultValue={plan?.validityDays ?? defaultValidityDays}
-        placeholder="30"
-        hint="How long a prepaid hotspot purchase lasts after activation. Router session timeout is separate."
-      />
-      <Input
-        label="Profile / RADIUS group"
-        name="radiusGroup"
-        defaultValue={plan?.radiusGroup ?? ""}
-        placeholder="unlimited-10m"
-        hint="The name it gets on the router. Left empty, it follows the package name."
-      />
-      <Textarea
-        label="Description"
-        name="description"
-        defaultValue={plan?.description ?? ""}
-        rows={2}
-        className="sm:col-span-2"
-      />
-      <label className="flex items-center gap-2 text-[13px] text-zinc-400">
-        <input
-          type="checkbox"
-          name="isHotspot"
-          defaultChecked={plan?.isHotspot ?? false}
-          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
-        />
-        Sold on the hotspot portal
-      </label>
-      {showActive && (
-        <label className="flex items-center gap-2 text-[13px] text-zinc-400">
+    <div className="space-y-5">
+      <section>
+        <h3 className="text-[13px] font-semibold text-zinc-200">Package identity</h3>
+        <p className="mt-1 text-[12px] text-zinc-500">The product name and description customers recognise.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Package name"
+            name="name"
+            defaultValue={plan?.name ?? ""}
+            placeholder="Home 10 Mbps"
+          />
+          <Input
+            label="Price (KES)"
+            name="price"
+            type="number"
+            defaultValue={plan?.price ?? ""}
+            placeholder="2000"
+          />
+          <Textarea
+            label="Description"
+            name="description"
+            defaultValue={plan?.description ?? ""}
+            rows={2}
+            className="sm:col-span-2"
+          />
+        </div>
+      </section>
+
+      <section className="border-t border-zinc-800 pt-4">
+        <h3 className="text-[13px] font-semibold text-zinc-200">How can customers buy it?</h3>
+        <p className="mt-1 text-[12px] text-zinc-500">These are sales options, not network login methods.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
+            <input
+              type="checkbox"
+              name="recurringEnabled"
+              checked={recurringEnabled}
+              onChange={(event) => setRecurringEnabled(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+            />
+            <span><strong className="block font-medium text-zinc-100">Recurring subscription</strong><span className="text-[11px] text-zinc-500">A billed service with a renewal period.</span></span>
+          </label>
+          <label className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
+            <input
+              type="checkbox"
+              name="prepaidEnabled"
+              checked={prepaidEnabled}
+              onChange={(event) => setPrepaidEnabled(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+            />
+            <span><strong className="block font-medium text-zinc-100">Prepaid access</strong><span className="text-[11px] text-zinc-500">A voucher or one-off purchase with validity.</span></span>
+          </label>
+        </div>
+        {prepaidEnabled && (
+          <div className="mt-3 max-w-xs">
+            <Input
+              label="Prepaid service validity (days)"
+              name="validityDays"
+              type="number"
+              defaultValue={plan?.validityDays ?? defaultValidityDays}
+              placeholder="1"
+              hint="How long access lasts after activation. Voucher redemption expiry is configured separately."
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="border-t border-zinc-800 pt-4">
+        <h3 className="text-[13px] font-semibold text-zinc-200">Where can it connect?</h3>
+        <p className="mt-1 text-[12px] text-zinc-500">Choose the access methods this service supports. This is independent of how it is sold.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
+            <input
+              type="checkbox"
+              name="supportsPppoe"
+              checked={supportsPppoe}
+              onChange={(event) => setSupportsPppoe(event.target.checked)}
+              className="h-3.5 w-3.5 accent-emerald-600"
+            />
+            PPPoE
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] text-zinc-300">
+            <input
+              type="checkbox"
+              name="supportsHotspot"
+              checked={supportsHotspot}
+              onChange={(event) => setSupportsHotspot(event.target.checked)}
+              className="h-3.5 w-3.5 accent-emerald-600"
+            />
+            HotSpot
+          </label>
+        </div>
+      </section>
+
+      <section className="border-t border-zinc-800 pt-4">
+        <h3 className="text-[13px] font-semibold text-zinc-200">Internet service</h3>
+        <p className="mt-1 text-[12px] text-zinc-500">The service level shared by every subscriber on this package.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Download speed (kbps)"
+            name="downloadKbps"
+            type="number"
+            defaultValue={plan?.downloadKbps ?? 10000}
+            placeholder="10000"
+          />
+          <Input
+            label="Upload speed (kbps)"
+            name="uploadKbps"
+            type="number"
+            defaultValue={plan?.uploadKbps ?? 2000}
+            placeholder="2000"
+          />
+          <Input
+            label="Fair-use allowance (GB)"
+            name="dataCapGb"
+            type="number"
+            defaultValue={plan?.dataCapGb ?? 0}
+            placeholder="Unlimited"
+            hint="Leave at zero for unlimited. The ISP's fair-use policy controls what happens after the allowance."
+          />
+          {supportsHotspot && (
+            <Input
+              label="Maximum simultaneous devices"
+              name="maxDevices"
+              type="number"
+              defaultValue={plan?.maxDevices ?? 1}
+              placeholder="1"
+              hint="Maximum simultaneous HotSpot logins for the same account or voucher."
+            />
+          )}
+        </div>
+      </section>
+
+      <section className="border-t border-zinc-800 pt-4">
+        <h3 className="text-[13px] font-semibold text-zinc-200">Customer portal</h3>
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-zinc-300">
           <input
             type="checkbox"
-            name="isActive"
-            defaultChecked={plan?.isActive ?? true}
-            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-emerald-600"
+            name="isHotspot"
+            value="on"
+            defaultChecked={plan?.isHotspot ?? false}
+            disabled={!supportsHotspot}
+            className="h-3.5 w-3.5 accent-emerald-600"
           />
-          On sale
+          Show this package on the HotSpot customer portal
         </label>
+        {!supportsHotspot && (
+          <input type="hidden" name="isHotspot" value="off" />
+        )}
+      </section>
+
+      {showActive && (
+        <section className="border-t border-zinc-800 pt-4">
+          <label className="flex items-center gap-2 text-[13px] text-zinc-300">
+            <input
+              type="checkbox"
+              name="isActive"
+              defaultChecked={plan?.isActive ?? true}
+              className="h-3.5 w-3.5 accent-emerald-600"
+            />
+            Available for new sales
+          </label>
+        </section>
       )}
     </div>
   );
