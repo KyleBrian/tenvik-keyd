@@ -71,7 +71,7 @@ function NavGroup({
         className={`group flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[12px] font-semibold tracking-[-0.01em] transition-colors ${visible ? "text-zinc-200" : "text-zinc-500 hover:bg-zinc-900/70 hover:text-zinc-300"}`}
       >
         <GroupGlyph group={group} />
-        <span className="flex-1">{group}</span>
+        <span className="flex-1 font-display text-[13px] tracking-[-0.025em]">{group}</span>
         <span className="text-[10px] font-medium tabular-nums text-zinc-600">{items.length}</span>
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden className={`transition-transform duration-200 ${visible ? "rotate-90" : ""}`}>
           <path d="M4 2.5 8 6l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
