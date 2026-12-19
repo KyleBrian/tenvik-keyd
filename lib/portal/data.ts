@@ -52,6 +52,7 @@ export interface PortalPlan {
 
 export interface PortalSubscription {
   id: string;
+  accessType: string;
   status: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
@@ -171,6 +172,7 @@ export const prismaPortalStore: PortalStore = {
         orderBy: { createdAt: "desc" },
         select: {
           id: true,
+          accessType: true,
           status: true,
           currentPeriodStart: true,
           currentPeriodEnd: true,
