@@ -72,6 +72,15 @@ export async function POST(req: Request) {
   if (!Number.isFinite(price) || price < 0) {
     return json({ error: "The price has to be a number of shillings." }, { status: 400 });
   }
+  const prepaidPrice = recurringEnabled && prepaidEnabled
+    ? Number(text("prepaidPrice"))
+    : price;
+  if (recurringEnabled && prepaidEnabled && (!Number.isFinite(prepaidPrice) || prepaidPrice < 0)) {
+    return json({ error: "The prepaid price has to be a non-negative amount of shillings." }, { status: 400 });
+  }
+  const prepaidPriceMinor = recurringEnabled && prepaidEnabled
+    ? BigInt(Math.round(prepaidPrice * 100))
+    : null;
 
   const downloadKbps = Number(text("downloadKbps"));
   const uploadKbps = Number(text("uploadKbps"));
@@ -180,6 +189,7 @@ export async function POST(req: Request) {
         description: text("description") || name,
         // Shillings to minor units. The money is never a float.
         priceMinor: BigInt(Math.round(price * 100)),
+        prepaidPriceMinor,
         downloadKbps: Math.round(downloadKbps),
         uploadKbps: Number.isFinite(uploadKbps) ? Math.round(uploadKbps) : 0,
         dataCapBytes,
@@ -213,6 +223,7 @@ export async function POST(req: Request) {
         name: plan.name,
         slug: plan.slug,
         priceMinor: plan.priceMinor.toString(),
+        prepaidPriceMinor: plan.prepaidPriceMinor?.toString() ?? null,
         downloadKbps: plan.downloadKbps,
         uploadKbps: plan.uploadKbps,
         radiusGroup: plan.radiusGroup,
