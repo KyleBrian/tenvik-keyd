@@ -331,7 +331,11 @@ export function BarChart({
               return (
                 <div
                   key={i}
-                  className="group relative flex h-full flex-1 items-end justify-center"
+                  tabIndex={0}
+                  role="img"
+                  aria-label={String(d[labelKey] ?? "Category") + ": " + formatValue(v)}
+                  title={String(d[labelKey] ?? "") + ": " + formatValue(v)}
+                  className="group relative flex h-full flex-1 items-end justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
                 >
                   {showValues && (
                     <span
@@ -690,15 +694,20 @@ export function LineChart({
                 be an ellipse. The vertical positions still map one to
                 one, because the SVG's height in pixels is the same
                 number as its height in the view box. */}
-            <div aria-hidden className="pointer-events-none absolute inset-0">
+            <div className="absolute inset-0">
               {series.map((s) =>
                 data.map((d, i) => {
                   const v = Number(d[s.key] ?? 0);
                   const isLast = i === data.length - 1;
+                  const pointLabel = String(d[labelKey] ?? "");
                   return (
                     <span
                       key={`${s.key}-${i}`}
-                      className="absolute rounded-full ring-2 ring-zinc-900"
+                      tabIndex={0}
+                      role="img"
+                      aria-label={pointLabel + ", " + s.label + ": " + formatValue(v)}
+                      title={pointLabel + " — " + s.label + ": " + formatValue(v)}
+                      className="group absolute z-10 rounded-full ring-2 ring-zinc-900 outline-none transition-transform duration-150 hover:scale-150 focus-visible:scale-150 focus-visible:ring-2 focus-visible:ring-emerald-300 motion-reduce:transition-none"
                       style={{
                         left: `${xFor(i)}%`,
                         top: yFor(v),
