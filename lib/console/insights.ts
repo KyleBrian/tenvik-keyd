@@ -13,17 +13,6 @@
 
 import { withTenant } from "@/lib/db";
 
-/** How loudly a thing is asking for attention. */
-export type Severity = "bad" | "warn" | "info";
-
-export interface AttentionItem {
-  kind: string;
-  label: string;
-  severity: Severity;
-  itemCount: number;
-  amountMinor: bigint;
-}
-
 export interface AgeingBucket {
   bucket: string;
   invoiceCount: number;
@@ -103,77 +92,6 @@ export const VOUCHER_LABELS: Record<string, string> = {
   expired: "Expired",
   disabled: "Disabled",
 };
-
-/**
- * Where to go to fix each kind of trouble.
- *
- * An alert without a next step is a nag. Every row of the attention centre
- * links to the screen where the operator can actually do something about it.
- */
-export const ATTENTION_LINKS: Record<string, { href: string; label: string }> = {
-  unpaid_overdue: { href: "/dashboard/arrears", label: "Open arrears" },
-  payment_failed: { href: "/dashboard/payments", label: "Open payments" },
-  provisioning_failed: { href: "/dashboard/provisioning", label: "Open provisioning" },
-  provisioning_pending: { href: "/dashboard/provisioning", label: "Open provisioning" },
-  trials_ending: { href: "/dashboard/subscriptions", label: "Open subscriptions" },
-  unmatched_callbacks: { href: "/dashboard/payments", label: "Reconcile payments" },
-  vouchers_expiring: { href: "/dashboard/vouchers", label: "Open vouchers" },
-  routers_offline: { href: "/dashboard/sites", label: "Open sites" },
-};
-
-const SEVERITY_ORDER: Record<Severity, number> = { bad: 0, warn: 1, info: 2 };
-
-/**
- * Put the worst thing first.
- *
- * Severity decides the order between kinds of trouble; within a kind, the
- * amount decides. A KES 400,000 arrears problem outranks a KES 900 one, but
- * both outrank a trial ending tomorrow.
- */
-export function prioritise(items: AttentionItem[]): AttentionItem[] {
-  return [...items]
-    .filter((item) => item.itemCount > 0)
-    .sort((a, b) => {
-      const bySeverity =
-        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-      if (bySeverity !== 0) return bySeverity;
-      if (a.amountMinor !== b.amountMinor) {
-        return a.amountMinor > b.amountMinor ? -1 : 1;
-      }
-      return a.label.localeCompare(b.label);
-    });
-}
-
-/** The number the attention badge in the sidebar shows. */
-export function attentionCount(items: AttentionItem[]): number {
-  return items.reduce((total, item) => total + item.itemCount, 0);
-}
-
-// ---------------------------------------------------------------------------
-// The queries
-// ---------------------------------------------------------------------------
-
-export async function attentionSummary(tenantId: string): Promise<AttentionItem[]> {
-  return withTenant(tenantId, async (tx) => {
-    const rows = await tx.$queryRaw<
-      Array<{
-        kind: string;
-        label: string;
-        severity: Severity;
-        item_count: number;
-        amount_minor: bigint;
-      }>
-    >`SELECT * FROM fn_attention_summary(${tenantId}::uuid)`;
-
-    return rows.map((row) => ({
-      kind: row.kind,
-      label: row.label,
-      severity: row.severity,
-      itemCount: Number(row.item_count),
-      amountMinor: row.amount_minor,
-    }));
-  });
-}
 
 export async function invoiceAgeing(tenantId: string): Promise<AgeingBucket[]> {
   return withTenant(tenantId, async (tx) => {
