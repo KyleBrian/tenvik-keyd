@@ -21,7 +21,8 @@
  * leaves that decision to the toggle.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
@@ -44,6 +45,13 @@ export function AppShell({
   unreadMessages?: number;
 }) {
   const groups = navFor(role);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
+  const initials = (nameParts.length > 1
+    ? `${nameParts[0]?.[0] ?? ""}${nameParts[nameParts.length - 1]?.[0] ?? ""}`
+    : (nameParts[0] ?? "T").slice(0, 2)
+  ).toUpperCase();
   const pathname = usePathname();
   const current = groups.flatMap((group) => group.items).find((item) =>
     item.path === "/dashboard"
@@ -51,6 +59,26 @@ export function AppShell({
       : pathname === item.path || pathname.startsWith(`${item.path}/`),
   );
 
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!profileMenuRef.current?.contains(event.target as Node)) setProfileOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileOpen]);
+
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [pathname]);
 
   // The operator workspace has one stable browser identity. Next.js can
   // reconcile page metadata during client navigation, so pin both the title
@@ -121,26 +149,10 @@ export function AppShell({
           </div>
         </nav>
 
-        <div className="border-t border-zinc-800/80 bg-zinc-950/80 px-3 py-3">
-          <div className="flex items-center gap-3">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-zinc-700 bg-zinc-900 text-xs font-semibold text-zinc-300">
-              {fullName.trim().charAt(0).toUpperCase() || "T"}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium text-zinc-100">{fullName}</div>
-              <div className="mt-0.5 text-[10px] capitalize text-zinc-500">{role}</div>
-            </div>
-            <form action="/api/auth/logout" method="post">
-              <button type="submit" className="rounded-md border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-400 transition hover:border-rose-400/30 hover:text-rose-400">
-                Sign out
-              </button>
-            </form>
-          </div>
-        </div>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/95 px-4 pt-[calc(.75rem+env(safe-area-inset-top,0px))] pb-3 backdrop-blur-xl sm:px-6 lg:px-9">
+        <header className="sticky top-0 z-30 flex min-h-[56px] items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/95 px-4 pt-[calc(.5rem+env(safe-area-inset-top,0px))] pb-2 backdrop-blur-xl sm:px-6 lg:px-9">
           <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
@@ -163,14 +175,50 @@ export function AppShell({
 
           <div className="flex shrink-0 items-center gap-2">
             <ThemeToggle />
-            <span className="hidden rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[10px] capitalize text-zinc-400 sm:inline-flex">{role} access</span>
-            <div className="grid h-8 w-8 place-items-center rounded-full bg-emerald-400/10 text-xs font-semibold text-emerald-400">
-              {fullName.trim().charAt(0).toUpperCase() || "T"}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                aria-label={\`Open profile menu for \${fullName}\`}
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((open) => !open)}
+                className="group relative grid h-8 w-8 place-items-center rounded-full border border-zinc-700/90 bg-zinc-900 text-[11px] font-semibold tracking-[-0.02em] text-zinc-100 shadow-sm transition hover:border-zinc-500 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
+              >
+                {initials}
+                <span aria-label="Online" title="Online" className="absolute -bottom-0.5 -right-0.5 h-[10px] w-[10px] rounded-full border-2 border-zinc-950 bg-emerald-400 shadow-[0_0_0_1px_rgba(52,211,153,.18)]" />
+              </button>
+              {profileOpen ? (
+                <div role="menu" aria-label="Profile menu" className="absolute right-0 top-full z-50 mt-2 w-[232px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-[0_16px_48px_rgba(0,0,0,.48)] ring-1 ring-white/[0.03]">
+                  <div className="border-b border-zinc-800/90 px-3.5 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-zinc-700 bg-zinc-900 text-xs font-semibold text-zinc-100">{initials}</div>
+                      <div className="min-w-0">
+                        <div className="truncate text-[12px] font-semibold text-zinc-100">{fullName}</div>
+                        <div className="mt-0.5 truncate text-[10px] capitalize text-zinc-500">{role}</div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2 text-[10px] font-medium text-emerald-400">
+                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      Online
+                    </div>
+                  </div>
+                  <div className="p-1.5">
+                    <Link href="/dashboard/settings" role="menuitem" onClick={() => setProfileOpen(false)} className="flex items-center rounded-lg px-2.5 py-2 text-[12px] text-zinc-300 transition hover:bg-zinc-900 hover:text-zinc-50">
+                      Account settings
+                    </Link>
+                    <form action="/api/auth/logout" method="post">
+                      <button role="menuitem" type="submit" className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-[12px] text-zinc-400 transition hover:bg-rose-500/[0.08] hover:text-rose-400">
+                        Sign out
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </header>
 
-        <main className="relative min-h-[calc(100vh-68px)] overflow-x-clip px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
+        <main className="relative min-h-[calc(100vh-56px)] overflow-x-clip px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
           <div aria-hidden className="pointer-events-none absolute -right-48 -top-48 h-[520px] w-[520px] rounded-full bg-emerald-500/[.05] blur-[110px]" />
           <div className="relative mx-auto w-full max-w-[1680px]">{children}</div>
         </main>
