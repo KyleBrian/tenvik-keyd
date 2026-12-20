@@ -166,7 +166,7 @@ export async function GET(req: Request) {
     }
 
     const { token, expiresAt } = await createSession({ identityId, ...ctx });
-    const res = seeOther(new URL(next ?? "/organisations", req.url));
+    const res = seeOther(new URL(next ?? "/workspaces", req.url));
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(expiresAt));
     return res;
   }
