@@ -102,9 +102,9 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 min-w-0 max-w-[min(68vw,300px)] items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-left text-zinc-100 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+        className="flex h-8 min-w-0 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-left text-zinc-100 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
       >
-        <span className="block min-w-0 truncate font-sans text-[13px] font-semibold tracking-[-.01em]">{currentName}</span>
+        <span className="block whitespace-nowrap font-sans text-[13px] font-semibold tracking-[-.01em]">{currentName}</span>
         <span className={"text-zinc-500 transition-transform " + (open ? "rotate-180" : "")}><MenuIcon name="chevron" /></span>
       </button>
 
@@ -125,7 +125,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
                   type="button"
                   disabled={switching !== null}
                   onClick={() => workspace.current ? setOpen(false) : void switchTo(workspace.tenantId)}
-                  className={"flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[12px] transition hover:bg-zinc-900 disabled:opacity-50 " + (workspace.current ? "bg-zinc-900 font-semibold text-zinc-100" : "text-zinc-300")}
+                  className={"flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[12px] transition hover:bg-zinc-800 disabled:opacity-50 " + (workspace.current ? "bg-zinc-900 font-semibold text-zinc-100" : "text-zinc-300")}
                 >
                   <span className="min-w-0 truncate">{workspace.name}</span>
                   <span className="ml-3 shrink-0 text-[10px] text-zinc-500">{switching === workspace.tenantId ? "Switching…" : workspace.current ? "Current" : ""}</span>
