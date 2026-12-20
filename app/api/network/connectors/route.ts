@@ -129,7 +129,7 @@ export async function POST(request: Request) {
     return json({ connector, token, warning: "Copy this token now. It cannot be retrieved again." }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "CONNECTOR_ROUTER_SCOPE_INVALID") {
-      return json({ error: "one or more routers do not belong to this organisation" }, { status: 404 });
+      return json({ error: "one or more routers do not belong to this workspace" }, { status: 404 });
     }
     if (
       error && typeof error === "object" && "code" in error &&

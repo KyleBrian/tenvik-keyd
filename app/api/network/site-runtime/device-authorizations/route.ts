@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     );
     return siteExists
       ? json({ error: "one or more active routers do not belong to the selected site" }, { status: 404 })
-      : json({ error: "that active site does not belong to this organisation" }, { status: 404 });
+      : json({ error: "that active site does not belong to this workspace" }, { status: 404 });
   }
 
   await audit(

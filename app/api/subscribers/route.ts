@@ -108,7 +108,7 @@ export async function POST(req: Request) {
   if (allowance.state === "over") {
     return json(
       {
-        error: `This organisation is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
+        error: `This workspace is over its ${allowance.tier.name} allowance of ${allowance.limit} subscribers (${allowance.used} on the book), and the grace period has ended. Remove a subscriber or move up a plan to add another. Existing subscribers are not affected.`,
       },
       { status: 402 },
     );

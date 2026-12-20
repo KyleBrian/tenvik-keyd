@@ -247,7 +247,7 @@ export async function POST(request: Request) {
     ]);
 
     if (!site) {
-      return json({ error: "that site is not active in this organisation" }, { status: 404 });
+      return json({ error: "that site is not active in this workspace" }, { status: 404 });
     }
     if (!collector) {
       return json(

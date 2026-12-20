@@ -530,7 +530,7 @@ export async function POST(request: Request) {
             where: { id: customerId, tenantId: session.tenantId },
             select: { id: true },
           });
-          if (!customer) return { error: "That customer does not belong to this organisation." } as const;
+          if (!customer) return { error: "That customer does not belong to this workspace." } as const;
         }
 
         const latest = await tx.ticket.findFirst({
@@ -600,7 +600,7 @@ export async function POST(request: Request) {
           where: { id: assignedToId, tenantId: session.tenantId, status: "active" },
           select: { id: true },
         });
-        if (!assignee) return { error: "The assignee is not an active member of this organisation." } as const;
+        if (!assignee) return { error: "The assignee is not an active member of this workspace." } as const;
       }
 
       const data: Record<string, unknown> = {};

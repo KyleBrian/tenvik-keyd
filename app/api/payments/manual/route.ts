@@ -204,7 +204,7 @@ export async function POST(request: Request) {
 
   if (!written) {
     return NextResponse.json(
-      { error: "That subscription is not in this organisation." },
+      { error: "That subscription is not in this workspace." },
       { status: 404 },
     );
   }

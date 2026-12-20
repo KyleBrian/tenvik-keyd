@@ -134,7 +134,7 @@ export async function POST(req: Request) {
   const site = await withTenant(session.tenantId, (tx) =>
     tx.site.findFirst({ where: { id: siteId, tenantId: session.tenantId, isActive: true }, select: { id: true } }),
   );
-  if (!site) return json({ error: "that active site does not belong to this organisation" }, { status: 404 });
+  if (!site) return json({ error: "that active site does not belong to this workspace" }, { status: 404 });
 
   if (!nasName) {
     return json(

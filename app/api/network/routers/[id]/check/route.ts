@@ -73,7 +73,7 @@ export async function POST(
 
   if (!router) {
     return json(
-      { error: "that router is not registered in this organisation" },
+      { error: "that router is not registered in this workspace" },
       { status: 404 },
     );
   }
