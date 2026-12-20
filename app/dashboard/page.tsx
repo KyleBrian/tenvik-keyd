@@ -54,7 +54,6 @@ import {
 } from "@/lib/analytics";
 import {
   Card,
-  PageHeader,
   EmptyState,
   Table,
   splitCurrency,
@@ -215,25 +214,8 @@ export default async function DashboardPage({
     load(readSubscriberAllowance(session.tenantId)),
   ] as const);
 
-  const header = (
-    <PageHeader
-      title="Dashboard"
-      description={`Live overview of ${session.tenantName} — subscribers, network and revenue.`}
-      action={
-        <Link
-          href="/dashboard/reports"
-          className="rounded-panel bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-700"
-        >
-          Full reports
-        </Link>
-      }
-    />
-  );
-
   return (
     <>
-      {header}
-
       {denied && (
         <div className="mb-4 rounded-panel border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
           Your role does not have permission to open that page.
