@@ -175,7 +175,6 @@ export function AppShell({
                       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-zinc-700 bg-zinc-900 text-xs font-semibold text-zinc-100">{initials}</div>
                       <div className="min-w-0">
                         <div className="truncate text-[12px] font-semibold text-zinc-100">{fullName}</div>
-                        <div className="mt-0.5 truncate text-[10px] capitalize text-zinc-500">{role}</div>
                       </div>
                     </div>
                     <div className="mt-3 flex items-center gap-2 text-[10px] font-medium text-emerald-400">
