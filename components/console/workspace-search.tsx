@@ -114,7 +114,7 @@ export function WorkspaceSearch() {
           aria-label="Search this workspace"
           aria-controls="workspace-search-results"
           aria-expanded={open && Boolean(query.trim())}
-          placeholder="Search users, plans, payments, routers…"
+          placeholder="Search anything in this workspace…"
           className="h-8 w-full rounded-md border border-zinc-800/80 bg-zinc-900/55 pl-9 pr-14 text-[12px] text-zinc-100 outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-zinc-600 focus:bg-zinc-900 focus:ring-2 focus:ring-emerald-400/10"
         />
         <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-500">⌘ K</kbd>
