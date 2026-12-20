@@ -135,12 +135,12 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
 
           <div className="my-2 h-px bg-zinc-200 dark:bg-zinc-800" />
           <p className="px-2 pb-1 text-[9px] font-semibold uppercase tracking-[.12em] text-black dark:text-zinc-400">Manage</p>
-          <div className="space-y-0">
+          <div className="space-y-0.5">
             <Link href="/dashboard/sites" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[11px] font-medium text-black transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17V6.5L10 3l7 3.5V17H3Z"/><path d="M7 17v-5h6v5M6.5 8h.01M10 8h.01M13.5 8h.01"/></svg>
               Sites
             </Link>
-            <Link href="/dashboard/integrations" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            <Link href="/dashboard/integrations" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[11px] font-medium text-black transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 12.5 5.8 14.2a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0M12.5 7.5l1.7-1.7a2.4 2.4 0 0 1 3.4 3.4l-3 3a2.4 2.4 0 0 1-3.4 0M7 13l6-6"/></svg>
               Integrations
             </Link>
