@@ -53,6 +53,10 @@ export function MobileNav({
   const activeGroup = groups.find((group) => group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
   const [openGroups, setOpenGroups] = useState<string[]>([activeGroup]);
 
+  useEffect(() => {
+    setOpenGroups((current) => current.includes(activeGroup) ? current : [...current, activeGroup]);
+  }, [activeGroup]);
+
   // The portal can only be opened from the browser.
   useEffect(() => {
     setMounted(true);
