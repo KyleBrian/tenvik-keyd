@@ -13,7 +13,7 @@ import { MemberList } from "./member-list";
 export const dynamic = "force-dynamic";
 
 /**
- * The members of an workspace.
+ * The members of a workspace.
  *
  * Reading the list needs a membership. CHANGING it needs the
  * manageStaff permission, which the route registry has declared for
