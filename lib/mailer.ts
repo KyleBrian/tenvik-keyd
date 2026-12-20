@@ -230,7 +230,7 @@ export function invitationEmail(params: {
 
   return {
     to: params.to,
-    subject: `You have been invited to ${params.organisationName} on Tenvik`,
+    subject: `You have been invited to the ${params.organisationName} workspace on Tenvik`,
     text,
     html,
   };
@@ -291,7 +291,7 @@ export function accountCreatedEmail(params: {
     ${
       params.organisationName
         ? `Next, open <strong style="color:#0C1013">${params.organisationName}</strong> and connect the routers that serve your subscribers.`
-        : "Next, open your organisation and connect the routers that serve your subscribers."
+        : "Next, open your workspace and connect the routers that serve your subscribers."
     }
   </p>
   <p style="margin:28px 0">
