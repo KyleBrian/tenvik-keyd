@@ -144,7 +144,7 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 12.5 5.8 14.2a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0M12.5 7.5l1.7-1.7a2.4 2.4 0 0 1 3.4 3.4l-3 3a2.4 2.4 0 0 1-3.4 0M7 13l6-6"/></svg>
               Integrations
             </Link>
-            <Link href="/dashboard/billing" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            <Link href="/dashboard/billing" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[11px] font-medium text-black transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M2.5 8h15M6 12h3"/></svg>
               Billing
             </Link>
