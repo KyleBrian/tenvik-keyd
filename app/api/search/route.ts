@@ -143,7 +143,7 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
   // Discover tenant-owned tables and text columns so newly added workspace
   // models are searchable without maintaining a second incomplete registry.
   const tables = await tx.$queryRawUnsafe<SearchableTable[]>(
-    "SELECT c.table_name, array_agg(c.column_name ORDER BY c.ordinal_position) AS columns " +
+    "SELECT c.table_name::text AS table_name, array_agg(c.column_name::text ORDER BY c.ordinal_position) AS columns " +
     "FROM information_schema.columns c JOIN information_schema.tables t " +
     "ON t.table_schema = c.table_schema AND t.table_name = c.table_name " +
     "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' " +
