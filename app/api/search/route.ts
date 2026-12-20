@@ -85,7 +85,7 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
     return "(SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
       "'::text AS table_name, " + title + " AS title, left(concat_ws(' · ', " + details +
       "), 180) AS detail FROM " + quoteIdentifier("public") + "." + quoteIdentifier(table.table_name) +
-      " WHERE " + quoteIdentifier("tenant_id") + " = $1::uuid AND (" + predicates + ") LIMIT 3)";
+      " WHERE " + quoteIdentifier("tenant_id") + "::text = $1 AND (" + predicates + ") LIMIT 3)";
   }).filter((branch): branch is string => Boolean(branch));
   if (!branches.length) return [];
   const rows = await tx.$queryRawUnsafe<Array<{ id: string; table_name: string; title: string; detail: string }>>(
