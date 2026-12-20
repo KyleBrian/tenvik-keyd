@@ -63,7 +63,7 @@ export interface IdentitySession {
   fullName: string;
   /** Null when the session is not pinned to a workspace. */
   tenantId: string | null;
-  /** Null when the session is not pinned to an workspace. */
+  /** Null when the session is not pinned to a workspace. */
   staffUserId: string | null;
   /** Null when the session is not pinned to an workspace. */
   role: StaffRole | null;
