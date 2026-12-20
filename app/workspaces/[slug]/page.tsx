@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireIdentity } from "@/lib/auth";
-import { membershipForSlug, workspaceForMember } from "@/lib/workspaces";
+import { membershipForSlug, organisationForMember } from "@/lib/organisations";
 import { recentActivity } from "@/lib/audit";
 import { PageHeader } from "@/components/ui";
 import { EnterConsole } from "./enter-console";
@@ -41,7 +41,7 @@ export default async function WorkspacePage({
   const membership = await membershipForSlug(session.identityId, slug);
   if (!membership) notFound();
 
-  const summary = await workspaceForMember(session.identityId, slug);
+  const summary = await organisationForMember(session.identityId, slug);
   if (!summary) notFound();
 
   const activity = await recentActivity(membership.tenantId, 12);
