@@ -138,7 +138,7 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 bg-zinc-950/95 px-4 py-1.5 backdrop-blur-xl sm:px-6 lg:px-9">
+        <header className="sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 bg-zinc-950/95 px-4 pt-[calc(.375rem+env(safe-area-inset-top,0px))] pb-1.5 backdrop-blur-xl sm:px-6 lg:px-9">
           <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
