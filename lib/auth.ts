@@ -54,14 +54,14 @@ const SESSION_COOKIE = "isp_session";
  * A signed-in person.
  *
  * The workspace is optional. It is null for a session that has not
- * entered an workspace yet, and for one whose workspace has been
+ * entered a workspace yet, and for one whose workspace has been
  * archived out from under them.
  */
 export interface IdentitySession {
   identityId: string;
   email: string;
   fullName: string;
-  /** Null when the session is not pinned to an workspace. */
+  /** Null when the session is not pinned to a workspace. */
   tenantId: string | null;
   /** Null when the session is not pinned to an workspace. */
   staffUserId: string | null;
@@ -100,9 +100,9 @@ function hashToken(token: string): string {
  *
  * The workspace is optional. A session with no tenant is a valid
  * session: it identifies the person and nothing else, and it is what a
- * person who has signed up but has not joined an workspace has.
+ * person who has signed up but has not joined a workspace has.
  *
- * When there IS an workspace, the staff row comes with it — the
+ * When there IS a workspace, the staff row comes with it — the
  * session resolves to the authorisation record inside that workspace,
  * so the permission checks read the right role.
  */
@@ -145,7 +145,7 @@ export async function createSession(params: {
  * tenant SLUG, which is not a secret — it is in the sign-in form — and
  * the server checks it against the membership before honouring it.
  */
-export function workspaceCookieOptions() {
+export function organisationCookieOptions() {
   return {
     httpOnly: false,
     sameSite: "lax" as const,
@@ -170,7 +170,7 @@ export const SESSION_COOKIE_NAME = SESSION_COOKIE;
 /**
  * The cookie that remembers which workspace the person is working in.
  *
- * It is the platform's own. It names an workspace SLUG, which is not
+ * It is the platform's own. It names a workspace SLUG, which is not
  * a secret, and the server checks it against the membership before
  * honouring it: a cookie naming an workspace the person is not a
  * member of is ignored, not obeyed.
@@ -184,7 +184,7 @@ export const ORGANISATION_COOKIE_NAME = "tenvik_org";
  * to every request afterwards, and because it survives a redirect
  * through the sign-in flow.
  */
-export async function requestedWorkspaceSlug(): Promise<string | null> {
+export async function requestedOrganisationSlug(): Promise<string | null> {
   try {
     const store = await cookies();
     return store.get(ORGANISATION_COOKIE_NAME)?.value ?? null;
@@ -204,7 +204,7 @@ export async function requestedWorkspaceSlug(): Promise<string | null> {
  * refused if either has gone.
  *
  * That is what makes revocation immediate. Deleting a staff row — which
- * is what removing somebody from an workspace does — takes effect at
+ * is what removing somebody from a workspace does — takes effect at
  * the next request rather than at the next session expiry.
  */
 export async function getSession(): Promise<IdentitySession | null> {
@@ -238,7 +238,7 @@ export async function getSession(): Promise<IdentitySession | null> {
 
   if (!session) return null;
 
-  // An workspace that has been archived is not one the console
+  // A workspace that has been archived is not one the console
   // should open. The session stays alive — the person is still signed
   // in, and may still have other workspaces — but it is not a
   // console session any more.
@@ -324,7 +324,7 @@ export async function getStaffSession(): Promise<StaffSession | null> {
  * there is none.
  *
  * Use it on the platform pages — the ones that are about the person
- * rather than about an workspace: the workspace home, the account
+ * rather than about a workspace: the workspace home, the account
  * settings, the invitation acceptance.
  */
 export async function requireIdentity(
@@ -352,7 +352,7 @@ export async function requireIdentity(
  * declares which roles may see which page, so the check belongs at the same
  * door that checks the session.
  *
- * A person who is signed in but has not entered an workspace is sent to
+ * A person who is signed in but has not entered a workspace is sent to
  * the workspace home instead. That is not a hole: the console is
  * workspace-scoped, and there is nothing in it they may read yet.
  */
@@ -473,7 +473,7 @@ export async function apiStaff(): Promise<StaffSession | null> {
  * The platform-level counterpart of apiStaff(): it accepts a session
  * with no workspace, because the workspace home, the account
  * settings and the invitation acceptance all have to work for a person
- * who is not in an workspace yet.
+ * who is not in a workspace yet.
  */
 export async function apiIdentity(): Promise<IdentitySession | null> {
   return getSession();
