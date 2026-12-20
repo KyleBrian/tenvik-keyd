@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   HistoryIcon,
   InvoiceIcon,
@@ -57,17 +56,6 @@ const ACTIONS = [
 export function QuickActions() {
   return (
     <nav aria-label="Quick actions" className="mb-6">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="text-[10px] font-semibold uppercase tracking-[.2em] text-zinc-500">
-          Quick checks
-        </h2>
-        <Link
-          href="/dashboard/payments/collect"
-          className="text-[11.5px] text-zinc-500 transition hover:text-emerald-400"
-        >
-          Take a payment →
-        </Link>
-      </div>
       <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {ACTIONS.map((action) => {
           const Icon = action.icon;
