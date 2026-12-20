@@ -40,8 +40,8 @@ assert.ok(existsSync(desktopWelcomePath), "Dedicated desktop welcome screen must
 assert.ok(main.includes(`new URL("/desktop", trustedOrigin)`), "Desktop startup must open the dedicated application entry instead of the public homepage.");
 assert.ok(main.includes("retryUrl: desktopEntryUrl"), "Offline recovery must return to the desktop application entry.");
 assert.ok(desktopEntry.includes("getSession()"), "Desktop entry must check the current platform session.");
-assert.ok(desktopEntry.includes("landingFor("), "Returning desktop users must be routed to their organisation workspace.");
-assert.ok(desktopEntry.includes("/organisations"), "New identities without an organisation must enter the organisation setup flow.");
+assert.ok(desktopEntry.includes("landingFor("), "Returning desktop users must be routed to their workspace.");
+assert.ok(desktopEntry.includes("/workspaces"), "New identities without an organisation must enter the organisation setup flow.");
 assert.ok(
   desktopWelcome.includes("/auth/login?screen_hint=signup&returnTo=%2Fdesktop"),
   "Desktop welcome must open Auth0's sign-up page directly for a new account.",
