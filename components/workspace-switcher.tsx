@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 interface Workspace {
   tenantId: string;
@@ -117,10 +118,10 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
           ) : null}
 
           <div className="grid grid-cols-2 gap-1.5">
-            <a href={settingsHref} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center rounded-md border border-zinc-800 bg-zinc-800 px-2 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700">Settings</a>
-            <a href={membersHref} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center rounded-md border border-zinc-800 bg-zinc-800 px-2 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700">{canInvite ? "Invite users" : "Members"}</a>
+            <Link href={settingsHref} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center rounded-md border border-zinc-800 bg-zinc-800 px-2 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700">Settings</Link>
+            <Link href={membersHref} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center rounded-md border border-zinc-800 bg-zinc-800 px-2 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700">{canInvite ? "Invite users" : "Members"}</Link>
           </div>
-          <a href="/workspaces#create" onClick={() => setOpen(false)} className="mt-1.5 flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 text-[11px] font-semibold text-zinc-200 transition hover:bg-zinc-800">
+          <Link href="/workspaces#create" onClick={() => setOpen(false)} className="mt-1.5 flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-950 px-2 text-[11px] font-semibold text-zinc-200 transition hover:bg-zinc-800">
             <span aria-hidden className="text-base leading-none">+</span> Create workspace
           </a>
         </div>
