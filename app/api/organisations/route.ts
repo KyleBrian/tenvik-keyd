@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   const parsed = CreateBody.safeParse(body);
   if (!parsed.success) {
     return json(
-      { error: "invalid_request", message: "Enter your organisation's name." },
+      { error: "invalid_request", message: "Enter your workspace name." },
       { status: 400 },
     );
   }
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
       ok: true,
       tenantId: result.tenantId,
       slug: result.slug,
-      organisation: `/organisations/${result.slug}`,
+      workspace: `/workspaces/${result.slug}`,
     },
     { status: 201 },
   );
