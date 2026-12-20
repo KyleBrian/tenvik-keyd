@@ -62,7 +62,7 @@ export default async function SitesPage({
     <>
       <PageHeader
         title="Sites"
-              />
+      />
 
       {/* The things that cost money come first. */}
       {estate.attention.length > 0 ? (

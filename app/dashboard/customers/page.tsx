@@ -45,7 +45,7 @@ export default async function CustomersPage({
   const header = (
     <PageHeader
       title="Customers"
-          />
+    />
   );
 
   if (!loaded.ok) {

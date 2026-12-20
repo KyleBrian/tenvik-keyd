@@ -44,7 +44,7 @@ export default async function HotspotPortalPage() {
   const header = (
     <PageHeader
       title="Hotspot portal"
-          />
+    />
   );
 
   if (!loaded.ok) {

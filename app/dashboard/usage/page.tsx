@@ -77,7 +77,7 @@ export default async function UsagePage({
   const header = (
     <PageHeader
       title="Usage & FUP"
-          />
+    />
   );
 
   if (!loaded.ok) {

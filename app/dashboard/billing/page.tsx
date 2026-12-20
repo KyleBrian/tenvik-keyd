@@ -14,7 +14,7 @@ export default async function BillingPage() {
     <div className="space-y-10">
       <PageHeader
         title="Billing"
-              />
+      />
 
       <section id="invoices" aria-label="Invoices">
         <InvoicesSection />

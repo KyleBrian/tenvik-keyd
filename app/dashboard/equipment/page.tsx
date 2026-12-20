@@ -88,7 +88,7 @@ export default async function EquipmentPage({
   const header = (
     <PageHeader
       title="Equipment & stock"
-            action={
+      action={
         <a
           href="#add-equipment"
           className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-500 px-3 text-[12px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"

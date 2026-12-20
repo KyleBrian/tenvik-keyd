@@ -59,7 +59,7 @@ export default async function SettingsPage() {
   const header = (
     <PageHeader
       title="Settings"
-          />
+    />
   );
 
   if (!loaded.ok) {

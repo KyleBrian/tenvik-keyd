@@ -45,7 +45,7 @@ export default async function ReportsPage() {
   const header = (
     <PageHeader
       title="Reports"
-            action={<ExportLinks />}
+      action={<ExportLinks />}
     />
   );
 
