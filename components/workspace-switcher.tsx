@@ -130,7 +130,7 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
             <Link href={settingsHref} onClick={() => setOpen(false)}
               className="flex min-h-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-2 text-[11px] font-medium text-[#1A1A1A] transition hover:bg-zinc-100 hover:text-black dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100">Settings</Link>
             <Link href={membersHref} onClick={() => setOpen(false)}
-              className="flex min-h-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-2 text-[11px] font-medium text-[#1A1A1A] transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">{canInvite ? "Invite users" : "Members"}</Link>
+              className="flex min-h-9 items-center justify-center rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-2 text-[11px] font-medium text-[#1A1A1A] transition hover:bg-zinc-100 hover:text-black dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100">{canInvite ? "Invite users" : "Members"}</Link>
           </div>
 
           <div className="my-2 h-px bg-zinc-200 dark:bg-zinc-800" />
@@ -140,7 +140,7 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17V6.5L10 3l7 3.5V17H3Z"/><path d="M7 17v-5h6v5M6.5 8h.01M10 8h.01M13.5 8h.01"/></svg>
               Sites
             </Link>
-            <Link href="/dashboard/integrations" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[11px] font-medium text-black transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            <Link href="/dashboard/integrations" onClick={() => setOpen(false)} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2.5 text-[11px] font-medium text-black transition hover:bg-zinc-100 hover:text-black dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
               <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 12.5 5.8 14.2a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0M12.5 7.5l1.7-1.7a2.4 2.4 0 0 1 3.4 3.4l-3 3a2.4 2.4 0 0 1-3.4 0M7 13l6-6"/></svg>
               Integrations
             </Link>
