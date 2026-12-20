@@ -112,7 +112,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-[min(290px,calc(100vw-4.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 bg-zinc-900 p-[14px] text-zinc-100 shadow-[0_16px_40px_rgba(0,0,0,.22)]">
           <div className="flex items-center gap-2.5 px-0.5 py-1">
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-bold leading-5 text-zinc-100">{currentName}</span>
+              <span className="block whitespace-normal break-words text-[14px] font-bold leading-5 text-zinc-100">{currentName}</span>
               <span className="block text-[12px] capitalize leading-4 text-zinc-500">{current?.role?.replace(/_/g, " ") ?? "Workspace"}</span>
             </span>
           </div>
