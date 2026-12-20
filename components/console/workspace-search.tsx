@@ -111,7 +111,10 @@ export function WorkspaceSearch() {
           value={query}
           onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
+          role="combobox"
           aria-label="Search this workspace"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
           aria-controls="workspace-search-results"
           aria-expanded={open && Boolean(query.trim())}
           placeholder="Search anything in this workspace…"
