@@ -43,6 +43,7 @@ export function AppShell({
   unreadMessages?: number;
 }) {
   const groups = navFor(role);
+  const navigationItems = groups.flatMap((group) => group.items);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -179,9 +180,9 @@ export function AppShell({
           <div className="shrink-0 px-2 pt-2 pb-1">
             <WorkspaceSwitcher currentName={tenantName} />
           </div>
-          <nav aria-label="Console navigation" className="console-nav-fit min-h-0 flex-1 overflow-hidden px-2 pb-2">
-            <div className="space-y-0">
-              {groups.flatMap((group) => group.items).map((item) => {
+          <nav aria-label="Console navigation" className="console-nav-fit min-h-0 flex-1 overflow-hidden px-2 pb-2" style={{ "--console-nav-count": navigationItems.length } as React.CSSProperties}>
+            <div className="console-nav-list">
+              {navigationItems.map((item) => {
                 const active =
                   item.path === "/dashboard"
                     ? pathname === "/dashboard"
