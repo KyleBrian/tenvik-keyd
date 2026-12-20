@@ -1,5 +1,5 @@
 import { requireIdentity } from "@/lib/auth";
-import { OrganisationsShell } from "@/components/organisations-shell";
+import { WorkspacesShell } from "@/components/workspaces-shell";
 
 /**
  * The account area's shell.
@@ -16,12 +16,12 @@ export default async function AccountLayout({
   const session = await requireIdentity();
 
   return (
-    <OrganisationsShell
+    <WorkspacesShell
       fullName={session.fullName}
       email={session.email}
-      hasOrganisation={session.tenantId !== null}
+      hasWorkspace={session.tenantId !== null}
     >
       {children}
-    </OrganisationsShell>
+    </WorkspacesShell>
   );
 }
