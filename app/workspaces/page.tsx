@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireIdentity } from "@/lib/auth";
-import { workspaceSummaries } from "@/lib/workspaces";
+import { organisationSummaries } from "@/lib/organisations";
 import { getPrisma } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { CreateWorkspaceForm } from "./create-form";
@@ -36,7 +36,7 @@ export default async function WorkspacesPage({
   const session = await requireIdentity();
   const params = await searchParams;
 
-  const summaries = await workspaceSummaries(session.identityId);
+  const summaries = await organisationSummaries(session.identityId);
 
   // The phone number is account settings, not workspace settings, so
   // it lives on the identity. It is read here only to prefill the form.
