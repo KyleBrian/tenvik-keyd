@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { ROUTES, type StaffRole } from "@/lib/routes";
+import { FEATURES } from "@/lib/console/features";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +60,70 @@ function humanize(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function matchesTerms(query: string, value: string): boolean {
+  const searchable = value.toLowerCase();
+  const words = searchable.split(/[^a-z0-9]+/).filter(Boolean);
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((term) => {
+    const singular = term.length > 3 && term.endsWith("s") ? term.slice(0, -1) : term;
+    return searchable.includes(term) || words.some((word) => word.startsWith(singular));
+  });
+}
+
+function searchPages(query: string, role: StaffRole): Result[] {
+  const pages = ROUTES.filter((route) =>
+    route.access !== "public" &&
+    !route.dynamic &&
+    !route.label.startsWith("Legacy") &&
+    (!route.roles || route.roles.includes(role))
+  )
+    .map((route) => ({
+      id: route.path,
+      kind: route.hidden ? "Tool" : "Page",
+      title: route.label,
+      detail: [route.group, route.description].filter(Boolean).join(" · ") || route.path,
+      href: route.path,
+    }));
+
+  const features = FEATURES.flatMap((feature) => {
+    if (!feature.href) return [];
+    const route = ROUTES.find((entry) => entry.path === feature.href);
+    if (route?.roles && !route.roles.includes(role)) return [];
+    if (route?.access === "public" && !feature.href.startsWith("/portal/")) return [];
+    return [{
+      id: feature.id,
+      kind: "Feature",
+      title: feature.name,
+      detail: [feature.category, feature.status, feature.summary].join(" · "),
+      href: feature.href,
+    }];
+  });
+
+  const settings = role === "admin" || role === "manager"
+    ? [
+        ["mpesa", "M-Pesa settings", "Paybill, till, callback and payment setup"],
+        ["webhooks", "Webhook settings", "Secure event delivery and delivery attempts"],
+        ["support", "Support settings", "Ticket response targets, routing and messages"],
+        ["fair-use", "Fair-use settings", "Usage thresholds and enforcement policy"],
+        ["guest-access", "Guest and rogue device settings", "Guest access profiles and device policy"],
+        ["airtel", "Airtel Money settings", "Airtel wallet payment setup"],
+        ["radius-server", "RADIUS server settings", "The server routers authenticate against"],
+        ["readiness", "Platform readiness settings", "Workspace setup and configuration status"],
+      ].map(([id, title, detail]) => ({
+        id,
+        kind: "Setting",
+        title,
+        detail,
+        href: "/dashboard/settings",
+      }))
+    : [];
+
+  return [...pages, ...features, ...settings].filter((result) =>
+    matchesTerms(query, [result.title, result.detail, result.href].join(" "))
+  );
+}
+
 async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenantId: string, query: string): Promise<Result[]> {
+  const terms = query.split(/\s+/).filter(Boolean);
   // Discover tenant-owned tables and text columns so newly added workspace
   // models are searchable without maintaining a second incomplete registry.
   const tables = await tx.$queryRawUnsafe<SearchableTable[]>(
@@ -73,14 +138,19 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
   const branches = tables.map((table) => {
     const columns = table.columns.filter((column) => column !== "tenant_id" && column !== "id");
     if (!columns.length) return null;
-    const predicates = columns.map((column) => quoteIdentifier(column) + "::text ILIKE $2").join(" OR ");
+    const termPredicates = terms.map((_, index) =>
+      "(" + columns.map((column) => quoteIdentifier(column) + "::text ILIKE $" + (index + 2)).join(" OR ") + ")"
+    );
+    const predicates = termPredicates.join(" AND ");
     const titleColumn = ["name", "full_name", "title", "subject", "reference", "number", "code", "username", "email", "phone", "slug"]
       .find((candidate) => columns.includes(candidate));
     const title = titleColumn
       ? "COALESCE(NULLIF(" + quoteIdentifier(titleColumn) + "::text, ''), " + quoteIdentifier("id") + "::text)"
       : quoteIdentifier("id") + "::text";
     const details = columns.map((column) =>
-      "CASE WHEN " + quoteIdentifier(column) + "::text ILIKE $2 THEN 'Matched field: " + column.replace(/'/g, "''") + "' END"
+      "CASE WHEN (" + terms.map((_, index) =>
+        quoteIdentifier(column) + "::text ILIKE $" + (index + 2)
+      ).join(" OR ") + ") THEN 'Matched field: " + column.replace(/'/g, "''") + "' END"
     ).join(", ");
     return "(SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
       "'::text AS table_name, " + title + " AS title, left(concat_ws(' · ', " + details +
@@ -89,7 +159,7 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
   }).filter((branch): branch is string => Boolean(branch));
   if (!branches.length) return [];
   const rows = await tx.$queryRawUnsafe<Array<{ id: string; table_name: string; title: string; detail: string }>>(
-    branches.join(" UNION ALL "), tenantId, "%" + query + "%"
+    branches.join(" UNION ALL "), tenantId, ...terms.map((term) => "%" + term + "%")
   );
   return rows.map((row) => ({
     id: row.id,
@@ -140,7 +210,7 @@ export async function GET(request: NextRequest) {
           },
           take: 5,
           orderBy: { fullName: "asc" },
-          select: { id: true, fullName: true, accountNumber: true, phone: true },
+          select: { id: true, fullName: true, accountNumber: true, phone: true, email: true },
         }),
         tx.subscription.findMany({
           where: {
@@ -149,8 +219,12 @@ export async function GET(request: NextRequest) {
               { radiusUsername: contains },
               { macAddress: contains },
               { customer: { is: { fullName: contains } } },
+              { customer: { is: { firstName: contains } } },
+              { customer: { is: { lastName: contains } } },
               { customer: { is: { accountNumber: contains } } },
               { customer: { is: { phone: contains } } },
+              { customer: { is: { email: contains } } },
+              { customer: { is: { location: contains } } },
             ],
           },
           take: 6,
@@ -265,7 +339,7 @@ export async function GET(request: NextRequest) {
           id: row.id,
           kind: "Customer",
           title: row.fullName,
-          detail: [row.accountNumber, row.phone].filter(Boolean).join(" · "),
+          detail: [row.accountNumber, row.phone, row.email].filter(Boolean).join(" · "),
           href: "/dashboard/customers?customer=" + row.id,
         })),
         ...plans.map((row) => ({ id: row.id, kind: "Plan", title: row.name, detail: row.slug, href: "/dashboard/plans" })),
@@ -287,7 +361,8 @@ export async function GET(request: NextRequest) {
       ];
       const knownIds = new Set(mapped.map((row) => row.id));
       const additional = await searchRemainingWorkspaceData(tx, session.tenantId, query);
-      return [...mapped, ...additional.filter((row) => !knownIds.has(row.id))].slice(0, 50);
+      const pages = searchPages(query, session.role);
+      return [...mapped.slice(0, 30), ...pages, ...mapped.slice(30), ...additional.filter((row) => !knownIds.has(row.id))].slice(0, 50);
     });
 
     return NextResponse.json({ results });
