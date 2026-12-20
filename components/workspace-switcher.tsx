@@ -101,8 +101,8 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
           <div className="px-2 pb-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[14px] font-semibold leading-5 text-zinc-900 dark:text-zinc-100">{currentName}</p>
-                <p className="mt-0.5 text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">Workspace</p>
+                <p className="truncate text-[14px] font-semibold leading-5 text-[#1A1A1A] dark:text-zinc-100">{currentName}</p>
+                <p className="mt-0.5 text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">Workspace · Free Forever</p>
               </div>
               {workspaces.length > 1 ? <span className="shrink-0 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{workspaces.length} workspaces</span> : null}
             </div>
@@ -112,7 +112,7 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
                 {workspaces.map((workspace) => (
                   <button key={workspace.tenantId} type="button" disabled={switching !== null}
                     onClick={() => workspace.current ? setOpen(false) : void switchTo(workspace.tenantId)}
-                    className={"flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-[12px] transition hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 " + (workspace.current ? "bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100" : "text-zinc-600 dark:text-zinc-300")}>
+                    className={"flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-[12px] transition hover:bg-[#F0FAF7] dark:hover:bg-emerald-950/40 disabled:opacity-50 " + (workspace.current ? "bg-[#E7F5F1] font-semibold text-[#007F65] dark:bg-emerald-950/50 dark:text-emerald-300" : "text-zinc-600 dark:text-zinc-300")}>
                     <span className="min-w-0 truncate">{workspace.name}</span>
                     <span className="shrink-0 text-[10px] text-zinc-500 dark:text-zinc-400">{switching === workspace.tenantId ? "Switching…" : workspace.current ? "Current" : ""}</span>
                   </button>
@@ -128,31 +128,31 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
 
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Link href={settingsHref} onClick={() => setOpen(false)}
-              className="flex min-h-10 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">Settings</Link>
+              className="flex min-h-10 items-center justify-center rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-2 text-[12px] font-medium text-[#1A1A1A] transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">Settings</Link>
             <Link href={membersHref} onClick={() => setOpen(false)}
-              className="flex min-h-10 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">{canInvite ? "Invite users" : "Members"}</Link>
+              className="flex min-h-10 items-center justify-center rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-2 text-[12px] font-medium text-[#1A1A1A] transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">{canInvite ? "Invite users" : "Members"}</Link>
           </div>
 
           <div className="my-3 h-px bg-zinc-200 dark:bg-zinc-800" />
           <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-zinc-500 dark:text-zinc-400">Manage</p>
           <div className="space-y-0.5">
             <Link href="/dashboard/sites" onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-zinc-500" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17V6.5L10 3l7 3.5V17H3Z"/><path d="M7 17v-5h6v5M6.5 8h.01M10 8h.01M13.5 8h.01"/></svg>
+              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17V6.5L10 3l7 3.5V17H3Z"/><path d="M7 17v-5h6v5M6.5 8h.01M10 8h.01M13.5 8h.01"/></svg>
               Sites
             </Link>
             <Link href="/dashboard/integrations" onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-zinc-500" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 12.5 5.8 14.2a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0M12.5 7.5l1.7-1.7a2.4 2.4 0 0 1 3.4 3.4l-3 3a2.4 2.4 0 0 1-3.4 0M7 13l6-6"/></svg>
+              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 12.5 5.8 14.2a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0M12.5 7.5l1.7-1.7a2.4 2.4 0 0 1 3.4 3.4l-3 3a2.4 2.4 0 0 1-3.4 0M7 13l6-6"/></svg>
               Integrations
             </Link>
             <Link href="/dashboard/billing" onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-[12px] font-medium text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-zinc-500" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M2.5 8h15M6 12h3"/></svg>
+              <svg aria-hidden viewBox="0 0 20 20" className="h-[17px] w-[17px] text-[#00A884]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M2.5 8h15M6 12h3"/></svg>
               Billing
             </Link>
           </div>
 
           <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
             <Link href="/workspaces#create" onClick={() => setOpen(false)}
-              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-[12px] font-semibold text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800">
+              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] px-3 text-[12px] font-semibold text-[#1A1A1A] transition hover:border-[#00A884]/50 hover:bg-[#EAF7F3] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-emerald-700 dark:hover:bg-emerald-950/40">
               <span aria-hidden className="text-base font-normal leading-none">+</span> Create Workspace
             </Link>
           </div>
