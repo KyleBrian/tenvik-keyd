@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+type SearchResult = {
+  id: string;
+  kind: string;
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export function WorkspaceSearch() {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+      if (event.key === "Escape") {
+        setOpen(false);
+        inputRef.current?.blur();
+      }
+    };
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const response = await fetch("/api/search?q=" + encodeURIComponent(query.trim()), {
+          credentials: "same-origin",
+          signal: controller.signal,
+          headers: { accept: "application/json" },
+        });
+        if (!response.ok) throw new Error("Search unavailable");
+        const data = (await response.json()) as { results?: SearchResult[] };
+        setResults(data.results ?? []);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setResults([]);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (results[0]) window.location.assign(results[0].href);
+  }
+
+  return (
+    <div ref={rootRef} className="relative w-full max-w-[560px]">
+      <form onSubmit={onSubmit} role="search" className="relative">
+        <svg aria-hidden viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-[16px] w-[16px] -translate-y-1/2 text-zinc-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <circle cx="8.8" cy="8.8" r="5.7" />
+          <path d="m13 13 4 4" />
+        </svg>
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          aria-label="Search this workspace"
+          aria-expanded={open && query.trim().length > 0}
+          aria-controls="workspace-search-results"
+          placeholder="Search anything in this workspace…"
+          className="h-8 w-full rounded-md border border-zinc-800/80 bg-zinc-900/55 pl-9 pr-14 text-[12px] text-zinc-100 outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-zinc-600 focus:bg-zinc-900 focus:ring-2 focus:ring-emerald-400/10"
+        />
+        <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-500">⌘ K</kbd>
+      </form>
+
+      {open && query.trim() ? (
+        <div id="workspace-search-results" role="listbox" aria-label="Workspace search results" className="absolute left-0 right-0 top-full z-[60] mt-2 max-h-[min(70vh,480px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 shadow-[0_20px_60px_rgba(0,0,0,.55)]">
+          {loading ? (
+            <p className="px-3 py-4 text-center text-[12px] text-zinc-500">Searching this workspace…</p>
+          ) : results.length ? (
+            <div className="space-y-0.5">
+              {results.map((result) => (
+                <Link
+                  key={result.kind + ":" + result.id}
+                  href={result.href}
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => { setOpen(false); setQuery(""); }}
+                  className="flex items-center gap-3 rounded-md px-3 py-2 text-left transition hover:bg-zinc-900 focus:bg-zinc-900 focus:outline-none"
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-zinc-900 text-[9px] font-semibold uppercase tracking-wide text-zinc-400">{result.kind.slice(0, 2)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-medium text-zinc-100">{result.title}</span>
+                    <span className="block truncate text-[10px] text-zinc-500">{result.detail}</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] uppercase tracking-wide text-zinc-600">{result.kind}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="px-3 py-4 text-center text-[12px] text-zinc-500">No matches in this workspace.</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
