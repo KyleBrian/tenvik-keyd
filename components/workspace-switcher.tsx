@@ -74,19 +74,19 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
     <div className="relative min-w-0" ref={container}>
       <button
         type="button"
-        aria-label={"Current workspace: " + (current?.name ?? currentName)}
+        aria-label={"Current workspace: " + (currentName)}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className="flex min-w-[190px] max-w-[min(68vw,320px)] items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 px-3 py-2 text-left transition hover:border-zinc-700 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
       >
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-zinc-800 text-[11px] font-semibold text-zinc-300">
-          {(current?.name ?? currentName).trim().slice(0, 1).toUpperCase() || "W"}
+          {(currentName).trim().slice(0, 1).toUpperCase() || "W"}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[9px] font-medium uppercase tracking-[.12em] text-zinc-500">Workspace</span>
           <span className="block truncate font-sans text-[13px] font-medium tracking-[-.01em] text-zinc-100">
-            {current?.name ?? currentName}
+            {currentName}
           </span>
         </span>
         <svg aria-hidden viewBox="0 0 20 20" className={"h-4 w-4 shrink-0 text-zinc-500 transition-transform " + (open ? "rotate-180" : "")} fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -98,7 +98,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 p-2 shadow-[0_20px_60px_rgba(0,0,0,.55)]">
           <div className="px-3 pb-2 pt-2">
             <p className="text-[10px] font-medium uppercase tracking-[.14em] text-zinc-500">Your workspace</p>
-            <p className="mt-1 truncate font-sans text-[14px] font-medium text-zinc-100">{current?.name ?? currentName}</p>
+            <p className="mt-1 truncate font-sans text-[14px] font-medium text-zinc-100">{currentName}</p>
           </div>
           {workspaces.length > 1 ? (
             <div className="my-1 space-y-0.5">
