@@ -328,7 +328,7 @@ export default async function DashboardPage({
         const states = stateMix(data.subscriptions);
 
         return (
-      <section className="relative mb-8 border-t border-emerald-400/60 pt-5 sm:pt-6">
+      <section className="relative mb-8 border-t border-zinc-800 pt-5 sm:pt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <div className="mb-1 text-ui-xs font-medium text-emerald-400">Business performance</div>
@@ -1147,7 +1147,7 @@ function OpsCell({
   return (
     <Link
       href={href}
-      className="border-t border-zinc-800 px-1 py-3 transition-colors hover:bg-white/[0.02]"
+      className="border-t border-zinc-800 px-1 py-2.5 transition-colors hover:bg-white/[0.02]"
     >
       <span className="block text-ui-sm text-zinc-500">{label}</span>
       <span className="metric-number mt-1 block text-metric-lg font-medium leading-none text-zinc-100">
