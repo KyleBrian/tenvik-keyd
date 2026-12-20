@@ -66,8 +66,8 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
     "FROM information_schema.columns c JOIN information_schema.tables t " +
     "ON t.table_schema = c.table_schema AND t.table_name = c.table_name " +
     "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' " +
-    "AND c.data_type IN ('text', 'character varying', 'character', 'smallint', 'integer', 'bigint', 'numeric', 'real', 'double precision', 'boolean', 'uuid') " +
-    "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey|consumer_key|api_key|access_key|refresh_key|salt|nonce|authorization)' " +
+    "AND c.data_type IN ('text', 'character varying', 'character', 'smallint', 'integer', 'bigint', 'numeric', 'real', 'double precision', 'boolean', 'uuid', 'date', 'time without time zone', 'timestamp without time zone', 'timestamp with time zone', 'json', 'jsonb', 'ARRAY') " +
+    "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey|consumer_key|api_key|access_key|refresh_key|salt|nonce|authorization)' AND c.table_name <> 'tenant_settings' " +
     "GROUP BY c.table_name HAVING bool_or(c.column_name = 'tenant_id') AND bool_or(c.column_name = 'id')"
   );
   const branches = tables.map((table) => {
@@ -80,8 +80,7 @@ async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenant
       ? "COALESCE(NULLIF(" + quoteIdentifier(titleColumn) + "::text, ''), " + quoteIdentifier("id") + "::text)"
       : quoteIdentifier("id") + "::text";
     const details = columns.map((column) =>
-      "CASE WHEN " + quoteIdentifier(column) + "::text ILIKE $2 THEN '" + column.replace(/'/g, "''") +
-      ": ' || left(" + quoteIdentifier(column) + "::text, 100) END"
+      "CASE WHEN " + quoteIdentifier(column) + "::text ILIKE $2 THEN 'Matched field: " + column.replace(/'/g, "''") + "' END"
     ).join(", ");
     return "(SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
       "'::text AS table_name, " + title + " AS title, left(concat_ws(' · ', " + details +
