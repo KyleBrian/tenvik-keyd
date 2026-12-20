@@ -28,6 +28,7 @@ import { navFor, type StaffRole } from "@/lib/routes";
 import { NavLink } from "@/components/ui";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { MobileNav } from "@/components/console/mobile-nav";
+import { NavIcon } from "@/components/console/nav-icon";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function AppShell({
@@ -121,8 +122,11 @@ export function AppShell({
                   : pathname === item.path || pathname.startsWith(`${item.path}/`);
               return (
                 <NavLink key={item.path} href={item.path} active={active}>
-                  <span className="flex min-h-[32px] items-center justify-between gap-2 px-1 text-[12.5px] leading-tight">
-                    <span className="truncate">{item.label}</span>
+                  <span className="flex min-h-[34px] items-center justify-between gap-2 px-1 text-[13.5px] leading-5">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <NavIcon path={item.path} className="h-[17px] w-[17px] shrink-0 opacity-80" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
                     {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
                       <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
                         {unreadMessages}
