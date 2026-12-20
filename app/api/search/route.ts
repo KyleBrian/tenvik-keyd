@@ -54,7 +54,7 @@ function quoteIdentifier(value: string) {
 }
 
 function humanize(value: string) {
-  return value.replace(/_/g, " ").replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: string): Promise<Result[]> {
@@ -72,14 +72,14 @@ async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: st
   const branches = tables.map((table) => {
     const columns = table.columns.filter((column) => column !== "tenant_id" && column !== "id");
     if (!columns.length) return null;
-    const predicates = columns.map((column) => quoteIdentifier(column) + " ILIKE $2").join(" OR ");
+    const predicates = columns.map((column) => quoteIdentifier(column) + "::text ILIKE $2").join(" OR ");
     const titleColumn = ["name", "full_name", "title", "subject", "reference", "number", "code", "username", "email", "phone", "slug"]
       .find((candidate) => columns.includes(candidate));
     const title = titleColumn
       ? "COALESCE(NULLIF(" + quoteIdentifier(titleColumn) + "::text, ''), " + quoteIdentifier("id") + "::text)"
       : quoteIdentifier("id") + "::text";
     const details = columns.map((column) =>
-      "CASE WHEN " + quoteIdentifier(column) + " ILIKE $2 THEN '" + column.replace(/'/g, "''") +
+      "CASE WHEN " + quoteIdentifier(column) + "::text ILIKE $2 THEN '" + column.replace(/'/g, "''") +
       ": ' || left(" + quoteIdentifier(column) + "::text, 100) END"
     ).join(", ");
     return "(SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
