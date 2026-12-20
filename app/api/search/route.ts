@@ -65,7 +65,7 @@ async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: st
     "FROM information_schema.columns c JOIN information_schema.tables t " +
     "ON t.table_schema = c.table_schema AND t.table_name = c.table_name " +
     "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' " +
-    "AND c.data_type IN ('text', 'character varying', 'character') " +
+    "AND c.data_type IN ('text', 'character varying', 'character', 'smallint', 'integer', 'bigint', 'numeric', 'real', 'double precision', 'boolean', 'uuid') " +
     "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey)' " +
     "GROUP BY c.table_name HAVING bool_or(c.column_name = 'tenant_id') AND bool_or(c.column_name = 'id')"
   );
@@ -82,10 +82,10 @@ async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: st
       "CASE WHEN " + quoteIdentifier(column) + " ILIKE $2 THEN '" + column.replace(/'/g, "''") +
       ": ' || left(" + quoteIdentifier(column) + "::text, 100) END"
     ).join(", ");
-    return "SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
+    return "(SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
       "'::text AS table_name, " + title + " AS title, left(concat_ws(' · ', " + details +
       "), 180) AS detail FROM " + quoteIdentifier("public") + "." + quoteIdentifier(table.table_name) +
-      " WHERE " + quoteIdentifier("tenant_id") + " = $1::uuid AND (" + predicates + ") LIMIT 3";
+      " WHERE " + quoteIdentifier("tenant_id") + " = $1::uuid AND (" + predicates + ") LIMIT 3)";
   }).filter((branch): branch is string => Boolean(branch));
   if (!branches.length) return [];
   const rows = await tx.$queryRawUnsafe<Array<{ id: string; table_name: string; title: string; detail: string }>>(
