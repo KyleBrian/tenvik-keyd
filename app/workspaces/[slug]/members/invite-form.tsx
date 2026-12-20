@@ -33,7 +33,7 @@ export function InviteForm({ slug }: { slug: string }) {
     setResult(null);
 
     try {
-      const response = await fetch(`/api/workspaces/${slug}/invites`, {
+      const response = await fetch(`/api/organisations/${slug}/invites`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
