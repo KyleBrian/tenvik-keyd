@@ -23,11 +23,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
 import { NavLink } from "@/components/ui";
-import { OrganisationSwitcher } from "@/components/organisation-switcher";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { MobileNav } from "@/components/console/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -117,15 +116,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 lg:flex">
-      <aside className="sticky top-0 z-40 isolate hidden h-screen w-[224px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 lg:flex">
-        <div className="flex h-[58px] shrink-0 items-center gap-2.5 border-b border-zinc-800/80 px-4">
-          <Image src="/apple-touch-icon.png" alt="" width={30} height={30} priority className="h-[30px] w-[30px] rounded-[8px] object-cover" />
-          <div className="min-w-0">
-            <div className="font-display text-[16px] font-semibold tracking-[-0.045em] text-zinc-100">Tenvik</div>
-            <div className="mt-0.5 text-[9px] font-medium text-zinc-500">Operator workspace</div>
-          </div>
-        </div>
-
+      <aside className="sticky top-0 z-40 isolate hidden h-screen w-[224px] shrink-0 flex-col bg-zinc-950 lg:flex">
         <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-3 pt-2">
           <div className="space-y-0.5">
             {groups.flatMap((group) => group.items).map((item) => {
@@ -152,7 +143,7 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex min-h-[56px] items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/95 px-4 pt-[calc(.5rem+env(safe-area-inset-top,0px))] pb-2 backdrop-blur-xl sm:px-6 lg:px-9">
+        <header className="sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 bg-zinc-950/95 px-4 py-1.5 backdrop-blur-xl sm:px-6 lg:px-9">
           <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
@@ -163,14 +154,9 @@ export function AppShell({
               control an operator uses most after the navigation itself.
             */}
             <div className="min-w-0 max-w-[280px]">
-              <OrganisationSwitcher currentName={tenantName} currentRole={role} />
+              <WorkspaceSwitcher currentName={tenantName} />
             </div>
 
-            <div className="hidden h-7 w-px shrink-0 bg-zinc-800 sm:block" />
-            <div className="hidden min-w-0 sm:block">
-              <div className="text-[10px] uppercase tracking-[.15em] text-zinc-500">Page</div>
-              <div className="mt-0.5 truncate text-[13px] font-medium text-zinc-200">{current?.label ?? "Workspace"}</div>
-            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -218,7 +204,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="relative min-h-[calc(100vh-56px)] overflow-x-clip px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
+        <main className="relative min-h-[calc(100vh-52px)] overflow-x-clip px-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-6 sm:px-6 lg:px-9 lg:pt-8">
           <div aria-hidden className="pointer-events-none absolute -right-48 -top-48 h-[520px] w-[520px] rounded-full bg-emerald-500/[.05] blur-[110px]" />
           <div className="relative mx-auto w-full max-w-[1680px]">{children}</div>
         </main>
