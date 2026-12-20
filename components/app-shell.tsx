@@ -178,7 +178,7 @@ export function AppShell({
             <div ref={profileMenuRef} className="relative">
               <button
                 type="button"
-                aria-label={\`Open profile menu for \${fullName}\`}
+                aria-label={"Open profile menu for " + fullName}
                 aria-haspopup="menu"
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen((open) => !open)}
