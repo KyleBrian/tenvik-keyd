@@ -122,7 +122,7 @@ export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { curren
           </div>
 
           <Link href="/pricing" onClick={() => setOpen(false)}
-            className="flex min-h-10 w-full items-center justify-center rounded-lg border-2 border-fuchsia-500 bg-white px-3 text-[12px] font-semibold text-black shadow-[0_0_0_1px_rgba(217,70,239,.12),0_3px_12px_rgba(217,70,239,.12)] transition hover:bg-zinc-800">
+            className="flex min-h-10 w-full items-center justify-center rounded-lg border-2 border-fuchsia-500 bg-white px-3 text-[12px] font-semibold text-black shadow-[0_0_0_1px_rgba(217,70,239,.12),0_3px_12px_rgba(217,70,239,.12)] transition hover:bg-zinc-100 dark:bg-zinc-950 dark:text-white dark:hover:bg-zinc-800">
             Upgrade
           </Link>
 
