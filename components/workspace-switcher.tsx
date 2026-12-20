@@ -145,7 +145,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
             <Link href={settingsHref} onClick={() => setOpen(false)} className="flex h-[37px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] text-[12px] font-medium text-[#333] transition hover:bg-[#F3F4F6]">
               <MenuIcon name="settings" /> Settings
             </Link>
-            <Link href={membersHref} onClick={() => setOpen(false)} className="flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] text-[11.5px] font-medium text-[#333] transition hover:bg-[#EEEEF0]">
+            <Link href={membersHref} onClick={() => setOpen(false)} className="flex h-[37px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] text-[12px] font-medium text-[#333] transition hover:bg-[#F3F4F6]">
               <MenuIcon name="users" /> {canInvite ? "Invite users" : "Members"}
             </Link>
           </div>
