@@ -20,7 +20,7 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
+export function WorkspaceSwitcher({ currentName, variant = "sidebar" }: { currentName: string; variant?: "sidebar" | "navbar" }) {
   const [open, setOpen] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [switching, setSwitching] = useState<string | null>(null);
@@ -87,11 +87,11 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-zinc-100 transition hover:border-zinc-700 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+        className={variant === "navbar" ? "flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-zinc-100 transition hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60" : "flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-zinc-100 transition hover:border-zinc-700 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"}
       >
-        <span className="min-w-0">
-          <span className="block text-[9px] font-semibold uppercase leading-3 tracking-[.14em] text-zinc-500">Workspace</span>
-          <span className="mt-0.5 block truncate text-[13px] font-semibold leading-4 tracking-[-.01em] text-zinc-100">{currentName}</span>
+        <span className={variant === "navbar" ? "flex min-w-0 items-center gap-2" : "min-w-0"}>
+          <span className={variant === "navbar" ? "shrink-0 text-[10px] font-semibold uppercase tracking-[.12em] text-zinc-500" : "block text-[9px] font-semibold uppercase leading-3 tracking-[.14em] text-zinc-500"}>Workspace</span>
+          <span className={variant === "navbar" ? "truncate text-[13px] font-semibold leading-4 tracking-[-.01em] text-zinc-100" : "mt-0.5 block truncate text-[13px] font-semibold leading-4 tracking-[-.01em] text-zinc-100"}>{currentName}</span>
         </span>
         <Chevron open={open} />
       </button>
