@@ -5,7 +5,7 @@ import { WorkspacesShell } from "@/components/workspaces-shell";
  * The platform area's shell.
  *
  * requireIdentity() — not requireStaff(). A person who has signed up
- * and has not joined an workspace yet has a valid session and no
+ * and has not joined a workspace yet has a valid session and no
  * workspace in it, and this is where they create one. Requiring an
  * workspace here would lock the people the platform most needs to
  * help out of the very page that helps them.
