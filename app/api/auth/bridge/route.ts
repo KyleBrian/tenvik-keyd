@@ -183,7 +183,7 @@ export async function GET(req: Request) {
     });
     return signInFailure(
       req,
-      "Your access to that organisation is not active.",
+      "Your access to that workspace is not active.",
       next,
     );
   }

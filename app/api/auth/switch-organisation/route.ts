@@ -104,7 +104,7 @@ export async function POST(request: Request) {
     return json(
       {
         error: "forbidden",
-        message: "You are not a member of that organisation",
+        message: "You are not a member of that workspace",
       },
       { status: 403 },
     );
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
     return json(
       {
         error: "forbidden",
-        message: "Your access to that organisation is not active",
+        message: "Your access to that workspace is not active",
       },
       { status: 403 },
     );
@@ -130,7 +130,7 @@ export async function POST(request: Request) {
     return json(
       {
         error: "organisation_unavailable",
-        message: "That organisation is archived and cannot be opened.",
+        message: "That workspace is archived and cannot be opened.",
       },
       { status: 403 },
     );
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
       }`,
     );
     return json(
-      { error: "switch_failed", message: "Could not switch organisation" },
+      { error: "switch_failed", message: "Could not switch workspace" },
       { status: 500 },
     );
   }

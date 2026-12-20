@@ -73,7 +73,7 @@ export async function PATCH(
   const membership = await membershipForSlug(session.identityId, slug);
   if (!membership) {
     return json(
-      { error: "forbidden", message: "You are not a member of that organisation." },
+      { error: "forbidden", message: "You are not a member of that workspace." },
       { status: 403 },
     );
   }
@@ -111,7 +111,7 @@ export async function PATCH(
 
     if (!targetMembership) {
       return json(
-        { error: "invalid_request", message: "They are not a member of this organisation." },
+        { error: "invalid_request", message: "They are not a member of this workspace." },
         { status: 400 },
       );
     }
@@ -184,7 +184,7 @@ export async function PATCH(
 
   if (!targetMembership) {
     return json(
-      { error: "not_found", message: "They are not a member of this organisation." },
+      { error: "not_found", message: "They are not a member of this workspace." },
       { status: 404 },
     );
   }
@@ -199,7 +199,7 @@ export async function PATCH(
       {
         error: "conflict",
         message:
-          "They are the only administrator. Give the organisation to somebody else first.",
+          "They are the only administrator. Give the workspace to somebody else first.",
       },
       { status: 409 },
     );
@@ -252,7 +252,7 @@ export async function DELETE(
   const membership = await membershipForSlug(session.identityId, slug);
   if (!membership) {
     return json(
-      { error: "forbidden", message: "You are not a member of that organisation." },
+      { error: "forbidden", message: "You are not a member of that workspace." },
       { status: 403 },
     );
   }
@@ -280,7 +280,7 @@ export async function DELETE(
 
   if (!targetMembership) {
     return json(
-      { error: "not_found", message: "They are not a member of this organisation." },
+      { error: "not_found", message: "They are not a member of this workspace." },
       { status: 404 },
     );
   }
@@ -294,7 +294,7 @@ export async function DELETE(
       {
         error: "conflict",
         message:
-          "They are the only administrator. Give the organisation to somebody else first.",
+          "They are the only administrator. Give the workspace to somebody else first.",
       },
       { status: 409 },
     );

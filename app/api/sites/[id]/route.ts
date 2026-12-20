@@ -139,7 +139,7 @@ async function updateSite(
     return json(
       {
         error: "not_found",
-        message: "That place does not exist in this organisation",
+        message: "That place does not exist in this workspace",
       },
       { status: 404 },
     );

@@ -242,7 +242,7 @@ const PROCEDURE = [
   {
     n: "2",
     title: "Register it",
-    body: "Fill in the six values. The RouterOS password and the shared secret are stored encrypted against your organisation and never shown again.",
+    body: "Fill in the six values. The RouterOS password and the shared secret are stored encrypted against your workspace and never shown again.",
     detail:
       "The wiring does not depend on anybody being signed in. Once the router is registered, the platform still reaches it for every apply and every check.",
   },

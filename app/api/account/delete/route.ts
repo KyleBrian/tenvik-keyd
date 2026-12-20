@@ -114,7 +114,7 @@ export async function POST(request: Request) {
         {
           error: "conflict",
           message:
-            "You are the only administrator of an organisation. Give it to somebody else before deleting your account.",
+            "You are the only administrator of a workspace. Give it to somebody else before deleting your account.",
         },
         { status: 409 },
       );

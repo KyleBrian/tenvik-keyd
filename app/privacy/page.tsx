@@ -109,7 +109,7 @@ export default function PrivacyPage() {
       >
         <div className="mt-8 max-w-2xl space-y-4 text-[16px] leading-relaxed text-site-muted">
           <p>
-            Your account details, your organisation, your staff, your subscribers,
+            Your account details, your workspace, your staff, your subscribers,
             your plans, your invoices, your payments, your routers and your
             network records are stored in the platform&apos;s own database.
           </p>

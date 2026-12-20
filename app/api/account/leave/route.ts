@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(body);
   if (!parsed.success) {
     return json(
-      { error: "invalid_request", message: "Which organisation?" },
+      { error: "invalid_request", message: "Which workspace?" },
       { status: 400 },
     );
   }
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
   if (!membership || membership.status !== "active") {
     return json(
-      { error: "not_found", message: "You are not a member of that organisation." },
+      { error: "not_found", message: "You are not a member of that workspace." },
       { status: 404 },
     );
   }
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       {
         error: "conflict",
         message:
-          "You are the only administrator. Give the organisation to somebody else first.",
+          "You are the only administrator. Give the workspace to somebody else first.",
       },
       { status: 409 },
     );
