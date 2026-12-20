@@ -336,7 +336,7 @@ export default async function DashboardPage({
                 The state of the business
               </h2>
             </div>
-            <span className="text-ui-xs text-zinc-500">
+            <span className="text-ui-xs text-zinc-400">
               {now.toISOString().slice(0, 10)} · {session.tenantName}
             </span>
           </div>
