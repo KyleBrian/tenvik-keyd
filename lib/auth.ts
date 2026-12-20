@@ -24,7 +24,7 @@
  *
  * A SESSION MAY HAVE NO ORGANISATION
  *
- * A person who has signed up but has not joined an workspace yet is a
+ * A person who has signed up but has not joined a workspace yet is a
  * real state, and it is the state every new signup is in. Their session
  * carries no tenant, and it can list the workspaces they belong to,
  * create one, and accept an invitation into one. It cannot read
