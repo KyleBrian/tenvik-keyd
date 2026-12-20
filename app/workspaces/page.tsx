@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
  *
  * NO ORGANISATION IS A NORMAL STATE
  *
- * A person who has signed up and has not created an workspace is
+ * A person who has signed up and has not created a workspace is
  * not a broken account. They are the person this page was built for:
  * here is where you make your first workspace, or take the one you
  * have been invited to.
@@ -52,7 +52,7 @@ export default async function WorkspacesPage({
         title={`Good to see you, ${session.fullName.split(" ")[0]}.`}
         description={
           summaries.length === 0
-            ? "You are not in an workspace yet. Create one, or accept an invitation from somebody who already runs one."
+            ? "You are not in a workspace yet. Create one, or accept an invitation from somebody who already runs one."
             : "Every workspace you belong to, and what it is worth right now."
         }
       />
@@ -146,7 +146,7 @@ export default async function WorkspacesPage({
       >
         <div className="border-b border-zinc-800 px-5 py-4">
           <h2 className="text-[15px] font-semibold text-zinc-50">
-            Create an workspace
+            Create a workspace
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             An workspace is your ISP: its subscribers, its routers, its
