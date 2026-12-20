@@ -37,7 +37,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
   const canInvite = current?.role === "admin";
   const settingsHref = currentSlug ? "/workspaces/" + currentSlug : "/workspaces";
   const membersHref = currentSlug ? "/workspaces/" + currentSlug + "/members" : "/workspaces";
-  const initials = currentName.trim().split(/\\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "W";
+  const initials = currentName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "W";
 
   useEffect(() => {
     let cancelled = false;
@@ -103,25 +103,25 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-8 min-w-0 max-w-[min(68vw,320px)] items-center gap-2 rounded-md border border-zinc-200 bg-zinc-100 px-2.5 py-1.5 text-left text-zinc-900 transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+        className="flex h-8 min-w-0 max-w-[min(68vw,300px)] items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2 text-left text-zinc-900 transition hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
       >
-        <span className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] bg-[#00A884] text-[10px] font-semibold text-white">{initials.slice(0, 1)}</span>
-        <span className="block min-w-0 truncate font-sans text-[12.5px] font-semibold tracking-[-.01em]">{currentName}</span>
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#00A884] text-[10px] font-semibold text-white">{initials.slice(0, 1)}</span>
+        <span className="block min-w-0 truncate font-sans text-[13px] font-semibold tracking-[-.01em]">{currentName}</span>
         <span className={"text-zinc-500 transition-transform " + (open ? "rotate-180" : "")}><MenuIcon name="chevron" /></span>
       </button>
 
       {open ? (
-        <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#E5E5E5] bg-white p-3 text-[#1A1A1A] shadow-[0_16px_48px_rgba(0,0,0,.18)]">
-          <div className="flex items-center gap-3 px-1 py-1.5">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#00A884] text-lg font-semibold text-white">{initials.slice(0, 1)}</span>
+        <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 w-[min(290px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#EAEAEA] bg-white p-[14px] text-[#1A1A1A] shadow-[0_8px_24px_rgba(0,0,0,.08)]">
+          <div className="flex items-center gap-2.5 px-0.5 py-1">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#00A884] text-[14px] font-semibold text-white">{initials.slice(0, 1)}</span>
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-semibold leading-5 text-[#1A1A1A]">{currentName}</span>
-              <span className="mt-0.5 block text-[11px] capitalize text-[#777]">{current?.role?.replace(/_/g, " ") ?? "Workspace"}</span>
+              <span className="block truncate text-[14px] font-bold leading-5 text-[#1A1A1A]">{currentName}</span>
+              <span className="block text-[12px] capitalize leading-4 text-[#6B7280]">{current?.role?.replace(/_/g, " ") ?? "Workspace"}</span>
             </span>
           </div>
 
           {workspaces.length > 1 ? (
-            <div className="mt-2 rounded-lg bg-[#F7F7F8] p-1">
+            <div className="mt-2 rounded-lg border border-[#EAEAEA] p-1">
               {workspaces.map((workspace) => (
                 <button
                   key={workspace.tenantId}
@@ -137,12 +137,12 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
             </div>
           ) : null}
 
-          <Link href="/dashboard" onClick={() => setOpen(false)} className="mt-3 flex h-10 w-full items-center justify-center rounded-full bg-[#1A1A1A] text-[12.5px] font-semibold text-white shadow-[0_0_0_3px_#E879F9] transition hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E879F9] focus-visible:ring-offset-2">
+          <Link href="/dashboard" onClick={() => setOpen(false)} className="mt-2.5 flex h-[37px] w-full items-center justify-center rounded-lg bg-[#111111] text-[13px] font-semibold text-white transition hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D946EF] focus-visible:ring-offset-2 focus-visible:ring-offset-white">
             Open workspace
           </Link>
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Link href={settingsHref} onClick={() => setOpen(false)} className="flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] text-[11.5px] font-medium text-[#333] transition hover:bg-[#EEEEF0]">
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <Link href={settingsHref} onClick={() => setOpen(false)} className="flex h-[37px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] text-[12px] font-medium text-[#333] transition hover:bg-[#F3F4F6]">
               <MenuIcon name="settings" /> Settings
             </Link>
             <Link href={membersHref} onClick={() => setOpen(false)} className="flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] text-[11.5px] font-medium text-[#333] transition hover:bg-[#EEEEF0]">
@@ -150,19 +150,19 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
             </Link>
           </div>
 
-          <div className="my-3 h-px bg-[#E5E5E5]" />
-          <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-[#999]">Manage</p>
-          <nav aria-label="Workspace management" className="space-y-0.5">
+          <div className="mb-2 mt-3 h-px bg-[#EAEAEA]" />
+          <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-[.05em] text-[#8A8A8A]">Manage</p>
+          <nav aria-label="Workspace management" className="space-y-0">
             {manageItems.map((item) => (
-              <Link key={item.label} href={item.href} onClick={() => setOpen(false)} className="flex h-9 items-center gap-3 rounded-lg px-2.5 text-[12.5px] font-medium text-[#444] transition hover:bg-[#F7F7F8] hover:text-[#111]">
+              <Link key={item.label} href={item.href} onClick={() => setOpen(false)} className="flex h-[34px] items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium text-[#444] transition hover:bg-[#F7F7F8] hover:text-[#111]">
                 <MenuIcon name={item.icon} />
                 {item.label}
               </Link>
             ))}
           </nav>
 
-          <div className="mt-3 border-t border-[#E5E5E5] pt-3">
-            <Link href="/workspaces#create" onClick={() => setOpen(false)} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#E5E5E5] bg-white text-[12px] font-semibold text-[#333] transition hover:bg-[#F7F7F8]">
+          <div className="mt-2 border-t border-[#EAEAEA] pt-2">
+            <Link href="/workspaces#create" onClick={() => setOpen(false)} className="flex h-[37px] w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white text-[12px] font-semibold text-[#333] transition hover:bg-[#F9FAFB]">
               <MenuIcon name="plus" /> Create Workspace
             </Link>
           </div>
