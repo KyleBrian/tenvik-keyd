@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireIdentity } from "@/lib/auth";
-import { membershipForSlug } from "@/lib/workspaces";
+import { membershipForSlug } from "@/lib/organisations";
 import { listMembers } from "@/lib/identity";
 import { pendingInvitations } from "@/lib/invitations";
 import { can } from "@/lib/routes";
