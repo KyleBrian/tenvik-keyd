@@ -118,7 +118,7 @@ export function AppShell({
           <div className="lg:hidden">
             <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
           </div>
-          <div className="min-w-0 max-w-[min(42vw,300px)]">
+          <div className="min-w-0 shrink-0">
             <WorkspaceSwitcher currentName={tenantName} />
           </div>
         </div>
