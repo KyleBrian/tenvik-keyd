@@ -20,8 +20,8 @@ import Link from "next/link";
  * the account state in it is a convenience.
  *
  * A signed-in person reaches their account from the console switcher,
- * which links to /organisations — the platform home, where every
- * organisation they belong to is listed.
+ * which links to /workspaces — the platform home, where every
+ * workspace they belong to is listed.
  */
 export function SiteAuth() {
   return (
