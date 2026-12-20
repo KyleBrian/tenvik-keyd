@@ -5,6 +5,8 @@ import { membershipForSlug, organisationForMember } from "@/lib/organisations";
 import { recentActivity } from "@/lib/audit";
 import { PageHeader } from "@/components/ui";
 import { EnterConsole } from "./enter-console";
+import { WorkspaceNameForm } from "./workspace-name-form";
+import { can, type StaffRole } from "@/lib/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +57,7 @@ export default async function WorkspacePage({
           </Link>
         }
         title={summary.name}
-        description={`Your role here is ${summary.role.replace(/_/g, " ")}.`}
+        description="Manage the workspace name, people and access."
         action={
           <EnterConsole
             tenantId={summary.tenantId}
@@ -63,6 +65,12 @@ export default async function WorkspacePage({
           />
         }
       />
+
+      <section className="mb-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+        <h2 className="text-[14px] font-medium text-zinc-100">Workspace details</h2>
+        <p className="mt-1 mb-4 text-[12.5px] text-zinc-500">This name appears across the console for everyone who belongs to this workspace.</p>
+        <WorkspaceNameForm slug={slug} initialName={summary.name} canEdit={can(membership.role as StaffRole, "manageSettings")} />
+      </section>
 
       {summary.tenantStatus === "archived" ? (
         <div className="mb-6 rounded-panel border border-amber-500/30 bg-amber-500/10 px-4 py-3.5">
@@ -116,7 +124,7 @@ export default async function WorkspacePage({
               href={`/workspaces/${summary.slug}/members`}
               className="text-[12.5px] text-emerald-400 hover:underline"
             >
-              Manage members
+              Invite users
             </Link>
           </div>
           <div className="px-5 py-4">
