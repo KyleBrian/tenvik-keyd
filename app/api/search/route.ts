@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { apiStaff } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 
@@ -57,7 +58,7 @@ function humanize(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: string): Promise<Result[]> {
+async function searchRemainingWorkspaceData(tx: Prisma.TransactionClient, tenantId: string, query: string): Promise<Result[]> {
   // Discover tenant-owned tables and text columns so newly added workspace
   // models are searchable without maintaining a second incomplete registry.
   const tables = await tx.$queryRawUnsafe<SearchableTable[]>(
@@ -66,7 +67,7 @@ async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: st
     "ON t.table_schema = c.table_schema AND t.table_name = c.table_name " +
     "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' " +
     "AND c.data_type IN ('text', 'character varying', 'character', 'smallint', 'integer', 'bigint', 'numeric', 'real', 'double precision', 'boolean', 'uuid') " +
-    "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey)' " +
+    "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey|consumer_key|api_key|access_key|refresh_key|salt|nonce|authorization)' " +
     "GROUP BY c.table_name HAVING bool_or(c.column_name = 'tenant_id') AND bool_or(c.column_name = 'id')"
   );
   const branches = tables.map((table) => {
