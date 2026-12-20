@@ -194,7 +194,7 @@ export function invitationEmail(params: {
   const text = [
     `Hello,`,
     "",
-    `${params.inviterName} has invited you to join ${params.organisationName} on Tenvik as a ${params.role}.`,
+    `${params.inviterName} has invited you to join the ${params.organisationName} workspace on Tenvik as a ${params.role}.`,
     "",
     params.acceptUrl,
     "",
@@ -206,8 +206,8 @@ export function invitationEmail(params: {
 
   const html = `
 <div style="font-family: ui-sans-serif, system-ui, sans-serif; color:#0C1013; max-width:560px">
-  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Organisation invitation</p>
-  <h1 style="font-size:26px; margin:16px 0 8px">You have been invited to ${params.organisationName}</h1>
+  <p style="font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#8A8F98">Workspace invitation</p>
+  <h1 style="font-size:26px; margin:16px 0 8px">You have been invited to the ${params.organisationName} workspace</h1>
   <p style="font-size:15px; line-height:1.6; color:#5A6470">
     ${params.inviterName} invited you to join as a ${params.role}. Sign in, then open the link below to accept.
   </p>
@@ -258,9 +258,9 @@ export function invitationEmail(params: {
 export function accountCreatedEmail(params: {
   to: string;
   fullName?: string;
-  /** Where the person goes next: create an organisation, or accept one. */
+  /** Where the person goes next: create a workspace, or accept an invitation. */
   nextUrl: string;
-  /** The organisation they said they were setting up, if they said. */
+  /** The workspace they said they were setting up, if they said. */
   organisationName?: string;
 }): Mail {
   const greeting = params.fullName ? `Hello ${params.fullName},` : "Hello,";
@@ -272,8 +272,8 @@ export function accountCreatedEmail(params: {
     "",
     `It is on ${params.to}.`,
     params.organisationName
-      ? `Next, open your organisation — ${params.organisationName} — and connect the routers that serve your subscribers.`
-      : "Next, open your organisation and connect the routers that serve your subscribers.",
+      ? `Next, open your workspace — ${params.organisationName} — and connect the routers that serve your subscribers.`
+      : "Next, open your workspace and connect the routers that serve your subscribers.",
     "",
     params.nextUrl,
     "",
@@ -298,7 +298,7 @@ export function accountCreatedEmail(params: {
     <a href="${params.nextUrl}"
        style="display:inline-block; background:#1F6F5C; color:#fff; text-decoration:none;
               padding:13px 22px; border-radius:12px; font-size:15px; font-weight:500">
-      Open my organisation
+      Open my workspace
     </a>
   </p>
   <p style="font-size:13px; color:#8A8F98">
