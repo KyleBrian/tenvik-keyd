@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type SearchResult = {
   id: string;
@@ -73,7 +73,7 @@ export function WorkspaceSearch() {
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (results[0]) window.location.assign(results[0].href);
   }
