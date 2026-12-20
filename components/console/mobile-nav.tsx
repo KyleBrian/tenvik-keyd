@@ -35,6 +35,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createPortal } from "react-dom";
+import { NavIcon } from "@/components/console/nav-icon";
 
 export interface MobileNavGroup {
   group: string;
@@ -122,12 +123,13 @@ export function MobileNav({
               <Link
                 key={item.path}
                 href={item.path}
-                className={`relative flex min-h-9 items-center rounded-md px-3 py-1.5 text-[13px] leading-tight tracking-[-0.01em] transition-colors ${
+                className={`relative flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13.5px] leading-5 tracking-[-0.005em] transition-colors ${
                   active
                     ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
                     : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                 }`}
               >
+                <NavIcon path={item.path} className="h-[17px] w-[17px] shrink-0 opacity-80" />
                 <span className="truncate">{item.label}</span>
               </Link>
             );
