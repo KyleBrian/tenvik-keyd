@@ -111,7 +111,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
       </button>
 
       {open ? (
-        <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 w-[min(290px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#EAEAEA] bg-white p-[14px] text-[#1A1A1A] shadow-[0_8px_24px_rgba(0,0,0,.08)]">
+        <div role="dialog" aria-label="Workspace menu" className="absolute left-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-[min(290px,calc(100vw-4.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-[#EAEAEA] bg-white p-[14px] text-[#1A1A1A] shadow-[0_8px_24px_rgba(0,0,0,.08)]">
           <div className="flex items-center gap-2.5 px-0.5 py-1">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#00A884] text-[14px] font-semibold text-white">{initials.slice(0, 1)}</span>
             <span className="min-w-0">
