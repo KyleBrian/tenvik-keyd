@@ -184,7 +184,7 @@ export function AppShell({
 
       <div className="min-h-[calc(100vh-48px)] lg:flex">
         <aside className="sticky top-12 z-30 hidden h-[calc(100vh-48px)] w-[224px] shrink-0 flex-col bg-zinc-950 lg:flex">
-          <nav aria-label="Console navigation" className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-3 pt-2">
+          <nav aria-label="Console navigation" className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 pt-1.5">
             <div className="space-y-0.5">
               {groups.flatMap((group) => group.items).map((item) => {
                 const active =
@@ -193,9 +193,9 @@ export function AppShell({
                     : pathname === item.path || pathname.startsWith(`${item.path}/`);
                 return (
                   <NavLink key={item.path} href={item.path} active={active}>
-                    <span className="flex min-h-[34px] items-center justify-between gap-2 px-1 text-[13.5px] leading-5">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <NavIcon path={item.path} className="h-[17px] w-[17px] shrink-0 opacity-80" />
+                    <span className="flex min-h-8 items-center justify-between gap-2 px-1 text-[13px] leading-[18px]">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <NavIcon path={item.path} className="h-4 w-4 shrink-0 opacity-80" />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
