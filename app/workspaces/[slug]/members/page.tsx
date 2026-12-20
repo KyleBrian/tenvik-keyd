@@ -49,11 +49,11 @@ export default async function MembersPage({
             ← {membership.tenantName}
           </Link>
         }
-        title="Members"
+        title="Invite users"
         description={
           mayManage
-            ? "Everybody with access to this workspace, and everybody you have invited."
-            : "Everybody with access to this workspace."
+            ? "Manage who can access this workspace and invite new people."
+            : "People with access to this workspace."
         }
       />
 
