@@ -150,7 +150,7 @@ export default async function AccountPage({
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             Leaving a workspace removes your access to it. Your other
-            organisations are unaffected.
+            workspaces are unaffected.
           </p>
         </div>
         <div className="p-5">
