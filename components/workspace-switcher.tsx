@@ -19,6 +19,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
   const container = useRef<HTMLDivElement>(null);
   const current = workspaces.find((workspace) => workspace.current) ?? workspaces[0];
   const currentSlug = current?.slug;
+  const canInvite = current?.role === "admin";
   const settingsHref = currentSlug ? "/workspaces/" + currentSlug : "/workspaces";
   const membersHref = currentSlug ? "/workspaces/" + currentSlug + "/members" : "/workspaces";
 
@@ -119,7 +120,7 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
           <div className="my-1 h-px bg-zinc-800/70" />
           <div className="space-y-0.5">
             <Link href={settingsHref} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-[12.5px] text-zinc-300 transition hover:bg-zinc-900 hover:text-zinc-50">Workspace settings</Link>
-            <Link href={membersHref} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-[12.5px] text-zinc-300 transition hover:bg-zinc-900 hover:text-zinc-50">Invite users</Link>
+            <Link href={membersHref} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-[12.5px] text-zinc-300 transition hover:bg-zinc-900 hover:text-zinc-50">{canInvite ? "Invite users" : "Workspace members"}</Link>
             <Link href="/workspaces#create" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-[12.5px] text-zinc-300 transition hover:bg-zinc-900 hover:text-zinc-50">Create a workspace</Link>
             <Link href="/workspaces" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-[12.5px] text-zinc-500 transition hover:bg-zinc-900 hover:text-zinc-200">All workspaces</Link>
           </div>
