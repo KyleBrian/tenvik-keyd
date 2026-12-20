@@ -23,7 +23,6 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { navFor, type StaffRole } from "@/lib/routes";
-import { NavLink } from "@/components/ui";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { MobileNav } from "@/components/console/mobile-nav";
 import { NavIcon } from "@/components/console/nav-icon";
@@ -188,8 +187,17 @@ export function AppShell({
                     ? pathname === "/dashboard"
                     : pathname === item.path || pathname.startsWith(`${item.path}/`);
                 return (
-                  <NavLink key={item.path} href={item.path} active={active}>
-                    <span className="flex min-h-[26px] items-center justify-between gap-1.5 px-1 text-[12px] leading-4">
+                  <Link
+                    key={item.path}
+                    href={item.path}
+                    aria-current={active ? "page" : undefined}
+                    className={`block rounded-r-md border-l-2 px-2 py-0 font-sans text-[12px] leading-4 tracking-[-0.005em] transition-colors ${
+                      active
+                        ? "border-emerald-400 bg-emerald-400/[0.07] font-medium text-emerald-300"
+                        : "border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"
+                    }`}
+                  >
+                    <span className="flex min-h-[26px] items-center justify-between gap-1.5 px-1">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <NavIcon path={item.path} className="h-[15px] w-[15px] shrink-0 opacity-80" />
                         <span className="truncate">{item.label}</span>
@@ -200,7 +208,7 @@ export function AppShell({
                         </span>
                       ) : null}
                     </span>
-                  </NavLink>
+                  </Link>
                 );
               })}
             </div>
