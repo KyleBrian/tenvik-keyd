@@ -43,7 +43,7 @@ export async function POST(req: Request) {
 
   const redirectTo = result.tenantId
     ? await landingFor(result.tenantId)
-    : "/organisations";
+    : "/workspaces";
 
   return NextResponse.json({
     token: result.token,
