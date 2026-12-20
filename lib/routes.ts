@@ -751,6 +751,7 @@ export const API_ROUTES: RouteDef[] = [
    * whether the caller may read or change an organisation.
    */
   { path: "/api/organisations", label: "Your workspaces", access: "authenticated" },
+  { path: "/api/organisations/[slug]", label: "Update workspace settings", access: "authenticated", dynamic: true },
   { path: "/api/organisations/[slug]/members", label: "Organisation members", access: "authenticated", dynamic: true },
   { path: "/api/organisations/[slug]/members/[identityId]", label: "One member", access: "authenticated", dynamic: true },
   { path: "/api/organisations/[slug]/invites", label: "Create an invitation", access: "authenticated", dynamic: true },
