@@ -289,10 +289,10 @@ else
 fi
 
 # Protected pages send a signed-out visitor to sign-in.
-loc=$(location_of "http://localhost:$GOOD/organisations")
+loc=$(location_of "http://localhost:$GOOD/workspaces")
 case "$loc" in
   */login*) ok "a signed-out visitor is sent to sign-in" ;;
-  *) bad "a signed-out visitor to /organisations was sent to '$loc'" ;;
+  *) bad "a signed-out visitor to /workspaces was sent to '$loc'" ;;
 esac
 
 # The bridge turns a verified Auth0 sign-in into the platform session. With no
