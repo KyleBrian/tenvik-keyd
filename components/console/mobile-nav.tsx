@@ -97,10 +97,9 @@ export function MobileNav({
         aria-label="Console navigation"
         className="absolute inset-y-0 left-0 flex w-[264px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
-        <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-          <div className="min-w-0 flex-1">
-            <WorkspaceSwitcher currentName={tenantName} />
-          </div>
+        <div className="px-3 pt-3">
+          <WorkspaceSwitcher currentName={tenantName} />
+          <div className="flex justify-end py-1">
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -111,6 +110,7 @@ export function MobileNav({
               <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
+          </div>
         </div>
 
         <nav aria-label="Console navigation" className="scrollbar-none min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-2.5">
