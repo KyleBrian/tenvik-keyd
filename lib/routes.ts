@@ -238,27 +238,27 @@ export const ROUTES: RouteDef[] = [
     // which is the state a new signup is in. The switcher links here,
     // and the switcher is no longer the only way to see your
     // organisations.
-    path: "/organisations",
-    label: "Your organisations",
+    path: "/workspaces",
+    label: "Your workspaces",
     access: "authenticated",
     hidden: true,
-    description: "Every organisation you belong to",
+    description: "Every workspace you belong to",
   },
   {
-    path: "/organisations/[slug]",
-    label: "Organisation",
+    path: "/workspaces/[slug]",
+    label: "Workspace",
     access: "authenticated",
     dynamic: true,
     hidden: true,
-    description: "One organisation: its members, its sites and its activity",
+    description: "One workspace: its members, its sites and its activity",
   },
   {
-    path: "/organisations/[slug]/members",
+    path: "/workspaces/[slug]/members",
     label: "Members",
     access: "authenticated",
     dynamic: true,
     hidden: true,
-    description: "Who is in this organisation, and who has been invited",
+    description: "Who is in this workspace, and who has been invited",
   },
   {
     // The invitation link.
