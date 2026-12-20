@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button, Input } from "@/components/ui";
 
 /**
- * Create an workspace.
+ * Create a workspace.
  *
  * It posts to /api/organisations, which creates the tenant, the
  * membership, the administrator's staff row and the starter data in one
