@@ -45,7 +45,9 @@ export function WorkspaceNameForm({ slug, initialName, canEdit }: {
 
   return (
     <form onSubmit={save} className="max-w-xl space-y-3">
-      <Input label="Workspace name" name="name" value={name} onChange={(event) => setName(event.target.value)} required disabled={!canEdit || busy} />
+      <fieldset disabled={!canEdit || busy}>
+        <Input label="Workspace name" name="name" value={name} onChange={(event) => setName(event.target.value)} required />
+      </fieldset>
       {error ? <p role="alert" className="text-[12.5px] text-rose-300">{error}</p> : null}
       {message ? <p role="status" className="text-[12.5px] text-emerald-400">{message}</p> : null}
       {canEdit ? <Button type="submit" disabled={busy || name.trim().length < 2 || name.trim() === initialName}>{busy ? "Saving…" : "Save workspace name"}</Button> : <p className="text-[12px] text-zinc-500">You can view this setting but cannot change it.</p>}
