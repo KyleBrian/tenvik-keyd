@@ -34,7 +34,6 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { createPortal } from "react-dom";
 
 export interface MobileNavGroup {
@@ -96,27 +95,19 @@ export function MobileNav({
         aria-label="Console navigation"
         className="absolute inset-y-0 left-0 flex w-[264px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <Image src="/apple-touch-icon.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-cover" />
-            <div className="min-w-0">
-              <div className="font-display text-[16px] font-semibold tracking-[-0.04em] text-zinc-100">Tenvik</div>
-              <div className="mt-0.5 truncate text-[10px] text-zinc-500">{tenantName}</div>
-            </div>
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <div className="text-[9px] font-medium uppercase tracking-[.14em] text-zinc-500">Workspace</div>
+            <div className="truncate font-sans text-[14px] font-medium text-zinc-100">{tenantName}</div>
           </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close navigation"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-panel border border-zinc-800 text-zinc-400 hover:text-zinc-100"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100"
           >
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden>
-              <path
-                d="M5 5l10 10M15 5L5 15"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
+              <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
         </div>
