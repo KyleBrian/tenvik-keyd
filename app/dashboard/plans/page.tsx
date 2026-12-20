@@ -26,7 +26,6 @@ export default async function PlansPage() {
   return (
     <>
       <PageHeader
-        eyebrow="PRODUCTS"
         title="Service catalogue"
         description="The services you offer, how customers buy them, and where they can connect."
         action={
