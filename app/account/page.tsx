@@ -73,7 +73,7 @@ export default async function AccountPage({
         Your account.
       </h1>
       <p className="mt-1.5 text-[13px] text-zinc-500">
-        One account, and every organisation you operate.
+        One account, and every workspace you operate.
       </p>
 
       <section className="mt-8 rounded-panel border border-zinc-800 bg-zinc-900">
@@ -146,18 +146,18 @@ export default async function AccountPage({
       <section className="mt-6 rounded-panel border border-zinc-800 bg-zinc-900">
         <div className="border-b border-zinc-800 px-5 py-4">
           <h2 className="text-[15px] font-semibold text-zinc-50">
-            Your organisations
+            Your workspaces
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            Leaving an organisation removes your access to it. Your other
+            Leaving a workspace removes your access to it. Your other
             organisations are unaffected.
           </p>
         </div>
         <div className="p-5">
           {organisations.length === 0 ? (
             <p className="text-[13px] text-zinc-500">
-              You are not in an organisation.{" "}
-              <Link href="/organisations" className="text-emerald-400 hover:underline">
+              You are not in a workspace.{" "}
+              <Link href="/workspaces" className="text-emerald-400 hover:underline">
                 Create one
               </Link>
               .
