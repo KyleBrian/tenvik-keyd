@@ -516,7 +516,7 @@ export const ROUTES: RouteDef[] = [
   // Network
   {
     path: "/dashboard/network-operations",
-    label: "Addressing & provisioning",
+    label: "Addressing",
     group: "Network",
     access: "authenticated",
     roles: ["admin", "manager", "technician"],
