@@ -902,7 +902,7 @@ export function CashMeter({
 
   if (total === 0) {
     return (
-      <div className="flex h-14 items-center justify-center text-[13px] text-zinc-500">
+      <div className="flex min-h-28 items-center justify-center px-3 text-center text-[13px] leading-relaxed text-zinc-500">
         Nothing has been billed yet.
       </div>
     );
