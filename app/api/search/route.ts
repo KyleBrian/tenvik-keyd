@@ -60,6 +60,22 @@ function humanize(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function logSearchFailure(cause: unknown, stage: string, query: string) {
+  const error = cause instanceof Error ? cause : new Error("Unknown search failure");
+  let message = error.message;
+  for (const term of new Set([query, ...query.split(/\s+/)].filter((value) => value.length >= 2))) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    message = message.replace(new RegExp(escaped, "gi"), "[redacted]");
+  }
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  console.error("[api/search] Workspace search failed", {
+    stage,
+    name: error.name,
+    code,
+    message: message.slice(0, 500),
+  });
+}
+
 function matchesTerms(query: string, value: string): boolean {
   const searchable = value.toLowerCase();
   const words = searchable.split(/[^a-z0-9]+/).filter(Boolean);
@@ -179,6 +195,7 @@ export async function GET(request: NextRequest) {
 
   const contains = { contains: query, mode: "insensitive" as const };
 
+  let stage = "tenant record queries";
   try {
     const results = await withTenant(session.tenantId, async (tx) => {
       const [
@@ -360,13 +377,15 @@ export async function GET(request: NextRequest) {
         ...vouchers.map((row) => ({ id: row.id, kind: "Voucher", title: row.code, detail: [row.radiusUsername, row.accessType, row.status].join(" · "), href: "/dashboard/vouchers" })),
       ];
       const knownIds = new Set(mapped.map((row) => row.id));
+      stage = "workspace-wide data scan";
       const additional = await searchRemainingWorkspaceData(tx, session.tenantId, query);
       const pages = searchPages(query, session.role);
       return [...mapped.slice(0, 30), ...pages, ...mapped.slice(30), ...additional.filter((row) => !knownIds.has(row.id))].slice(0, 50);
     });
 
     return NextResponse.json({ results });
-  } catch {
+  } catch (cause) {
+    logSearchFailure(cause, stage, query);
     return NextResponse.json(
       { error: "search_unavailable", message: "Workspace search is temporarily unavailable." },
       { status: 500 },
