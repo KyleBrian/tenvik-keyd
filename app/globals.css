@@ -803,3 +803,13 @@ body {
     transform: none !important;
   }
 }
+
+
+/* Keep long console navigation lists usable without a persistent scrollbar. */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
