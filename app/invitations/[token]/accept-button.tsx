@@ -62,7 +62,7 @@ export function AcceptInvitation({
     <div className="rounded-panel border border-zinc-800 bg-zinc-900 p-5">
       <p className="text-[13.5px] leading-relaxed text-zinc-400">
         You are signed in as {fullName}. Accepting adds you to the
-        organisation this invitation names.
+        workspace this invitation names.
       </p>
 
       {error ? (
