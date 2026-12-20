@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 interface Workspace {
   tenantId: string;
@@ -13,7 +13,7 @@ interface Workspace {
 }
 
 function MenuIcon({ name }: { name: "settings" | "users" | "apps" | "sites" | "network" | "work" | "billing" | "plus" | "chevron" }) {
-  const paths: Record<string, React.ReactNode> = {
+  const paths: Record<string, ReactNode> = {
     settings: <><circle cx="10" cy="10" r="3" /><path d="m8.4 2.8.4-1h2.4l.4 1 1.5.9 1-.3 1.7 1.7-.3 1 .9 1.5 1 .4v2.4l-1 .4-.9 1.5.3 1-1.7 1.7-1-.3-1.5.9-.4 1H8.8l-.4-1-1.5-.9-1 .3-1.7-1.7.3-1-.9-1.5-1-.4V7.8l1-.4.9-1.5-.3-1 1.7-1.7 1 .3z" /></>,
     users: <><path d="M13 17v-1.2a3 3 0 0 0-3-3H5a3 3 0 0 0-3 3V17" /><circle cx="7.5" cy="7" r="3" /><path d="M14 4.2a3 3 0 0 1 0 5.6M16 12.8a3 3 0 0 1 2 2.9V17" /></>,
     apps: <><rect x="2" y="2" width="6" height="6" rx="1" /><rect x="12" y="2" width="6" height="6" rx="1" /><rect x="2" y="12" width="6" height="6" rx="1" /><rect x="12" y="12" width="6" height="6" rx="1" /></>,
