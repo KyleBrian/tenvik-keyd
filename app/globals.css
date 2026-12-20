@@ -815,24 +815,38 @@ body {
 }
 
 
-/* Fit the flat console navigation to the viewport without a nested scroller. */
-.console-nav-fit a > span {
-  min-height: 26px !important;
+/* Desktop feature navigation shares the space that is actually available.
+   The item count comes from the role-filtered route registry, so a role with
+   fewer features gets comfortable rows while a fuller role stays in view. */
+.console-nav-fit {
+  --console-nav-count: 20;
 }
+
+.console-nav-list {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1px;
+}
+
+.console-nav-list > a {
+  flex: 0 0 clamp(19px, calc((100vh - 112px) / var(--console-nav-count)), 29px);
+  min-height: 0;
+}
+
+.console-nav-list > a > span {
+  min-height: 100%;
+  font-size: 12px;
+  line-height: 1;
+}
+
 @media (max-height: 680px) {
-  .console-nav-fit a > span {
-    min-height: 23px !important;
-    font-size: 11.5px !important;
+  .console-nav-list > a > span {
+    font-size: 11.5px;
   }
-  .console-nav-fit svg {
+  .console-nav-list svg {
     width: 14px;
     height: 14px;
-  }
-}
-@media (max-height: 610px) {
-  .console-nav-fit a > span {
-    min-height: 21px !important;
-    font-size: 11px !important;
-    line-height: 1.1 !important;
   }
 }
