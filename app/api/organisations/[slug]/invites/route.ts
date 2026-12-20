@@ -74,7 +74,7 @@ export async function POST(
   const membership = await membershipForSlug(session.identityId, slug);
   if (!membership) {
     return json(
-      { error: "forbidden", message: "You are not a member of that organisation." },
+      { error: "forbidden", message: "You are not a member of that workspace." },
       { status: 403 },
     );
   }
