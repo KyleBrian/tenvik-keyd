@@ -7,7 +7,7 @@ import { Button, Input } from "@/components/ui";
 /**
  * Create an workspace.
  *
- * It posts to /api/workspaces, which creates the tenant, the
+ * It posts to /api/organisations, which creates the tenant, the
  * membership, the administrator's staff row and the starter data in one
  * transaction. It does not take an email address or a password: those
  * belong to the person, and the person is already signed in.
@@ -25,7 +25,7 @@ export function CreateWorkspaceForm({ phone }: { phone: string | null }) {
     setError(null);
 
     try {
-      const response = await fetch("/api/workspaces", {
+      const response = await fetch("/api/organisations", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
