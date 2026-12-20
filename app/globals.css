@@ -815,9 +815,11 @@ body {
 }
 
 
-/* Desktop feature navigation shares the space that is actually available.
-   The item count comes from the role-filtered route registry, so a role with
-   fewer features gets comfortable rows while a fuller role stays in view. */
+/* Desktop feature navigation uses the sidebar's real flex allocation.
+   The previous viewport-height formula ignored the workspace panel and the
+   sidebar's own padding, so the final links could be clipped by overflow-hidden.
+   Equal flex rows divide the exact remaining nav height and keep every feature
+   visible without introducing a scrollbar. */
 .console-nav-fit {
   --console-nav-count: 20;
 }
@@ -825,13 +827,13 @@ body {
 .console-nav-list {
   display: flex;
   height: 100%;
+  min-height: 0;
   flex-direction: column;
-  justify-content: space-between;
   gap: 1px;
 }
 
 .console-nav-list > a {
-  flex: 0 0 clamp(19px, calc((100vh - 112px) / var(--console-nav-count)), 29px);
+  flex: 1 1 0%;
   min-height: 0;
 }
 
