@@ -36,6 +36,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { NavIcon } from "@/components/console/nav-icon";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 
 export interface MobileNavGroup {
   group: string;
@@ -96,10 +97,9 @@ export function MobileNav({
         aria-label="Console navigation"
         className="absolute inset-y-0 left-0 flex w-[264px] max-w-[88vw] flex-col border-r border-white/10 bg-zinc-950 shadow-2xl shadow-black/40"
       >
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-[9px] font-medium uppercase tracking-[.14em] text-zinc-500">Workspace</div>
-            <div className="truncate font-sans text-[14px] font-medium text-zinc-100">{tenantName}</div>
+        <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+          <div className="min-w-0 flex-1">
+            <WorkspaceSwitcher currentName={tenantName} />
           </div>
           <button
             type="button"
