@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * The platform home.
  *
- * THE LIST OF YOUR ORGANISATIONS
+ * THE LIST OF YOUR WORKSPACES
  *
  * This is the page the console switcher was pretending to be. Before
  * this change, the only way to see which workspaces you were in was
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  * inside each workspace. There is no platform-wide count anywhere
  * behind this page.
  *
- * NO ORGANISATION IS A NORMAL STATE
+ * NO WORKSPACE IS A NORMAL STATE
  *
  * A person who has signed up and has not created a workspace is
  * not a broken account. They are the person this page was built for:
@@ -149,7 +149,7 @@ export default async function WorkspacesPage({
             Create a workspace
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
-            An workspace is your ISP: its subscribers, its routers, its
+            A workspace is your ISP: its subscribers, its routers, its
             billing. You can run as many as you like, and they all use the
             one password you already have.
           </p>
