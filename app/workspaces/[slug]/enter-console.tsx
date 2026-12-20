@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 
 /**
- * Enter the console for an workspace.
+ * Enter the console for a workspace.
  *
  * It switches the session into the workspace — a new session, pinned
  * to that tenant — and then goes to the dashboard. The session is
