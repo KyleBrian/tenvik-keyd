@@ -813,3 +813,26 @@ body {
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+
+/* Fit the flat console navigation to the viewport without a nested scroller. */
+.console-nav-fit a > span {
+  min-height: 26px !important;
+}
+@media (max-height: 680px) {
+  .console-nav-fit a > span {
+    min-height: 23px !important;
+    font-size: 11.5px !important;
+  }
+  .console-nav-fit svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-height: 610px) {
+  .console-nav-fit a > span {
+    min-height: 21px !important;
+    font-size: 11px !important;
+    line-height: 1.1 !important;
+  }
+}
