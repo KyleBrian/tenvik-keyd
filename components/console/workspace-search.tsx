@@ -91,7 +91,6 @@ export function WorkspaceSearch() {
           onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           aria-label="Search this workspace"
-          aria-expanded={open && query.trim().length > 0}
           aria-controls="workspace-search-results"
           placeholder="Search anything in this workspace…"
           className="h-8 w-full rounded-md border border-zinc-800/80 bg-zinc-900/55 pl-9 pr-14 text-[12px] text-zinc-100 outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-zinc-600 focus:bg-zinc-900 focus:ring-2 focus:ring-emerald-400/10"
