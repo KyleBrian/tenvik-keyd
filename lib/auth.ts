@@ -16,17 +16,17 @@
  *
  * The password hash lives on the Identity — the person — and not on the
  * staff row. There is exactly one hash per person, it is checked once,
- * and it is the same in every organisation they belong to.
+ * and it is the same in every workspace they belong to.
  *
  * The previous model kept a hash per staff row and accepted a sign-in
- * that matched ANY of them. That made "the password from organisation A
- * opens organisation B" true by construction.
+ * that matched ANY of them. That made "the password from workspace A
+ * opens workspace B" true by construction.
  *
  * A SESSION MAY HAVE NO ORGANISATION
  *
- * A person who has signed up but has not joined an organisation yet is a
+ * A person who has signed up but has not joined an workspace yet is a
  * real state, and it is the state every new signup is in. Their session
- * carries no tenant, and it can list the organisations they belong to,
+ * carries no tenant, and it can list the workspaces they belong to,
  * create one, and accept an invitation into one. It cannot read
  * tenant-scoped data, and the console refuses it exactly as it refuses a
  * missing session.
@@ -53,19 +53,19 @@ const SESSION_COOKIE = "isp_session";
 /**
  * A signed-in person.
  *
- * The organisation is optional. It is null for a session that has not
- * entered an organisation yet, and for one whose organisation has been
+ * The workspace is optional. It is null for a session that has not
+ * entered an workspace yet, and for one whose workspace has been
  * archived out from under them.
  */
 export interface IdentitySession {
   identityId: string;
   email: string;
   fullName: string;
-  /** Null when the session is not pinned to an organisation. */
+  /** Null when the session is not pinned to an workspace. */
   tenantId: string | null;
-  /** Null when the session is not pinned to an organisation. */
+  /** Null when the session is not pinned to an workspace. */
   staffUserId: string | null;
-  /** Null when the session is not pinned to an organisation. */
+  /** Null when the session is not pinned to an workspace. */
   role: StaffRole | null;
   tenantName: string | null;
   sessionId: string;
@@ -98,12 +98,12 @@ function hashToken(token: string): string {
 /**
  * Create a session.
  *
- * The organisation is optional. A session with no tenant is a valid
+ * The workspace is optional. A session with no tenant is a valid
  * session: it identifies the person and nothing else, and it is what a
- * person who has signed up but has not joined an organisation has.
+ * person who has signed up but has not joined an workspace has.
  *
- * When there IS an organisation, the staff row comes with it — the
- * session resolves to the authorisation record inside that organisation,
+ * When there IS an workspace, the staff row comes with it — the
+ * session resolves to the authorisation record inside that workspace,
  * so the permission checks read the right role.
  */
 export async function createSession(params: {
@@ -134,18 +134,18 @@ export async function createSession(params: {
 }
 
 /**
- * The cookie options for the organisation cookie.
+ * The cookie options for the workspace cookie.
  *
  * A year, because the choice is a preference rather than a credential —
- * and because a person who switches organisation on their phone should
+ * and because a person who switches workspace on their phone should
  * not have to do it again on their laptop.
  *
  * It is NOT httpOnly: the switcher reads it on the client to show which
- * organisation is current before the server has answered. That is a
+ * workspace is current before the server has answered. That is a
  * tenant SLUG, which is not a secret — it is in the sign-in form — and
  * the server checks it against the membership before honouring it.
  */
-export function organisationCookieOptions() {
+export function workspaceCookieOptions() {
   return {
     httpOnly: false,
     sameSite: "lax" as const,
@@ -168,23 +168,23 @@ export function sessionCookieOptions(expiresAt: Date) {
 export const SESSION_COOKIE_NAME = SESSION_COOKIE;
 
 /**
- * The cookie that remembers which organisation the person is working in.
+ * The cookie that remembers which workspace the person is working in.
  *
- * It is the platform's own. It names an organisation SLUG, which is not
+ * It is the platform's own. It names an workspace SLUG, which is not
  * a secret, and the server checks it against the membership before
- * honouring it: a cookie naming an organisation the person is not a
+ * honouring it: a cookie naming an workspace the person is not a
  * member of is ignored, not obeyed.
  */
 export const ORGANISATION_COOKIE_NAME = "tenvik_org";
 
 /**
- * The organisation the person last chose, from the platform's cookie.
+ * The workspace the person last chose, from the platform's cookie.
  *
  * It is a cookie rather than a query parameter because it has to apply
  * to every request afterwards, and because it survives a redirect
  * through the sign-in flow.
  */
-export async function requestedOrganisationSlug(): Promise<string | null> {
+export async function requestedWorkspaceSlug(): Promise<string | null> {
   try {
     const store = await cookies();
     return store.get(ORGANISATION_COOKIE_NAME)?.value ?? null;
@@ -198,13 +198,13 @@ export async function requestedOrganisationSlug(): Promise<string | null> {
  *
  * THE RE-VALIDATION
  *
- * A session row says who was signed in and which organisation they were
+ * A session row says who was signed in and which workspace they were
  * in when they signed in. It does not say they still are. So the staff
  * row is re-read and the membership is re-read, and the session is
  * refused if either has gone.
  *
  * That is what makes revocation immediate. Deleting a staff row — which
- * is what removing somebody from an organisation does — takes effect at
+ * is what removing somebody from an workspace does — takes effect at
  * the next request rather than at the next session expiry.
  */
 export async function getSession(): Promise<IdentitySession | null> {
@@ -238,9 +238,9 @@ export async function getSession(): Promise<IdentitySession | null> {
 
   if (!session) return null;
 
-  // An organisation that has been archived is not one the console
+  // An workspace that has been archived is not one the console
   // should open. The session stays alive — the person is still signed
-  // in, and may still have other organisations — but it is not a
+  // in, and may still have other workspaces — but it is not a
   // console session any more.
   if (session.tenantId && session.tenant?.status === "archived") {
     return {
@@ -256,8 +256,8 @@ export async function getSession(): Promise<IdentitySession | null> {
     };
   }
 
-  // The organisation side of the session is re-validated. A session
-  // with no organisation is fine — that is a person who has not joined
+  // The workspace side of the session is re-validated. A session
+  // with no workspace is fine — that is a person who has not joined
   // one yet.
   if (session.tenantId) {
     if (!session.staffUser || session.staffUser.status !== "active") {
@@ -294,9 +294,9 @@ export async function getSession(): Promise<IdentitySession | null> {
  * The console session, or null.
  *
  * Unlike getSession(), this refuses a session that is not pinned to an
- * organisation. The console is organisation-scoped, so a session with
- * no organisation is no use there — and refusing it here is what keeps
- * the console's strictness intact now that organisation-less sessions
+ * workspace. The console is workspace-scoped, so a session with
+ * no workspace is no use there — and refusing it here is what keeps
+ * the console's strictness intact now that workspace-less sessions
  * exist.
  */
 export async function getStaffSession(): Promise<StaffSession | null> {
@@ -324,7 +324,7 @@ export async function getStaffSession(): Promise<StaffSession | null> {
  * there is none.
  *
  * Use it on the platform pages — the ones that are about the person
- * rather than about an organisation: the organisation home, the account
+ * rather than about an workspace: the workspace home, the account
  * settings, the invitation acceptance.
  */
 export async function requireIdentity(
@@ -352,9 +352,9 @@ export async function requireIdentity(
  * declares which roles may see which page, so the check belongs at the same
  * door that checks the session.
  *
- * A person who is signed in but has not entered an organisation is sent to
- * the organisation home instead. That is not a hole: the console is
- * organisation-scoped, and there is nothing in it they may read yet.
+ * A person who is signed in but has not entered an workspace is sent to
+ * the workspace home instead. That is not a hole: the console is
+ * workspace-scoped, and there is nothing in it they may read yet.
  */
 export async function requireStaff(
   redirectTo?: string,
@@ -363,7 +363,7 @@ export async function requireStaff(
   if (!session) {
     const identity = await getSession();
     if (identity && !identity.tenantId) {
-      redirect("/organisations");
+      redirect("/workspaces");
     }
     const target = redirectTo
       ? `/login?next=${encodeURIComponent(redirectTo)}`
@@ -424,9 +424,9 @@ export async function revokeSession(sessionId: string): Promise<void> {
  *
  * Used when the credential changes — a password reset or a password
  * claim — because a reset means somebody else may have had the old
- * password. It is also used when somebody leaves an organisation
- * voluntarily: their sessions in THAT organisation die, and their
- * sessions in their other organisations do not, because a person who
+ * password. It is also used when somebody leaves an workspace
+ * voluntarily: their sessions in THAT workspace die, and their
+ * sessions in their other workspaces do not, because a person who
  * leaves one ISP has not been signed out of the platform.
  */
 export async function revokeIdentitySessions(params: {
@@ -471,9 +471,9 @@ export async function apiStaff(): Promise<StaffSession | null> {
  * Reject a request that did not come from a valid session at all.
  *
  * The platform-level counterpart of apiStaff(): it accepts a session
- * with no organisation, because the organisation home, the account
+ * with no workspace, because the workspace home, the account
  * settings and the invitation acceptance all have to work for a person
- * who is not in an organisation yet.
+ * who is not in an workspace yet.
  */
 export async function apiIdentity(): Promise<IdentitySession | null> {
   return getSession();
