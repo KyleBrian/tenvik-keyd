@@ -28,7 +28,7 @@ export function EnterConsole({
     setError(null);
 
     try {
-      const response = await fetch("/api/auth/switch-workspace", {
+      const response = await fetch("/api/auth/switch-organisation", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
