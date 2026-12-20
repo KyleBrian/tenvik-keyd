@@ -6,12 +6,10 @@
  * Navigation is sourced from the role-filtered route registry. The shell
  * owns only framing and navigation; page data remains in Server Components.
  *
- * THE ORGANISATION IS IN THE TOP BAR
+ * WORKSPACE IDENTITY LIVES ABOVE THE SIDEBAR NAVIGATION
  *
- * The organisation name and the switcher used to sit in a box at the top of
- * the sidebar, under a "tenvik / ISP operations" label. The question "am I
- * in the right organisation?" comes up on every page, so the switcher is in
- * the top bar now, where it is visible from everywhere and one click away.
+ * The workspace panel spans the sidebar width; the top bar stays focused
+ * on search and personal controls.
  *
  * THE THEME IS NOT FORCED HERE
  *
@@ -114,13 +112,8 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="sticky top-0 z-40 flex h-12 w-full items-center gap-3 bg-zinc-950 px-3 sm:px-5 lg:px-6">
-        <div className="flex min-w-0 shrink-0 items-center gap-2">
-          <div className="lg:hidden">
-            <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
-          </div>
-          <div className="min-w-0 shrink-0">
-            <WorkspaceSwitcher currentName={tenantName} />
-          </div>
+        <div className="flex h-9 w-9 shrink-0 items-center lg:hidden">
+          <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
         </div>
 
         <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
@@ -184,8 +177,11 @@ export function AppShell({
 
       <div className="min-h-[calc(100vh-48px)] lg:flex">
         <aside className="sticky top-12 z-30 hidden h-[calc(100vh-48px)] w-[224px] shrink-0 flex-col bg-zinc-950 lg:flex">
-          <nav aria-label="Console navigation" className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 pt-1.5">
-            <div className="space-y-0.5">
+          <div className="shrink-0 px-2 pt-2 pb-1">
+            <WorkspaceSwitcher currentName={tenantName} />
+          </div>
+          <nav aria-label="Console navigation" className="console-nav-fit min-h-0 flex-1 overflow-hidden px-2 pb-2">
+            <div className="space-y-0">
               {groups.flatMap((group) => group.items).map((item) => {
                 const active =
                   item.path === "/dashboard"
@@ -193,9 +189,9 @@ export function AppShell({
                     : pathname === item.path || pathname.startsWith(`${item.path}/`);
                 return (
                   <NavLink key={item.path} href={item.path} active={active}>
-                    <span className="flex min-h-8 items-center justify-between gap-2 px-1 text-[13px] leading-[18px]">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <NavIcon path={item.path} className="h-4 w-4 shrink-0 opacity-80" />
+                    <span className="flex min-h-[26px] items-center justify-between gap-1.5 px-1 text-[12px] leading-4">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <NavIcon path={item.path} className="h-[15px] w-[15px] shrink-0 opacity-80" />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
