@@ -64,7 +64,7 @@ export function QuickActions() {
             <li key={action.href}>
               <Link
                 href={action.href}
-                className={`group flex h-full items-start gap-3 rounded-panel border border-zinc-800 bg-zinc-900 px-3.5 py-3 transition-colors hover:bg-zinc-900/70 ${action.rule}`}
+                className={`group flex h-full items-start gap-3 rounded-panel border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 transition-colors hover:bg-zinc-900/70 ${action.rule}`}
               >
                 <span
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ring-1 transition-colors ${action.well} ${action.tone}`}
@@ -75,7 +75,7 @@ export function QuickActions() {
                   <span className="block text-[13px] font-medium text-zinc-100">
                     {action.label}
                   </span>
-                  <span className="mt-0.5 block text-[11.5px] leading-snug text-zinc-500">
+                  <span className="mt-0.5 block text-[11.5px] leading-[1.35] text-zinc-500">
                     {action.hint}
                   </span>
                 </span>
