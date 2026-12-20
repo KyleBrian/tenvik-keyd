@@ -117,7 +117,6 @@ export default async function SubscribersPage({
   return (
     <>
       <PageHeader
-        eyebrow="CUSTOMER OPERATIONS"
         title="PPPoE Users"
         description={
           metricLabel
