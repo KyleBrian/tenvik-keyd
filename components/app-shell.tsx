@@ -52,11 +52,6 @@ export function AppShell({
     : (nameParts[0] ?? "T").slice(0, 2)
   ).toUpperCase();
   const pathname = usePathname();
-  const current = groups.flatMap((group) => group.items).find((item) =>
-    item.path === "/dashboard"
-      ? pathname === "/dashboard"
-      : pathname === item.path || pathname.startsWith(`${item.path}/`),
-  );
 
 
   useEffect(() => {
