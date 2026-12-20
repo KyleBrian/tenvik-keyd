@@ -50,11 +50,14 @@ export function MobileNav({
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
-  const activeGroup = groups.find((group) => group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
+  const activeGroup = groups.find((group) => group.items.some((item) => item.path === "/dashboard" ? pathname === item.path : pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
   const [openGroups, setOpenGroups] = useState<string[]>([activeGroup]);
 
   useEffect(() => {
-    setOpenGroups((current) => current.includes(activeGroup) ? current : [...current, activeGroup]);
+    setOpenGroups((current) => {
+      const next = activeGroup === "Overview" ? current : current.filter((name) => name !== "Overview");
+      return next.includes(activeGroup) ? next : [...next, activeGroup];
+    });
   }, [activeGroup]);
 
   // The portal can only be opened from the browser.

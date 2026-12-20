@@ -51,7 +51,7 @@ export function AppShell({
     : (nameParts[0] ?? "T").slice(0, 2)
   ).toUpperCase();
   const pathname = usePathname();
-  const activeGroup = groups.find((group) => group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
+  const activeGroup = groups.find((group) => group.items.some((item) => item.path === "/dashboard" ? pathname === item.path : pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
   const [openGroups, setOpenGroups] = useState<string[]>([activeGroup]);
 
 
@@ -73,7 +73,10 @@ export function AppShell({
 
   useEffect(() => {
     setProfileOpen(false);
-    setOpenGroups((current) => current.includes(activeGroup) ? current : [...current, activeGroup]);
+    setOpenGroups((current) => {
+      const next = activeGroup === "Overview" ? current : current.filter((name) => name !== "Overview");
+      return next.includes(activeGroup) ? next : [...next, activeGroup];
+    });
   }, [pathname, activeGroup]);
 
   // The operator workspace has one stable browser identity. Next.js can

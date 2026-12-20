@@ -552,7 +552,7 @@ export function SupportSettings({
 
       {state.kind === "saved" && (
         <p className="mt-3 rounded-panel border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
-          Saved. The policy is stored against your organisation.
+          Saved. The policy is stored against your workspace.
         </p>
       )}
 

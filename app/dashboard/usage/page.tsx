@@ -77,8 +77,7 @@ export default async function UsagePage({
   const header = (
     <PageHeader
       title="Usage & FUP"
-      description="Who is close to their cap, who has been throttled, and what the network carried"
-    />
+          />
   );
 
   if (!loaded.ok) {

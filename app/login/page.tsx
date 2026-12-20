@@ -27,7 +27,7 @@ export default async function LoginPage({
           </h1>
           <p className="mt-4 max-w-md text-[16px] leading-relaxed text-site-muted">
             Use your Tenvik account to manage subscribers, billing and network
-            operations. One account across every organisation you operate.
+            operations. One account across every workspace you operate.
           </p>
 
           {signedOut ? (

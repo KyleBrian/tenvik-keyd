@@ -94,7 +94,7 @@ export default async function ManageSitesPage({
           <SiteCreateForm />
         </Card>
 
-        <Card title="Sites" description={`${sites.length} in this organisation`}>
+        <Card title="Sites" description={`${sites.length} in this workspace`}>
           {sites.length === 0 ? (
             <EmptyState message="No sites yet. Add one on the left." />
           ) : (
@@ -124,7 +124,7 @@ export default async function ManageSitesPage({
       <div className="mt-4">
         <Card
           title="Which router serves which site"
-          description="A router with no site is still monitored, and reports against the whole organisation"
+          description="A router with no site is still monitored, and reports against the whole workspace"
         >
           {routers.length === 0 ? (
             <EmptyState message="No routers are registered yet." />

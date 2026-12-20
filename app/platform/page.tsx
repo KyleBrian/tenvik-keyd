@@ -65,7 +65,7 @@ export default function PlatformPage() {
         </div>
       </Section>
 
-      <Section eyebrow="Designed to grow" title="One platform that can evolve with your operation." lead="We are continuing to improve onboarding, operational visibility, billing accuracy and the connection between customer accounts and network service. Product capabilities and integrations depend on the current release and your organisation’s configuration.">
+      <Section eyebrow="Designed to grow" title="One platform that can evolve with your operation." lead="We are continuing to improve onboarding, operational visibility, billing accuracy and the connection between customer accounts and network service. Product capabilities and integrations depend on the current release and your workspace’s configuration.">
         <div className="mt-8">
           <SiteButton href="/contact" variant="secondary">Discuss your requirements</SiteButton>
         </div>

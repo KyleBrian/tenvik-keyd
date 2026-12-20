@@ -193,7 +193,7 @@ const STEPS = [
   {
     n: "1",
     title: "Create the account",
-    body: "Your organisation, administrator and chart of accounts are created. Your service catalogue starts empty so you can add the packages and prices you actually sell. You land on the network page, because without a router there is nothing else to do.",
+    body: "Your workspace, administrator and chart of accounts are created. Your service catalogue starts empty so you can add the packages and prices you actually sell. You land on the network page, because without a router there is nothing else to do.",
     check: "You are signed in, and the console opens on MikroTik and RADIUS.",
   },
   {
@@ -205,7 +205,7 @@ const STEPS = [
   {
     n: "3",
     title: "Connect it",
-    body: "Pick the router, type the RouterOS password, and press the button. Tenvik logs in and saves the router against your organisation. If you have a RADIUS server, it also points the router at it and reads the wiring back. Without one, the router keeps its accounts locally and everything still works.",
+    body: "Pick the router, type the RouterOS password, and press the button. Tenvik logs in and saves the router against your workspace. If you have a RADIUS server, it also points the router at it and reads the wiring back. Without one, the router keeps its accounts locally and everything still works.",
     check:
       "The router is saved and Tenvik can reach it. With a RADIUS server, four green ticks: the RADIUS client, PPPoE, hotspot, and the CoA listener.",
   },

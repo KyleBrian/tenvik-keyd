@@ -44,8 +44,7 @@ export default async function HotspotPortalPage() {
   const header = (
     <PageHeader
       title="Hotspot portal"
-      description="The page your customers see on their phone when they join the wifi"
-    />
+          />
   );
 
   if (!loaded.ok) {

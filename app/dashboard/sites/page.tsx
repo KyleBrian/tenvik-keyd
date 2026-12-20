@@ -62,8 +62,7 @@ export default async function SitesPage({
     <>
       <PageHeader
         title="Sites"
-        description="Every location, its routers, its subscribers and its revenue"
-      />
+              />
 
       {/* The things that cost money come first. */}
       {estate.attention.length > 0 ? (

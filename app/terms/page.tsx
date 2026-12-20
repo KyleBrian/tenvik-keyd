@@ -21,8 +21,8 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     eyebrow: "The agreement",
     title: "Who this is between.",
     body: [
-      "These terms are between Tenvik and the organisation that uses Tenvik. The person who creates the account accepts them for that organisation.",
-      "If the organisation and Tenvik signed a separate written agreement, that agreement wins where the two disagree.",
+      "These terms are between Tenvik and the workspace that uses Tenvik. The person who creates the account accepts them for that workspace.",
+      "If the workspace and Tenvik signed a separate written agreement, that agreement wins where the two disagree.",
     ],
   },
   {
@@ -39,7 +39,7 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     eyebrow: "Your customers' data",
     title: "You own the data. We keep it safe and use it for you.",
     body: [
-      "The subscriber records, invoices, payments and network records you put into Tenvik belong to your organisation.",
+      "The subscriber records, invoices, payments and network records you put into Tenvik belong to your workspace.",
       "You are responsible for having a lawful reason to hold your customers' data. We store it and process it only to run the service you asked for.",
       "We send data to the outside companies listed in the privacy notice, and only the data listed there. We do not sell data and we do not use it to advertise to your customers.",
       "If you stop using Tenvik, you can export your data before the account closes. After the retention period in the privacy notice, it is deleted.",
@@ -62,7 +62,7 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     body: [
       "Do not use Tenvik to reach a network, router or device you do not own or have permission to manage.",
       "Do not use it to intercept traffic, to read a customer's content, or to send messages to people who did not agree to receive them.",
-      "Do not attempt to break the separation between organisations, or to reach another organisation's data.",
+      "Do not attempt to break the separation between workspaces, or to reach another workspace's data.",
       "We may suspend an account that does these things while we look into it.",
     ],
   },
@@ -93,7 +93,7 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     body: [
       "You may stop at the end of a paid month. Tell us before the next invoice is due.",
       "We may end the agreement if an invoice stays unpaid for a long period, or if these terms are broken in a serious way.",
-      "On ending, we delete the organisation's data after the retention period in the privacy notice.",
+      "On ending, we delete the workspace's data after the retention period in the privacy notice.",
     ],
   },
   {

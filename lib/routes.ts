@@ -383,11 +383,10 @@ export const ROUTES: RouteDef[] = [
   },
   {
     path: "/dashboard/analytics",
-    label: "Organisation analytics",
+    label: "Analytics",
     group: "Overview",
     access: "authenticated",
     roles: ["admin"],
-    description: "Operational performance and activity for this organisation"
   },
 
   // PPPoE users

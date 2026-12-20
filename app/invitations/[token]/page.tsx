@@ -40,11 +40,11 @@ export default async function InvitationPage({
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader
-        eyebrow="Organisation invitation"
+        eyebrow="Workspace invitation"
         title="You have been invited"
         description={
           session
-            ? "Accepting adds you to the organisation with the role the invitation carries. It does not change your password, and it does not affect the other organisations you are in."
+            ? "Accepting adds you to the workspace with the role the invitation carries. It does not change your password, and it does not affect the other workspaces you are in."
             : "Sign in to accept this invitation."
         }
       />

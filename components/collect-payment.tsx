@@ -163,7 +163,7 @@ export function CollectPayment({
     }
     if (!mpesaReady) {
       setError(
-        "M-Pesa is not set up for this organisation yet. Add the paybill and the passkey in Settings, then try again.",
+        "M-Pesa is not set up for this workspace yet. Add the paybill and the passkey in Settings, then try again.",
       );
       return;
     }

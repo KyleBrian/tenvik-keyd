@@ -753,7 +753,7 @@ function RegisterRouterForm({
         </Button>
         <p className="text-[12px] text-zinc-500">
           Scanning reads the router and changes nothing. Registering saves it
-          against your organisation; use Apply to push the RADIUS settings to
+          against your workspace; use Apply to push the RADIUS settings to
           it.
         </p>
       </div>

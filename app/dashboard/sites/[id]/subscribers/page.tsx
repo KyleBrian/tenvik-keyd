@@ -87,7 +87,7 @@ export default async function SiteSubscribersPage({
         <PageHeader title="Site not found" />
         <Card>
           <p className="text-sm text-zinc-400">
-            That site does not exist in this organisation.
+            That site does not exist in this workspace.
           </p>
         </Card>
       </>

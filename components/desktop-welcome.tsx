@@ -68,7 +68,7 @@ export function DesktopWelcome() {
             </div>
 
             <p className="mt-6 border-t border-site-hair pt-5 text-xs leading-relaxed text-site-faint">
-              Your account belongs to you. Your organisation controls what
+              Your account belongs to you. Your workspace controls what
               each team member can access.
             </p>
           </section>

@@ -69,7 +69,7 @@ const PROVIDERS: Provider[] = [
   },
   {
     name: "Kenya Revenue Authority (eTIMS)",
-    does: "Files tax invoices, when your organisation is certified to use it.",
+    does: "Files tax invoices, when your workspace is certified to use it.",
     data: "Your tax PIN, branch and device details, invoice number, items, amounts and tax.",
   },
   {
@@ -195,7 +195,7 @@ export default function PrivacyPage() {
           <p>
             Invoices, payments and tax records are kept for as long as the law
             requires. Audit records of sign-ins are kept for the period your
-            organisation sets. When an organisation closes, its data is deleted
+            workspace sets. When a workspace closes, its data is deleted
             after that period ends.
           </p>
           <p>

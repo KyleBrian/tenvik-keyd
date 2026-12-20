@@ -25,7 +25,7 @@ import Link from "next/link";
 export const dynamic = "force-dynamic";
 
 /**
- * Organisation analytics.
+ * Analytics.
  *
  * Every other screen in the console is about the operator's money. This
  * one is about this organisation's operation: is it doing its job,
@@ -55,7 +55,7 @@ function rateTone(value: number | null): "good" | "warn" | "bad" | undefined {
   return "bad";
 }
 
-export default async function OrganisationAnalyticsPage({
+export default async function AnalyticsPage({
   searchParams,
 }: {
   searchParams: Promise<{ window?: string }>;
@@ -86,8 +86,7 @@ export default async function OrganisationAnalyticsPage({
   return (
     <>
       <PageHeader
-        title="Organisation analytics"
-        description="Operational performance and activity for this organisation"
+        title="Analytics"
       />
 
       {/* The window. */}
@@ -435,7 +434,7 @@ export default async function OrganisationAnalyticsPage({
 
       <Card
         title="What happened, most recently"
-        description="This organisation's own activity record, newest first"
+        description="This workspace's own activity record, newest first"
       >
         {a.feed.length === 0 ? (
           <EmptyState message="Nothing recorded yet." />

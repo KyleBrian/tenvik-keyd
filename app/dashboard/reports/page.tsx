@@ -45,8 +45,7 @@ export default async function ReportsPage() {
   const header = (
     <PageHeader
       title="Reports"
-      description="Revenue, subscriber movement, cohorts, retention, plan economics and network utilisation"
-      action={<ExportLinks />}
+            action={<ExportLinks />}
     />
   );
 

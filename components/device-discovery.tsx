@@ -916,7 +916,7 @@ function ManualRegistration({
     return (
       <form onSubmit={createSite} className="space-y-3">
         <p className="text-[12.5px] leading-5 text-zinc-400">
-          A router belongs to a site, and this organisation has none yet. Make
+          A router belongs to a site, and this workspace has none yet. Make
           the first one: it is the name of a place you serve — a town, an
           estate, or the office the router sits in.
         </p>

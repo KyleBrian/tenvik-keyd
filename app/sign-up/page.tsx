@@ -31,7 +31,7 @@ export default async function SignUpPage({
           Create your operator account.
         </h1>
         <p className="mb-8 text-[15px] leading-relaxed text-site-muted">
-          You will verify your email, then create your first organisation. A
+          You will verify your email, then create your first workspace. A
           phone number is asked for next, and you can skip it.
         </p>
 
