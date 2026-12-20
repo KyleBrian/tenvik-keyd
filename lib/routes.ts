@@ -273,7 +273,7 @@ export const ROUTES: RouteDef[] = [
     access: "public",
     dynamic: true,
     hidden: true,
-    description: "Join an organisation with an invitation token",
+    description: "Join a workspace with an invitation token",
   },
   {
     path: "/login",
