@@ -15,6 +15,8 @@ export function WorkspaceSearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searched, setSearched] = useState(false);
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -39,26 +41,45 @@ export function WorkspaceSearch() {
     if (!query.trim()) {
       setResults([]);
       setLoading(false);
+      setError(null);
+      setSearched(false);
       return;
     }
+    if (query.trim().length < 2) {
+      setResults([]);
+      setLoading(false);
+      setError(null);
+      setSearched(false);
+      return;
+    }
+
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
+      setError(null);
+      setSearched(false);
       try {
         const response = await fetch("/api/search?q=" + encodeURIComponent(query.trim()), {
           credentials: "same-origin",
           signal: controller.signal,
           headers: { accept: "application/json" },
         });
-        if (!response.ok) throw new Error("Search unavailable");
-        const data = (await response.json()) as { results?: SearchResult[] };
+        const data = (await response.json()) as { results?: SearchResult[]; message?: string; error?: string };
+        if (!response.ok) {
+          throw new Error(data.message ?? (response.status === 401 ? "Your session has expired. Sign in again." : "Search is temporarily unavailable."));
+        }
         setResults(data.results ?? []);
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setResults([]);
+        setSearched(true);
+      } catch (cause) {
+        if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+          setResults([]);
+          setError(cause instanceof Error ? cause.message : "Search is temporarily unavailable.");
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }, 180);
+
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -92,7 +113,8 @@ export function WorkspaceSearch() {
           onFocus={() => setOpen(true)}
           aria-label="Search this workspace"
           aria-controls="workspace-search-results"
-          placeholder="Search anything in this workspace…"
+          aria-expanded={open && Boolean(query.trim())}
+          placeholder="Search users, plans, payments, routers…"
           className="h-8 w-full rounded-md border border-zinc-800/80 bg-zinc-900/55 pl-9 pr-14 text-[12px] text-zinc-100 outline-none transition placeholder:text-zinc-500 hover:border-zinc-700 focus:border-zinc-600 focus:bg-zinc-900 focus:ring-2 focus:ring-emerald-400/10"
         />
         <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700/80 px-1.5 py-0.5 text-[9px] font-medium text-zinc-500">⌘ K</kbd>
@@ -100,8 +122,12 @@ export function WorkspaceSearch() {
 
       {open && query.trim() ? (
         <div id="workspace-search-results" role="listbox" aria-label="Workspace search results" className="absolute left-0 right-0 top-full z-[60] mt-2 max-h-[min(70vh,480px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 shadow-[0_20px_60px_rgba(0,0,0,.55)]">
-          {loading ? (
+          {query.trim().length < 2 ? (
+            <p className="px-3 py-4 text-center text-[12px] text-zinc-500">Type at least 2 characters to search.</p>
+          ) : loading ? (
             <p className="px-3 py-4 text-center text-[12px] text-zinc-500">Searching this workspace…</p>
+          ) : error ? (
+            <p role="alert" className="px-3 py-4 text-center text-[12px] text-rose-400">{error}</p>
           ) : results.length ? (
             <div className="space-y-0.5">
               {results.map((result) => (
@@ -122,9 +148,9 @@ export function WorkspaceSearch() {
                 </Link>
               ))}
             </div>
-          ) : (
-            <p className="px-3 py-4 text-center text-[12px] text-zinc-500">No matches in this workspace.</p>
-          )}
+          ) : searched ? (
+            <p className="px-3 py-4 text-center text-[12px] text-zinc-500">No matches found for “{query.trim()}”.</p>
+          ) : null}
         </div>
       ) : null}
     </div>
