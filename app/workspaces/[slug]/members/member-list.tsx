@@ -64,7 +64,7 @@ export function MemberList({
 
     try {
       const response = await fetch(
-        `/api/workspaces/${slug}/members/${identityId}`,
+        `/api/organisations/${slug}/members/${identityId}`,
         {
           method,
           credentials: "same-origin",
@@ -103,7 +103,7 @@ export function MemberList({
 
     try {
       const response = await fetch(
-        `/api/workspaces/${slug}/invites/${invitationId}`,
+        `/api/organisations/${slug}/invites/${invitationId}`,
         {
           method: "DELETE",
           credentials: "same-origin",
