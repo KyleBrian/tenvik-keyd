@@ -12,6 +12,94 @@ type Result = {
   href: string;
 };
 
+type SearchableTable = { table_name: string; columns: string[] };
+
+const TABLE_LABELS: Record<string, string> = {
+  customer_devices: "Customer device", ledger_accounts: "Ledger account", journal_entries: "Journal entry",
+  journal_lines: "Journal line", payment_events: "Payment event", payment_allocations: "Payment allocation",
+  usage_rollups: "Usage record", job_queue: "Background job", fiscal_periods: "Fiscal period",
+  portal_messages: "Portal message", voucher_batches: "Voucher batch", ip_pools: "IP pool",
+  notifications: "Notification", etims_configs: "eTIMS configuration", portal_sessions: "Portal session",
+  radius_provisions: "RADIUS provision", fair_use_enforcement_states: "Fair-use state", dunning_actions: "Collection action",
+  leads: "Lead", network_session_logs: "Network session", usage_counter_samples: "Usage sample",
+  audit_logs: "Audit event", refunds: "Refund", credit_notes: "Credit note", tax_rates: "Tax rate",
+  price_list_versions: "Price list", router_health: "Router health", ip_allocations: "IP allocation",
+  equipment_movements: "Equipment movement", discovered_devices: "Discovered device", discovery_jobs: "Discovery job",
+  site_collectors: "Site collector", network_connectors: "Network connector", router_connector_bindings: "Router binding",
+  network_connector_operations: "Network operation", agents: "Agent", agent_sales: "Agent sale",
+  usage_alerts: "Usage alert", notification_templates: "Notification template",
+  webhook_deliveries: "Webhook delivery", webhook_endpoints: "Webhook endpoint",
+};
+
+const TABLE_HREFS: Record<string, string> = {
+  customers: "/dashboard/customers", subscriptions: "/dashboard/subscribers", plans: "/dashboard/plans",
+  sites: "/dashboard/sites", staff_users: "/workspaces", invoices: "/dashboard/billing",
+  payment_intents: "/dashboard/billing", payment_events: "/dashboard/billing", payment_allocations: "/dashboard/billing",
+  tickets: "/dashboard/tickets", technician_jobs: "/dashboard/work-orders", nas_devices: "/dashboard/network",
+  equipment: "/dashboard/equipment", vouchers: "/dashboard/vouchers", customer_devices: "/dashboard/subscribers",
+  voucher_batches: "/dashboard/vouchers", ip_pools: "/dashboard/network-operations", ip_allocations: "/dashboard/network-operations",
+  usage_rollups: "/dashboard/usage", usage_counter_samples: "/dashboard/usage", network_session_logs: "/dashboard/usage",
+  fair_use_enforcement_states: "/dashboard/usage", usage_alerts: "/dashboard/usage", discovered_devices: "/dashboard/network",
+  discovery_jobs: "/dashboard/network", site_collectors: "/dashboard/network", network_connectors: "/dashboard/network",
+  router_connector_bindings: "/dashboard/network", network_connector_operations: "/dashboard/network",
+  router_health: "/dashboard/network", equipment_movements: "/dashboard/equipment", leads: "/dashboard/customers",
+  agents: "/dashboard/customers", agent_sales: "/dashboard/billing", refunds: "/dashboard/billing",
+  credit_notes: "/dashboard/billing", dunning_actions: "/dashboard/billing", portal_messages: "/dashboard/messages",
+  notifications: "/dashboard/messages", notification_templates: "/dashboard/settings", audit_logs: "/dashboard/settings",
+  api_keys: "/dashboard/integrations", webhook_endpoints: "/dashboard/settings", webhook_deliveries: "/dashboard/settings",
+};
+
+function quoteIdentifier(value: string) {
+  return '"' + value.replace(/"/g, '""') + '"';
+}
+
+function humanize(value: string) {
+  return value.replace(/_/g, " ").replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+}
+
+async function searchRemainingWorkspaceData(tx: any, tenantId: string, query: string): Promise<Result[]> {
+  // Discover tenant-owned tables and text columns so newly added workspace
+  // models are searchable without maintaining a second incomplete registry.
+  const tables = await tx.$queryRawUnsafe<SearchableTable[]>(
+    "SELECT c.table_name, array_agg(c.column_name ORDER BY c.ordinal_position) AS columns " +
+    "FROM information_schema.columns c JOIN information_schema.tables t " +
+    "ON t.table_schema = c.table_schema AND t.table_name = c.table_name " +
+    "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' " +
+    "AND c.data_type IN ('text', 'character varying', 'character') " +
+    "AND c.column_name !~* '(secret|password|token|hash|credential|cipher|private|signature|otp|passkey)' " +
+    "GROUP BY c.table_name HAVING bool_or(c.column_name = 'tenant_id') AND bool_or(c.column_name = 'id')"
+  );
+  const branches = tables.map((table) => {
+    const columns = table.columns.filter((column) => column !== "tenant_id" && column !== "id");
+    if (!columns.length) return null;
+    const predicates = columns.map((column) => quoteIdentifier(column) + " ILIKE $2").join(" OR ");
+    const titleColumn = ["name", "full_name", "title", "subject", "reference", "number", "code", "username", "email", "phone", "slug"]
+      .find((candidate) => columns.includes(candidate));
+    const title = titleColumn
+      ? "COALESCE(NULLIF(" + quoteIdentifier(titleColumn) + "::text, ''), " + quoteIdentifier("id") + "::text)"
+      : quoteIdentifier("id") + "::text";
+    const details = columns.map((column) =>
+      "CASE WHEN " + quoteIdentifier(column) + " ILIKE $2 THEN '" + column.replace(/'/g, "''") +
+      ": ' || left(" + quoteIdentifier(column) + "::text, 100) END"
+    ).join(", ");
+    return "SELECT " + quoteIdentifier("id") + "::text AS id, '" + table.table_name.replace(/'/g, "''") +
+      "'::text AS table_name, " + title + " AS title, left(concat_ws(' · ', " + details +
+      "), 180) AS detail FROM " + quoteIdentifier("public") + "." + quoteIdentifier(table.table_name) +
+      " WHERE " + quoteIdentifier("tenant_id") + " = $1::uuid AND (" + predicates + ") LIMIT 3";
+  }).filter((branch): branch is string => Boolean(branch));
+  if (!branches.length) return [];
+  const rows = await tx.$queryRawUnsafe<Array<{ id: string; table_name: string; title: string; detail: string }>>(
+    branches.join(" UNION ALL "), tenantId, "%" + query + "%"
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    kind: TABLE_LABELS[row.table_name] ?? humanize(row.table_name.replace(/s$/, "")),
+    title: row.title || humanize(row.table_name),
+    detail: row.detail || humanize(row.table_name),
+    href: TABLE_HREFS[row.table_name] ?? "/dashboard",
+  }));
+}
+
 export async function GET(request: NextRequest) {
   const session = await apiStaff();
   if (!session) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
@@ -197,7 +285,9 @@ export async function GET(request: NextRequest) {
         ...equipment.map((row) => ({ id: row.id, kind: "Equipment", title: row.name, detail: [row.category, row.status].join(" · "), href: "/dashboard/equipment" })),
         ...vouchers.map((row) => ({ id: row.id, kind: "Voucher", title: row.code, detail: [row.radiusUsername, row.accessType, row.status].join(" · "), href: "/dashboard/vouchers" })),
       ];
-      return mapped.slice(0, 30);
+      const knownIds = new Set(mapped.map((row) => row.id));
+      const additional = await searchRemainingWorkspaceData(tx, session.tenantId, query);
+      return [...mapped, ...additional.filter((row) => !knownIds.has(row.id))].slice(0, 50);
     });
 
     return NextResponse.json({ results });
