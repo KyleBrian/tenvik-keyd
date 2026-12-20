@@ -50,7 +50,7 @@ export function AcceptInvitation({
       }
 
       // The token is used. It does not stay in the address bar.
-      router.replace(`/organisations/${data.slug}`);
+      router.replace(`/workspaces/${data.slug}`);
       router.refresh();
     } catch {
       setError("We could not reach the server. Please try again.");
