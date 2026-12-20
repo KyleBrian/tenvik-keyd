@@ -17,7 +17,7 @@ export default async function DesktopEntryPage() {
 
   if (session) {
     redirect(
-      session.tenantId ? await landingFor(session.tenantId) : "/organisations",
+      session.tenantId ? await landingFor(session.tenantId) : "/workspaces",
     );
   }
 
