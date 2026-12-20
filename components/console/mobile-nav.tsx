@@ -113,7 +113,7 @@ export function MobileNav({
           </button>
         </div>
 
-        <nav aria-label="Console navigation" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
+        <nav aria-label="Console navigation" className="scrollbar-none min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-2.5">
           {groups.flatMap((group) => group.items).map((item) => {
             const active =
               item.path === "/dashboard"
@@ -123,13 +123,13 @@ export function MobileNav({
               <Link
                 key={item.path}
                 href={item.path}
-                className={`relative flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13.5px] leading-5 tracking-[-0.005em] transition-colors ${
+                className={`relative flex min-h-8 items-center gap-2 rounded-md px-2.5 py-1 text-[13px] leading-[18px] tracking-[-0.005em] transition-colors ${
                   active
                     ? "bg-emerald-500/[0.09] font-medium text-emerald-400 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[2px] before:rounded-full before:bg-emerald-400"
                     : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                 }`}
               >
-                <NavIcon path={item.path} className="h-[17px] w-[17px] shrink-0 opacity-80" />
+                <NavIcon path={item.path} className="h-4 w-4 shrink-0 opacity-80" />
                 <span className="truncate">{item.label}</span>
               </Link>
             );
