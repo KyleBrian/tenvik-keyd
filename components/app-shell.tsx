@@ -43,7 +43,6 @@ export function AppShell({
   unreadMessages?: number;
 }) {
   const groups = navFor(role);
-  const navigationItems = groups.flatMap((group) => group.items);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -52,6 +51,8 @@ export function AppShell({
     : (nameParts[0] ?? "T").slice(0, 2)
   ).toUpperCase();
   const pathname = usePathname();
+  const activeGroup = groups.find((group) => group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)))?.group ?? "Overview";
+  const [openGroups, setOpenGroups] = useState<string[]>([activeGroup]);
 
 
   useEffect(() => {
@@ -72,7 +73,8 @@ export function AppShell({
 
   useEffect(() => {
     setProfileOpen(false);
-  }, [pathname]);
+    setOpenGroups((current) => current.includes(activeGroup) ? current : [...current, activeGroup]);
+  }, [pathname, activeGroup]);
 
   // The operator workspace has one stable browser identity. Next.js can
   // reconcile page metadata during client navigation, so pin both the title
@@ -112,8 +114,13 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="sticky top-0 z-40 flex h-12 w-full items-center gap-3 bg-zinc-950 px-3 sm:px-5 lg:px-6">
-        <div className="flex h-9 w-9 shrink-0 items-center lg:hidden">
-          <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} tenantName={tenantName} />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex h-9 w-9 items-center lg:hidden">
+            <MobileNav groups={groups.map((group) => ({ group: group.group, items: group.items }))} />
+          </div>
+          <div className="min-w-0 max-w-[min(38vw,300px)] sm:max-w-[300px]">
+            <WorkspaceSwitcher currentName={tenantName} variant="navbar" />
+          </div>
         </div>
 
         <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
@@ -176,40 +183,32 @@ export function AppShell({
       </header>
 
       <div className="min-h-[calc(100vh-48px)] lg:flex">
-        <aside className="sticky top-12 z-30 hidden h-[calc(100vh-48px)] w-[224px] shrink-0 flex-col bg-zinc-950 lg:flex">
-          <div className="shrink-0 px-2 pt-2 pb-1">
-            <WorkspaceSwitcher currentName={tenantName} />
-          </div>
-          <nav aria-label="Console navigation" className="console-nav-fit min-h-0 flex-1 overflow-hidden px-2 pb-2" style={{ "--console-nav-count": navigationItems.length } as React.CSSProperties}>
-            <div className="console-nav-list">
-              {navigationItems.map((item) => {
-                const active =
-                  item.path === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname === item.path || pathname.startsWith(`${item.path}/`);
+        <aside className="sticky top-12 z-30 hidden h-[calc(100vh-48px)] w-[248px] shrink-0 flex-col border-r border-zinc-800/70 bg-zinc-950 lg:flex">
+          <nav aria-label="Console navigation" className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
+            <div className="space-y-2">
+              {groups.map((group) => {
+                const expanded = openGroups.includes(group.group);
+                const groupActive = group.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`));
+                const panelId = `nav-group-${group.group.toLowerCase()}`;
                 return (
-                  <Link
-                    key={item.path}
-                    href={item.path}
-                    aria-current={active ? "page" : undefined}
-                    className={`block rounded-r-md border-l-2 px-2 py-0 font-sans text-[12px] leading-4 tracking-[-0.005em] transition-colors ${
-                      active
-                        ? "border-emerald-400 bg-emerald-400/[0.07] font-medium text-emerald-300"
-                        : "border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"
-                    }`}
-                  >
-                    <span className="flex min-h-[26px] items-center justify-between gap-1.5 px-1">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <NavIcon path={item.path} className="h-[15px] w-[15px] shrink-0 opacity-80" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {item.path === "/dashboard/messages" && unreadMessages > 0 ? (
-                        <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                          {unreadMessages}
-                        </span>
-                      ) : null}
-                    </span>
-                  </Link>
+                  <section key={group.group}>
+                    <button type="button" aria-expanded={expanded} aria-controls={panelId}
+                      onClick={() => setOpenGroups((current) => expanded ? current.filter((name) => name !== group.group) : [...current, group.group])}
+                      className={`flex min-h-10 w-full items-center justify-between rounded-md px-3 text-left text-[13px] font-semibold tracking-[.01em] transition-colors ${groupActive ? "text-zinc-100" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"}`}>
+                      <span>{group.group}</span>
+                      <svg aria-hidden viewBox="0 0 20 20" className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 7.5 5 5 5-5" /></svg>
+                    </button>
+                    {expanded ? <div id={panelId} className="mt-1 space-y-0.5 pb-1">
+                      {group.items.map((item) => {
+                        const active = item.path === "/dashboard" ? pathname === "/dashboard" : pathname === item.path || pathname.startsWith(`${item.path}/`);
+                        return <Link key={item.path} href={item.path} aria-current={active ? "page" : undefined}
+                          className={`flex min-h-9 items-center justify-between gap-2 rounded-md border-l-2 px-3 text-[14px] leading-5 tracking-[-0.005em] transition-colors ${active ? "border-emerald-400 bg-emerald-400/[0.08] font-semibold text-emerald-300" : "border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"}`}>
+                          <span className="flex min-w-0 items-center gap-2.5"><NavIcon path={item.path} className="h-[17px] w-[17px] shrink-0 opacity-85" /><span className="truncate">{item.label}</span></span>
+                          {item.path === "/dashboard/messages" && unreadMessages > 0 ? <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadMessages}</span> : null}
+                        </Link>;
+                      })}
+                    </div> : null}
+                  </section>
                 );
               })}
             </div>
