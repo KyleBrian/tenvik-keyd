@@ -79,11 +79,10 @@ export function WorkspaceSwitcher({ currentName }: { currentName: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-w-[190px] max-w-[min(68vw,320px)] items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 px-3 py-2 text-left transition hover:border-zinc-700 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+        className="flex min-h-8 min-w-0 max-w-[min(68vw,320px)] items-center gap-2 rounded-md border border-zinc-800/80 bg-zinc-900/55 px-2.5 py-1.5 text-left transition hover:border-zinc-700 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[9px] font-medium uppercase tracking-[.12em] text-zinc-500">Workspace</span>
-          <span className="block truncate font-sans text-[13px] font-medium tracking-[-.01em] text-zinc-100">
+          <span className="block truncate font-sans text-[12.5px] font-medium tracking-[-.01em] text-zinc-100">
             {currentName}
           </span>
         </span>
