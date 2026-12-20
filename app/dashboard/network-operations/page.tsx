@@ -27,7 +27,6 @@ export default async function NetworkOperationsPage({
   return (
     <>
       <header className="mb-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-emerald-500">NETWORK OPERATIONS</p>
         <h1 className="mt-1 font-display text-[26px] font-semibold tracking-[-.035em] text-zinc-100">Addressing & provisioning</h1>
         <p className="mt-1 max-w-2xl text-[13px] text-zinc-500">
           Manage address capacity, reconcile router accounts and monitor whether subscriber access has reached the network.
