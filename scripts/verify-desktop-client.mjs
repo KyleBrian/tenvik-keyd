@@ -60,7 +60,7 @@ assert.ok(
 );
 assert.match(
   offline,
-  /https:\/\/tenvik-keyd\.vercel\.app\//,
+  /https:\/\/v0-tenvikisup\.vercel\.app\//,
   "Desktop offline retry must default to the current Tenvik production URL.",
 );
 assert.ok(existsSync(preloadPath), "Secure desktop preload bridge must be present.");
