@@ -96,7 +96,7 @@ export function PlatformMpesaCheckout({
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-site-accent">Payment method</p>
           <h2 className="mt-2 text-[17px] font-semibold text-site-ink">M-Pesa</h2>
-          <p className="mt-1 text-[12.5px] leading-6 text-site-muted">Pay Tenvik directly. This does not use your ISP's customer-collection Paybill.</p>
+          <p className="mt-1 text-[12.5px] leading-6 text-site-muted">Pay Tenvik directly. This does not use your ISP&apos;s customer-collection Paybill.</p>
         </div>
         <p className="text-[18px] font-semibold tabular-nums text-site-ink">{amountLabel}</p>
       </div>
