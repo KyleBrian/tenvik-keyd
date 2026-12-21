@@ -13,6 +13,7 @@ public sealed class RouterOsQueueConflictException(string message) : Exception(m
 public sealed class RouterOsQueueReadbackException(string message) : Exception(message) { }
 public sealed class RouterOsAccessAccountConflictException(string message) : Exception(message) { }
 public sealed class RouterOsAccessAccountReadbackException(string message) : Exception(message) { }
+public sealed class RouterOsWiringReadbackException(string message) : Exception(message) { }
 
 public sealed record RouterOsActiveSession(
     string SessionKey,
@@ -546,6 +547,67 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         }
         catch (Exception ex) { changes.Add($"nat: failed {ex.Message}"); }
 
+        // A successful API write is not proof that RouterOS retained the
+        // requested RADIUS configuration. Read the relevant menus back and
+        // fail the operation if any required setting is absent.
+        var radiusRows = await ExecuteWordsAsync(router, ["/radius/print"], cancellationToken);
+        var radiusClient = radiusRows.FirstOrDefault(row =>
+            row.TryGetValue("address", out var address) && address == serverIp);
+        var configuredServices = radiusClient is not null && radiusClient.TryGetValue("service", out var serviceValue)
+            ? serviceValue.Split(',').Select(value => value.Trim()).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        if (radiusClient is null ||
+            (radiusClient.TryGetValue("disabled", out var radiusDisabled) && radiusDisabled == "yes") ||
+            serviceList.Any(service => !configuredServices.Contains(service)))
+            throw new RouterOsWiringReadbackException("RouterOS did not confirm the required RADIUS client and services.");
+
+        if (serviceList.Contains("ppp"))
+        {
+            var pppRows = await ExecuteWordsAsync(router, ["/ppp/aaa/print"], cancellationToken);
+            var ppp = pppRows.FirstOrDefault();
+            var interim = ppp is not null && ppp.TryGetValue("interim-update", out var interimValue)
+                ? ParseRouterOsTimeSeconds(interimValue)
+                : 0;
+            if (ppp is null ||
+                !IsRouterOsYes(ppp, "use-radius") ||
+                !IsRouterOsYes(ppp, "accounting") ||
+                interim < interimSeconds)
+                throw new RouterOsWiringReadbackException("RouterOS did not confirm PPP RADIUS authentication and interim accounting.");
+        }
+
+        if (serviceList.Contains("hotspot"))
+        {
+            var servers = await ExecuteWordsAsync(router, ["/ip/hotspot/server/print"], cancellationToken);
+            var profileNames = servers
+                .Select(row => row.TryGetValue("profile", out var name) ? name : null)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (profileNames.Length == 0)
+                throw new RouterOsWiringReadbackException("No active HotSpot server profile was available for RADIUS verification.");
+
+            var profiles = await ExecuteWordsAsync(router, ["/ip/hotspot/profile/print"], cancellationToken);
+            foreach (var profileName in profileNames)
+            {
+                var profile = profiles.FirstOrDefault(row =>
+                    row.TryGetValue("name", out var name) && name == profileName);
+                if (profile is null ||
+                    !IsRouterOsYes(profile, "use-radius") ||
+                    !IsRouterOsYes(profile, "radius-accounting") ||
+                    !profile.TryGetValue("radius-interim-update", out var update) ||
+                    update != "received")
+                    throw new RouterOsWiringReadbackException("RouterOS did not confirm HotSpot RADIUS authentication and accounting.");
+            }
+        }
+
+        var incomingRows = await ExecuteWordsAsync(router, ["/radius/incoming/print"], cancellationToken);
+        var incoming = incomingRows.FirstOrDefault();
+        if (incoming is null ||
+            !IsRouterOsYes(incoming, "accept") ||
+            !incoming.TryGetValue("port", out var incomingPort) ||
+            incomingPort != coaPort.ToString())
+            throw new RouterOsWiringReadbackException("RouterOS did not confirm the configured CoA listener.");
+
         return changes;
     }
 
@@ -563,10 +625,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
 
         var hotspotServers = await ExecuteWordsAsync(router, ["/ip/hotspot/print"], cancellationToken);
         if (hotspotServers.Count == 0)
-        {
-            changes.Add("hotspot server: failed no hotspot server configured");
-            return changes;
-        }
+            throw new RouterOsWiringReadbackException("No HotSpot server is configured on this router.");
 
         var files = await ExecuteWordsAsync(router, ["/file/print"], cancellationToken);
         var hasFlash = files.Any(r => r.TryGetValue("name", out var n) && n == "flash");
@@ -631,10 +690,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         {
             var profile = profiles.FirstOrDefault(p => p.TryGetValue("name", out var n) && n == profileName);
             if (profile == null || !profile.TryGetValue(".id", out var pid))
-            {
-                changes.Add($"hotspot profile: failed no profile named {profileName}");
-                continue;
-            }
+                throw new RouterOsWiringReadbackException("An active HotSpot server references a missing profile.");
             var loginMethods = new HashSet<string>(
                 (profile.TryGetValue("login-by", out var lb) ? lb : "")
                     .Split(',')
@@ -662,7 +718,63 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             changes.Add($"hotspot profile: updated {profileName}");
         }
 
+        // Confirm the local login page, every requested walled-garden host,
+        // and every active HotSpot profile after the writes have completed.
+        var finalFiles = await ExecuteWordsAsync(router, ["/file/print"], cancellationToken);
+        if (!finalFiles.Any(row => row.TryGetValue("name", out var name) && name == loginFileName))
+            throw new RouterOsWiringReadbackException("RouterOS did not confirm the local Tenvik login page.");
+
+        var finalGarden = await ExecuteWordsAsync(router, ["/ip/hotspot/walled-garden/print"], cancellationToken);
+        var finalHosts = finalGarden
+            .Where(row => row.TryGetValue("dst-host", out _))
+            .Select(row => row["dst-host"])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (walledGardenHosts.Any(host => !finalHosts.Contains(host)))
+            throw new RouterOsWiringReadbackException("RouterOS did not confirm every required walled-garden host.");
+
+        var finalProfiles = await ExecuteWordsAsync(router, ["/ip/hotspot/profile/print"], cancellationToken);
+        foreach (var profileName in profileNames)
+        {
+            var profile = finalProfiles.FirstOrDefault(row =>
+                row.TryGetValue("name", out var name) && name == profileName);
+            var loginMethods = profile is not null && profile.TryGetValue("login-by", out var methods)
+                ? methods.Split(',').Select(value => value.Trim()).ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            if (profile is null ||
+                !loginMethods.Contains("mac-cookie") ||
+                !loginMethods.Contains("cookie") ||
+                !loginMethods.Contains("http-chap") ||
+                !profile.TryGetValue("html-directory-override", out var htmlDirectory) ||
+                htmlDirectory != directory ||
+                !profile.TryGetValue("http-cookie-lifetime", out var cookieLifetime) ||
+                ParseRouterOsTimeSeconds(cookieLifetime) < 72 * 60 * 60)
+                throw new RouterOsWiringReadbackException("RouterOS did not confirm the Tenvik HotSpot profile settings.");
+        }
+
         return changes;
+    }
+
+    private static bool IsRouterOsYes(IReadOnlyDictionary<string, string> row, string key) =>
+        row.TryGetValue(key, out var value) && string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase);
+
+    private static int ParseRouterOsTimeSeconds(string value)
+    {
+        if (int.TryParse(value, out var seconds)) return Math.Max(0, seconds);
+        int total = 0;
+        foreach (Match match in Regex.Matches(value, @"(\d+)([wdhms])", RegexOptions.CultureInvariant))
+        {
+            int amount = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            total += amount * match.Groups[2].Value[0] switch
+            {
+                'w' => 7 * 24 * 60 * 60,
+                'd' => 24 * 60 * 60,
+                'h' => 60 * 60,
+                'm' => 60,
+                's' => 1,
+                _ => 0
+            };
+        }
+        return total;
     }
 
     private static string CidrToNetwork(string cidr)
