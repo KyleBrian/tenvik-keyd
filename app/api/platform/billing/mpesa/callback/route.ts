@@ -53,7 +53,6 @@ export async function POST(request: Request) {
         where: { id: reference.id, tenantId: reference.tenantId },
         include: {
           subscription: true,
-          planVersion: true,
         },
       });
       if (!payment) throw new Error("Platform payment not found in tenant context.");
