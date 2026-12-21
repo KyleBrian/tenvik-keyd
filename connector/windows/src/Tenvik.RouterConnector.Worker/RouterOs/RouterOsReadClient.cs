@@ -1145,7 +1145,35 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             Optional(finalServer, "address-pool", 48) != poolName || Optional(finalServer, "profile", 48) != profileName ||
             Optional(finalServer, "disabled", 8) is "yes" or "true")
             throw new RouterOsWiringReadbackException("RouterOS did not confirm the complete enabled HotSpot server configuration.");
-        changes.Add($"read-back confirmed: {serverName} enabled on {interfaceName} with pool {poolName} and profile {profileName}");
+
+        var finalAddress = (await ExecuteAsync(router, "/ip/address/print", cancellationToken, 512,
+            "=.proplist=address,interface")).FirstOrDefault(row => Optional(row, "address", 64) == addressCidr);
+        var finalPool = (await ExecuteAsync(router, "/ip/pool/print", cancellationToken, 256,
+            "=.proplist=name,ranges")).FirstOrDefault(row => Optional(row, "name", 48) == poolName);
+        var finalDhcp = (await ExecuteAsync(router, "/ip/dhcp-server/print", cancellationToken, 256,
+            "=.proplist=name,interface,address-pool,disabled")).FirstOrDefault(row => Optional(row, "interface", 48) == interfaceName);
+        var finalNetwork = (await ExecuteAsync(router, "/ip/dhcp-server/network/print", cancellationToken, 256,
+            "=.proplist=address,gateway,dns-server")).FirstOrDefault(row => Optional(row, "address", 64) == networkCidr);
+        var finalProfile = (await ExecuteAsync(router, "/ip/hotspot/profile/print", cancellationToken, 256,
+            "=.proplist=name,hotspot-address,dns-name,login-by,use-radius,radius-accounting")).FirstOrDefault(row => Optional(row, "name", 48) == profileName);
+        var loginMethods = (Optional(finalProfile ?? new Dictionary<string, string>(), "login-by", 128) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (finalAddress is null || Optional(finalAddress, "interface", 48) != interfaceName ||
+            finalPool is null || Optional(finalPool, "ranges", 128) != poolRange ||
+            finalDhcp is null || Optional(finalDhcp, "address-pool", 48) != poolName ||
+            Optional(finalDhcp, "disabled", 8) is "yes" or "true" ||
+            finalNetwork is null || Optional(finalNetwork, "gateway", 64) != gateway ||
+            Optional(finalNetwork, "dns-server", 128) != gateway ||
+            finalProfile is null || Optional(finalProfile, "hotspot-address", 64) != gateway ||
+            Optional(finalProfile, "dns-name", 128) != "wifi.local" ||
+            !loginMethods.Contains("http-chap", StringComparer.Ordinal) ||
+            !loginMethods.Contains("cookie", StringComparer.Ordinal) ||
+            !loginMethods.Contains("mac-cookie", StringComparer.Ordinal) ||
+            (Optional(finalProfile, "use-radius", 8) is "yes" or "true") != useRadius ||
+            (Optional(finalProfile, "radius-accounting", 8) is "yes" or "true") != useRadius)
+            throw new RouterOsWiringReadbackException("RouterOS did not confirm the complete gateway, pool, DHCP, profile and enabled HotSpot server configuration.");
+
+        changes.Add("read-back confirmed: gateway, pool, DHCP server/network, HotSpot profile and server match the requested configuration");
         return changes;
     }
 
