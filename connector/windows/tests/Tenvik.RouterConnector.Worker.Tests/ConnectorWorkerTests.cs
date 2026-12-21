@@ -199,6 +199,107 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_the_typed_RADIUS_wiring_payload()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            serverIp = "192.168.50.20",
+            secret = "radius-shared-secret",
+            coaPort = 3799,
+            services = new[] { "ppp", "hotspot" }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.radius.wire",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.RadiusCalls);
+        Assert.Equal("radius-shared-secret", routerClient.RadiusSecret);
+        Assert.Equal("router.radius.wire", cloud.SubmittedOperation);
+    }
+
+    [Fact]
+    public async Task Worker_executes_the_typed_hotspot_portal_wiring_payload()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential
+        {
+            RouterId = routerId,
+            Host = "192.168.50.1",
+            Port = 8728,
+            Username = "operator",
+            Password = "local-secret",
+            AllowPlaintextApi = true
+        };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            tenantId,
+            portalUrl = "https://portal.example.test/hotspot/demo",
+            walledGardenHosts = new[] { "portal.example.test", "payments.example.test" }
+        })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(
+            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
+            "router.hotspot.portal.wire",
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20),
+            input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddSingleton<IConnectorStorage>(new StubStorage(
+                    "tnv_conn_" + new string('a', 43), [router]));
+                services.AddSingleton<IConnectorCloudClient>(cloud);
+                services.AddSingleton<IRouterOsReadClient>(routerClient);
+                services.AddHostedService<ConnectorWorker>();
+            })
+            .Build();
+
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+
+        Assert.Equal(1, routerClient.HotspotPortalCalls);
+        Assert.Equal("https://portal.example.test/hotspot/demo", routerClient.HotspotPortalUrl);
+        Assert.Equal(new[] { "portal.example.test", "payments.example.test" }, routerClient.HotspotPortalHosts);
+        Assert.Equal("router.hotspot.portal.wire", cloud.SubmittedOperation);
+    }
+
+    [Fact]
     public async Task Worker_executes_tenant_scoped_orphan_cleanup_with_active_owner_set()
     {
         var routerId = Guid.NewGuid();
@@ -297,6 +398,11 @@ public sealed class ConnectorWorkerTests
         public string? QueueUsername { get; private set; }
         public IReadOnlyList<RouterOsSimpleQueueDesired> QueueDesired { get; private set; } = [];
         public int AccessAccountCalls { get; private set; }
+        public int RadiusCalls { get; private set; }
+        public string? RadiusSecret { get; private set; }
+        public int HotspotPortalCalls { get; private set; }
+        public string? HotspotPortalUrl { get; private set; }
+        public IReadOnlyList<string> HotspotPortalHosts { get; private set; } = [];
         public Guid AccessAccountTenantId { get; private set; }
         public Guid AccessAccountSubscriptionId { get; private set; }
         public string? AccessAccountState { get; private set; }
@@ -364,13 +470,22 @@ public sealed class ConnectorWorkerTests
         }
         public Task<IReadOnlyList<string>> WireRadiusAsync(
             RouterCredential router, string serverIp, string secret, int coaPort,
-            IReadOnlyList<string> services, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<string>>([]);
+            IReadOnlyList<string> services, CancellationToken cancellationToken)
+        {
+            RadiusCalls++;
+            RadiusSecret = secret;
+            return Task.FromResult<IReadOnlyList<string>>(["RADIUS wired and read back"]);
+        }
 
         public Task<IReadOnlyList<string>> WireHotspotPortalAsync(
             RouterCredential router, string portalUrl, IReadOnlyList<string> walledGardenHosts,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<string>>([]);
+            CancellationToken cancellationToken)
+        {
+            HotspotPortalCalls++;
+            HotspotPortalUrl = portalUrl;
+            HotspotPortalHosts = walledGardenHosts;
+            return Task.FromResult<IReadOnlyList<string>>(["HotSpot portal wired and read back"]);
+        }
     }
 
     private sealed class StubCloudClient(
