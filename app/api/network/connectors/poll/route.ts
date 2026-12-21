@@ -18,7 +18,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans" | "router.access-account.reconcile";
+  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans" | "router.access-account.reconcile" | "router.radius.wire" | "router.hotspot.portal.wire";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
@@ -125,7 +125,9 @@ export async function POST(request: Request) {
               'router.hotspot.active.read',
               'router.queue.simple.reconcile',
               'router.queue.simple.cleanup-orphans',
-              'router.access-account.reconcile'
+              'router.access-account.reconcile',
+              'router.radius.wire',
+              'router.hotspot.portal.wire'
             )
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
@@ -189,6 +191,33 @@ export async function POST(request: Request) {
     }
 
     let envelopeInput: unknown = parsedInput.data.input;
+
+    if (parsedInput.data.operation === "router.radius.wire") {
+      const desired = parsedInput.data.input;
+      const persisted = operation.input as Record<string, unknown>;
+      if (persisted !== null && typeof persisted === "object" && "secret" in persisted) {
+        return await failLease("invalid_operation_input");
+      }
+
+      const nasDevice = await tx.nasDevice.findFirst({
+        where: { id: operation.nas_device_id, tenantId: connector.tenantId },
+        select: { radiusSecret: true },
+      });
+      let secret: string | null = null;
+      if (nasDevice?.radiusSecret) {
+        try {
+          secret = readCredential(
+            connector.tenantId,
+            "radius_secret",
+            nasDevice.radiusSecret,
+          );
+        } catch {
+          secret = null;
+        }
+      }
+      if (!secret) return await failLease("radius_secret_unavailable");
+      envelopeInput = { ...desired, secret };
+    }
 
     if (parsedInput.data.operation === "router.access-account.reconcile") {
       const desired = parsedInput.data.input;
