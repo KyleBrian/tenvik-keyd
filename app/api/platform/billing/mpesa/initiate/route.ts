@@ -9,7 +9,6 @@ import {
   DarajaStkPushError,
   normalizePhone,
   stkPush,
-  toShillings,
   type DarajaCredentials,
 } from "@/lib/payments/daraja";
 import { appUrlFor } from "@/lib/app-url";
