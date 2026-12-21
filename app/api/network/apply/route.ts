@@ -89,7 +89,6 @@ export async function POST(req: Request) {
     tenantId,
     nasDeviceId: row.id,
     serverIp,
-    secret: row.radiusSecret ?? "",
     coaPort: row.coaPort,
     services,
   }).catch((err) => ({
