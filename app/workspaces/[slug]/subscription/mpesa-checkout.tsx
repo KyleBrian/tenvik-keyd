@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 type PaymentSnapshot = {
   id: string;
@@ -30,7 +30,7 @@ export function PlatformMpesaCheckout({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function startPayment(event: React.FormEvent<HTMLFormElement>) {
+  async function startPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
