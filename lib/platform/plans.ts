@@ -138,6 +138,18 @@ export const PLATFORM_TIERS: readonly PlatformTier[] = [
   },
 ] as const;
 
+/**
+ * Costs outside the monthly Tenvik platform subscription.
+ * These apply independently of the selected plan.
+ */
+export const ADDITIONAL_COSTS = [
+  "KRA eTIMS certification is an external process with its own cost and lead time.",
+  "Message-provider charges are passed through at cost.",
+  "M-Pesa and other payment-provider charges are set by the payment provider.",
+  "Self-hosted infrastructure is a separate operating cost.",
+  "Routers, radios, fibre, field work and network management are your ISP's responsibility.",
+] as const;
+
 export function tierByCode(code: string): PlatformTier | null {
   return PLATFORM_TIERS.find((tier) => tier.code === code) ?? null;
 }
