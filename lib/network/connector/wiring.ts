@@ -11,7 +11,7 @@
 
 import { withTenant } from "@/lib/db";
 import {
-  type RadiusWireOperationInput,
+  type RadiusWirePersistedOperationInput,
   type HotspotPortalWireOperationInput,
 } from "./protocol";
 import { connectorPresence } from "./presence";
@@ -123,7 +123,7 @@ async function queueAndPoll(
   connectorName: string,
   operation: "router.radius.wire" | "router.hotspot.portal.wire",
   input:
-    | RadiusWireOperationInput["input"]
+    | RadiusWirePersistedOperationInput["input"]
     | HotspotPortalWireOperationInput["input"],
   now: Date,
   idempotencyKey: string,
@@ -208,7 +208,6 @@ export async function wireRadiusThroughConnector(args: {
   tenantId: string;
   nasDeviceId: string;
   serverIp: string;
-  secret: string;
   coaPort: number;
   services: Array<"ppp" | "hotspot">;
 }): Promise<WiringOutcome> {
@@ -226,7 +225,6 @@ export async function wireRadiusThroughConnector(args: {
   const input = {
     tenantId: args.tenantId,
     serverIp: args.serverIp,
-    secret: args.secret,
     coaPort: args.coaPort,
     services: args.services,
   };
