@@ -518,14 +518,17 @@ public sealed class ConnectorWorkerTests
             HotspotPortalHosts = walledGardenHosts;
             return Task.FromResult<IReadOnlyList<string>>(["HotSpot portal wired and read back"]);
         }
-        public Task<IReadOnlyList<string>> ConfigureHotspotServerAsync(
+        public Task<IReadOnlyList<RouterOsHotspotSetupChange>> ConfigureHotspotServerAsync(
             RouterCredential router, Guid tenantId, string serverName, string interfaceName,
             string addressCidr, string poolName, string poolRange, string profileName,
             CancellationToken cancellationToken)
         {
             HotspotServerSetupCalls++;
             HotspotServerSetupName = serverName;
-            return Task.FromResult<IReadOnlyList<string>>(["HotSpot server configured and read back"]);
+            return Task.FromResult<IReadOnlyList<RouterOsHotspotSetupChange>>([
+                new("HotSpot server", "created", "tenvik-hotspot"),
+                new("read back", "unchanged", "configuration verified")
+            ]);
         }
     }
 
