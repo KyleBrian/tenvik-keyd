@@ -52,7 +52,7 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     body: [
       "You pay the monthly price of your plan, in Kenyan shillings, plus VAT. The plan is set by subscriber count.",
       "You get a 7-day grace period when your subscriber count exceeds your plan's allowance. During that period, existing subscribers keep working. After it, new subscribers are refused until your count is within the allowance or you move up a plan.",
-      "We may suspend the service if an invoice stays unpaid after we remind you. We restore it when the invoice is paid.",
+      "For a Tenvik subscription, a payment is accepted only after the payment provider confirms it. A failed or unconfirmed payment does not activate the paid subscription. Tenvik subscription status is separate from your ISP's customer subscriptions and does not automatically disconnect existing customers from their internet service.",
     ],
   },
   {
