@@ -31,7 +31,11 @@ export interface PlatformTier {
   includes: string[];
   onboarding: string;
   /** Feature switches the platform reads for this tier. */
-  entitlements: Record<string, boolean | number>;
+  entitlements: {
+    schemaVersion: 1;
+    features: Record<string, boolean>;
+    limits: Record<string, number>;
+  };
 }
 
 export const PLATFORM_TIERS: readonly PlatformTier[] = [
@@ -52,12 +56,16 @@ export const PLATFORM_TIERS: readonly PlatformTier[] = [
     ],
     onboarding: "Self-hosted setup is KES 5,000 once. Managed setup is included.",
     entitlements: {
-      "billing.invoices": true,
-      "network.radius": true,
-      "hotspot.portal": true,
-      "reports.export": true,
-      "notifications.whatsapp": false,
-      "support.priority": false,
+      schemaVersion: 1,
+      features: {
+        "billing.invoices": true,
+        "network.radius": true,
+        "hotspot.portal": true,
+        "reports.export": true,
+        "notifications.whatsapp": false,
+        "support.priority": false,
+      },
+      limits: {},
     },
   },
   {
@@ -76,12 +84,16 @@ export const PLATFORM_TIERS: readonly PlatformTier[] = [
     ],
     onboarding: "Self-hosted setup is KES 12,000 once. Managed setup is included.",
     entitlements: {
-      "billing.invoices": true,
-      "network.radius": true,
-      "hotspot.portal": true,
-      "reports.export": true,
-      "notifications.whatsapp": true,
-      "support.priority": true,
+      schemaVersion: 1,
+      features: {
+        "billing.invoices": true,
+        "network.radius": true,
+        "hotspot.portal": true,
+        "reports.export": true,
+        "notifications.whatsapp": true,
+        "support.priority": true,
+      },
+      limits: {},
     },
   },
   {
@@ -99,12 +111,16 @@ export const PLATFORM_TIERS: readonly PlatformTier[] = [
     ],
     onboarding: "Self-hosted setup is KES 25,000 once. Managed setup is included.",
     entitlements: {
-      "billing.invoices": true,
-      "network.radius": true,
-      "hotspot.portal": true,
-      "reports.export": true,
-      "notifications.whatsapp": true,
-      "support.priority": true,
+      schemaVersion: 1,
+      features: {
+        "billing.invoices": true,
+        "network.radius": true,
+        "hotspot.portal": true,
+        "reports.export": true,
+        "notifications.whatsapp": true,
+        "support.priority": true,
+      },
+      limits: {},
     },
   },
 ] as const;
