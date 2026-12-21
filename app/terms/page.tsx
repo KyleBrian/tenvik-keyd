@@ -51,7 +51,7 @@ const SECTIONS: { id: string; eyebrow: string; title: string; body: string[] }[]
     title: "What you pay, and when.",
     body: [
       "You pay the monthly price of your plan, in Kenyan shillings, plus VAT. The plan is set by subscriber count.",
-      "If your book grows past the plan's allowance, the platform tells you and gives you a grace period to move up.",
+      "You get a 7-day grace period when your subscriber count exceeds your plan's allowance. During that period, existing subscribers keep working. After it, new subscribers are refused until your count is within the allowance or you move up a plan.",
       "We may suspend the service if an invoice stays unpaid after we remind you. We restore it when the invoice is paid.",
     ],
   },
@@ -126,13 +126,6 @@ export default function TermsPage() {
             {section.body.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
-            {section.id === "changes" ? (
-              <p className="rounded-xl border border-site-hair bg-site-panel px-4 py-3 text-sm text-site-faint">
-                Note for the Tenvik team: this is a working draft written from
-                the software and the plans. Have a lawyer read it before you
-                publish it as your own legal statement.
-              </p>
-            ) : null}
           </div>
         </Section>
       ))}
