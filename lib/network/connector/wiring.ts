@@ -18,7 +18,7 @@ import {
 } from "./protocol";
 import { connectorPresence } from "./presence";
 
-export const WIRING_CONNECTOR_VERSION = "1.4.0";
+export const WIRING_CONNECTOR_VERSION = "1.5.0";
 
 const READBACK_WAIT_MS = 12_000;
 const READBACK_POLL_MS = 500;
