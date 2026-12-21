@@ -500,8 +500,13 @@ const HotspotPortalWireDataSchema = WiringChangesDataSchema.extend({
   kind: z.literal("hotspot_portal_wire"),
 }).strict();
 
-const HotspotServerSetupDataSchema = WiringChangesDataSchema.extend({
+const HotspotServerSetupDataSchema = z.object({
   kind: z.literal("hotspot_server_setup"),
+  changes: z.array(z.object({
+    step: z.string().min(1).max(128),
+    action: z.enum(["created", "updated", "unchanged", "failed"]),
+    detail: z.string().max(512).nullable().optional(),
+  }).strict()).max(64),
 }).strict();
 
 export const ConnectorOperationResultSchema = z
