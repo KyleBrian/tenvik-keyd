@@ -721,7 +721,10 @@ test("accepts a typed HotSpot server setup operation and rejects malformed netwo
 test("accepts only matching HotSpot server setup read-back results", () => {
   const result = successfulResult({
     operation: "router.hotspot.server.setup",
-    data: { kind: "hotspot_server_setup", changes: ["read-back confirmed: tenvik-hotspot enabled"] },
+    data: { kind: "hotspot_server_setup", changes: [
+      { step: "HotSpot server", action: "created", detail: "tenvik-hotspot" },
+      { step: "read back", action: "unchanged", detail: "configuration verified" },
+    ] },
   });
   assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
   assert.equal(ConnectorOperationResultSchema.safeParse({
