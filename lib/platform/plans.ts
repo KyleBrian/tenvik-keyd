@@ -125,22 +125,6 @@ export const PLATFORM_TIERS: readonly PlatformTier[] = [
   },
 ] as const;
 
-export const INCLUDED_IN_EVERY_PLAN = [
-  "The platform, including every release",
-  "Invoicing, collection, provisioning, usage and notifications",
-  "The hotspot portal on your own domain",
-  "The customer portal",
-  "A migration plan for your current billing export",
-];
-
-export const NOT_INCLUDED = [
-  "KRA eTIMS certification, which is an external process with its own cost and lead time",
-  "Message provider charges, passed through at cost",
-  "Payment provider charges, which Safaricom sets",
-  "Infrastructure, if you choose to self-host",
-  "Your network: routers, radios, fibre and the management of them",
-];
-
 export function tierByCode(code: string): PlatformTier | null {
   return PLATFORM_TIERS.find((tier) => tier.code === code) ?? null;
 }
