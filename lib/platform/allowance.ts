@@ -16,6 +16,7 @@
  */
 
 import { withTenant } from "@/lib/db";
+import { resolvePlatformSubscription } from "./subscription";
 import { isPrismaUniqueConstraintError } from "@/lib/db/prisma-errors";
 import { sendMail } from "@/lib/mailer";
 import { prismaNotificationWriter } from "@/lib/notifications/queue";
@@ -54,23 +55,8 @@ export async function readSubscriberAllowance(
   tenantId: string,
   now: Date = new Date(),
 ): Promise<SubscriberAllowance> {
-  const [plan, used, grace] = await withTenant(tenantId, async (tx) => {
-    const subscription = await tx.platformSubscription.findFirst({
-      where: { tenantId, status: { in: ["active", "trialing"] } },
-      orderBy: { createdAt: "desc" },
-      select: {
-        planVersion: {
-          select: {
-            code: true,
-            name: true,
-            includedSubscribers: true,
-            basePriceMinor: true,
-            entitlements: true,
-          },
-        },
-      },
-    });
-
+  const resolved = await resolvePlatformSubscription(tenantId, now);
+  const [used, grace] = await withTenant(tenantId, async (tx) => {
     const counted = await tx.subscription.count({
       where: { tenantId, status: { in: COUNTED_STATUSES } },
     });
@@ -80,8 +66,9 @@ export async function readSubscriberAllowance(
       select: { startedAt: true, endsAt: true },
     });
 
-    return [subscription?.planVersion ?? null, counted, period] as const;
+    return [counted, period] as const;
   });
+  const plan = resolved.subscription?.planVersion ?? null;
 
   const tier =
     (plan && tierByCode(plan.code)) ?? PLATFORM_TIERS[0]!;
