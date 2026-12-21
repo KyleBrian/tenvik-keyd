@@ -72,6 +72,17 @@ export default async function WorkspacePage({
         <WorkspaceNameForm slug={slug} initialName={summary.name} canEdit={can(membership.role as StaffRole, "manageSettings")} />
       </section>
 
+      <Link
+        href={`/workspaces/${slug}/subscription`}
+        className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-5 py-4 transition hover:border-emerald-500/40"
+      >
+        <span>
+          <span className="block text-[14px] font-medium text-zinc-100">Tenvik subscription</span>
+          <span className="mt-1 block text-[12px] text-zinc-500">View your platform plan, trial and payment status.</span>
+        </span>
+        <span className="text-[12px] font-medium text-emerald-400">Manage subscription →</span>
+      </Link>
+
       {summary.tenantStatus === "archived" ? (
         <div className="mb-6 rounded-panel border border-amber-500/30 bg-amber-500/10 px-4 py-3.5">
           <p className="text-[13.5px] leading-relaxed text-zinc-200">
