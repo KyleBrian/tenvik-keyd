@@ -125,7 +125,7 @@ const HotspotServerSetupInputFields = {
 } as const;
 
 function validateHotspotServerSetupSubnet(
-  input: z.infer<z.ZodObject<typeof HotspotServerSetupInputFields>>,
+  input: { addressCidr: string; poolRange: string },
   context: z.RefinementCtx,
 ) {
   const gateway = input.addressCidr.split("/")[0] ?? "";
