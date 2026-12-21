@@ -760,6 +760,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
     private static int ParseRouterOsTimeSeconds(string value)
     {
         if (int.TryParse(value, out var seconds)) return Math.Max(0, seconds);
+        if (TimeSpan.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var duration))
+            return Math.Max(0, (int)duration.TotalSeconds);
         int total = 0;
         foreach (Match match in Regex.Matches(value, @"(\d+)([wdhms])", RegexOptions.CultureInvariant))
         {
