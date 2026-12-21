@@ -19,11 +19,11 @@ public sealed class ConnectorCloudClientTests
         var client = new ConnectorCloudClient(http);
 
         var result = await client.SendHeartbeatAsync(
-            "https://tenvik-keyd.vercel.app", "tnv_conn_test-token", "1.0.0", CancellationToken.None);
+            "https://v0-tenvikisup.vercel.app", "tnv_conn_test-token", "1.0.0", CancellationToken.None);
 
         Assert.Equal(HeartbeatResult.Success, result);
         Assert.Equal(HttpMethod.Post, handler.Request!.Method);
-        Assert.Equal("https://tenvik-keyd.vercel.app/api/network/connectors/heartbeat", handler.Request.RequestUri!.ToString());
+        Assert.Equal("https://v0-tenvikisup.vercel.app/api/network/connectors/heartbeat", handler.Request.RequestUri!.ToString());
         Assert.Equal("Bearer", handler.Request.Headers.Authorization!.Scheme);
         Assert.Equal("tnv_conn_test-token", handler.Request.Headers.Authorization.Parameter);
     }
@@ -36,7 +36,7 @@ public sealed class ConnectorCloudClientTests
         var client = new ConnectorCloudClient(http);
 
         var result = await client.SendHeartbeatAsync(
-            "https://tenvik-keyd.vercel.app", "tnv_conn_test-token", "1.0.0", CancellationToken.None);
+            "https://v0-tenvikisup.vercel.app", "tnv_conn_test-token", "1.0.0", CancellationToken.None);
 
         Assert.Equal(HeartbeatResult.Unauthorized, result);
     }
@@ -84,14 +84,14 @@ public sealed class ConnectorCloudClientTests
         var client = new ConnectorCloudClient(http);
 
         var result = await client.PollOperationAsync(
-            "https://tenvik-keyd.vercel.app", "tnv_conn_test-token", CancellationToken.None);
+            "https://v0-tenvikisup.vercel.app", "tnv_conn_test-token", CancellationToken.None);
 
         Assert.Equal(HeartbeatResult.Success, result.Status);
         Assert.Equal(Guid.Parse(operationId), result.Operation!.OperationId);
         Assert.Equal("router.system.identity.read", result.Operation.Operation);
         Assert.Equal(1, result.PollAfterSeconds);
         Assert.Equal("Bearer", handler.Request!.Headers.Authorization!.Scheme);
-        Assert.Equal("https://tenvik-keyd.vercel.app/api/network/connectors/poll", handler.Request.RequestUri!.ToString());
+        Assert.Equal("https://v0-tenvikisup.vercel.app/api/network/connectors/poll", handler.Request.RequestUri!.ToString());
     }
 
     [Fact]
@@ -114,12 +114,12 @@ public sealed class ConnectorCloudClientTests
         var operationId = Guid.Parse("a8b4c0d1-6e72-4a5c-9a17-4b6c9f8e1234");
 
         var result = await client.SubmitOperationResultAsync(
-            "https://tenvik-keyd.vercel.app", "tnv_conn_test-token", operationId,
+            "https://v0-tenvikisup.vercel.app", "tnv_conn_test-token", operationId,
             new { ok = false, error = "router_not_bound" }, CancellationToken.None);
 
         Assert.Equal(ResultSubmissionResult.Success, result);
         Assert.Equal(HttpMethod.Post, handler.Request!.Method);
-        Assert.Equal($"https://tenvik-keyd.vercel.app/api/network/connectors/operations/{operationId:D}/result",
+        Assert.Equal($"https://v0-tenvikisup.vercel.app/api/network/connectors/operations/{operationId:D}/result",
             handler.Request.RequestUri!.ToString());
         Assert.Equal("Bearer", handler.Request.Headers.Authorization!.Scheme);
     }
