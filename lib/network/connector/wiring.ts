@@ -14,6 +14,7 @@ import { withTenant } from "@/lib/db";
 import {
   type RadiusWirePersistedOperationInput,
   type HotspotPortalWireOperationInput,
+  type HotspotServerSetupOperationInput,
 } from "./protocol";
 import { connectorPresence } from "./presence";
 
@@ -122,10 +123,11 @@ async function queueAndPoll(
   nasDeviceId: string,
   connectorId: string,
   connectorName: string,
-  operation: "router.radius.wire" | "router.hotspot.portal.wire",
+  operation: "router.radius.wire" | "router.hotspot.portal.wire" | "router.hotspot.server.setup",
   input:
     | RadiusWirePersistedOperationInput["input"]
-    | HotspotPortalWireOperationInput["input"],
+    | HotspotPortalWireOperationInput["input"]
+    | HotspotServerSetupOperationInput["input"],
   now: Date,
   idempotencyKey: string,
 ): Promise<WiringOutcome> {
@@ -252,6 +254,45 @@ export async function wireRadiusThroughConnector(args: {
     binding.binding.connector.name,
     "router.radius.wire",
     input,
+    now,
+    key,
+  );
+}
+
+export async function setupHotspotServerThroughConnector(args: {
+  tenantId: string;
+  nasDeviceId: string;
+  serverName: string;
+  interfaceName: string;
+  addressCidr: string;
+  poolName: string;
+  poolRange: string;
+  profileName: string;
+}): Promise<WiringOutcome> {
+  const now = new Date();
+  const binding = await resolveBinding(args.tenantId, args.nasDeviceId, now);
+  if (!binding.bound) return { status: "unmanaged", detail: "This router has no management connector bound." };
+  if (!binding.usable) return { status: "failed", detail: binding.reason };
+
+  const key = [
+    "hotspot-server-setup", args.nasDeviceId, args.serverName, args.interfaceName,
+    args.addressCidr, args.poolName, args.poolRange, args.profileName,
+  ].join(":");
+  return queueAndPoll(
+    args.tenantId,
+    args.nasDeviceId,
+    binding.binding.connectorId,
+    binding.binding.connector.name,
+    "router.hotspot.server.setup",
+    {
+      tenantId: args.tenantId,
+      serverName: args.serverName,
+      interfaceName: args.interfaceName,
+      addressCidr: args.addressCidr,
+      poolName: args.poolName,
+      poolRange: args.poolRange,
+      profileName: args.profileName,
+    },
     now,
     key,
   );
