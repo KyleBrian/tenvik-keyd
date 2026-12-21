@@ -165,6 +165,8 @@ model Tenant {
   platformTrial        PlatformTrial?
   platformMeterSnapshots PlatformMeterSnapshot[]
   platformSubscriptions  PlatformSubscription[]
+  platformPayments       PlatformPayment[]
+  platformPaymentEvents  PlatformPaymentEvent[]
   platformGracePeriods   PlatformGracePeriod[]
 
   @@map("tenants")
@@ -245,6 +247,7 @@ model PlatformPlanVersion {
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subscriptions PlatformSubscription[]
+  platformPayments PlatformPayment[]
 
   @@unique([code, version])
   @@index([status, code])
@@ -276,10 +279,74 @@ model PlatformSubscription {
 
   tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   planVersion PlatformPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  payments    PlatformPayment[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, status])
   @@index([planVersionId])
   @@map("platform_subscriptions")
+}
+
+// ---------------------------------------------------------------------------
+// Tenvik platform payments.
+//
+// These records collect subscription fees owed to Tenvik. They are not ISP
+// subscriber PaymentIntents and never post to an ISP tenant ledger.
+// ---------------------------------------------------------------------------
+
+model PlatformPayment {
+  id                     String   @id @default(uuid()) @db.Uuid
+  tenantId               String   @map("tenant_id") @db.Uuid
+  platformSubscriptionId String   @map("platform_subscription_id") @db.Uuid
+  planVersionId          String   @map("plan_version_id") @db.Uuid
+  provider               String   @default("mpesa")
+  amountMinor            BigInt   @map("amount_minor")
+  currency               String   @default("KES") @db.Char(3)
+  phone                  String
+  // initiated | pending | unknown | succeeded | failed | cancelled
+  status                 String   @default("initiated")
+  idempotencyKey         String   @map("idempotency_key")
+  checkoutRequestId      String?  @unique @map("checkout_request_id")
+  merchantRequestId      String?  @map("merchant_request_id")
+  callbackTokenHash      String   @unique @map("callback_token_hash")
+  mpesaReceiptNumber     String?  @unique @map("mpesa_receipt_number")
+  failureReason          String?  @map("failure_reason")
+  metadata               Json     @default("{}") @db.JsonB
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  settledAt              DateTime? @map("settled_at") @db.Timestamptz(6)
+  failedAt               DateTime? @map("failed_at") @db.Timestamptz(6)
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription PlatformSubscription @relation(fields: [tenantId, platformSubscriptionId], references: [tenantId, id], onDelete: Restrict)
+  planVersion  PlatformPlanVersion  @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  events       PlatformPaymentEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status, createdAt])
+  @@index([platformSubscriptionId, createdAt])
+  @@map("platform_payments")
+}
+
+model PlatformPaymentEvent {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  platformPaymentId String   @map("platform_payment_id") @db.Uuid
+  provider          String
+  eventType         String   @map("event_type")
+  externalId        String   @map("external_id")
+  payload           Json     @db.JsonB
+  receivedAt        DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payment PlatformPayment @relation(fields: [tenantId, platformPaymentId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([provider, externalId])
+  @@index([tenantId, createdAt])
+  @@index([platformPaymentId])
+  @@map("platform_payment_events")
 }
 
 // ---------------------------------------------------------------------------
