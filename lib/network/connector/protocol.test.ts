@@ -690,3 +690,35 @@ test("accepts bounded RADIUS and hotspot portal wiring read-back results", () =>
     false,
   );
 });
+
+
+test("accepts a typed HotSpot server setup operation and rejects malformed network values", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const input = {
+    operation: "router.hotspot.server.setup",
+    input: {
+      tenantId, serverName: "tenvik-hotspot", interfaceName: "bridge-hotspot",
+      addressCidr: "10.20.0.1/24", poolName: "tenvik-hotspot-pool",
+      poolRange: "10.20.0.10-10.20.0.254", profileName: "tenvik-hotspot",
+    },
+  };
+  assert.equal(RouterOsOperationInputSchema.safeParse(input).success, true);
+  assert.equal(ConnectorOperationEnvelopeSchema.safeParse(envelope(input)).success, true);
+  assert.equal(RouterOsOperationInputSchema.safeParse({
+    ...input, input: { ...input.input, addressCidr: "not-an-ip/24" },
+  }).success, false);
+  assert.equal(RouterOsOperationInputSchema.safeParse({
+    ...input, input: { ...input.input, unexpectedCommand: "/system/reboot" },
+  }).success, false);
+});
+
+test("accepts only matching HotSpot server setup read-back results", () => {
+  const result = successfulResult({
+    operation: "router.hotspot.server.setup",
+    data: { kind: "hotspot_server_setup", changes: ["read-back confirmed: tenvik-hotspot enabled"] },
+  });
+  assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+  assert.equal(ConnectorOperationResultSchema.safeParse({
+    ...result, data: { kind: "hotspot_portal_wire", changes: ["wrong operation"] },
+  }).success, false);
+});
