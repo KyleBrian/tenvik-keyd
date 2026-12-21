@@ -348,6 +348,36 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
+    public async Task Worker_executes_typed_hotspot_server_setup_through_local_router_binding()
+    {
+        var routerId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var router = new RouterCredential { RouterId = routerId, Host = "192.168.50.1", Port = 8728,
+            Username = "operator", Password = "local-secret", AllowPlaintextApi = true };
+        var input = JsonDocument.Parse(JsonSerializer.Serialize(new { tenantId, serverName = "tenvik-hotspot",
+            interfaceName = "bridge-hotspot", addressCidr = "10.20.0.1/24", poolName = "tenvik-hotspot-pool",
+            poolRange = "10.20.0.10-10.20.0.254", profileName = "tenvik-hotspot" })).RootElement.Clone();
+        var operation = new ConnectorOperationEnvelope(1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1,
+            routerId, "router.hotspot.server.setup", DateTimeOffset.UtcNow.AddSeconds(-1),
+            DateTimeOffset.UtcNow.AddSeconds(20), input);
+        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
+        var routerClient = new StubRouterClient();
+        using IHost host = new HostBuilder().ConfigureServices(services => {
+            services.AddLogging();
+            services.AddSingleton<IConnectorStorage>(new StubStorage("tnv_conn_" + new string('a', 43), [router]));
+            services.AddSingleton<IConnectorCloudClient>(cloud);
+            services.AddSingleton<IRouterOsReadClient>(routerClient);
+            services.AddHostedService<ConnectorWorker>();
+        }).Build();
+        await host.StartAsync();
+        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await host.StopAsync();
+        Assert.Equal(1, routerClient.HotspotServerSetupCalls);
+        Assert.Equal("tenvik-hotspot", routerClient.HotspotServerSetupName);
+        Assert.Equal("router.hotspot.server.setup", cloud.SubmittedOperation);
+    }
+
+    [Fact]
     public void Settings_reject_unsupported_versions_unsafe_limits_and_non_https_cloud_urls()
     {
         Assert.Throws<InvalidDataException>(() => new ConnectorSettings { SchemaVersion = 2 }.Validate());
@@ -401,6 +431,8 @@ public sealed class ConnectorWorkerTests
         public int RadiusCalls { get; private set; }
         public string? RadiusSecret { get; private set; }
         public int HotspotPortalCalls { get; private set; }
+        public int HotspotServerSetupCalls { get; private set; }
+        public string? HotspotServerSetupName { get; private set; }
         public string? HotspotPortalUrl { get; private set; }
         public IReadOnlyList<string> HotspotPortalHosts { get; private set; } = [];
         public Guid AccessAccountTenantId { get; private set; }
@@ -485,6 +517,15 @@ public sealed class ConnectorWorkerTests
             HotspotPortalUrl = portalUrl;
             HotspotPortalHosts = walledGardenHosts;
             return Task.FromResult<IReadOnlyList<string>>(["HotSpot portal wired and read back"]);
+        }
+        public Task<IReadOnlyList<string>> ConfigureHotspotServerAsync(
+            RouterCredential router, Guid tenantId, string serverName, string interfaceName,
+            string addressCidr, string poolName, string poolRange, string profileName,
+            CancellationToken cancellationToken)
+        {
+            HotspotServerSetupCalls++;
+            HotspotServerSetupName = serverName;
+            return Task.FromResult<IReadOnlyList<string>>(["HotSpot server configured and read back"]);
         }
     }
 
