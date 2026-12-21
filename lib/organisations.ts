@@ -37,6 +37,7 @@ import { addToOrganisationWithin, normaliseEmail } from "@/lib/identity";
 import { normalisePhone } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
 import { platformTrialWindow } from "@/lib/platform/trial";
+import { tierByCode } from "@/lib/platform/plans";
 import { billableSubscriberCountWithin } from "@/lib/platform/metering";
 
 /**
@@ -315,6 +316,28 @@ export async function createOrganisation(params: {
           tenantId: tenant.id,
           startedAt: trial.startedAt,
           endsAt: trial.endsAt,
+        },
+      });
+
+      // A trial must have an actual package assignment, not just a separate
+      // date record. Starter is the entry package during the 14-day trial;
+      // the immutable published catalogue row is the source of its terms.
+      const starter = await tx.platformPlanVersion.findFirst({
+        where: { code: "starter", version: 1, status: "active" },
+        select: { id: true },
+      });
+      if (!starter) {
+        throw new Error("The published Starter platform plan is unavailable.");
+      }
+
+      await tx.platformSubscription.create({
+        data: {
+          tenantId: tenant.id,
+          planVersionId: starter.id,
+          status: "trialing",
+          activatedAt: trial.startedAt,
+          currentPeriodStart: trial.startedAt,
+          currentPeriodEnd: trial.endsAt,
         },
       });
 
