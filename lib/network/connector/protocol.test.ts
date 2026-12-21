@@ -13,6 +13,7 @@ import {
   ConnectorStoredQueueCleanupResultSchema,
   ConnectorStoredAccessAccountResultSchema,
   accessAccountOwnershipComment,
+  RadiusWirePersistedOperationInputSchema,
 } from "./protocol";
 
 const now = new Date("2026-12-05T14:00:00.000Z");
@@ -620,5 +621,65 @@ test("accepts persisted access-account result evidence and rejects a mismatched 
   assert.equal(
     ConnectorOperationResultSchema.safeParse({ ...stored, leaseToken: "l".repeat(64) }).success,
     true,
+  );
+});
+
+
+test("keeps the RADIUS shared secret out of persisted operations and requires in-memory hydration", () => {
+  const tenantId = "d9f3c1b7-4a82-4e50-9c3d-8b6a1f2e4d70";
+  const persisted = {
+    operation: "router.radius.wire",
+    input: {
+      tenantId,
+      serverIp: "192.168.50.20",
+      coaPort: 3799,
+      services: ["ppp", "hotspot"],
+    },
+  };
+  assert.equal(RadiusWirePersistedOperationInputSchema.safeParse(persisted).success, true);
+  assert.equal(RouterOsOperationInputSchema.safeParse(persisted).success, true);
+  assert.equal(
+    RouterOsOperationInputSchema.safeParse({
+      ...persisted,
+      input: { ...persisted.input, secret: "must-not-be-persisted" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(
+      envelope({ operation: "router.radius.wire", input: persisted.input }),
+    ).success,
+    false,
+  );
+  assert.equal(
+    ConnectorOperationEnvelopeSchema.safeParse(
+      envelope({
+        operation: "router.radius.wire",
+        input: { ...persisted.input, secret: "hydrated-shared-secret" },
+      }),
+    ).success,
+    true,
+  );
+});
+
+test("accepts bounded RADIUS and hotspot portal wiring read-back results", () => {
+  for (const [operation, kind] of [
+    ["router.radius.wire", "radius_wire"],
+    ["router.hotspot.portal.wire", "hotspot_portal_wire"],
+  ] as const) {
+    const result = successfulResult({
+      operation,
+      data: { kind, changes: ["RouterOS configuration applied and read back."] },
+    });
+    assert.equal(ConnectorOperationResultSchema.safeParse(result).success, true);
+  }
+  assert.equal(
+    ConnectorOperationResultSchema.safeParse(
+      successfulResult({
+        operation: "router.radius.wire",
+        data: { kind: "hotspot_portal_wire", changes: [] },
+      }),
+    ).success,
+    false,
   );
 });
