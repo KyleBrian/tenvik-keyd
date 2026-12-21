@@ -12,10 +12,17 @@ export const metadata: Metadata = {
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; plan?: string; version?: string }>;
 }) {
   const params = await searchParams;
-  const next = safeReturnTo(params.next);
+  const selectedPlan = ["starter", "growth", "scale"].includes(params.plan ?? "")
+    ? params.plan!
+    : null;
+  const selectedVersion = params.version === "1" ? "1" : "1";
+  const planReturnTo = selectedPlan
+    ? `/workspaces?plan=${selectedPlan}&version=${selectedVersion}`
+    : null;
+  const next = safeReturnTo(params.next ?? planReturnTo);
   return (
     <div className="grid min-h-screen place-items-center bg-site-raised px-gutter py-section">
       <div className="w-full max-w-md">
