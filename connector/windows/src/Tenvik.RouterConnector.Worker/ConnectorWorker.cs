@@ -19,7 +19,7 @@ public sealed class ConnectorWorker(
     IConnectorCloudClient cloudClient,
     IRouterOsReadClient routerClient) : BackgroundService
 {
-    private const string ConnectorVersion = "1.4.0";
+    private const string ConnectorVersion = "1.5.0";
     private static readonly HashSet<string> ResourceAttributes = new(StringComparer.Ordinal)
     {
         "uptime", "version", "build-time", "factory-software", "free-memory",
@@ -354,6 +354,19 @@ public sealed class ConnectorWorker(
                 });
             }
 
+            if (operation.Operation == "router.hotspot.server.setup")
+            {
+                var input = operation.Input.Deserialize<HotspotServerSetupInput>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (input is null || input.TenantId == Guid.Empty || string.IsNullOrWhiteSpace(input.ServerName) ||
+                    string.IsNullOrWhiteSpace(input.InterfaceName) || string.IsNullOrWhiteSpace(input.AddressCidr) ||
+                    string.IsNullOrWhiteSpace(input.PoolName) || string.IsNullOrWhiteSpace(input.PoolRange) ||
+                    string.IsNullOrWhiteSpace(input.ProfileName)) return Failure("unsupported_operation");
+                var changes = await routerClient.ConfigureHotspotServerAsync(router, input.TenantId,
+                    input.ServerName, input.InterfaceName, input.AddressCidr, input.PoolName,
+                    input.PoolRange, input.ProfileName, stoppingToken);
+                return Success(new { kind = "hotspot_server_setup", changes });
+            }
+
             if (operation.Operation == "router.hotspot.portal.wire")
             {
                 var input = operation.Input.Deserialize<HotspotPortalWireInput>(
@@ -453,6 +466,10 @@ public sealed class ConnectorWorker(
         Guid TenantId,
         string PortalUrl,
         IReadOnlyList<string>? WalledGardenHosts);
+
+    private sealed record HotspotServerSetupInput(
+        Guid TenantId, string ServerName, string InterfaceName, string AddressCidr,
+        string PoolName, string PoolRange, string ProfileName);
 
     private sealed record AccessAccountInput(
         Guid TenantId,
