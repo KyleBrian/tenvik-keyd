@@ -202,11 +202,6 @@ export default function PrivacyPage() {
             When we add or remove an outside company, this page changes in the
             same release as the code.
           </p>
-          <p className="rounded-xl border border-site-hair bg-site-panel px-4 py-3 text-sm text-site-faint">
-            Note for the Tenvik team: this is a working draft written from the
-            software. Have a lawyer read it before you publish it as your own
-            legal statement.
-          </p>
           <p>
             Tenvik, Nairobi, Kenya.{" "}
             <a href="mailto:care@bknglabs.dev" className="text-site-accent underline underline-offset-4">
