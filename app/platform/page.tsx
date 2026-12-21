@@ -80,7 +80,7 @@ export default function PlatformPage() {
           <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
             <p className="font-mono text-[11px] text-site-accent">02 / Install</p>
             <h3 className="mt-2 text-[15px] font-semibold text-site-ink">Install Tenvik once on Windows</h3>
-            <p className="mt-2 text-[13px] leading-6 text-site-muted">Use one Tenvik desktop installer on a Windows computer connected to your private router LAN. The installer includes the site runtime and discovery service; there is no separate connector installation.</p>
+            <p className="mt-2 text-[13px] leading-6 text-site-muted">Use one Tenvik desktop installer on a Windows computer connected to your private router LAN. The installer installs one Windows service that supervises router management and discovery; there is no separate connector installation.</p>
           </li>
           <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
             <p className="font-mono text-[11px] text-site-accent">03 / Enrol</p>
