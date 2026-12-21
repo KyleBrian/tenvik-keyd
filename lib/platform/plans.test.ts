@@ -96,6 +96,29 @@ test("every published plan uses the versioned entitlement document contract", ()
   }
 });
 
+test("higher-tier plan cards spell out their full inclusions without shorthand", () => {
+  const starter = PLATFORM_TIERS.find((tier) => tier.code === "starter")!;
+  const growth = PLATFORM_TIERS.find((tier) => tier.code === "growth")!;
+  const scale = PLATFORM_TIERS.find((tier) => tier.code === "scale")!;
+
+  for (const tier of PLATFORM_TIERS) {
+    assert.ok(
+      tier.includes.every((item) => !/^Everything in /i.test(item)),
+      `${tier.name} must list its own inclusions explicitly`,
+    );
+  }
+
+  for (const item of starter.includes) {
+    assert.ok(growth.includes.includes(item), `Growth must explicitly include: ${item}`);
+    assert.ok(scale.includes.includes(item), `Scale must explicitly include: ${item}`);
+  }
+
+  for (const item of growth.includes.filter((item) => item !== "Priority support, one business day")) {
+    assert.ok(scale.includes.includes(item), `Scale must explicitly include: ${item}`);
+  }
+  assert.ok(scale.includes.includes("Priority support, same-day response"));
+});
+
 test("Growth and Scale retain the explicitly published feature differences", () => {
   const starter = PLATFORM_TIERS.find((tier) => tier.code === "starter")!;
   const growth = PLATFORM_TIERS.find((tier) => tier.code === "growth")!;
