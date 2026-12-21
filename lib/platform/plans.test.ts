@@ -86,3 +86,24 @@ test("dropping back within the allowance ends the grace", () => {
   });
   assert.deepEqual(verdict, { state: "within", graceEndsAt: null });
 });
+
+test("every published plan uses the versioned entitlement document contract", () => {
+  for (const tier of PLATFORM_TIERS) {
+    assert.equal(tier.entitlements.schemaVersion, 1);
+    assert.equal(typeof tier.entitlements.features["billing.invoices"], "boolean");
+    assert.equal(typeof tier.entitlements.features["notifications.whatsapp"], "boolean");
+    assert.deepEqual(tier.entitlements.limits, {});
+  }
+});
+
+test("Growth and Scale retain the explicitly published feature differences", () => {
+  const starter = PLATFORM_TIERS.find((tier) => tier.code === "starter")!;
+  const growth = PLATFORM_TIERS.find((tier) => tier.code === "growth")!;
+  const scale = PLATFORM_TIERS.find((tier) => tier.code === "scale")!;
+
+  assert.equal(starter.entitlements.features["notifications.whatsapp"], false);
+  assert.equal(starter.entitlements.features["support.priority"], false);
+  assert.equal(growth.entitlements.features["notifications.whatsapp"], true);
+  assert.equal(growth.entitlements.features["support.priority"], true);
+  assert.deepEqual(scale.entitlements.features, growth.entitlements.features);
+});
