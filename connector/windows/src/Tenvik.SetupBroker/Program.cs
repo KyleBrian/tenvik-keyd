@@ -111,7 +111,7 @@ internal sealed class SetupForm : Form
 
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             using var response = await client.PostAsJsonAsync(
-                "https://tenvik-keyd.vercel.app/api/network/site-runtime/device-authorizations/exchange",
+                "https://v0-tenvikisup.vercel.app/api/network/site-runtime/device-authorizations/exchange",
                 new { userCode });
 
             if (!response.IsSuccessStatusCode)
@@ -149,7 +149,7 @@ internal sealed class SetupForm : Form
             try
             {
                 using var confirmation = await client.PostAsJsonAsync(
-                    "https://tenvik-keyd.vercel.app/api/network/site-runtime/device-authorizations/confirm",
+                    "https://v0-tenvikisup.vercel.app/api/network/site-runtime/device-authorizations/confirm",
                     new { userCode });
                 cloudConfirmed = confirmation.IsSuccessStatusCode;
             }
@@ -268,7 +268,7 @@ internal sealed class SetupForm : Form
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managementToken);
         using var response = await client.PostAsJsonAsync(
-            "https://tenvik-keyd.vercel.app/api/network/connectors/bindings/verify",
+            "https://v0-tenvikisup.vercel.app/api/network/connectors/bindings/verify",
             new { routerId });
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
