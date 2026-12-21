@@ -3,6 +3,7 @@ import Link from "next/link";
 import { TenvikMark } from "@/components/site";
 import { NativeAppSignIn } from "@/components/native-app-signin";
 import { safeReturnTo } from "@/lib/return-to";
+import { PLATFORM_TIERS } from "@/lib/platform/plans";
 
 export const metadata: Metadata = {
   title: "Create your operator account — Tenvik",
@@ -15,12 +16,11 @@ export default async function SignUpPage({
   searchParams: Promise<{ error?: string; next?: string; plan?: string; version?: string }>;
 }) {
   const params = await searchParams;
-  const selectedPlan = ["starter", "growth", "scale"].includes(params.plan ?? "")
-    ? params.plan!
-    : null;
-  const selectedVersion = params.version === "1" ? "1" : "1";
+  const selectedPlan = PLATFORM_TIERS.find(
+    (tier) => tier.code === params.plan && String(tier.version) === params.version,
+  );
   const planReturnTo = selectedPlan
-    ? `/workspaces?plan=${selectedPlan}&version=${selectedVersion}`
+    ? `/workspaces?plan=${selectedPlan.code}&version=${selectedPlan.version}`
     : null;
   const next = safeReturnTo(params.next ?? planReturnTo);
   return (
