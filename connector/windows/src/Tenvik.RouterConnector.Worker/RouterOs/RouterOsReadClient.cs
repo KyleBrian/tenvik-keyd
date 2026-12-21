@@ -764,7 +764,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         foreach (Match match in Regex.Matches(value, @"(\d+)([wdhms])", RegexOptions.CultureInvariant))
         {
             int amount = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-            total += amount * match.Groups[2].Value[0] switch
+            total += amount * (match.Groups[2].Value[0] switch
             {
                 'w' => 7 * 24 * 60 * 60,
                 'd' => 24 * 60 * 60,
@@ -772,7 +772,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
                 'm' => 60,
                 's' => 1,
                 _ => 0
-            };
+            });
         }
         return total;
     }
