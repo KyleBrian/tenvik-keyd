@@ -115,19 +115,19 @@ const PORTS: { from: string; to: string; port: string; why: string }[] = [
 const SETTINGS: { path: string; why: string }[] = [
   {
     path: "/radius/add  =address=<your RADIUS server>  =secret=<shared secret>  =use-radius=yes  =radius-version=2",
-    why: "The local Tenvik runtime applies this through the router's private-LAN API connection. It points the RADIUS client at your server and switches it on.",
+    why: "Manual RouterOS configuration. The current local connector does not automatically apply this RADIUS client setting.",
   },
   {
     path: "/ppp/aaa/set  =use-radius=yes",
-    why: "Makes PPPoE subscribers authenticate against the RADIUS server instead of a list on the router itself.",
+    why: "Manual RouterOS configuration. Enables RADIUS authentication for PPPoE subscribers.",
   },
   {
     path: "/ip/hotspot/profile/set  =name=default  =use-radius=yes",
-    why: "The same for hotspot logins. The profile has to be the one named default.",
+    why: "Manual RouterOS configuration. Enables RADIUS authentication on the active hotspot profile; use the profile name configured on your router.",
   },
   {
     path: "/radius/incoming/set  =accept=yes  =port=3799",
-    why: "Opens the listener the platform uses to disconnect or throttle a live session.",
+    why: "Manual RouterOS configuration. Enables the CoA listener; allow your RADIUS server to reach the router on the configured port.",
   },
 ];
 
@@ -148,18 +148,18 @@ const FAILURES: { symptom: string; cause: string; fix: string }[] = [
     symptom: "Subscribers sign in, and the platform never sees them.",
     cause:
       "The router is authenticating subscribers locally instead of against the RADIUS server.",
-    fix: "Apply. It sets /ppp/aaa use-radius=yes, which is the setting this symptom comes from. This one fails silently — the router looks completely healthy.",
+    fix: "In RouterOS, enable /ppp/aaa use-radius=yes and verify the RADIUS server and shared secret. This can fail silently while the router still looks healthy.",
   },
   {
     symptom: "Hotspot logins are not checked.",
     cause: "The default hotspot profile is not using RADIUS.",
-    fix: "Apply sets it on the profile named default. If your profile has another name, name it default or point it at the server yourself.",
+    fix: "In RouterOS, enable use-radius=yes on the active hotspot profile and confirm that the profile points to the intended RADIUS server.",
   },
   {
     symptom: "A subscriber is not disconnected when they should be.",
     cause:
       "The router is not accepting change-of-authority, usually because of a firewall rule.",
-    fix: "Apply opens the listener on the CoA port. Check the rule lets your RADIUS server reach the router on it.",
+    fix: "Enable the incoming RADIUS listener in RouterOS and allow the RADIUS server to reach the router on the configured CoA port.",
   },
   {
     symptom: "The access request is rejected, or times out.",
