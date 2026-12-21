@@ -99,7 +99,7 @@ export default function PricingPage() {
 
         <Callout title="Going over the allowance is not a surprise">
           You get a {GRACE_DAYS}-day grace period when your subscriber count
-          exceeds your plan's allowance. We email the address you signed up
+          exceeds your plan&apos;s allowance. We email the address you signed up
           with and send a message to your phone. Everything keeps working
           during the grace period. After it, new subscribers are refused until
           you remove some or move up a plan.
