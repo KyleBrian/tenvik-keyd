@@ -108,17 +108,46 @@ export const RadiusWireOperationInputSchema = z.object({
 export type RadiusWireOperationInput = z.infer<typeof RadiusWireOperationInputSchema>;
 export type RadiusWirePersistedOperationInput = z.infer<typeof RadiusWirePersistedOperationInputSchema>;
 
+const HotspotServerSetupInputFields = {
+  tenantId: z.string().uuid(),
+  serverName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+  interfaceName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+  addressCidr: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}\/24$/).refine((value) => {
+    const [address, prefix] = value.split("/");
+    return prefix === "24" && isIP(address ?? "") === 4;
+  }),
+  poolName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+  poolRange: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}-(?:\d{1,3}\.){3}\d{1,3}$/).refine((value) => {
+    const [start, end, extra] = value.split("-");
+    return extra === undefined && isIP(start ?? "") === 4 && isIP(end ?? "") === 4;
+  }),
+  profileName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+} as const;
+
+function validateHotspotServerSetupSubnet(
+  input: z.infer<z.ZodObject<typeof HotspotServerSetupInputFields>>,
+  context: z.RefinementCtx,
+) {
+  const gateway = input.addressCidr.split("/")[0] ?? "";
+  const [start, end] = input.poolRange.split("-");
+  const network = gateway.split(".").slice(0, 3).join(".");
+  const startNetwork = (start ?? "").split(".").slice(0, 3).join(".");
+  const endNetwork = (end ?? "").split(".").slice(0, 3).join(".");
+  const octets = (value: string) => value.split(".").map(Number);
+  const toNumber = (value: string) => octets(value).reduce((total, octet) => total * 256 + octet, 0);
+  if (startNetwork !== network || endNetwork !== network ||
+      !start || !end || toNumber(start) > toNumber(end)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["poolRange"],
+      message: "Customer range must be ordered and inside the gateway /24 subnet.",
+    });
+  }
+}
+
 export const HotspotServerSetupOperationInputSchema = z.object({
   operation: z.literal("router.hotspot.server.setup"),
-  input: z.object({
-    tenantId: z.string().uuid(),
-    serverName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-    interfaceName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-    addressCidr: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}\/24$/),
-    poolName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-    poolRange: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}-(?:\d{1,3}\.){3}\d{1,3}$/),
-    profileName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-  }).strict(),
+  input: z.object(HotspotServerSetupInputFields).strict().superRefine(validateHotspotServerSetupSubnet),
 }).strict();
 
 export type HotspotServerSetupOperationInput = z.infer<typeof HotspotServerSetupOperationInputSchema>;
@@ -230,15 +259,7 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
   }).strict(),
   z.object({
     operation: z.literal("router.hotspot.server.setup"),
-    input: z.object({
-      tenantId: z.string().uuid(),
-      serverName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-      interfaceName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-      addressCidr: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}\/24$/),
-      poolName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-      poolRange: z.string().regex(/^(?:\d{1,3}\.){3}\d{1,3}-(?:\d{1,3}\.){3}\d{1,3}$/),
-      profileName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
-    }).strict(),
+    input: z.object(HotspotServerSetupInputFields).strict().superRefine(validateHotspotServerSetupSubnet),
   }).strict(),
   z.object({
     operation: z.literal("router.hotspot.portal.wire"),
