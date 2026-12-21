@@ -125,6 +125,30 @@ export async function POST(request: Request) {
       } as const;
     }
 
+    // Never create a second STK prompt while an earlier request may
+    // still be in flight or awaiting reconciliation.
+    const openPayment = await tx.platformPayment.findFirst({
+      where: {
+        tenantId,
+        platformSubscriptionId: subscription.id,
+        status: { in: ["initiated", "pending", "unknown"] },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        status: true,
+        checkoutRequestId: true,
+      },
+    });
+    if (openPayment) {
+      return {
+        existing: true,
+        paymentId: openPayment.id,
+        status: openPayment.status,
+        checkoutRequestId: openPayment.checkoutRequestId,
+      } as const;
+    }
+
     const amountMinor = subscription.planVersion.basePriceMinor;
     if (amountMinor <= 0n || amountMinor % 100n !== 0n) {
       return { error: "The selected Tenvik plan has an invalid M-Pesa amount." } as const;
