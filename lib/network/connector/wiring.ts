@@ -23,8 +23,10 @@ export const WIRING_CONNECTOR_VERSION = "1.5.0";
 const READBACK_WAIT_MS = 12_000;
 const READBACK_POLL_MS = 500;
 
+export type HotspotSetupChange = { step: string; action: "created" | "updated" | "unchanged" | "failed"; detail?: string | null };
+
 export type WiringOutcome =
-  | { status: "applied"; detail: string; changes?: string[] }
+  | { status: "applied"; detail: string; changes?: string[]; setupChanges?: HotspotSetupChange[] }
   | { status: "pending"; detail: string }
   | { status: "failed"; detail: string }
   | { status: "unmanaged"; detail: string };
@@ -170,11 +172,18 @@ async function queueAndPoll(
 
   while (Date.now() < deadline) {
     if (current.status === "succeeded") {
-      const data = (current.result as { data?: { changes?: string[] } } | null)?.data;
+      const data = (current.result as { data?: { changes?: string[] | HotspotSetupChange[] } } | null)?.data;
+      if (operation === "router.hotspot.server.setup") {
+        return {
+          status: "applied",
+          detail: `${connectorName} confirmed the HotSpot setup on the router.`,
+          setupChanges: data?.changes as HotspotSetupChange[] | undefined,
+        };
+      }
       return {
         status: "applied",
         detail: `${connectorName} confirmed the wiring on the router.`,
-        changes: data?.changes,
+        changes: data?.changes as string[] | undefined,
       };
     }
     if (current.status === "failed" || current.status === "cancelled") {
