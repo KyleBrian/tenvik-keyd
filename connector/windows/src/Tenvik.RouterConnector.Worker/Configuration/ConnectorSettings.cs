@@ -9,7 +9,7 @@ public sealed record ConnectorSettings
     public int SchemaVersion { get; init; } = 1;
     public int PollIntervalSeconds { get; init; } = 15;
     public int MaxConcurrentRouters { get; init; } = 2;
-    public string CloudBaseUrl { get; init; } = "https://tenvik-keyd.vercel.app";
+    public string CloudBaseUrl { get; init; } = "https://v0-tenvikisup.vercel.app";
     public int HeartbeatIntervalSeconds { get; init; } = 30;
 
     public void Validate()
