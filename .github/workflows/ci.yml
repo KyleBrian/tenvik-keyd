@@ -182,20 +182,6 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      # Compile the actual production website after the schema, type and
-      # regression checks. The credentials below are disposable build-time
-      # values; CI never connects to an Auth0 tenant or a production service.
-      - name: Build production website
-        env:
-          AUTH0_DOMAIN: ci.example.auth0.com
-          AUTH0_CLIENT_ID: ci-build-client
-          AUTH0_CLIENT_SECRET: ci-build-secret
-          AUTH0_SECRET: 0000000000000000000000000000000000000000000000000000000000000000
-          APP_BASE_URL: https://v0-tenvikisup.vercel.app
-          APP_URL: https://v0-tenvikisup.vercel.app
-          NEXT_PUBLIC_SITE_URL: https://v0-tenvikisup.vercel.app
-        run: pnpm build
-
       # The isolation gate. This is the check that one operator cannot
       # see another operator's data, and it is a separate step because it
       # is the check that matters most.
@@ -210,6 +196,32 @@ jobs:
 
       - name: Unit and regression tests
         run: pnpm test
+
+      # Google Fonts occasionally serves a CSS URL shape that the current
+      # Next.js font parser cannot consume. Retry the production build to
+      # distinguish that upstream transient from an application build error.
+      - name: Build production website
+        env:
+          AUTH0_DOMAIN: ci.example.auth0.com
+          AUTH0_CLIENT_ID: ci-build-client
+          AUTH0_CLIENT_SECRET: ci-build-secret
+          AUTH0_SECRET: 0000000000000000000000000000000000000000000000000000000000000000
+          APP_BASE_URL: https://v0-tenvikisup.vercel.app
+          APP_URL: https://v0-tenvikisup.vercel.app
+          NEXT_PUBLIC_SITE_URL: https://v0-tenvikisup.vercel.app
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Production build attempt $attempt of 3"
+            if pnpm build; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          exit 1
 
 
   # -------------------------------------------------------------------------
