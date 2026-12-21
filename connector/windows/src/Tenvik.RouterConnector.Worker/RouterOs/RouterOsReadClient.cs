@@ -553,8 +553,8 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
         var radiusRows = await ExecuteWordsAsync(router, ["/radius/print"], cancellationToken);
         var radiusClient = radiusRows.FirstOrDefault(row =>
             row.TryGetValue("address", out var address) && address == serverIp);
-        var configuredServices = radiusClient is not null && radiusClient.TryGetValue("service", out var serviceValue)
-            ? serviceValue.Split(',').Select(value => value.Trim()).ToHashSet(StringComparer.Ordinal)
+        var configuredServices = radiusClient is not null && radiusClient.TryGetValue("service", out var radiusServiceValue)
+            ? radiusServiceValue.Split(',').Select(value => value.Trim()).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
         if (radiusClient is null ||
             (radiusClient.TryGetValue("disabled", out var radiusDisabled) && radiusDisabled == "yes") ||
