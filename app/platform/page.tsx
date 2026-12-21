@@ -65,10 +65,35 @@ export default function PlatformPage() {
         </div>
       </Section>
 
-      <Section eyebrow="Designed to grow" title="One platform that can evolve with your operation." lead="We are continuing to improve onboarding, operational visibility, billing accuracy and the connection between customer accounts and network service. Product capabilities and integrations depend on the current release and your workspace’s configuration.">
-        <div className="mt-8">
-          <SiteButton href="/contact" variant="secondary">Discuss your requirements</SiteButton>
-        </div>
+      <Section
+        eyebrow="Getting started"
+        title="From account creation to your first connected site."
+        lead="The setup follows the order your ISP needs: choose a Tenvik plan, create your workspace, install Tenvik on a Windows computer at your site, then enrol and verify the local site runtime."
+        className="border-y border-site-hair bg-site-panel/30"
+      >
+        <ol className="mt-10 grid gap-4 md:grid-cols-2">
+          <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
+            <p className="font-mono text-[11px] text-site-accent">01 / Account</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-site-ink">Choose a plan and create your account</h3>
+            <p className="mt-2 text-[13px] leading-6 text-site-muted">Select Starter, Growth or Scale, verify your email and create the workspace for your ISP. Your 14-day Tenvik trial starts with that workspace.</p>
+          </li>
+          <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
+            <p className="font-mono text-[11px] text-site-accent">02 / Install</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-site-ink">Install Tenvik once on Windows</h3>
+            <p className="mt-2 text-[13px] leading-6 text-site-muted">Use one Tenvik desktop installer on a Windows computer connected to your private router LAN. The installer includes the site runtime and discovery service; there is no separate connector installation.</p>
+          </li>
+          <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
+            <p className="font-mono text-[11px] text-site-accent">03 / Enrol</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-site-ink">Set up the site runtime</h3>
+            <p className="mt-2 text-[13px] leading-6 text-site-muted">In Network → Remote, select the site and routers and create the site credentials. Open the desktop setup assistant, approve the Windows administrator prompt and enter the one-time credentials in the masked fields.</p>
+          </li>
+          <li className="rounded-panel border border-site-hair bg-site-panel/50 p-5">
+            <p className="font-mono text-[11px] text-site-accent">04 / Verify</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-site-ink">Confirm the site is online</h3>
+            <p className="mt-2 text-[13px] leading-6 text-site-muted">The assistant validates the router credentials with a read-only identity check. Return to Network → Remote and Device Discovery and confirm both site services have checked in before running network operations.</p>
+          </li>
+        </ol>
+        <p className="mt-6 max-w-3xl text-[12px] leading-6 text-site-muted">RouterOS API access stays on the trusted private LAN. Do not expose it to the public internet or create a port-forward for it. Read the <a href="/docs" className="text-site-accent underline underline-offset-4">Tenvik quickstart</a> for prerequisites and the full setup sequence.</p>
       </Section>
 
       <ClosingCta
