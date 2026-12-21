@@ -82,20 +82,30 @@ export type AccessAccountOperationInput = z.infer<
   typeof AccessAccountOperationInputSchema
 >;
 
+const RadiusWireInputFields = {
+  tenantId: z.string().uuid(),
+  serverIp: z.string().min(1).max(64),
+  coaPort: z.number().int().min(1).max(65535),
+  services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
+} as const;
+
+/** Persisted operation input deliberately excludes the encrypted NAS secret. */
+export const RadiusWirePersistedOperationInputSchema = z.object({
+  operation: z.literal("router.radius.wire"),
+  input: z.object(RadiusWireInputFields).strict(),
+}).strict();
+
+/** In-memory connector envelope after the cloud hydrates the secret. */
 export const RadiusWireOperationInputSchema = z.object({
   operation: z.literal("router.radius.wire"),
-  input: z
-    .object({
-      tenantId: z.string().uuid(),
-      serverIp: z.string().min(1).max(64),
-      secret: z.string().min(1).max(256),
-      coaPort: z.number().int().min(1).max(65535),
-      services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
-    })
-    .strict(),
+  input: z.object({
+    ...RadiusWireInputFields,
+    secret: z.string().min(1).max(256),
+  }).strict(),
 }).strict();
 
 export type RadiusWireOperationInput = z.infer<typeof RadiusWireOperationInputSchema>;
+export type RadiusWirePersistedOperationInput = z.infer<typeof RadiusWirePersistedOperationInputSchema>;
 
 export const HotspotPortalWireOperationInputSchema = z.object({
   operation: z.literal("router.hotspot.portal.wire"),
@@ -196,7 +206,7 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
       .object({
         tenantId: z.string().uuid(),
         serverIp: z.string().min(1).max(64),
-        secret: z.string().min(1).max(256),
+        secret: z.string().min(1).max(256).optional(),
         coaPort: z.number().int().min(1).max(65535),
         services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
       })
@@ -283,6 +293,14 @@ export const ConnectorOperationEnvelopeSchema = z
     // The connector cannot create or re-enable a local login without the
     // subscriber's password. It is hydrated in memory by the poll endpoint
     // and must never reach the persisted operation row.
+    if (parsed.data.operation === "router.radius.wire" && !parsed.data.input.secret) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["input", "secret"],
+        message: "RADIUS shared secret must be hydrated in memory before execution.",
+      });
+    }
+
     if (parsed.data.operation === "router.access-account.reconcile") {
       const desired = parsed.data.input;
       if (desired.account.state === "present" && !desired.profile) {
@@ -320,6 +338,7 @@ export const ConnectorOperationErrorSchema = z.enum([
   "access_account_conflict",
   "access_account_readback_mismatch",
   "access_account_profile_missing",
+  "wiring_readback_mismatch",
 ]);
 
 const RouterOsResourceAttributeSchema = z.enum([
@@ -420,6 +439,18 @@ const AccessAccountReconcileDataSchema = z.object({
   account: AccessAccountReadbackSchema.nullable(),
 }).strict();
 
+const WiringChangesDataSchema = z.object({
+  changes: z.array(z.string().min(1).max(512)).max(64),
+}).strict();
+
+const RadiusWireDataSchema = WiringChangesDataSchema.extend({
+  kind: z.literal("radius_wire"),
+}).strict();
+
+const HotspotPortalWireDataSchema = WiringChangesDataSchema.extend({
+  kind: z.literal("hotspot_portal_wire"),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -440,6 +471,8 @@ export const ConnectorOperationResultSchema = z
           SimpleQueueReconcileDataSchema,
           SimpleQueueCleanupDataSchema,
           AccessAccountReconcileDataSchema,
+          RadiusWireDataSchema,
+          HotspotPortalWireDataSchema,
         ]),
       })
       .strict(),
@@ -473,7 +506,11 @@ export const ConnectorOperationResultSchema = z
                 ? "simple_queue_reconcile"
                 : result.operation === "router.queue.simple.cleanup-orphans"
                   ? "simple_queue_cleanup"
-                  : "access_account_reconcile";
+                  : result.operation === "router.radius.wire"
+                    ? "radius_wire"
+                    : result.operation === "router.hotspot.portal.wire"
+                      ? "hotspot_portal_wire"
+                      : "access_account_reconcile";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
