@@ -6,50 +6,13 @@
 -- This is a representation migration only: no plan price, allowance,
 -- feature value, plan code or published plan version changes.
 --
--- The published-plan guard permits this one lossless envelope conversion:
--- the old flat feature map must become the exact schema-v1 features object,
--- with no limits added. All commercial and feature terms remain immutable.
+-- Published plan versions are immutable. This one-time, lossless data
+-- representation conversion runs while the immutable-terms trigger is
+-- temporarily removed, then reinstates the original trigger unchanged.
+-- Application roles still have no write grant on platform_plan_versions.
 
-CREATE OR REPLACE FUNCTION protect_platform_plan_version_terms()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $function$
-BEGIN
-  IF OLD.status <> 'draft' AND (
-    NEW.code IS DISTINCT FROM OLD.code
-    OR NEW.version IS DISTINCT FROM OLD.version
-    OR NEW.name IS DISTINCT FROM OLD.name
-    OR NEW.description IS DISTINCT FROM OLD.description
-    OR NEW.currency IS DISTINCT FROM OLD.currency
-    OR NEW.base_price_minor IS DISTINCT FROM OLD.base_price_minor
-    OR NEW.included_subscribers IS DISTINCT FROM OLD.included_subscribers
-    OR NEW.billing_interval IS DISTINCT FROM OLD.billing_interval
-    OR (
-      NEW.entitlements IS DISTINCT FROM OLD.entitlements
-      AND NOT (
-        jsonb_typeof(OLD.entitlements) = 'object'
-        AND NEW.entitlements = jsonb_build_object(
-          'schemaVersion', 1,
-          'features', OLD.entitlements,
-          'limits', '{}'::jsonb
-        )
-      )
-    )
-  ) THEN
-    RAISE EXCEPTION 'Published platform plan versions are immutable; create a new version';
-  END IF;
-
-  IF OLD.status = 'retired' AND NEW.status <> 'retired' THEN
-    RAISE EXCEPTION 'A retired platform plan version cannot be reactivated';
-  END IF;
-
-  IF OLD.status = 'active' AND NEW.status NOT IN ('active', 'retired') THEN
-    RAISE EXCEPTION 'An active platform plan version can only remain active or be retired';
-  END IF;
-
-  RETURN NEW;
-END;
-$function$;
+DROP TRIGGER IF EXISTS platform_plan_versions_immutable_terms
+  ON platform_plan_versions;
 
 UPDATE platform_plan_versions
 SET entitlements = jsonb_build_object(
@@ -65,3 +28,8 @@ WHERE jsonb_typeof(entitlements) = 'object'
     OR entitlements ? 'network.radius'
     OR entitlements ? 'hotspot.portal'
   );
+
+CREATE TRIGGER platform_plan_versions_immutable_terms
+  BEFORE UPDATE ON platform_plan_versions
+  FOR EACH ROW
+  EXECUTE FUNCTION protect_platform_plan_version_terms();
