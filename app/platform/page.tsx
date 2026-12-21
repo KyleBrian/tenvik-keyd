@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ClosingCta,
@@ -93,7 +94,7 @@ export default function PlatformPage() {
             <p className="mt-2 text-[13px] leading-6 text-site-muted">The assistant validates the router credentials with a read-only identity check. Return to Network → Remote and Device Discovery and confirm both site services have checked in before running network operations.</p>
           </li>
         </ol>
-        <p className="mt-6 max-w-3xl text-[12px] leading-6 text-site-muted">RouterOS API access stays on the trusted private LAN. Do not expose it to the public internet or create a port-forward for it. Read the <a href="/docs" className="text-site-accent underline underline-offset-4">Tenvik quickstart</a> for prerequisites and the full setup sequence.</p>
+        <p className="mt-6 max-w-3xl text-[12px] leading-6 text-site-muted">RouterOS API access stays on the trusted private LAN. Do not expose it to the public internet or create a port-forward for it. Read the <Link href="/docs" className="text-site-accent underline underline-offset-4">Tenvik quickstart</Link> for prerequisites and the full setup sequence.</p>
       </Section>
 
       <ClosingCta
