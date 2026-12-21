@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, IBM_Plex_Mono, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { themeScript } from "@/components/theme-toggle";
 import { NetworkStatus } from "@/components/network-status";
@@ -40,23 +40,26 @@ import { SessionContinuity } from "@/components/session-continuity";
  * subsets them, and generates a fallback with matching metrics so the
  * text does not jump when the real face arrives.
  */
-const display = Outfit({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+const display = localFont({
+  src: "./fonts/outfit/Outfit[wght].ttf",
+  weight: "100 900",
   variable: "--font-display",
   display: "swap",
 });
 
-const sans = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const sans = localFont({
+  src: "./fonts/figtree/Figtree[wght].ttf",
+  weight: "300 900",
   variable: "--font-sans",
   display: "swap",
 });
 
-const mono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const mono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf", weight: "400" },
+    { path: "./fonts/ibm-plex-mono/IBMPlexMono-Medium.ttf", weight: "500" },
+    { path: "./fonts/ibm-plex-mono/IBMPlexMono-SemiBold.ttf", weight: "600" },
+  ],
   variable: "--font-mono",
   display: "swap",
 });
