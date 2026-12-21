@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import {
   Callout,
   ClosingCta,
-  Eyebrow,
   FactTable,
   PageHero,
   Section,
@@ -11,12 +10,7 @@ import {
   SiteShell,
 } from "@/components/site";
 import { formatMoney } from "@/lib/analytics";
-import {
-  INCLUDED_IN_EVERY_PLAN,
-  NOT_INCLUDED,
-  PLATFORM_TIERS,
-  GRACE_DAYS,
-} from "@/lib/platform/plans";
+import { PLATFORM_TIERS, GRACE_DAYS } from "@/lib/platform/plans";
 
 export const metadata: Metadata = {
   title: "Pricing — Tenvik",
@@ -34,6 +28,8 @@ export const metadata: Metadata = {
 export default function PricingPage() {
   const growth = PLATFORM_TIERS[1]!;
   const scale = PLATFORM_TIERS[2]!;
+  const included = (tier: (typeof PLATFORM_TIERS)[number], key: string) =>
+    tier.entitlements.features[key] === true ? "Included" : "—";
 
   return (
     <SiteShell>
@@ -109,65 +105,61 @@ export default function PricingPage() {
 
       <Section
         id="included"
-        eyebrow="What is included"
-        title="Every plan carries the same platform."
-        lead="The tiers differ by subscriber allowance, not by holding back the product."
+        eyebrow="Plan comparison"
+        title="Compare what each plan includes."
+        lead="The inclusions are specific to each plan. Select a card above to start a 14-day trial on that exact plan."
         className="border-y border-site-hair bg-site-panel/30"
       >
-        <div className="mt-10 grid gap-8 md:grid-cols-2">
-          <div>
-            <Eyebrow>In every plan</Eyebrow>
-            <ul className="mt-4 space-y-2 text-[13px] leading-6 text-site-ink">
-              {INCLUDED_IN_EVERY_PLAN.map((line) => (
-                <li key={line} className="flex gap-2">
-                  <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <Eyebrow>Not included</Eyebrow>
-            <ul className="mt-4 space-y-2 text-[13px] leading-6 text-site-muted">
-              {NOT_INCLUDED.map((line) => (
-                <li key={line} className="flex gap-2">
-                  <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-site-hair" />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
         <div className="mt-10">
           <FactTable
-            headers={[
-              "By plan",
-              ...PLATFORM_TIERS.map((tier) => tier.name),
-            ]}
+            headers={["By plan", ...PLATFORM_TIERS.map((tier) => tier.name)]}
             rows={[
               [
                 "Subscribers included",
-                ...PLATFORM_TIERS.map((tier) =>
-                  tier.includedSubscribers.toLocaleString("en-KE"),
-                ),
+                ...PLATFORM_TIERS.map((tier) => tier.includedSubscribers.toLocaleString("en-KE")),
               ],
               [
                 "Monthly price",
                 ...PLATFORM_TIERS.map((tier) => formatMoney(tier.priceMinor)),
               ],
-              ["WhatsApp notifications", "—", "Included", "Included"],
-              ["KRA eTIMS invoices", "—", "Submitted for you", "Submitted for you"],
-              ["Support", "Standard", "One business day", "Same day"],
+              [
+                "Invoicing",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "billing.invoices")),
+              ],
+              [
+                "MikroTik / RADIUS operations",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "network.radius")),
+              ],
+              [
+                "Hotspot portal",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "hotspot.portal")),
+              ],
+              [
+                "Report exports",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "reports.export")),
+              ],
+              [
+                "WhatsApp notifications",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "notifications.whatsapp")),
+              ],
+              [
+                "Priority support",
+                ...PLATFORM_TIERS.map((tier) => included(tier, "support.priority")),
+              ],
             ]}
           />
         </div>
+        <p className="mt-5 max-w-3xl text-[12px] leading-6 text-site-muted">
+          Each card above lists the plan&apos;s additional services and onboarding
+          terms. Third-party messaging and payment-provider charges are separate
+          from the monthly Tenvik subscription.
+        </p>
       </Section>
 
       <Section
         id="grace"
         eyebrow="Over the allowance"
-        title="Grace first, then a stop on new subscribers."
+        title="You get a 7-day grace period."
       >
         <ol className="mt-8 grid gap-4 md:grid-cols-3">
           <li className="rounded-panel border border-site-hair bg-site-panel/40 p-5">
