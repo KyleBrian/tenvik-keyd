@@ -36,8 +36,9 @@ export function supportsWiring(version: string | null): boolean {
   const minor = Number(match[2]);
   if (major > 1) return true;
   if (major < 1) return false;
-  if (minor > 4) return true;
-  return minor === 4;
+  if (minor > 5) return true;
+  if (minor < 5) return false;
+  return Number(match[3]) >= 0;
 }
 
 interface BindingRow {
