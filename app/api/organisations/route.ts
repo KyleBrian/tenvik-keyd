@@ -33,6 +33,7 @@ const CreateBody = z.object({
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().max(40).optional(),
   planCode: z.enum(["starter", "growth", "scale"]),
+  planVersion: z.number().int().positive(),
 });
 
 export async function GET(request: Request) {
@@ -110,6 +111,7 @@ export async function POST(request: Request) {
     fullName: identity.fullName,
     phone: parsed.data.phone ?? identity.phone,
     planCode: parsed.data.planCode,
+    planVersion: parsed.data.planVersion,
   });
 
   if (!result.ok) {
