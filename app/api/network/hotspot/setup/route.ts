@@ -92,6 +92,7 @@ export async function POST(req: Request) {
   }).catch((error) => ({
     status: "failed" as const,
     detail: error instanceof Error ? error.message : String(error),
+    setupChanges: undefined,
   }));
 
   if (connectorOutcome.status !== "unmanaged") {
