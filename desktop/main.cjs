@@ -16,7 +16,7 @@ const { friendlyUpdateError, getUpdateView } = require("./update-feedback.cjs");
 process.stdout?.on?.("error", () => {});
 process.stderr?.on?.("error", () => {});
 
-const appUrl = process.env.TENVIK_APP_URL || "https://tenvik-keyd.vercel.app";
+const appUrl = process.env.TENVIK_APP_URL || "https://v0-tenvikisup.vercel.app";
 const parsedAppUrl = new URL(appUrl);
 
 if (parsedAppUrl.protocol !== "https:" && parsedAppUrl.hostname !== "localhost") {
