@@ -110,7 +110,7 @@ export async function POST(req: Request) {
     return json({
       ok,
       router: { id: routerSummary.id, name: routerSummary.name, host: routerSummary.ipAddress ?? routerSummary.nasName },
-      changes: connectorOutcome.changes ?? [],
+      changes: connectorOutcome.setupChanges ?? [],
       error: ok ? null : connectorOutcome.detail,
       connector: true,
     });
