@@ -201,7 +201,7 @@ export async function membershipForSlug(
   const prisma = getPrisma();
 
   const membership = await prisma.tenantMembership.findFirst({
-    where: { identityId, tenant: { slug } },
+    where: { identityId, status: "active", tenant: { slug } },
     select: {
       role: true,
       tenant: { select: { id: true, name: true, slug: true } },
