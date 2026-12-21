@@ -5,6 +5,7 @@ import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { setupHotspotServerThroughConnector } from "@/lib/network/connector/wiring";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,41 @@ export async function POST(req: Request) {
   }
 
   const router = resolved.router;
+  const connectorOutcome = await setupHotspotServerThroughConnector({
+    tenantId: session.tenantId,
+    nasDeviceId: router.id,
+    serverName,
+    interfaceName,
+    addressCidr,
+    poolName,
+    poolRange,
+    profileName,
+  }).catch((error) => ({
+    status: "failed" as const,
+    detail: error instanceof Error ? error.message : String(error),
+  }));
+
+  if (connectorOutcome.status !== "unmanaged") {
+    const ok = connectorOutcome.status === "applied";
+    if (ok) {
+      await withTenant(session.tenantId, (tx) =>
+        tx.nasDevice.update({ where: { id: router.id }, data: { lastVerifiedAt: new Date() } }),
+      );
+    }
+    await audit(
+      auditContext(session, req),
+      ok ? "hotspot.configured" : "hotspot.configure_failed",
+      "nas_device", router.id,
+      { after: { interface: interfaceName, addressCidr, poolRange, serverName, profileName, ok, error: ok ? null : connectorOutcome.detail } },
+    );
+    return json({
+      ok,
+      router: { id: router.id, name: router.name, host: router.host },
+      changes: connectorOutcome.changes ?? [],
+      error: ok ? null : connectorOutcome.detail,
+      connector: true,
+    });
+  }
 
   const client = new RouterOsClient({
     host: router.host,
