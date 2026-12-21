@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TenvikMark } from "@/components/site";
 
 export function WorkspacesShell({
   fullName,
@@ -12,26 +13,42 @@ export function WorkspacesShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-zinc-950 font-sans text-zinc-100">
-      <header className="bg-zinc-950">
-        <div className="mx-auto flex h-12 max-w-site items-center justify-between gap-4 px-5">
-          <nav aria-label="Account navigation" className="flex items-center gap-1 text-[13px]">
-            <Link href="/workspaces" className="rounded-lg px-3 py-2 font-medium text-zinc-100 transition hover:bg-zinc-900">Workspaces</Link>
-            <Link href="/account" className="rounded-lg px-3 py-2 text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100">Account</Link>
-            {hasWorkspace ? <Link href="/dashboard" className="rounded-lg px-3 py-2 text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100">Console</Link> : null}
+    <div className="min-h-screen bg-site-ground font-sans text-site-ink">
+      <header className="sticky top-0 z-40 border-b border-site-hair bg-site-ground/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[68px] max-w-site items-center justify-between gap-4 px-gutter">
+          <Link href="/workspaces" aria-label="Tenvik workspaces" className="flex shrink-0 items-center gap-3">
+            <TenvikMark className="h-9 w-9 rounded-[10px]" />
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-site-ink">Tenvik</span>
+          </Link>
+
+          <nav aria-label="Account navigation" className="flex items-center gap-1">
+            <Link href="/workspaces" aria-current="page" className="rounded-lg bg-site-panel px-3 py-2 text-[12.5px] font-medium text-site-ink">
+              Workspaces
+            </Link>
+            <Link href="/account" className="rounded-lg px-3 py-2 text-[12.5px] text-site-muted transition hover:bg-site-panel hover:text-site-ink">
+              Account
+            </Link>
+            {hasWorkspace ? (
+              <Link href="/dashboard" className="rounded-lg px-3 py-2 text-[12.5px] text-site-muted transition hover:bg-site-panel hover:text-site-ink">
+                Console
+              </Link>
+            ) : null}
           </nav>
+
           <div className="flex min-w-0 items-center gap-3">
-            <div className="hidden min-w-0 text-right sm:block">
-              <div className="truncate text-[12px] font-medium text-zinc-200">{fullName}</div>
-              <div className="truncate text-[10.5px] text-zinc-500">{email}</div>
+            <div className="hidden min-w-0 text-right md:block">
+              <p className="max-w-[180px] truncate text-[12px] font-medium text-site-ink">{fullName}</p>
+              <p className="max-w-[180px] truncate text-[10.5px] text-site-faint">{email}</p>
             </div>
             <form action="/api/auth/logout" method="post">
-              <button type="submit" className="rounded-lg px-3 py-1.5 text-[12px] text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-100">Sign out</button>
+              <button type="submit" className="rounded-lg border border-site-hair px-3 py-2 text-[12px] text-site-muted transition hover:border-site-rule hover:text-site-ink">
+                Sign out
+              </button>
             </form>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-site px-5 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-site px-gutter py-8 md:py-12">{children}</main>
     </div>
   );
 }
