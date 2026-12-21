@@ -158,9 +158,8 @@ export function SiteFooter() {
             </nav>
           </div>
           <p className="text-xs text-site-faint">
-            Product details and current pricing are confirmed with the Tenvik team. Photography by Compare
-            Fibre, Albert Stoynov and Ali Mkumbwa on Unsplash, and by Field
-            Engineer and RDNE Stock project on Pexels.
+            Photography by Compare Fibre, Albert Stoynov and Ali Mkumbwa on
+            Unsplash, and by Field Engineer and RDNE Stock project on Pexels.
           </p>
         </div>
       </div>
