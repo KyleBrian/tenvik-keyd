@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiPermission } from "@/lib/auth";
-import { withTenant } from "@/lib/db";
+import { apiIdentity } from "@/lib/auth";
+import { can, type StaffRole } from "@/lib/routes";
+import { getPrisma, withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import {
   DarajaStkPushError,
@@ -16,6 +17,7 @@ import { appUrlFor } from "@/lib/app-url";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
+  slug: z.string().trim().min(1).max(120),
   phone: z.string().trim().min(9).max(24),
   idempotencyKey: z.string().uuid(),
 });
@@ -39,11 +41,10 @@ function platformDarajaCredentials(): DarajaCredentials {
 
 /** Start a Tenvik subscription payment using Tenvik-owned Daraja credentials. */
 export async function POST(request: Request) {
-  const auth = await apiPermission("manageBilling");
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const session = await apiIdentity();
+  if (!session) {
+    return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   }
-  const { session } = auth;
 
   let input: unknown;
   try {
@@ -56,6 +57,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   }
 
+  const membership = await getPrisma().tenantMembership.findFirst({
+    where: {
+      identityId: session.identityId,
+      status: "active",
+      tenant: { slug: parsed.data.slug },
+    },
+    select: { tenantId: true, role: true },
+  });
+  if (!membership) {
+    return NextResponse.json({ error: "workspace_not_found" }, { status: 404 });
+  }
+  if (!can(membership.role as StaffRole, "manageBilling")) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  const tenantId = membership.tenantId;
+
   const phone = normalizePhone(parsed.data.phone);
   if (!/^254[17]\d{8}$/.test(phone)) {
     return NextResponse.json(
@@ -65,7 +82,7 @@ export async function POST(request: Request) {
   }
 
   const limited = await limit(request, BUDGETS.stkInitiate, {
-    tenantId: session.tenantId,
+    tenantId: tenantId,
     account: "platform-subscription",
   });
   if (limited) return limited;
@@ -83,9 +100,9 @@ export async function POST(request: Request) {
   const callbackToken = randomBytes(32).toString("base64url");
   const callbackTokenHash = createHash("sha256").update(callbackToken).digest("hex");
 
-  const checkout = await withTenant(session.tenantId, async (tx) => {
+  const checkout = await withTenant(tenantId, async (tx) => {
     const subscription = await tx.platformSubscription.findFirst({
-      where: { tenantId: session.tenantId, status: "trialing" },
+      where: { tenantId: tenantId, status: "trialing" },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: { planVersion: true },
     });
@@ -94,7 +111,7 @@ export async function POST(request: Request) {
     const existing = await tx.platformPayment.findUnique({
       where: {
         tenantId_idempotencyKey: {
-          tenantId: session.tenantId,
+          tenantId: tenantId,
           idempotencyKey: parsed.data.idempotencyKey,
         },
       },
@@ -115,7 +132,7 @@ export async function POST(request: Request) {
 
     const payment = await tx.platformPayment.create({
       data: {
-        tenantId: session.tenantId,
+        tenantId: tenantId,
         platformSubscriptionId: subscription.id,
         planVersionId: subscription.planVersionId,
         provider: "mpesa",
@@ -156,7 +173,7 @@ export async function POST(request: Request) {
   }
 
   if (checkout.currency !== "KES") {
-    await withTenant(session.tenantId, (tx) =>
+    await withTenant(tenantId, (tx) =>
       tx.platformPayment.updateMany({
         where: { id: checkout.paymentId, status: "initiated" },
         data: { status: "failed", failureReason: "Daraja checkout only supports KES." },
@@ -178,7 +195,7 @@ export async function POST(request: Request) {
     });
 
     // A callback can beat this response. Never overwrite a settled payment.
-    const linked = await withTenant(session.tenantId, (tx) =>
+    const linked = await withTenant(tenantId, (tx) =>
       tx.platformPayment.updateMany({
         where: { id: checkout.paymentId, status: { in: ["initiated", "unknown"] } },
         data: {
@@ -188,7 +205,7 @@ export async function POST(request: Request) {
         },
       }),
     );
-    const current = await withTenant(session.tenantId, (tx) =>
+    const current = await withTenant(tenantId, (tx) =>
       tx.platformPayment.findFirst({
         where: { id: checkout.paymentId },
         select: { status: true, checkoutRequestId: true },
@@ -202,7 +219,7 @@ export async function POST(request: Request) {
     }, { status: 202 });
   } catch (error) {
     const outcome = error instanceof DarajaStkPushError ? error.outcome : "unknown";
-    await withTenant(session.tenantId, (tx) =>
+    await withTenant(tenantId, (tx) =>
       tx.platformPayment.updateMany({
         where: { id: checkout.paymentId, status: { in: ["initiated", "pending", "unknown"] } },
         data: outcome === "rejected"
@@ -215,7 +232,7 @@ export async function POST(request: Request) {
       }),
     );
 
-    const current = await withTenant(session.tenantId, (tx) =>
+    const current = await withTenant(tenantId, (tx) =>
       tx.platformPayment.findFirst({
         where: { id: checkout.paymentId },
         select: { status: true },
