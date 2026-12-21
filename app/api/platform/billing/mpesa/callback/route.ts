@@ -122,19 +122,7 @@ export async function POST(request: Request) {
       const periodEnd = new Date(now);
       periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
 
-      const updated = await tx.platformPayment.updateMany({
-        where: { id: payment.id, status: { in: ["initiated", "pending", "unknown"] } },
-        data: {
-          status: "succeeded",
-          checkoutRequestId: callback.CheckoutRequestID,
-          mpesaReceiptNumber: receipt,
-          settledAt: now,
-          failureReason: null,
-        },
-      });
-      if (updated.count !== 1) return;
-
-      await tx.platformSubscription.updateMany({
+      const activated = await tx.platformSubscription.updateMany({
         where: {
           id: payment.platformSubscriptionId,
           tenantId: payment.tenantId,
@@ -148,6 +136,23 @@ export async function POST(request: Request) {
           currentPeriodEnd: periodEnd,
         },
       });
+      if (activated.count !== 1) {
+        throw new Error("The Tenvik subscription changed before payment settlement; manual reconciliation is required.");
+      }
+
+      const updated = await tx.platformPayment.updateMany({
+        where: { id: payment.id, status: { in: ["initiated", "pending", "unknown"] } },
+        data: {
+          status: "succeeded",
+          checkoutRequestId: callback.CheckoutRequestID,
+          mpesaReceiptNumber: receipt,
+          settledAt: now,
+          failureReason: null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new Error("The platform payment changed before settlement could commit.");
+      }
       await tx.platformTrial.updateMany({
         where: { tenantId: payment.tenantId, convertedAt: null },
         data: { convertedAt: now },
