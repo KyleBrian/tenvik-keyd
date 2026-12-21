@@ -637,6 +637,13 @@ test("keeps the RADIUS shared secret out of persisted operations and requires in
     },
   };
   assert.equal(RadiusWirePersistedOperationInputSchema.safeParse(persisted).success, true);
+  assert.equal(
+    RadiusWirePersistedOperationInputSchema.safeParse({
+      ...persisted,
+      input: { ...persisted.input, secret: "must-not-be-persisted" },
+    }).success,
+    false,
+  );
   assert.equal(RouterOsOperationInputSchema.safeParse(persisted).success, true);
   assert.equal(
     RouterOsOperationInputSchema.safeParse({
