@@ -12,7 +12,7 @@ import { Button, Input } from "@/components/ui";
  * transaction. It does not take an email address or a password: those
  * belong to the person, and the person is already signed in.
  */
-export function CreateWorkspaceForm({ phone, planCode = "starter" }: { phone: string | null; planCode?: "starter" | "growth" | "scale" }) {
+export function CreateWorkspaceForm({ phone, planCode }: { phone: string | null; planCode: "starter" | "growth" | "scale" }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [contactPhone, setContactPhone] = useState(phone ?? "");
