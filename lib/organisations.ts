@@ -259,7 +259,7 @@ export async function createOrganisation(params: {
   fullName: string;
   phone?: string | null;
   role?: string;
-  planCode?: "starter" | "growth" | "scale";
+  planCode: "starter" | "growth" | "scale";
 }): Promise<CreateOrganisationResult> {
   const name = params.name.trim();
   const email = normaliseEmail(params.email);
@@ -324,7 +324,7 @@ export async function createOrganisation(params: {
       // or entitlement document.
       const selectedPlan = await tx.platformPlanVersion.findFirst({
         where: {
-          code: params.planCode ?? "starter",
+          code: params.planCode,
           version: 1,
           status: "active",
         },
