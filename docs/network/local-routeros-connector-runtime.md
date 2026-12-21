@@ -1,7 +1,7 @@
 # Private RouterOS Connector — Runtime API Contract
 
 **Protocol:** 1  
-**Status:** Windows heartbeat, fenced operation polling, typed reads, access-account and fair-use writes, RADIUS wiring, and hotspot portal installation are implemented in code. Physical MikroTik acceptance and API-SSL support remain outstanding.
+**Status:** Windows heartbeat, fenced operation polling, typed reads, access-account and fair-use writes, RADIUS wiring, hotspot portal installation, and typed HotSpot server setup are implemented in code. Physical MikroTik acceptance and API-SSL support remain outstanding.
 
 ## Authentication
 
@@ -44,8 +44,9 @@ The protocol-v1 fixed operation allowlist is:
 - `router.access-account.reconcile`
 - `router.radius.wire`
 - `router.hotspot.portal.wire`
+- `router.hotspot.server.setup`
 
-The cloud poll endpoint queues fixed system identity/resource reads, active PPPoE/hotspot snapshots, typed fair-use queue operations, access-account reconciliation, RADIUS wiring, and hotspot portal installation. Session snapshots are validated and ingested only as complete pairs; missing or stale data pauses new fair-use decisions. Queue writes require exact Tenvik ownership, full desired-state read-back and verified cleanup. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
+The cloud poll endpoint queues fixed system identity/resource reads, active PPPoE/hotspot snapshots, typed fair-use queue operations, access-account reconciliation, RADIUS wiring, hotspot portal installation, and HotSpot server setup. Session snapshots are validated and ingested only as complete pairs; missing or stale data pauses new fair-use decisions. Queue writes require exact Tenvik ownership, full desired-state read-back and verified cleanup. Each session snapshot is capped at 100 rows. If a router exceeds that bound, the connector returns `response_limit_exceeded` and never submits a partial session list.
 
 System and active-session read operations require an empty JSON object. Queue reconciliation accepts only a strict tenant ID, subscriber username and at most ten desired queue records; orphan cleanup accepts only a tenant ID and unique compact hashes of active subscriber owners. Access-account reconciliation accepts a tenant and subscription ID, access type, an optional plan profile and one desired account state. No operation contains a host, port, RouterOS credential, command path or arbitrary command word.
 
@@ -79,6 +80,7 @@ The Windows service now:
 - Executes the typed `router.access-account.reconcile` operation: it reconciles the plan profile, then adds, updates, disables or removes one subscriber account whose comment carries the exact `tenvik:sub:{tenantId}:{subscriptionId}` ownership marker. A same-name account with any other comment is a conflict and is never modified. Every write is followed by a read-back of the profile and account; a mismatch is reported as a failure. See [the access-account contract](./connector-access-account-write-contract.md).
 - Executes the typed `router.radius.wire` operation, hydrates the shared secret from the encrypted NAS record only at lease time, and reads back the RADIUS client, selected PPP/HotSpot authentication and accounting settings, and CoA listener before reporting success.
 - Executes the typed `router.hotspot.portal.wire` operation, installs the local login redirect page, updates active HotSpot profiles and walled-garden entries, then reads all three back before reporting success.
+- Executes the typed `router.hotspot.server.setup` operation locally: validates the selected bridge and IPv4 /24 range, creates only missing gateway address, pool, DHCP network/server, HotSpot server profile and server, refuses conflicting existing settings rather than overwriting them, and verifies the final enabled server by read-back.
 - Executes the typed `router.queue.simple.reconcile` and `router.queue.simple.cleanup-orphans` operations. Reconciliation accepts a complete tenant/subscriber desired state, changes only queues with the exact ownership comment, verifies every desired queue by read-back, and removes obsolete owned queues only after the desired set is confirmed. Orphan cleanup receives a bounded set of compact SHA-256 hashes for active subscriber owners, removes only tenant-owned queues whose decoded owner hash is absent, then verifies the remaining orphan count. The cloud does not send the full subscriber list to the local agent.
 - Normalizes every result to the protocol's fixed schemas and bounded row, field and response sizes.
 - Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
@@ -90,7 +92,7 @@ Run the packaged worker executable as an elevated administrator with `--provisio
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
-The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. Local access-account reconciliation requires connector version `1.3.0` or later. The cloud checks the reported version before queuing these writes, so older runtimes are never sent unsupported operations.
+HotSpot server setup and wiring operations require connector version `1.5.0` or later. The active-session read operations require connector version `1.1.0` or later. Fair-use queue reconciliation requires connector version `1.2.0` or later. Local access-account reconciliation requires connector version `1.3.0` or later. The cloud checks the reported version before queuing these writes, so older runtimes are never sent unsupported operations.
 
 ## Current safety boundary
 
