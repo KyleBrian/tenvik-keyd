@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import testCase from "node:test";
+import test from "node:test";
 import { derivePlatformSubscriptionState } from "./subscription";
 
 const now = new Date("2026-12-21T10:00:00.000Z");
 
-testCase("trialing workspace remains trialing before its trial ends", () => {
+test("trialing workspace remains trialing before its trial ends", () => {
   assert.equal(
     derivePlatformSubscriptionState({
       status: "trialing",
@@ -17,7 +17,7 @@ testCase("trialing workspace remains trialing before its trial ends", () => {
   );
 });
 
-testCase("trialing workspace expires at the trial boundary", () => {
+test("trialing workspace expires at the trial boundary", () => {
   assert.equal(
     derivePlatformSubscriptionState({
       status: "trialing",
@@ -30,7 +30,7 @@ testCase("trialing workspace expires at the trial boundary", () => {
   );
 });
 
-testCase("a converted trial resolves to active", () => {
+test("a converted trial resolves to active", () => {
   assert.equal(
     derivePlatformSubscriptionState({
       status: "trialing",
@@ -43,7 +43,7 @@ testCase("a converted trial resolves to active", () => {
   );
 });
 
-testCase("an active subscription expires at its billing boundary", () => {
+test("an active subscription expires at its billing boundary", () => {
   assert.equal(
     derivePlatformSubscriptionState({
       status: "active",
@@ -56,7 +56,7 @@ testCase("an active subscription expires at its billing boundary", () => {
   );
 });
 
-testCase("unknown subscription statuses fail closed as unassigned", () => {
+test("unknown subscription statuses fail closed as unassigned", () => {
   assert.equal(
     derivePlatformSubscriptionState({
       status: "unknown",
