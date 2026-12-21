@@ -37,7 +37,6 @@ import { addToOrganisationWithin, normaliseEmail } from "@/lib/identity";
 import { normalisePhone } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
 import { platformTrialWindow } from "@/lib/platform/trial";
-import { tierByCode } from "@/lib/platform/plans";
 import { billableSubscriberCountWithin } from "@/lib/platform/metering";
 
 /**
