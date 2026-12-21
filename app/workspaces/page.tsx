@@ -7,8 +7,6 @@ import { PLATFORM_TIERS } from "@/lib/platform/plans";
 
 export const dynamic = "force-dynamic";
 
-const PLAN_CODES = ["starter", "growth", "scale"] as const;
-
 export default async function WorkspacesPage({
   searchParams,
 }: {
@@ -21,8 +19,9 @@ export default async function WorkspacesPage({
     where: { id: session.identityId },
     select: { phone: true },
   });
-  const planCode = PLAN_CODES.find((code) => code === params.plan) ?? "starter";
-  const selectedPlan = PLATFORM_TIERS.find((tier) => tier.code === planCode) ?? PLATFORM_TIERS[0]!;
+  const selectedPlan = PLATFORM_TIERS.find(
+    (tier) => tier.code === params.plan && String(tier.version) === params.version,
+  ) ?? null;
 
   return (
     <div className="space-y-9">
@@ -82,9 +81,9 @@ export default async function WorkspacesPage({
       <section id="create" className="scroll-mt-24 overflow-hidden rounded-2xl border border-site-hair bg-site-panel/50">
         <div className="flex flex-col gap-4 border-b border-site-hair px-5 py-5 md:flex-row md:items-center md:justify-between md:px-7">
           <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-site-accent">{summaries.length > 0 ? "Add another workspace" : "Get started"}</p><h2 className="mt-2 text-[19px] font-semibold tracking-tight text-site-ink">Create a workspace</h2><p className="mt-1 max-w-2xl text-[12.5px] leading-6 text-site-muted">A separate operating space for one ISP, with its own network, subscribers, billing and team.</p></div>
-          <div className="rounded-xl border border-site-hair bg-site-ground/70 px-4 py-3 md:min-w-[210px]"><p className="text-[10px] text-site-faint">Selected Tenvik plan</p><p className="mt-1 text-[14px] font-semibold text-site-ink">{selectedPlan.name}</p><p className="mt-0.5 text-[11px] text-site-muted">{selectedPlan.includedSubscribers.toLocaleString("en-KE")} subscribers · 14-day trial</p></div>
+          {selectedPlan ? <div className="rounded-xl border border-site-hair bg-site-ground/70 px-4 py-3 md:min-w-[210px]"><p className="text-[10px] text-site-faint">Selected Tenvik plan</p><p className="mt-1 text-[14px] font-semibold text-site-ink">{selectedPlan.name}</p><p className="mt-0.5 text-[11px] text-site-muted">{selectedPlan.includedSubscribers.toLocaleString("en-KE")} subscribers · 14-day trial</p></div> : null}
         </div>
-        <div className="p-5 md:p-7"><CreateWorkspaceForm phone={identity?.phone ?? null} planCode={selectedPlan.code} /></div>
+        <div className="p-5 md:p-7">{selectedPlan ? <CreateWorkspaceForm phone={identity?.phone ?? null} planCode={selectedPlan.code} /> : <div className="max-w-md space-y-3"><p className="text-[13px] leading-6 text-site-muted">Choose a Tenvik plan before creating this workspace. Your selected plan and its 14-day trial will be attached to it.</p><Link href="/pricing" className="inline-flex items-center rounded-full bg-site-accent px-5 py-3 text-[13px] font-semibold text-site-ground transition hover:bg-[#5BEBB8]">View plans and choose one <span aria-hidden="true" className="ml-2">→</span></Link></div>}</div>
       </section>
     </div>
   );
