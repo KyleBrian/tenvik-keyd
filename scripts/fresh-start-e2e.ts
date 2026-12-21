@@ -116,6 +116,7 @@ async function seed(args: Args) {
     identityId: identity.id,
     name: `Fresh Start ${args.label}`,
     planCode: "starter",
+    planVersion: 1,
     email,
     fullName,
   });
