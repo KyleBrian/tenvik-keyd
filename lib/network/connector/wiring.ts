@@ -27,8 +27,8 @@ export type HotspotSetupChange = { step: string; action: "created" | "updated" |
 
 export type WiringOutcome =
   | { status: "applied"; detail: string; changes?: string[]; setupChanges?: HotspotSetupChange[] }
-  | { status: "pending"; detail: string }
-  | { status: "failed"; detail: string }
+  | { status: "pending"; detail: string; changes?: string[]; setupChanges?: HotspotSetupChange[] }
+  | { status: "failed"; detail: string; changes?: string[]; setupChanges?: HotspotSetupChange[] }
   | { status: "unmanaged"; detail: string };
 
 export function supportsWiring(version: string | null): boolean {
