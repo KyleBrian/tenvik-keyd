@@ -54,7 +54,7 @@ const PROVIDERS: Provider[] = [
   },
   {
     name: "Africa's Talking",
-    does: "Sends SMS and WhatsApp messages.",
+    does: "Sends WhatsApp messages. MobileSasa handles SMS delivery.",
     data: "Recipient phone number and the text of the message.",
   },
   {
