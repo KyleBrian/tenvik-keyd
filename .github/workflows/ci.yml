@@ -197,9 +197,8 @@ jobs:
       - name: Unit and regression tests
         run: pnpm test
 
-      # Google Fonts occasionally serves a CSS URL shape that the current
-      # Next.js font parser cannot consume. Retry the production build to
-      # distinguish that upstream transient from an application build error.
+      # All brand fonts are checked-in local assets. This production
+      # build therefore validates the site without depending on Google Fonts.
       - name: Build production website
         env:
           AUTH0_DOMAIN: ci.example.auth0.com
@@ -209,19 +208,7 @@ jobs:
           APP_BASE_URL: https://v0-tenvikisup.vercel.app
           APP_URL: https://v0-tenvikisup.vercel.app
           NEXT_PUBLIC_SITE_URL: https://v0-tenvikisup.vercel.app
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            echo "Production build attempt $attempt of 3"
-            if pnpm build; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              sleep 5
-            fi
-          done
-          exit 1
+        run: pnpm build
 
 
   # -------------------------------------------------------------------------
