@@ -9,6 +9,7 @@
  * connector confirmed the write.
  */
 
+import { createHash } from "node:crypto";
 import { withTenant } from "@/lib/db";
 import {
   type RadiusWirePersistedOperationInput,
@@ -221,7 +222,22 @@ export async function wireRadiusThroughConnector(args: {
     return { status: "failed", detail: binding.reason };
   }
 
-  const key = `radius-wire:${args.nasDeviceId}:${args.serverIp}:${args.coaPort}:${args.services.join(",")}`;
+  const stored = await withTenant(args.tenantId, (tx) =>
+    tx.nasDevice.findFirst({
+      where: { id: args.nasDeviceId, tenantId: args.tenantId },
+      select: { radiusSecret: true },
+    }),
+  );
+  if (!stored?.radiusSecret) {
+    return { status: "failed", detail: "No RADIUS shared secret is configured for this router." };
+  }
+  // Fingerprint the encrypted value, never the plaintext secret, so a
+  // deliberate secret rotation creates a fresh idempotent operation.
+  const secretVersion = createHash("sha256")
+    .update(stored.radiusSecret)
+    .digest("hex")
+    .slice(0, 16);
+  const key = `radius-wire:${args.nasDeviceId}:${args.serverIp}:${args.coaPort}:${args.services.join(",")}:${secretVersion}`;
   const input = {
     tenantId: args.tenantId,
     serverIp: args.serverIp,
