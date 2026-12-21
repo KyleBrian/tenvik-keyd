@@ -557,7 +557,7 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
             ? radiusServiceValue.Split(',').Select(value => value.Trim()).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
         if (radiusClient is null ||
-            (radiusClient.TryGetValue("disabled", out var radiusDisabled) && radiusDisabled == "yes") ||
+            IsRouterOsYes(radiusClient, "disabled") ||
             serviceList.Any(service => !configuredServices.Contains(service)))
             throw new RouterOsWiringReadbackException("RouterOS did not confirm the required RADIUS client and services.");
 
@@ -755,7 +755,9 @@ public sealed class RouterOsReadClient : IRouterOsReadClient
     }
 
     private static bool IsRouterOsYes(IReadOnlyDictionary<string, string> row, string key) =>
-        row.TryGetValue(key, out var value) && string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase);
+        row.TryGetValue(key, out var value) &&
+        (string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
 
     private static int ParseRouterOsTimeSeconds(string value)
     {
