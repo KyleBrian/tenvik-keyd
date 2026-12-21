@@ -49,7 +49,7 @@ const STEPS = [
     n: "02",
     title: "Install Tenvik once on Windows",
     body:
-      "Download the Tenvik Windows desktop installer from the official releases page and install it on a computer connected to the site's private router LAN. The desktop installer includes the Windows site runtime and discovery service. Do not install a separate connector or a separate Node.js runtime.",
+      "Download the Tenvik Windows desktop installer from the official releases page and install it on a computer connected to the site's private router LAN. The desktop installer installs one Windows service that supervises the RouterOS management runtime and discovery agent. Do not install a separate connector or a separate Node.js runtime.",
     check:
       "Tenvik is installed and the local site-service panel is available in the desktop app.",
   },
@@ -73,9 +73,9 @@ const STEPS = [
     n: "05",
     title: "Verify both services before managing subscribers",
     body:
-      "Return to Network → Remote and Device Discovery. Confirm the management runtime and discovery collector both show a recent check-in. If either is offline, stop and review the local service diagnostics before attempting router operations.",
+      "Return to Network → Remote and Device Discovery. Confirm the management connector and discovery collector both report recent check-ins. If either is offline, stop and review the local service diagnostics before attempting router operations.",
     check:
-      "The site runtime and discovery collector are online, and the intended router is bound to the site.",
+      "The management and discovery components are online, and the intended router is bound to the site.",
   },
   {
     n: "06",
