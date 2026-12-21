@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import {
   ClosingCta,
+  ColumnLines,
+  Eyebrow,
+  FactTable,
   PageHero,
   Section,
   SiteButton,
@@ -10,80 +13,271 @@ import {
 export const metadata: Metadata = {
   title: "Quickstart — Tenvik",
   description:
-    "Create your ISP workspace, install Tenvik once on Windows, enrol the site runtime and verify your MikroTik connection.",
+    "Create your ISP workspace, install Tenvik once on Windows, enrol the local site runtime, and configure MikroTik and optional RADIUS.",
 };
 
-const REQUIREMENTS = [
+/**
+ * The quickstart.
+ *
+ * WHAT THIS PAGE IS
+ *
+ * The five steps, in the order they happen, with the one thing that can go
+ * wrong at each of them. The local Windows runtime owns the RouterOS API
+ * connection; Tenvik cloud does not dial the router directly. Then the
+ * optional RADIUS procedure in full — its values, ports, settings and checks.
+ *
+ * The long reference — the endpoint list, the data model, the deployment
+ * runbook — is not here. It belongs to the people running an operator
+ * account, and it is handed to them when they sign in. Publishing a map of
+ * the inside of the platform helps nobody decide whether to buy it.
+ *
+ * So this page is short on purpose. If you are evaluating Tenvik, this is
+ * the page to read. If you are running one, the console has the rest.
+ */
+
+/**
+ * THE VALUES THE PROCEDURE TAKES.
+ *
+ * The first three values are used by the local Windows runtime to reach
+ * the router on its private LAN. The remaining values are for optional
+ * RADIUS authentication and accounting.
+ */
+const INPUTS: { input: string; what: string; from: string }[] = [
   {
-    title: "A Windows computer at the site",
-    detail:
-      "Install Tenvik on a Windows computer connected to the same trusted private LAN as the MikroTik routers you intend to manage.",
+    input: "Router address",
+    what: "The router's management IP address or hostname, reachable from the Windows computer running Tenvik.",
+    from: "Your private LAN. This address is used locally by the site runtime; it is not exposed as a public router endpoint.",
   },
   {
-    title: "A supported MikroTik router",
-    detail:
-      "Have the router's management address, RouterOS username and password available. Confirm that the RouterOS API is enabled only on the private management network.",
+    input: "RouterOS username",
+    what: "A RouterOS account that can read the router identity and perform the management operations you approve.",
+    from: "Your router's local administration. Use a dedicated account with only the permissions the selected operations require.",
   },
   {
-    title: "A site and router record in Tenvik",
-    detail:
-      "Create the site and register the intended router in your workspace before enrolling the local runtime.",
+    input: "RouterOS password",
+    what: "The password for that local RouterOS account. Enter it in the Tenvik desktop setup assistant.",
+    from: "It is protected locally using Windows DPAPI. Do not paste it into the public console or share it with support.",
   },
   {
-    title: "Payment-provider setup when you are ready to collect",
+    input: "RADIUS shared secret",
+    what: "A secret of your choosing. The same secret has to sit on the router and on your RADIUS server.",
+    from: "You choose it. It is the single most common cause of a failed integration.",
+  },
+  {
+    input: "RADIUS server address",
+    what: "Where your RADIUS server runs. The router is pointed at this.",
+    from: "Your server.",
+  },
+  {
+    input: "CoA port",
+    what: "The port your router accepts change-of-authority on. 3799 unless you say otherwise.",
+    from: "You choose it, and it has to match your firewall rule.",
+  },
+];
+
+/** WHAT HAS TO BE REACHABLE, AND FROM WHERE. */
+const PORTS: { from: string; to: string; port: string; why: string }[] = [
+  {
+    from: "Windows site runtime",
+    to: "Tenvik cloud",
+    port: "443 / HTTPS",
+    why: "Outbound control channel for enrolment, heartbeats, discovery and approved operations. No inbound port-forward is required.",
+  },
+  {
+    from: "Windows site runtime",
+    to: "Your router",
+    port: "8728",
+    why: "Local RouterOS API traffic on the trusted private LAN. The cloud does not connect directly to this port.",
+  },
+  {
+    from: "Your router",
+    to: "Your RADIUS server",
+    port: "1812",
+    why: "Authentication. The router checks a subscriber against the RADIUS server before it lets them on.",
+  },
+  {
+    from: "Your RADIUS server",
+    to: "Your router",
+    port: "3799",
+    why: "Change of authority. This is how a subscriber is disconnected or throttled while they are online.",
+  },
+];
+
+/** THE SETTINGS TENVIK WRITES, AND THE EXACT ROUTEROS PATHS. */
+const SETTINGS: { path: string; why: string }[] = [
+  {
+    path: "/radius/add  =address=<your RADIUS server>  =secret=<shared secret>  =use-radius=yes  =radius-version=2",
+    why: "The local Tenvik runtime applies this through the router's private-LAN API connection. It points the RADIUS client at your server and switches it on.",
+  },
+  {
+    path: "/ppp/aaa/set  =use-radius=yes",
+    why: "Makes PPPoE subscribers authenticate against the RADIUS server instead of a list on the router itself.",
+  },
+  {
+    path: "/ip/hotspot/profile/set  =name=default  =use-radius=yes",
+    why: "The same for hotspot logins. The profile has to be the one named default.",
+  },
+  {
+    path: "/radius/incoming/set  =accept=yes  =port=3799",
+    why: "Opens the listener the platform uses to disconnect or throttle a live session.",
+  },
+];
+
+/** THE THINGS THAT GO WRONG, AND WHAT TO DO ABOUT EACH. */
+const FAILURES: { symptom: string; cause: string; fix: string }[] = [
+  {
+    symptom: "Nothing is found by the sweep",
+    cause: "The range is wrong, or the router's API is not on 8728.",
+    fix: "Check the private-LAN address and discovery range. Confirm the Windows runtime is on the same routed management network and the RouterOS API is enabled only for that trusted network.",
+  },
+  {
+    symptom: "The scan cannot log in.",
+    cause:
+      "The address is right, but the RouterOS credentials are not, or the account may not read the configuration.",
+    fix: "Check the host, API port and local RouterOS account. Confirm the account can read /system/resource and has only the permissions needed for the operations you intend to run.",
+  },
+  {
+    symptom: "Subscribers sign in, and the platform never sees them.",
+    cause:
+      "The router is authenticating subscribers locally instead of against the RADIUS server.",
+    fix: "Apply. It sets /ppp/aaa use-radius=yes, which is the setting this symptom comes from. This one fails silently — the router looks completely healthy.",
+  },
+  {
+    symptom: "Hotspot logins are not checked.",
+    cause: "The default hotspot profile is not using RADIUS.",
+    fix: "Apply sets it on the profile named default. If your profile has another name, name it default or point it at the server yourself.",
+  },
+  {
+    symptom: "A subscriber is not disconnected when they should be.",
+    cause:
+      "The router is not accepting change-of-authority, usually because of a firewall rule.",
+    fix: "Apply opens the listener on the CoA port. Check the rule lets your RADIUS server reach the router on it.",
+  },
+  {
+    symptom: "The access request is rejected, or times out.",
+    cause:
+      "The shared secret on the two sides differs, or the RADIUS server is not answering on the port.",
+    fix: "A router that answers the port and rejects the request is the usual answer here, and it is a secret mismatch. Check both sides against the value you registered.",
+  },
+  {
+    symptom: "The password is refused",
+    cause: "The RouterOS user needs the API group, not just the read group.",
+    fix: "Use a dedicated RouterOS account with the API permission required by the local runtime; do not expose that account or API port publicly.",
+  },
+  {
+    symptom: "Sign-in works, and usage never arrives.",
+    cause:
+      "Authentication and accounting are separate services, and only one of them is being pointed at the platform.",
+    fix: "Point the accounting side at the platform as well. Sign-in keeps working while accounting is broken, so nothing looks wrong until the bill is wrong.",
+  },
+  {
+    symptom: "The portal does not appear",
+    cause:
+      "The browser cannot reach the portal, or the router has no http-server set.",
+    fix: "Open your portal address from a phone on the wifi. If it works there, the router needs the portal address set again.",
+  },
+];
+
+const NEEDS = [
+  {
+    name: "A Windows computer at the site",
     detail:
-      "You can create the workspace and complete network setup before configuring your ISP's own M-Pesa Paybill or other collection provider.",
+      "Install Tenvik once on a Windows computer connected to the same trusted private LAN as the MikroTik routers. The installer includes the local management runtime and discovery agent; there is no separate connector installation.",
+  },
+  {
+    name: "A MikroTik router",
+    detail:
+      "RouterOS 7 is what we test against. RouterOS 6 works, but the hotspot portal needs 7.",
+  },
+  {
+    name: "Optional: a RADIUS server",
+    detail:
+      "Only if you want central authentication. FreeRADIUS, with accounting switched on. You do not need one to start: Tenvik can write each subscriber's account straight onto the MikroTik, and the router checks logins from its own local list. Nothing has to be installed on your side.",
+  },
+  {
+    name: "Your ISP's M-Pesa collection account (optional)",
+    detail:
+      "Your own Safaricom Paybill and Daraja credentials are used for collecting payments from your ISP customers. You can create the workspace and complete network setup before configuring collections. This is separate from Tenvik's own subscription billing.",
   },
 ];
 
 const STEPS = [
   {
-    n: "01",
-    title: "Choose your Tenvik plan and create an account",
-    body:
-      "Select Starter, Growth or Scale on the pricing page. Create your operator account, verify your email and create the ISP workspace. The selected plan is carried into that workspace and its 14-day Tenvik trial.",
-    check:
-      "The workspace opens in the Tenvik console with the plan you selected.",
+    n: "1",
+    title: "Choose a plan and create the account",
+    body: "Choose Starter, Growth or Scale on the pricing page, create your operator account, verify your email and create the ISP workspace. The exact plan you selected is assigned to the workspace and its 14-day Tenvik trial begins.",
+    check: "You are signed in and the workspace shows the same Tenvik plan you selected.",
   },
   {
-    n: "02",
+    n: "2",
     title: "Install Tenvik once on Windows",
-    body:
-      "Download the Tenvik Windows desktop installer from the official releases page and install it on a computer connected to the site's private router LAN. The desktop installer installs one Windows service that supervises the RouterOS management runtime and discovery agent. Do not install a separate connector or a separate Node.js runtime.",
-    check:
-      "Tenvik is installed and the local site-service panel is available in the desktop app.",
+    body: "Install the unified Tenvik Windows desktop app on a computer connected to the site's private router LAN. It installs one Windows service that supervises router management and discovery. There is no separate connector download, PowerShell setup or Node.js installation.",
+    check: "The desktop app is installed and its local site-service panel is available.",
   },
   {
-    n: "03",
-    title: "Create the site runtime credentials",
-    body:
-      "In the Tenvik console, open Network → Remote and choose Set up one Tenvik site runtime. Select the site and the routers this computer is allowed to manage. Tenvik creates the management and discovery identities and displays each one-time token. Copy them securely; they cannot be retrieved later.",
+    n: "3",
+    title: "Enrol the site and verify the router",
+    body: "In Network → Remote, choose Set up one Tenvik site runtime, select the site and routers, and create the one-time management and discovery credentials. Open the desktop setup assistant, approve the Windows administrator prompt and enter those tokens in their masked fields. Add the RouterOS credentials; the assistant stores them locally and verifies the router with a read-only identity check before you confirm the binding. Optional RADIUS settings can be applied after the router is verified.",
     check:
-      "The site runtime and discovery identities are created for the correct workspace, site and router selection.",
+      "Network → Remote and Device Discovery show recent check-ins, and the approved router identity matches the router selected in your workspace.",
   },
   {
-    n: "04",
-    title: "Complete setup in the desktop assistant",
-    body:
-      "In Tenvik desktop, choose Open setup assistant. Approve the Windows administrator prompt. Enter the management and discovery tokens in their masked fields, then provide the RouterOS credentials when prompted. The assistant stores secrets using Windows DPAPI and validates the router with a read-only identity request before asking you to confirm the binding.",
+    n: "4",
+    title: "Point the hotspot at your portal",
+    body: "After the local runtime and router binding are verified, use the hotspot page to configure your portal address and the required walled-garden entries for the payment and portal hosts. Review the target router and requested changes before applying them.",
     check:
-      "The assistant confirms the local service is enrolled and the router identity matches the router selected in Tenvik.",
+      "A customer joining your Wi-Fi sees your portal, not the MikroTik default login page.",
   },
   {
-    n: "05",
-    title: "Verify both services before managing subscribers",
-    body:
-      "Return to Network → Remote and Device Discovery. Confirm the management connector and discovery collector both report recent check-ins. If either is offline, stop and review the local service diagnostics before attempting router operations.",
+    n: "5",
+    title: "Configure packages and serve your first subscriber",
+    body: "Create the internet packages your ISP sells, add a subscriber with their site and access type, or generate a batch of voucher codes. These are your ISP's customer packages, separate from the Tenvik Starter, Growth or Scale platform subscription.",
     check:
-      "The management and discovery components are online, and the intended router is bound to the site.",
+      "Your first test subscriber or voucher is provisioned on the verified router and can connect using the selected service.",
+  },
+];
+
+/**
+ * THE PROCEDURE.
+ *
+ * The console runs these in exactly this order. Each step is idempotent,
+ * so running it twice on a wired router changes nothing and says so.
+ */
+const PROCEDURE = [
+  {
+    n: "1",
+    title: "Create the site runtime identities",
+    body: "In Network → Remote, choose Set up one Tenvik site runtime, select the site and the routers this computer may manage, then create the management and discovery identities together.",
+    detail:
+      "Tenvik displays one-time tokens for the two identities. Copy them securely; they cannot be retrieved later. They are scoped to the workspace, site and router selection.",
   },
   {
-    n: "06",
-    title: "Configure your ISP services",
-    body:
-      "Create the internet packages and service policies your ISP sells, add subscribers, and configure billing and customer-portal settings. Connect your own payment-provider account when you are ready to collect payments. These ISP customer packages and collections are separate from the Tenvik plan you selected at signup.",
-    check:
-      "Your own packages and policies are configured, and a controlled test subscriber can be provisioned after the router acceptance checks pass.",
+    n: "2",
+    title: "Install and enrol the local runtime",
+    body: "Install the Tenvik Windows desktop app once, open its setup assistant and approve the administrator prompt. Enter the management and discovery tokens in their masked fields.",
+    detail:
+      "One Windows service supervises the RouterOS management runtime and discovery agent. The local service initiates outbound HTTPS to Tenvik; no inbound port-forward or separate connector install is required.",
+  },
+  {
+    n: "3",
+    title: "Verify and bind the router",
+    body: "Enter the router's private-LAN address and RouterOS credentials in the assistant. The local runtime performs a read-only system-identity request, then asks you to confirm that the returned identity matches the router selected in Tenvik.",
+    detail:
+      "RouterOS credentials are protected locally with Windows DPAPI. Do not expose the API port publicly. The router binding is not confirmed until the cloud identity and local router identity agree.",
+  },
+  {
+    n: "4",
+    title: "Apply the optional RADIUS settings",
+    body: "If you use RADIUS, enter the server address, shared secret and CoA port. Review the requested changes. The approved operation is delivered to the local runtime over its outbound HTTPS channel and applied to the router over the private-LAN API.",
+    detail:
+      "Each setting is idempotent. The runtime reports individual outcomes; a failed RADIUS setting must not be treated as a fully configured router.",
+  },
+  {
+    n: "5",
+    title: "Verify and test",
+    body: "Read the four RADIUS settings back from the router, then run the RADIUS authentication test from the console. Confirm the result is accepted, rejected or no response before moving production subscribers onto the configuration.",
+    detail:
+      "The check is deliberately reported per setting and per test. A successful local API connection alone does not prove that subscriber authentication, accounting or CoA works end to end.",
   },
 ];
 
@@ -92,52 +286,84 @@ export default function DocsPage() {
     <SiteShell>
       <PageHero
         eyebrow="Quickstart"
-        title="Set up Tenvik at your ISP site."
-        lead="One account, one Tenvik Windows installation, and a guided site-enrolment process. The local runtime connects to Tenvik over outbound HTTPS and manages routers from inside your private network."
+        title="An afternoon, start to finish."
+        lead="Five steps, then the MikroTik procedure in full."
         index={[
-          { label: "What you need", detail: "Before you install", href: "#requirements" },
-          { label: "Setup sequence", detail: "Six steps from account to site", href: "#steps" },
-          { label: "Network safety", detail: "Keep router access private", href: "#safety" },
+          {
+            label: "What you need",
+            detail: "Four things",
+            href: "#needs",
+          },
+          {
+            label: "The five steps",
+            detail: "In the order they happen",
+            href: "#steps",
+          },
+          {
+            label: "The MikroTik procedure",
+            detail: "Values, ports, settings, checks",
+            href: "#mikrotik",
+          },
+          {
+            label: "When it goes wrong",
+            detail: "Nine problems and their fixes",
+            href: "#trouble",
+          },
         ]}
       >
         <div className="flex flex-wrap gap-3">
-          <SiteButton href="/sign-up">Create your account</SiteButton>
-          <SiteButton href="https://github.com/KyleBrian/tenvik-keyd/releases" variant="secondary">Tenvik releases</SiteButton>
+          <SiteButton href="/pricing">Choose a Tenvik plan</SiteButton>
+          <SiteButton href="#mikrotik" variant="secondary">
+            The MikroTik procedure
+          </SiteButton>
         </div>
       </PageHero>
 
-      <Section
-        id="requirements"
-        eyebrow="Before you begin"
-        title="What you need at the site."
-        lead="Have these ready before starting the local network setup."
-      >
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {REQUIREMENTS.map((item) => (
-            <article key={item.title} className="rounded-panel border border-site-hair bg-site-panel/40 p-5">
-              <h2 className="text-[15px] font-semibold text-site-ink">{item.title}</h2>
-              <p className="mt-2 text-[13px] leading-6 text-site-muted">{item.detail}</p>
-            </article>
+      <Section id="needs" eyebrow="What you need" title="Four things.">
+        <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+          {NEEDS.map((item) => (
+            <div key={item.name} className="site-panel p-6">
+              <h3 className="text-[18px] font-semibold tracking-tight text-site-ink">
+                {item.name}
+              </h3>
+              <p className="mt-2.5 text-[14.5px] leading-relaxed text-site-muted">
+                {item.detail}
+              </p>
+            </div>
           ))}
         </div>
       </Section>
 
       <Section
         id="steps"
-        eyebrow="The setup"
-        title="Follow the steps in this order."
-        lead="The desktop installer includes the local site runtime. You do not download or install a separate connector."
-        className="border-y border-site-hair bg-site-panel/30"
+        eyebrow="The five steps"
+        title="In the order they happen."
+        className="border-t border-site-hair"
       >
-        <ol className="mt-8 space-y-4">
+        <ol className="mt-12 space-y-8">
           {STEPS.map((step) => (
-            <li key={step.n} className="grid gap-4 rounded-panel border border-site-hair bg-site-ground/50 p-5 md:grid-cols-[4rem_1fr] md:p-6">
-              <p className="font-mono text-[12px] text-site-accent">{step.n}</p>
+            <li key={step.n} className="grid gap-4 md:grid-cols-[72px_1fr]">
+              <div className="font-mono text-[13px] tracking-[0.14em] text-site-accent">
+                {String(step.n).padStart(2, "0")}
+              </div>
               <div>
-                <h2 className="text-[16px] font-semibold text-site-ink">{step.title}</h2>
-                <p className="mt-2 text-[13px] leading-7 text-site-muted">{step.body}</p>
-                <p className="mt-3 border-t border-site-hair pt-3 text-[12px] leading-6 text-site-ink">
-                  <span className="font-semibold">Check:</span> {step.check}
+                <h3 className="text-[21px] font-semibold tracking-tight text-site-ink">
+                  {step.title}
+                </h3>
+                <p className="mt-2.5 max-w-[62ch] text-[16px] leading-relaxed text-site-muted">
+                  {step.body}
+                </p>
+                <p className="mt-3 flex gap-2.5 text-[14px] leading-relaxed text-site-faint">
+                  <span
+                    aria-hidden="true"
+                    className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-site-copper"
+                  />
+                  <span>
+                    <span className="font-medium text-site-muted">
+                      You know it worked when:{" "}
+                    </span>
+                    {step.check}
+                  </span>
                 </p>
               </div>
             </li>
@@ -145,40 +371,142 @@ export default function DocsPage() {
         </ol>
       </Section>
 
-      <Section
-        id="safety"
-        eyebrow="Network safety"
-        title="Keep RouterOS access on the private LAN."
-        lead="The Windows runtime initiates outbound HTTPS to Tenvik. RouterOS management traffic stays between the Windows computer and the router on the local network."
+      {/* -------------------------------------------------------------------
+          THE MIKROTIK PROCEDURE.
+
+          The whole of the local connection and optional RADIUS setup,
+          in one place: the values, network paths, settings and checks. The
+          local Windows runtime owns the RouterOS API connection; Tenvik
+          cloud communicates with it over outbound HTTPS.
+          ------------------------------------------------------------------- */}
+      <section
+        id="mikrotik"
+        className="relative scroll-mt-24 border-y border-site-hair bg-site-panel/30"
       >
-        <div className="mt-8 max-w-3xl space-y-4 text-[14px] leading-7 text-site-muted">
-          <p>
-            Do not expose the RouterOS API to the public internet, create a
-            router port-forward for it, or allow management traffic across an
-            untrusted network. The current local RouterOS transport requires
-            an isolated, trusted private LAN and explicit confirmation in the
-            setup process.
+        <ColumnLines fade />
+        <div className="relative mx-auto max-w-site px-gutter py-section">
+          <Eyebrow>The MikroTik procedure</Eyebrow>
+          <h2 className="display mt-4 max-w-[18ch] text-[30px] leading-[1.08] text-site-ink md:text-[42px]">
+            Connect your router.
+          </h2>
+          <p className="mt-5 max-w-[52ch] text-[16.5px] leading-relaxed text-site-muted">
+            The Windows runtime connects to RouterOS on the trusted private LAN and
+            receives approved operations over outbound HTTPS. The RADIUS
+            configuration below is optional; local MikroTik accounts need
+            none of it.
           </p>
-          <p>
-            Installation and discovery do not authorise arbitrary router
-            changes. Start with read-only identity verification. Run write
-            operations only after the router, site and intended change have
-            been checked.
-          </p>
-          <p>
-            If the runtime or discovery collector does not check in, stop.
-            Check Windows service status, outbound HTTPS reachability and the
-            redacted local diagnostics. Do not repeatedly enrol or reinstall
-            over an existing site identity.
-          </p>
+
+          <ol className="mt-12 space-y-6">
+            {PROCEDURE.map((step) => (
+              <li
+                key={step.n}
+                className="site-panel grid gap-4 p-6 md:grid-cols-[72px_1fr]"
+              >
+                <div className="font-mono text-[13px] tracking-[0.14em] text-site-accent">
+                  {String(step.n).padStart(2, "0")}
+                </div>
+                <div>
+                  <h3 className="text-[19px] font-semibold tracking-tight text-site-ink">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2.5 max-w-[62ch] text-[16px] leading-relaxed text-site-muted">
+                    {step.body}
+                  </p>
+                  <p className="mt-3 max-w-[62ch] text-[14px] leading-relaxed text-site-faint">
+                    {step.detail}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-14 grid gap-10 lg:grid-cols-2 lg:gap-14">
+            <div>
+              <Eyebrow>The RADIUS values (optional)</Eyebrow>
+              <div className="mt-5 space-y-5">
+                {INPUTS.map((input) => (
+                  <div key={input.input}>
+                    <div className="text-[15px] font-medium text-site-ink">
+                      {input.input}
+                    </div>
+                    <p className="mt-1 text-[14.5px] leading-relaxed text-site-muted">
+                      {input.what}
+                    </p>
+                    <p className="mt-1 text-[13.5px] leading-relaxed text-site-faint">
+                      {input.from}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <Eyebrow>The ports</Eyebrow>
+              <div className="mt-5">
+                <FactTable
+                  headers={["From", "To", "Port", "Why"]}
+                  rows={PORTS.map((port) => [
+                    port.from,
+                    port.to,
+                    port.port,
+                    port.why,
+                  ])}
+                />
+              </div>
+
+              <div id="radius" className="mt-10 scroll-mt-24">
+                <Eyebrow>The four RADIUS settings</Eyebrow>
+                <div className="mt-5 space-y-4">
+                  {SETTINGS.map((setting) => (
+                    <div
+                      key={setting.path}
+                      className="overflow-hidden rounded-[14px] border border-site-hair bg-site-raised"
+                    >
+                      <pre className="overflow-x-auto px-5 py-4 font-mono text-[12px] leading-relaxed text-site-accent">
+                        {setting.path}
+                      </pre>
+                      <p className="border-t border-site-hair px-5 py-3 text-[13.5px] leading-relaxed text-site-muted">
+                        {setting.why}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <Section
+        id="trouble"
+        eyebrow="When it goes wrong"
+        title="Nine problems, and what to do about them."
+        className="border-b border-site-hair"
+      >
+        <div className="mt-10 overflow-hidden rounded-[14px] border border-site-hair bg-site-panel">
+          <div className="divide-y divide-site-hair">
+            {FAILURES.map((row) => (
+              <div key={row.symptom} className="grid gap-2 p-6 md:grid-cols-3">
+                <div className="text-[16px] font-medium text-site-ink">
+                  {row.symptom}
+                </div>
+                <div className="text-[14.5px] leading-relaxed text-site-muted">
+                  {row.cause}
+                </div>
+                <div className="text-[14.5px] leading-relaxed text-site-muted">
+                  {row.fix}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </Section>
 
       <ClosingCta
-        title="Start with your first ISP workspace."
-        body="Choose the Tenvik plan that fits your subscriber book, create your account and follow the site setup sequence."
+        title="That is the whole of it."
+        body="Everything past this point is in the console, where it belongs."
         primary={{ href: "/pricing", label: "Compare Tenvik plans" }}
-        secondary={{ href: "/contact", label: "Get setup help" }}
+        secondary={{ href: "/contact", label: "Ask a question" }}
       />
     </SiteShell>
   );
