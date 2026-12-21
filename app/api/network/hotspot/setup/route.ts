@@ -66,15 +66,23 @@ export async function POST(req: Request) {
   }
 
   const session = auth.session;
-  const resolved = await resolveRouter(session.tenantId, nasDeviceId);
-  if (!resolved.ok) {
-    return json({ error: resolved.error, detail: resolved.detail }, { status: resolved.status });
+  const routerSummary = await withTenant(session.tenantId, (tx) =>
+    tx.nasDevice.findFirst({
+      where: { id: nasDeviceId, tenantId: session.tenantId },
+      select: { id: true, name: true, nasName: true, ipAddress: true, vendor: true },
+    }),
+  );
+  if (!routerSummary) return json({ error: "that router is not registered" }, { status: 404 });
+  if (routerSummary.vendor.toLowerCase() !== "mikrotik") {
+    return json({
+      error: "Tenvik currently supports MikroTik RouterOS only; " + routerSummary.vendor + " has no network-management adapter.",
+      detail: null,
+    }, { status: 400 });
   }
 
-  const router = resolved.router;
   const connectorOutcome = await setupHotspotServerThroughConnector({
     tenantId: session.tenantId,
-    nasDeviceId: router.id,
+    nasDeviceId: routerSummary.id,
     serverName,
     interfaceName,
     addressCidr,
@@ -90,23 +98,31 @@ export async function POST(req: Request) {
     const ok = connectorOutcome.status === "applied";
     if (ok) {
       await withTenant(session.tenantId, (tx) =>
-        tx.nasDevice.update({ where: { id: router.id }, data: { lastVerifiedAt: new Date() } }),
+        tx.nasDevice.update({ where: { id: routerSummary.id }, data: { lastVerifiedAt: new Date() } }),
       );
     }
     await audit(
       auditContext(session, req),
       ok ? "hotspot.configured" : "hotspot.configure_failed",
-      "nas_device", router.id,
+      "nas_device", routerSummary.id,
       { after: { interface: interfaceName, addressCidr, poolRange, serverName, profileName, ok, error: ok ? null : connectorOutcome.detail } },
     );
     return json({
       ok,
-      router: { id: router.id, name: router.name, host: router.host },
+      router: { id: routerSummary.id, name: routerSummary.name, host: routerSummary.ipAddress ?? routerSummary.nasName },
       changes: connectorOutcome.changes ?? [],
       error: ok ? null : connectorOutcome.detail,
       connector: true,
     });
   }
+
+  // Only unbound routers use the cloud-side direct API path. A bound router
+  // never falls back to cloud access when its connector is unavailable.
+  const resolved = await resolveRouter(session.tenantId, nasDeviceId);
+  if (!resolved.ok) {
+    return json({ error: resolved.error, detail: resolved.detail }, { status: resolved.status });
+  }
+  const router = resolved.router;
 
   const client = new RouterOsClient({
     host: router.host,
