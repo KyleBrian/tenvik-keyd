@@ -46,7 +46,7 @@ export default function PricingPage() {
           { label: "Over the allowance", detail: `A ${GRACE_DAYS}-day grace`, href: "#grace" },
         ]}
       >
-        <SiteButton href="/sign-up">Start with Starter</SiteButton>
+        <SiteButton href="/sign-up?plan=starter&version=1">Start with Starter</SiteButton>
       </PageHero>
 
       <Section
@@ -85,6 +85,12 @@ export default function PricingPage() {
               <p className="mt-auto pt-5 text-[12px] leading-5 text-site-muted">
                 {tier.onboarding}
               </p>
+              <SiteButton
+                href={`/sign-up?plan=${tier.code}&version=${tier.version}`}
+                className="mt-5 w-full"
+              >
+                Start 14-day {tier.name} trial
+              </SiteButton>
             </article>
           ))}
         </div>
@@ -196,7 +202,7 @@ export default function PricingPage() {
       <ClosingCta
         title="Start small, grow without a migration."
         body="The plan you buy is the plan you keep until your book outgrows it. Moving up adds subscribers; it never moves your data."
-        primary={{ href: "/sign-up", label: "Create an account" }}
+        primary={{ href: "/sign-up?plan=starter&version=1", label: "Start with Starter" }}
         secondary={{ href: "/contact", label: "Talk to the team" }}
       />
     </SiteShell>
