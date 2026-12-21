@@ -11,7 +11,7 @@ namespace Tenvik.RouterConnector.Worker;
 
 /// <summary>
 /// Maintains cloud presence, polls one fenced operation at a time and executes
-/// only fixed RouterOS read handlers and the tenant-owned simple-queue reconciler.
+/// only fixed RouterOS handlers with tenant-scoped ownership and read-back.
 /// </summary>
 public sealed class ConnectorWorker(
     ILogger<ConnectorWorker> logger,
@@ -400,6 +400,10 @@ public sealed class ConnectorWorker(
         {
             return Failure("access_account_readback_mismatch");
         }
+        catch (RouterOsWiringReadbackException)
+        {
+            return Failure("wiring_readback_mismatch");
+        }
         catch (Exception ex) when (ex is SocketException or IOException or TimeoutException or OperationCanceledException)
         {
             if (ex is OperationCanceledException && stoppingToken.IsCancellationRequested) throw;
@@ -429,7 +433,7 @@ public sealed class ConnectorWorker(
         }
         catch (Exception ex)
         {
-            logger.LogWarning("Read-only operation {OperationId} failed locally ({FailureType}).", operation.OperationId, ex.GetType().Name);
+            logger.LogWarning("Typed connector operation {OperationId} failed locally ({FailureType}).", operation.OperationId, ex.GetType().Name);
             return Failure("internal_error");
         }
     }
