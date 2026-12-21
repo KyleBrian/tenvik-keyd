@@ -10,7 +10,7 @@ import {
   SiteShell,
 } from "@/components/site";
 import { formatMoney } from "@/lib/analytics";
-import { PLATFORM_TIERS, GRACE_DAYS } from "@/lib/platform/plans";
+import { ADDITIONAL_COSTS, PLATFORM_TIERS, GRACE_DAYS } from "@/lib/platform/plans";
 
 export const metadata: Metadata = {
   title: "Pricing — Tenvik",
@@ -39,7 +39,8 @@ export default function PricingPage() {
         lead="One monthly price per plan, by subscriber count. No per-subscriber fee, no charge for a second staff member, and no surprise on the invoice."
         index={[
           { label: "The plans", detail: "Three tiers, by subscriber count", href: "#plans" },
-          { label: "What is included", detail: "And what is not", href: "#included" },
+          { label: "Plan comparison", detail: "Exact inclusions by tier", href: "#included" },
+          { label: "Additional costs", detail: "Outside the monthly plan", href: "#additional-costs" },
           { label: "Over the allowance", detail: `A ${GRACE_DAYS}-day grace`, href: "#grace" },
         ]}
       >
@@ -154,6 +155,22 @@ export default function PricingPage() {
           terms. Third-party messaging and payment-provider charges are separate
           from the monthly Tenvik subscription.
         </p>
+      </Section>
+
+      <Section
+        id="additional-costs"
+        eyebrow="Outside the subscription"
+        title="Costs that sit outside the monthly plan."
+        lead="These charges do not change which Tenvik tier you select. They are separate third-party, infrastructure or network costs."
+        className="border-y border-site-hair bg-site-panel/30"
+      >
+        <ul className="mt-8 grid gap-3 md:grid-cols-2">
+          {ADDITIONAL_COSTS.map((item) => (
+            <li key={item} className="rounded-panel border border-site-hair bg-site-ground/50 p-5 text-[13px] leading-6 text-site-muted">
+              {item}
+            </li>
+          ))}
+        </ul>
       </Section>
 
       <Section
