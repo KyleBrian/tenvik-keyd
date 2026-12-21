@@ -25,6 +25,7 @@ export const RouterOsOperationSchema = z.enum([
   "router.access-account.reconcile",
   "router.radius.wire",
   "router.hotspot.portal.wire",
+  "router.hotspot.server.setup",
 ]);
 
 /**
@@ -106,6 +107,21 @@ export const RadiusWireOperationInputSchema = z.object({
 
 export type RadiusWireOperationInput = z.infer<typeof RadiusWireOperationInputSchema>;
 export type RadiusWirePersistedOperationInput = z.infer<typeof RadiusWirePersistedOperationInputSchema>;
+
+export const HotspotServerSetupOperationInputSchema = z.object({
+  operation: z.literal("router.hotspot.server.setup"),
+  input: z.object({
+    tenantId: z.string().uuid(),
+    serverName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+    interfaceName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+    addressCidr: z.string().regex(/^(?:\\d{1,3}\\.){3}\\d{1,3}\\/24$/),
+    poolName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+    poolRange: z.string().regex(/^(?:\\d{1,3}\\.){3}\\d{1,3}-(?:\\d{1,3}\\.){3}\\d{1,3}$/),
+    profileName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+  }).strict(),
+}).strict();
+
+export type HotspotServerSetupOperationInput = z.infer<typeof HotspotServerSetupOperationInputSchema>;
 
 export const HotspotPortalWireOperationInputSchema = z.object({
   operation: z.literal("router.hotspot.portal.wire"),
@@ -211,6 +227,18 @@ export const RouterOsOperationInputSchema = z.discriminatedUnion("operation", [
         services: z.array(z.enum(["ppp", "hotspot"])).min(1).max(2),
       })
       .strict(),
+  }).strict(),
+  z.object({
+    operation: z.literal("router.hotspot.server.setup"),
+    input: z.object({
+      tenantId: z.string().uuid(),
+      serverName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+      interfaceName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+      addressCidr: z.string().regex(/^(?:\\d{1,3}\\.){3}\\d{1,3}\\/24$/),
+      poolName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+      poolRange: z.string().regex(/^(?:\\d{1,3}\\.){3}\\d{1,3}-(?:\\d{1,3}\\.){3}\\d{1,3}$/),
+      profileName: z.string().min(1).max(48).regex(/^[A-Za-z0-9._-]+$/),
+    }).strict(),
   }).strict(),
   z.object({
     operation: z.literal("router.hotspot.portal.wire"),
@@ -451,6 +479,10 @@ const HotspotPortalWireDataSchema = WiringChangesDataSchema.extend({
   kind: z.literal("hotspot_portal_wire"),
 }).strict();
 
+const HotspotServerSetupDataSchema = WiringChangesDataSchema.extend({
+  kind: z.literal("hotspot_server_setup"),
+}).strict();
+
 export const ConnectorOperationResultSchema = z
   .discriminatedUnion("ok", [
     z
@@ -473,6 +505,7 @@ export const ConnectorOperationResultSchema = z
           AccessAccountReconcileDataSchema,
           RadiusWireDataSchema,
           HotspotPortalWireDataSchema,
+          HotspotServerSetupDataSchema,
         ]),
       })
       .strict(),
@@ -510,7 +543,9 @@ export const ConnectorOperationResultSchema = z
                     ? "radius_wire"
                     : result.operation === "router.hotspot.portal.wire"
                       ? "hotspot_portal_wire"
-                      : "access_account_reconcile";
+                      : result.operation === "router.hotspot.server.setup"
+                        ? "hotspot_server_setup"
+                        : "access_account_reconcile";
 
     if (result.data.kind !== expectedKind) {
       context.addIssue({
