@@ -708,6 +708,12 @@ test("accepts a typed HotSpot server setup operation and rejects malformed netwo
     ...input, input: { ...input.input, addressCidr: "not-an-ip/24" },
   }).success, false);
   assert.equal(RouterOsOperationInputSchema.safeParse({
+    ...input, input: { ...input.input, poolRange: "10.99.0.10-10.99.0.254" },
+  }).success, false);
+  assert.equal(RouterOsOperationInputSchema.safeParse({
+    ...input, input: { ...input.input, poolRange: "10.20.0.200-10.20.0.10" },
+  }).success, false);
+  assert.equal(RouterOsOperationInputSchema.safeParse({
     ...input, input: { ...input.input, unexpectedCommand: "/system/reboot" },
   }).success, false);
 });
