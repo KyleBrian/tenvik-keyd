@@ -120,46 +120,47 @@ export async function GET(request: Request) {
     );
 
     if (device) {
-      const username =
-        device.routerUsername ??
-        (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
-      const password = readRouterPassword(
-        session.tenantId,
-        device.routerPassword,
-        device.routerUsername,
-      );
-
       const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
       if (connectorBlock) {
         current = { error: connectorBlock.error, detail: connectorBlock.detail };
-      } else if (username && password) {
-        const client = new RouterOsClient({
-          host: device.nasName,
-          port: device.apiPort,
-          username,
-          password,
-          timeoutMs: 8000,
-        });
-        try {
-          await client.login();
-          current = {
-            pools: await client.listIpPools(),
-            dhcpServers: await client.listDhcpServers(),
-            addresses: await client.listIpAddresses(),
-            dns: await client.listDnsStatic(),
-          };
-        } catch (err) {
-          current = {
-            error: err instanceof Error ? err.message : String(err),
-          };
-        } finally {
-          client.close();
-        }
       } else {
-        current = { error: "No RouterOS credentials are configured" };
+        const username =
+          device.routerUsername ??
+          (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
+        const password = readRouterPassword(
+          session.tenantId,
+          device.routerPassword,
+          device.routerUsername,
+        );
+
+        if (username && password) {
+          const client = new RouterOsClient({
+            host: device.nasName,
+            port: device.apiPort,
+            username,
+            password,
+            timeoutMs: 8000,
+          });
+          try {
+            await client.login();
+            current = {
+              pools: await client.listIpPools(),
+              dhcpServers: await client.listDhcpServers(),
+              addresses: await client.listIpAddresses(),
+              dns: await client.listDnsStatic(),
+            };
+          } catch (err) {
+            current = {
+              error: err instanceof Error ? err.message : String(err),
+            };
+          } finally {
+            client.close();
+          }
+        } else {
+          current = { error: "No RouterOS credentials are configured" };
+        }
       }
-    }
-  }
+    }  }
 
   return json({
     pools: withCapacity,
