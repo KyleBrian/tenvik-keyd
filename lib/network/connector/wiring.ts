@@ -12,6 +12,15 @@ export const READ_ONLY_CONNECTOR_VERSION = "1.5.0";
 const READBACK_WAIT_MS = 12_000;
 const READBACK_POLL_MS = 500;
 
+export function supportsReadOnlyOperations(version: string | null): boolean {
+  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  return major > 1 || (major === 1 && (minor > 5 || (minor === 5 && patch >= 0)));
+}
+
 interface BindingRow {
   connectorId: string;
   nasDeviceId: string;
