@@ -9,6 +9,7 @@ import { isAllowedRouterHost } from "@/lib/network/scan";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
 import { radiusServicesForNas } from "@/lib/network/radius-services";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,22 @@ export async function POST(req: Request) {
   if (!host) {
     return json({ error: "which router?" }, { status: 400 });
   }
+  const existingRouter = await withTenant(tenantId, (tx) =>
+    tx.nasDevice.findFirst({
+      where: { tenantId, OR: [{ nasName: host }, { ipAddress: host }] },
+      select: { id: true },
+    }),
+  );
+  if (existingRouter) {
+    const connectorBlock = await directRouterAccessFailure(tenantId, existingRouter.id);
+    if (connectorBlock) {
+      return json(
+        { error: connectorBlock.error, detail: connectorBlock.detail },
+        { status: 409 },
+      );
+    }
+  }
+
   if (!isAllowedRouterHost(host)) {
     return json(
       {
