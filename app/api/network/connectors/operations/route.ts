@@ -11,17 +11,7 @@ export const dynamic = "force-dynamic";
 const ReadOperation = z.enum([
   "router.system.resource.read",
   "router.system.identity.read",
-  "router.pppoe.active.read",
-  "router.hotspot.active.read",
 ]);
-
-function supportsActiveSessionReads(version: string | null): boolean {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  return major > 1 || (major === 1 && minor >= 1);
-}
 
 const CreateOperation = z.object({
   routerId: z.string().uuid(),
@@ -80,16 +70,6 @@ export async function POST(request: Request) {
       now.getTime() - connector.lastSeenAt.getTime() <= 120_000;
 
     if (!fresh) return { error: "connector_offline" as const };
-    const needsSessionReads =
-      parsed.data.operation === "router.pppoe.active.read" ||
-      parsed.data.operation === "router.hotspot.active.read";
-    if (needsSessionReads && !supportsActiveSessionReads(connector.version)) {
-      return {
-        error: "connector_update_required" as const,
-        connectorVersion: connector.version,
-      };
-    }
-
     const operation = await tx.networkConnectorOperation.create({
       data: {
         tenantId: session.tenantId,
@@ -124,9 +104,7 @@ export async function POST(request: Request) {
       error: outcome.error,
       message: outcome.error === "connector_offline"
         ? "The router's management connector is offline or has not checked in recently."
-        : outcome.error === "connector_update_required"
-          ? `Active-session reads require connector v1.1.0 or later. This router reports ${"connectorVersion" in outcome ? outcome.connectorVersion ?? "an unknown version" : "an unknown version"}.`
-          : "This router is not bound to a management connector.",
+        : "This router is not bound to a management connector.",
     }, { status });
   }
 
