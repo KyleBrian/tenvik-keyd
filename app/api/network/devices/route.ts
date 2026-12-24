@@ -46,6 +46,8 @@ export async function GET() {
       select: {
         id: true,
         name: true,
+        siteId: true,
+        site: { select: { name: true } },
         nasName: true,
         shortName: true,
         vendor: true,
@@ -73,6 +75,8 @@ export async function GET() {
     devices: devices.map((d) => ({
       id: d.id,
       name: d.name,
+      siteId: d.siteId,
+      siteName: d.site?.name ?? null,
       nasName: d.nasName,
       shortName: d.shortName,
       vendor: d.vendor,
@@ -223,15 +227,29 @@ export async function PUT(req: Request) {
     return json({ error: "which router?" }, { status: 400 });
   }
 
+  const name = form.get("name");
+  const nasName = hostField(form.get("nasName"));
   const routerPassword = form.get("routerPassword");
   const radiusSecret = form.get("radiusSecret");
   const routerUsername = hostField(form.get("routerUsername"));
   const radiusServerIp = hostField(form.get("radiusServerIp"));
   const apiPortRaw = form.get("apiPort");
-  const apiPort =
-    apiPortRaw === null
-      ? null
-      : Number.parseInt(String(apiPortRaw), 10);
+  const coaPortRaw = form.get("coaPort");
+  const apiPort = apiPortRaw === null ? null : Number.parseInt(String(apiPortRaw), 10);
+  const coaPort = coaPortRaw === null ? null : Number.parseInt(String(coaPortRaw), 10);
+
+  if (name !== null && (typeof name !== "string" || name.trim().length === 0)) {
+    return json({ error: "the router needs a name" }, { status: 400 });
+  }
+  if (form.has("nasName") && !nasName) {
+    return json({ error: "the router needs a valid address or hostname" }, { status: 400 });
+  }
+  if (apiPort !== null && (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535)) {
+    return json({ error: "the API port is not a port number" }, { status: 400 });
+  }
+  if (coaPort !== null && (!Number.isInteger(coaPort) || coaPort < 1 || coaPort > 65535)) {
+    return json({ error: "the CoA port is not a port number" }, { status: 400 });
+  }
 
   const tenantId = session.tenantId;
 
@@ -244,7 +262,10 @@ export async function PUT(req: Request) {
     return tx.nasDevice.update({
       where: { id },
       data: {
+        ...(typeof name === "string" ? { name: name.trim() } : {}),
+        ...(nasName !== null ? { nasName } : {}),
         ...(routerUsername !== null ? { routerUsername } : {}),
+        ...(coaPort !== null ? { coaPort } : {}),
         ...(radiusServerIp !== null ? { radiusServerIp } : {}),
         ...(apiPort !== null && Number.isInteger(apiPort) && apiPort >= 1 && apiPort <= 65535
           ? { apiPort }
