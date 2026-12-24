@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 
 interface RouterOption {
@@ -37,6 +37,11 @@ export function RemoteRouterChecks({
 }) {
   const boundRouters = routers.filter((router) => router.connectorBound);
   const [routerId, setRouterId] = useState(boundRouters[0]?.id ?? "");
+  useEffect(() => {
+    if (!boundRouters.some((router) => router.id === routerId)) {
+      setRouterId(boundRouters[0]?.id ?? "");
+    }
+  }, [boundRouters, routerId]);
   const [operation, setOperation] = useState(OPERATIONS[0]!.value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
