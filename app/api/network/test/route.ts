@@ -61,15 +61,15 @@ export async function POST(req: Request) {
     }),
   );
 
+  if (!device) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
   const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
   if (connectorBlock) {
     return NextResponse.json(
       { error: connectorBlock.error, detail: connectorBlock.detail },
       { status: 409 },
     );
-  }
-  if (!device) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
   const tenant = await withTenant(tenantId, (tx) =>
