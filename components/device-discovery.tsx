@@ -199,14 +199,11 @@ export function DeviceDiscovery({
   const [chosen, setChosen] = useState<DiscoveredDevice | null>(null);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
-  const [applyRadius, setApplyRadius] = useState(false);
   const [adopting, setAdopting] = useState(false);
   const [adoptError, setAdoptError] = useState<string | null>(null);
   const [adopted, setAdopted] = useState<{
     outcome: string;
     detail: string;
-    radiusApplied: boolean;
-    radiusReason: string | null;
   } | null>(null);
 
   const [showManual, setShowManual] = useState(false);
@@ -402,7 +399,6 @@ export function DeviceDiscovery({
           siteId: chosen.siteId ?? (siteId || null),
           username,
           password,
-          applyRadius,
         }),
       });
 
@@ -411,8 +407,6 @@ export function DeviceDiscovery({
         outcome?: string;
         detail?: string;
         error?: string;
-        radiusApplied?: boolean;
-        radiusReason?: string | null;
       };
 
       if (!response.ok || !payload.ok) {
@@ -427,8 +421,6 @@ export function DeviceDiscovery({
       setAdopted({
         outcome: payload.outcome ?? "created",
         detail: payload.detail ?? "Adopted.",
-        radiusApplied: payload.radiusApplied ?? false,
-        radiusReason: payload.radiusReason ?? null,
       });
       setPassword("");
       await load();
@@ -861,22 +853,6 @@ export function DeviceDiscovery({
             />
           </div>
 
-          <label className="mt-3 flex items-start gap-2 text-xs text-zinc-400">
-            <input
-              type="checkbox"
-              checked={applyRadius}
-              onChange={(event) => setApplyRadius(event.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              Also point this router at my RADIUS server now.
-              <span className="mt-0.5 block text-[12px] leading-5 text-zinc-500">
-                This changes how every subscriber on this router signs in, so
-                it is left alone until you ask for it.
-              </span>
-            </span>
-          </label>
-
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button onClick={adopt} disabled={adopting}>
               {adopting ? "Adopting…" : "Adopt it"}
@@ -903,11 +879,6 @@ export function DeviceDiscovery({
                   : "The router is registered."}{" "}
                 {adopted.detail}
               </p>
-              {adopted.radiusReason && (
-                <p className="mt-1 text-[12px] leading-5 text-zinc-500">
-                  {adopted.radiusReason}
-                </p>
-              )}
             </div>
           )}
         </Card>
@@ -1127,12 +1098,6 @@ function ManualRegistration({
           required
           placeholder="10.0.0.1"
           hint="The router's own IP address."
-        />
-        <Input
-          label="CoA port"
-          name="coaPort"
-          defaultValue="3799"
-          type="number"
         />
         <Input
           label="API port"
