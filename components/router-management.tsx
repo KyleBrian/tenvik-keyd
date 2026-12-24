@@ -11,7 +11,6 @@ type RouterRow = {
   ipAddress: string | null;
   routerUsername: string | null;
   apiPort: number;
-  coaPort: number;
   healthStatus: string | null;
   healthCheckedAt: string | null;
   osVersion: string | null;
@@ -19,8 +18,6 @@ type RouterRow = {
   siteId: string | null;
   siteName: string | null;
   hasRouterPassword: boolean;
-  hasRadiusSecret: boolean;
-  radiusServerIp: string | null;
 };
 type RouterDraft = {
   id?: string;
@@ -29,10 +26,7 @@ type RouterDraft = {
   siteId: string;
   routerUsername: string;
   routerPassword: string;
-  radiusSecret: string;
-  radiusServerIp: string;
   apiPort: string;
-  coaPort: string;
 };
 
 const emptyDraft: RouterDraft = {
@@ -41,10 +35,7 @@ const emptyDraft: RouterDraft = {
   siteId: "",
   routerUsername: "",
   routerPassword: "",
-  radiusSecret: "",
-  radiusServerIp: "",
   apiPort: "8728",
-  coaPort: "3799",
 };
 
 function statusLabel(status: string | null) {
@@ -117,10 +108,7 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
       siteId: row.siteId ?? "",
       routerUsername: row.routerUsername ?? "",
       routerPassword: "",
-      radiusSecret: "",
-      radiusServerIp: row.radiusServerIp ?? "",
       apiPort: String(row.apiPort),
-      coaPort: String(row.coaPort),
     });
   }
 
@@ -301,7 +289,7 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
             <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
               <div>
                 <h3 id="router-form-title" className="text-base font-semibold text-zinc-100">{draft.id ? "Edit router" : "Add router"}</h3>
-                <p className="mt-1 text-xs text-zinc-400">RouterOS API connection and RADIUS details.</p>
+                <p className="mt-1 text-xs text-zinc-400">RouterOS API connection details.</p>
               </div>
               <button type="button" onClick={() => setDraft(null)} disabled={busy !== null} aria-label="Close" className="rounded-md px-2 py-1 text-zinc-400 hover:bg-zinc-900 hover:text-white">✕</button>
             </div>
@@ -322,23 +310,14 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
                 <label className="space-y-1.5 text-xs font-medium text-zinc-300">RouterOS API port
                   <input required type="number" min="1" max="65535" value={draft.apiPort} onChange={(event) => setDraft({ ...draft, apiPort: event.target.value })} className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 font-mono text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
                 </label>
-                <label className="space-y-1.5 text-xs font-medium text-zinc-300">RADIUS CoA port
-                  <input required type="number" min="1" max="65535" value={draft.coaPort} onChange={(event) => setDraft({ ...draft, coaPort: event.target.value })} className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 font-mono text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
-                </label>
                 <label className="space-y-1.5 text-xs font-medium text-zinc-300">RouterOS username
                   <input autoComplete="off" value={draft.routerUsername} onChange={(event) => setDraft({ ...draft, routerUsername: event.target.value })} placeholder="API user" className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
                 </label>
                 <label className="space-y-1.5 text-xs font-medium text-zinc-300">RouterOS password
-                  <input type="password" autoComplete="new-password" value={draft.routerPassword} onChange={(event) => setDraft({ ...draft, routerPassword: event.target.value })} placeholder={draft.id && "Leave blank to keep current"} className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
-                </label>
-                <label className="space-y-1.5 text-xs font-medium text-zinc-300">RADIUS server address
-                  <input value={draft.radiusServerIp} onChange={(event) => setDraft({ ...draft, radiusServerIp: event.target.value })} placeholder="RADIUS server IP" className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
-                </label>
-                <label className="space-y-1.5 text-xs font-medium text-zinc-300">RADIUS shared secret
-                  <input type="password" autoComplete="new-password" value={draft.radiusSecret} onChange={(event) => setDraft({ ...draft, radiusSecret: event.target.value })} placeholder={draft.id && "Leave blank to keep current"} className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
+                  <input type="password" autoComplete="new-password" value={draft.routerPassword} onChange={(event) => setDraft({ ...draft, routerPassword: event.target.value })} placeholder={draft.id ? "Leave blank to keep current" : "Leave blank if no password is set"} className="h-10 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-500/70" />
                 </label>
               </div>
-              <p className="text-[11px] leading-relaxed text-zinc-500">Credentials are encrypted before storage and are never displayed again. Leave password fields blank when editing to retain the saved credentials.</p>
+              <p className="text-[11px] leading-relaxed text-zinc-500">RouterOS credentials are encrypted. On a new router, leave the password blank if its account has no password; when editing, leave it blank to keep the saved password.</p>
               <div className="flex justify-end gap-2 border-t border-zinc-800 pt-4">
                 <button type="button" onClick={() => setDraft(null)} disabled={busy !== null} className="h-9 rounded-md border border-zinc-700 px-3 text-sm text-zinc-300 hover:bg-zinc-900">Cancel</button>
                 <button type="submit" disabled={busy !== null || !draft.siteId} className="h-9 rounded-md bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50">{busy ? "Saving…" : draft.id ? "Save changes" : "Add router"}</button>
