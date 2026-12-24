@@ -9,7 +9,7 @@
  * connector confirmed the write.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { withTenant } from "@/lib/db";
 import {
   type RadiusWirePersistedOperationInput,
@@ -214,6 +214,112 @@ async function queueAndPoll(
   return {
     status: "pending",
     detail: `The wiring request was queued for ${connectorName} and has not been confirmed by RouterOS read-back yet.`,
+  };
+}
+
+export type ConnectorResourceReadOutcome =
+  | { status: "unmanaged" }
+  | { status: "succeeded"; connectorName: string; attributes: Record<string, string> }
+  | { status: "pending"; connectorName: string; detail: string }
+  | { status: "failed"; connectorName?: string; detail: string };
+
+/**
+ * Read RouterOS system resources through the local connector when a router
+ * is connector-bound. A bound router never falls back to a cloud TCP socket.
+ */
+export async function readRouterResourcesThroughConnector(args: {
+  tenantId: string;
+  nasDeviceId: string;
+}): Promise<ConnectorResourceReadOutcome> {
+  const now = new Date();
+  const binding = await resolveBinding(args.tenantId, args.nasDeviceId, now);
+  if (!binding.bound) return { status: "unmanaged" };
+  if (!binding.usable) return { status: "failed", detail: binding.reason };
+
+  const idempotencyKey = `router-resource-read:${args.nasDeviceId}:${randomUUID()}`;
+  const expiresAt = new Date(now.getTime() + 60_000);
+
+  await withTenant(args.tenantId, (tx) =>
+    tx.networkConnectorOperation.create({
+      data: {
+        tenantId: args.tenantId,
+        connectorId: binding.binding.connectorId,
+        nasDeviceId: args.nasDeviceId,
+        operation: "router.system.resource.read",
+        input: {},
+        status: "pending",
+        idempotencyKey,
+        maxAttempts: 2,
+        expiresAt,
+      },
+      select: { id: true },
+    }),
+  );
+
+  const operation = await withTenant(args.tenantId, (tx) =>
+    tx.networkConnectorOperation.findFirst({
+      where: { tenantId: args.tenantId, idempotencyKey },
+      select: { id: true, status: true, result: true, errorCode: true, expiresAt: true },
+    }),
+  );
+  if (!operation) {
+    return {
+      status: "pending",
+      connectorName: binding.binding.connector.name,
+      detail: "The remote health check was queued but could not be read back yet.",
+    };
+  }
+
+  const deadline = Date.now() + READBACK_WAIT_MS;
+  let current = operation;
+  while (Date.now() < deadline) {
+    if (current.status === "succeeded") {
+      const result = current.result as {
+        data?: { kind?: string; attributes?: Record<string, string> };
+      } | null;
+      if (result?.data?.kind !== "system_resource" || !result.data.attributes) {
+        return {
+          status: "failed",
+          connectorName: binding.binding.connector.name,
+          detail: "The connector returned an invalid RouterOS resource result.",
+        };
+      }
+      return {
+        status: "succeeded",
+        connectorName: binding.binding.connector.name,
+        attributes: result.data.attributes,
+      };
+    }
+    if (current.status === "failed" || current.status === "cancelled") {
+      return {
+        status: "failed",
+        connectorName: binding.binding.connector.name,
+        detail: `${binding.binding.connector.name} could not read RouterOS resources (${current.errorCode ?? "unknown_error"}).`,
+      };
+    }
+    if (current.expiresAt <= new Date()) {
+      return {
+        status: "failed",
+        connectorName: binding.binding.connector.name,
+        detail: `${binding.binding.connector.name} did not complete the RouterOS read before the operation expired.`,
+      };
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, READBACK_POLL_MS));
+    const refreshed = await withTenant(args.tenantId, (tx) =>
+      tx.networkConnectorOperation.findFirst({
+        where: { tenantId: args.tenantId, id: operation.id },
+        select: { id: true, status: true, result: true, errorCode: true, expiresAt: true },
+      }),
+    );
+    if (!refreshed) break;
+    current = refreshed;
+  }
+
+  return {
+    status: "pending",
+    connectorName: binding.binding.connector.name,
+    detail: `The health check is queued for ${binding.binding.connector.name} and has not yet been confirmed by RouterOS.`,
   };
 }
 
