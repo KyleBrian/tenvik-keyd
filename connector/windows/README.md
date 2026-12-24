@@ -1,6 +1,6 @@
 # Tenvik RouterOS Connector — Windows Service
 
-This project contains the Windows Service host, DPAPI-protected local router allowlist, administrator-initiated enrollment, authenticated outbound polling, fixed RouterOS reads, tenant-owned access-account and fair-use queue reconciliation, RADIUS wiring, and hotspot portal installation. Every configuration write is a typed operation with router-side read-back; arbitrary RouterOS command words are never accepted.
+This project contains the Windows Service host, DPAPI-protected local router allowlist, administrator-initiated enrollment, authenticated outbound polling, and the first read-only RouterOS identity/resource operations. Configuration writes, subscriber provisioning, queue enforcement, RADIUS wiring and hotspot changes are deliberately disabled until the physical read-only lab acceptance gate is completed. Arbitrary RouterOS command words are never accepted.
 
 ## Install
 
@@ -28,7 +28,7 @@ The administrator enrollment command is explicit and one-time. It refuses to ove
 
 ## Cloud communication
 
-The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. The Windows runtime v1.4.0 has fixed handlers for system resource, system identity, active PPPoE sessions, active hotspot sessions, tenant-owned simple-queue reconciliation and orphan cleanup, access-account reconciliation, RADIUS wiring, and hotspot portal installation. Session reads require v1.1.0 or later; fair-use queue reconciliation requires v1.2.0 or later. Queue operations accept only a typed tenant/subscriber desired state; arbitrary RouterOS command words are never accepted. Each PPPoE or hotspot snapshot is bounded to 100 rows. Larger responses fail closed with a typed error rather than returning a partial snapshot. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
+The connector makes outbound HTTPS POST requests to `/api/network/connectors/heartbeat` and `/api/network/connectors/poll`, then submits bounded results to `/api/network/connectors/operations/{id}/result`. The Windows runtime v1.5.0 currently executes only `router.system.identity.read` and `router.system.resource.read`. Active-session reads and every configuration or subscriber write are blocked by both the cloud poll endpoint and the Windows worker until the physical read-only lab acceptance gate is signed off. Router IDs are resolved against the locally provisioned DPAPI allowlist; hostnames, addresses and credentials never arrive in cloud jobs. Unknown router IDs fail closed. Leases and fencing generations are returned unchanged with the result so the cloud can reject stale work.
 
 ### RouterOS transport boundary
 
