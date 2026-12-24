@@ -149,7 +149,7 @@ export async function POST(req: Request) {
 
   const device = await withTenant(tenantId, async (tx) => {
     const existing = await tx.nasDevice.findFirst({
-      where: { tenantId, nasName: host },
+      where: { tenantId, OR: [{ nasName: host }, { ipAddress: host }] },
     });
 
     const data = {
