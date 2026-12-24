@@ -97,7 +97,7 @@ export async function POST(req: Request) {
       ok,
       router: { id: routerSummary.id, name: routerSummary.name },
       portalUrl,
-      changes: connectorOutcome.changes ?? [],
+      changes: "changes" in connectorOutcome ? connectorOutcome.changes ?? [] : [],
       readBack: null,
       error:
         connectorOutcome.status === "failed" || connectorOutcome.status === "pending"
