@@ -222,7 +222,7 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
       </div>
 
       {sites.length === 0 ? (
-        <p className="border-l-2 border-amber-400 px-3 py-2 text-sm text-amber-300">Create a site before adding a router. Open Sites to create the router's location.</p>
+        <p className="border-l-2 border-amber-400 px-3 py-2 text-sm text-amber-300">Create a site before adding a router. Open Sites to create the router&apos;s location.</p>
       ) : null}
       {error ? <p role="alert" className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{error}</p> : null}
       {notice ? <p role="status" className="rounded-md border border-emerald-500/25 bg-emerald-500/[0.07] px-3 py-2 text-sm text-emerald-300">{notice}</p> : null}
