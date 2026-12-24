@@ -77,7 +77,7 @@ The Windows service now:
 
 ### Local router provisioning
 
-Open the Tenvik desktop app and use **Open setup assistant** in the local site-service panel. The assistant exchanges a short-lived, site-scoped setup code, then asks the operator to validate and save each router&apos;s private LAN address and credentials locally. The complete router allowlist is stored as one DPAPI LocalMachine-protected envelope under the protected ProgramData directory. Packaged command-line provisioning is support-only, not the normal onboarding path.
+Open the Tenvik desktop app and use **Open setup assistant** in the local site-service panel. The assistant exchanges a short-lived, site-scoped setup code, then asks the operator to validate and save each router&apos;s private LAN address and credentials locally. The RouterOS username is required; the password may be left blank when that router account has no password configured. The assistant still performs a real RouterOS login and saves the credential only if the router accepts it. The complete router allowlist is stored as one DPAPI LocalMachine-protected envelope under the protected ProgramData directory. Packaged command-line provisioning is support-only, not the normal onboarding path.
 
 The runtime rejects public IP targets and port 8729. API-SSL and certificate validation are not implemented in this first vertical slice. Do not use plaintext API across untrusted networks or expose it publicly. Provisioning or changing a local router mapping requires an explicit administrator action and service restart.
 
