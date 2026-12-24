@@ -160,7 +160,8 @@ export async function GET(request: Request) {
           current = { error: "No RouterOS credentials are configured" };
         }
       }
-    }  }
+    }
+  }
 
   return json({
     pools: withCapacity,
