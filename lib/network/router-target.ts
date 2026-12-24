@@ -50,6 +50,30 @@ export type RouterResolution =
   | RouterResolutionFailure;
 
 /**
+ * Direct RouterOS TCP is permitted only for routers without a connector
+ * binding. A binding remains authoritative even while its connector is
+ * offline or revoked; callers must not silently fall back to Vercel sockets.
+ */
+export async function directRouterAccessFailure(
+  tenantId: string,
+  nasDeviceId: string,
+): Promise<RouterResolutionFailure | null> {
+  const binding = await withTenant(tenantId, (tx) =>
+    tx.routerConnectorBinding.findFirst({
+      where: { tenantId, nasDeviceId },
+      select: { connector: { select: { name: true } } },
+    }),
+  );
+  if (!binding) return null;
+  return {
+    ok: false,
+    error: `This router is bound to the local connector "${binding.connector.name}". Direct cloud RouterOS access is disabled for connector-bound routers.`,
+    status: 409,
+    detail: "Use a supported connector operation, or restore the connector's online status before retrying.",
+  };
+}
+
+/**
  * Resolve a tenant's router into something the platform can log in to.
  *
  * The order of the checks is the order of what an operator can fix. The
@@ -88,20 +112,8 @@ export async function resolveRouter(
     };
   }
 
-  const connectorBinding = await withTenant(tenantId, (tx) =>
-    tx.routerConnectorBinding.findFirst({
-      where: { tenantId, nasDeviceId },
-      select: { connector: { select: { name: true } } },
-    }),
-  );
-  if (connectorBinding) {
-    return {
-      ok: false,
-      error: `This router is bound to the local connector "${connectorBinding.connector.name}". Direct cloud RouterOS access is disabled for connector-bound routers.`,
-      status: 409,
-      detail: "Use a supported connector operation, or restore the connector's online status before retrying.",
-    };
-  }
+  const directAccessFailure = await directRouterAccessFailure(tenantId, nasDeviceId);
+  if (directAccessFailure) return directAccessFailure;
 
   if (row.vendor.toLowerCase() !== "mikrotik") {
     return {
