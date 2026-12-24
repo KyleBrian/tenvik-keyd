@@ -173,6 +173,13 @@ public sealed class ConnectorWorker(
         if (!routers.TryGetValue(operation.RouterId, out var router))
             return Failure("router_not_bound");
 
+        // The first rollout stage is deliberately read-only. Do not execute
+        // configuration or subscriber writes until the physical lab
+        // acceptance gate has been completed and the cloud allowlist is raised.
+        if (operation.Operation != "router.system.identity.read" &&
+            operation.Operation != "router.system.resource.read")
+            return Failure("operation_not_enabled_until_read_only_lab_acceptance");
+
         try
         {
             if (operation.Operation == "router.system.identity.read")
