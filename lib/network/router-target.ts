@@ -88,6 +88,21 @@ export async function resolveRouter(
     };
   }
 
+  const connectorBinding = await withTenant(tenantId, (tx) =>
+    tx.routerConnectorBinding.findFirst({
+      where: { tenantId, nasDeviceId },
+      select: { connector: { select: { name: true } } },
+    }),
+  );
+  if (connectorBinding) {
+    return {
+      ok: false,
+      error: `This router is bound to the local connector "${connectorBinding.connector.name}". Direct cloud RouterOS access is disabled for connector-bound routers.`,
+      status: 409,
+      detail: "Use a supported connector operation, or restore the connector's online status before retrying.",
+    };
+  }
+
   if (row.vendor.toLowerCase() !== "mikrotik") {
     return {
       ok: false,
