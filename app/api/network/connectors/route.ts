@@ -53,7 +53,7 @@ export async function GET(request: Request) {
  * Direct bearer-token enrollment is retired. New Windows site runtimes must
  * use the short-lived, site-scoped device authorization and setup assistant.
  */
-export async function POST(request: Request) {
+export async function POST() {
   const auth = await apiPermission("manageNetwork");
   if (!auth.ok) return json({ error: auth.error }, { status: auth.status });
   return json({
