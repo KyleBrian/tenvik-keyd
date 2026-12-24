@@ -49,6 +49,7 @@
 import { withTenant } from "@/lib/db";
 import { readCredential } from "@/lib/credentials";
 import { RouterOsClient } from "../routeros";
+import { directRouterAccessFailure } from "../router-target";
 import { readRouterFacts } from "./adopt";
 import { normaliseMac } from "./identity";
 import { collectRouterSessions } from "../session-log";
@@ -115,6 +116,13 @@ async function syncRouter(
       error: "no RouterOS credentials are configured for this router",
       facts: null,
     };
+  }
+
+  const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
+  if (connectorBlock) {
+    const error = connectorBlock.error;
+    await recordUsagePollFailure(tenantId, device.id, error);
+    return { outcome: "unknown", error, facts: null };
   }
 
   let password: string | null;
