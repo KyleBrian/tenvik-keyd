@@ -38,6 +38,7 @@ import { withTenant } from "@/lib/db";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { audit, auditContext } from "@/lib/audit";
 import { readRouterLive } from "@/lib/network/router-detail";
+import { readRouterResourcesThroughConnector } from "@/lib/network/connector/wiring";
 
 export const dynamic = "force-dynamic";
 
@@ -58,8 +59,6 @@ export async function POST(
 
   const { id } = await params;
 
-  const live = await readRouterLive(session.tenantId, id);
-
   // The observation is recorded, so the check is part of the router's
   // history rather than a reading that disappears when the page is
   // closed. It is written exactly the way the scheduled probe writes it,
@@ -67,7 +66,7 @@ export async function POST(
   const router = await withTenant(session.tenantId, (tx) =>
     tx.nasDevice.findFirst({
       where: { id, tenantId: session.tenantId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, lastRxBytes: true, lastTxBytes: true },
     }),
   );
 
@@ -77,6 +76,113 @@ export async function POST(
       { status: 404 },
     );
   }
+
+  // Connector-bound routers are checked from the site LAN. If the
+  // connector is unavailable, fail closed and preserve the last-known
+  // health state; never try a cloud TCP connection to a private address.
+  const remote = await readRouterResourcesThroughConnector({
+    tenantId: session.tenantId,
+    nasDeviceId: router.id,
+  });
+
+  if (remote.status !== "unmanaged") {
+    if (remote.status === "pending") {
+      return json(
+        {
+          ok: false,
+          reachable: null,
+          pending: true,
+          summary: "The remote router check is still pending.",
+          detail: remote.detail,
+        },
+        { status: 202 },
+      );
+    }
+
+    if (remote.status === "failed") {
+      return json(
+        {
+          ok: false,
+          reachable: null,
+          error: remote.detail,
+          summary: "The local connector could not confirm router health.",
+          detail: remote.detail,
+        },
+        { status: 503 },
+      );
+    }
+
+    const checkedAt = new Date();
+    const attributes = remote.attributes;
+    const version = attributes.version ?? null;
+    const uptime = attributes.uptime ?? null;
+    const uptimeSeconds = uptime ? parseRouterOsUptime(uptime) : null;
+    const model = attributes["board-name"] ?? attributes.platform ?? null;
+
+    await withTenant(session.tenantId, async (tx) => {
+      try {
+        await tx.routerHealth.create({
+          data: {
+            tenantId: session.tenantId,
+            nasDeviceId: router.id,
+            ok: true,
+            version,
+            uptimeSeconds,
+            rxBytes: router.lastRxBytes,
+            txBytes: router.lastTxBytes,
+            error: null,
+            checkedAt,
+          },
+        });
+      } catch {
+        // Health history is best-effort; the current router state is primary.
+      }
+
+      await tx.nasDevice.update({
+        where: { id: router.id },
+        data: {
+          healthStatus: "online",
+          healthCheckedAt: checkedAt,
+          healthError: null,
+          ...(version ? { osVersion: version } : {}),
+          ...(model ? { model } : {}),
+        },
+      });
+    });
+
+    await audit(
+      auditContext(session, request),
+      "router.updated",
+      "nas_device",
+      router.id,
+      {
+        after: {
+          reachable: true,
+          transport: "site_connector",
+          connector: remote.connectorName,
+          checkedAt: checkedAt.toISOString(),
+        },
+      },
+    );
+
+    return json({
+      ok: true,
+      reachable: true,
+      transport: "site_connector",
+      checkedAt: checkedAt.toISOString(),
+      summary: `${remote.connectorName} confirmed the router is reachable.`,
+      detail: [
+        model ? `It is a ${model}.` : null,
+        version ? `RouterOS ${version}.` : null,
+        uptime ? `Uptime ${uptime}.` : null,
+      ].filter(Boolean).join(" ") || "RouterOS system resources were read successfully.",
+      identity: { model, version, uptime, freeMemory: attributes["free-memory"] ?? null, cpuLoad: attributes["cpu-load"] ?? null },
+    });
+  }
+
+  // No connector binding exists, so retain the direct path for routers
+  // that are intentionally reachable from the hosted runtime.
+  const live = await readRouterLive(session.tenantId, id);
 
   const checkedAt = new Date();
 
