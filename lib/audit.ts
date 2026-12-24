@@ -278,6 +278,7 @@ export type AuditAction =
   | "router.connector_registered"
   | "router.connector_revoked"
   | "router.adopted"
+  | "site.deleted"
   | "ip_pool.created"
   | "ip_pool.updated"
   | "ip_address.allocated"
