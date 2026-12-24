@@ -6,6 +6,7 @@ import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { radiusServicesForNas } from "@/lib/network/radius-services";
+import { wireRadiusThroughConnector } from "@/lib/network/connector/wiring";
 
 /**
  * Wire a router to the RADIUS server, and say whether it worked.
@@ -81,6 +82,47 @@ export async function POST(req: Request) {
   }
 
   const services = await radiusServicesForNas(tenantId, row.id);
+
+  // Prefer the site connector for routers bound to a private LAN agent.
+  // A connector-bound router must never fall through to a cloud TCP socket.
+  const connectorOutcome = await wireRadiusThroughConnector({
+    tenantId,
+    nasDeviceId: row.id,
+    serverIp,
+    coaPort: row.coaPort,
+    services,
+  }).catch((err) => ({
+    status: "failed" as const,
+    detail: err instanceof Error ? err.message : String(err),
+  }));
+
+  if (connectorOutcome.status !== "unmanaged") {
+    const wired = connectorOutcome.status === "applied";
+    if (connectorOutcome.status !== "pending") {
+      await withTenant(tenantId, (tx) =>
+        tx.nasDevice.update({
+          where: { id: row.id },
+          data: {
+            wiringStatus: wired ? "wired" : "broken",
+            lastVerifiedAt: new Date(),
+          },
+        }),
+      );
+    }
+    return json({
+      device: { id: row.id, name: row.name, host: row.ipAddress ?? row.nasName },
+      mode,
+      serverIp,
+      ok: wired,
+      changes: ("changes" in connectorOutcome ? connectorOutcome.changes : [])?.map((c: string) => ({ step: c, action: "updated", detail: "" })) ?? [],
+      checks: [],
+      error:
+        connectorOutcome.status === "failed" || connectorOutcome.status === "pending"
+          ? connectorOutcome.detail
+          : null,
+      connector: true,
+    });
+  }
 
   const target = nasTargetsFrom([row], tenantId)[0]!;
 
