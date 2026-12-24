@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Button, Input } from "@/components/ui";
 import { LocalSiteRuntimeStatus } from "@/components/local-site-runtime-status";
 
@@ -51,7 +52,10 @@ export function NetworkConnectorManagement({
   const [siteId, setSiteId] = useState(sites[0]?.id ?? "");
   const [routerIds, setRouterIds] = useState<string[]>([]);
   const [authorization, setAuthorization] = useState<DeviceAuthorization | null>(null);
+  const [authorizedRouters, setAuthorizedRouters] = useState<RouterOption[]>([]);
   const [copied, setCopied] = useState(false);
+  const [copiedRouterId, setCopiedRouterId] = useState<string | null>(null);
+  const appRouter = useRouter();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +104,10 @@ export function NetworkConnectorManagement({
     setBusy(true);
     setError(null);
     setAuthorization(null);
+    setAuthorizedRouters([]);
     setCopied(false);
+    setCopiedRouterId(null);
+    const routersIncluded = siteRouters.filter((router) => routerIds.includes(router.id));
     try {
       const response = await fetch("/api/network/site-runtime/device-authorizations", {
         method: "POST",
@@ -112,6 +119,7 @@ export function NetworkConnectorManagement({
         throw new Error(payload.error ?? "Could not create the one-time setup code.");
       }
       setAuthorization(payload);
+      setAuthorizedRouters(routersIncluded);
       setName("");
       setRouterIds([]);
     } catch (cause) {
@@ -130,6 +138,7 @@ export function NetworkConnectorManagement({
       const payload = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Could not revoke the connector.");
       await load();
+      appRouter.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not revoke the connector.");
     } finally {
@@ -148,6 +157,15 @@ export function NetworkConnectorManagement({
     }
   }
 
+  async function copyRouterId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedRouterId(id);
+    } catch {
+      setError("Clipboard access was unavailable. Select and copy the router UUID manually.");
+    }
+  }
+
   const onlineCount = connectors.filter((connector) => connector.presence === "online").length;
 
   return (
@@ -161,7 +179,7 @@ export function NetworkConnectorManagement({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" disabled={loading || busy} onClick={() => void load()}>
+          <Button variant="ghost" disabled={loading || busy} onClick={() => { void load(); appRouter.refresh(); }}>
             Refresh status
           </Button>
           <span className="rounded border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-400">
@@ -187,7 +205,21 @@ export function NetworkConnectorManagement({
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={copyCode}>{copied ? "Copied" : "Copy setup code"}</Button>
-            <Button variant="ghost" onClick={() => setAuthorization(null)}>Close</Button>
+            <Button variant="ghost" onClick={() => { setAuthorization(null); setAuthorizedRouters([]); }}>Close</Button>
+          </div>
+          <div className="mt-4 space-y-2">
+            <p className="text-xs font-semibold text-zinc-300">Router UUIDs to enter in the Windows setup assistant</p>
+            {authorizedRouters.map((router) => (
+              <div key={router.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-zinc-200">{router.name}</p>
+                  <code className="mt-1 block break-all text-[10px] text-zinc-500">{router.id}</code>
+                </div>
+                <Button variant="ghost" onClick={() => void copyRouterId(router.id)}>
+                  {copiedRouterId === router.id ? "Copied" : "Copy UUID"}
+                </Button>
+              </div>
+            ))}
           </div>
           <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-5 text-zinc-400">
             <li>Open the Tenvik desktop app on the Windows computer that can reach this site&apos;s routers.</li>
