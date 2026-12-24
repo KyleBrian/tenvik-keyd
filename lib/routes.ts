@@ -911,6 +911,7 @@ export const API_ROUTES: RouteDef[] = [
   { path: "/api/network/radius-groups", label: "RADIUS groups", access: "authenticated" },
   { path: "/api/network/resources", label: "IP pools, equipment and tickets", access: "authenticated" },
   { path: "/api/sites", label: "Sites and the estate", access: "authenticated" },
+  { path: "/api/sites/[id]", label: "Update or delete one site", access: "authenticated", dynamic: true },
   { path: "/api/sites/bind", label: "Attach a router to a site", access: "authenticated" },
   { path: "/api/auth/organisations", label: "The operator's organisations", access: "authenticated" },
   { path: "/api/auth/switch-organisation", label: "Switch organisation", access: "authenticated" },
