@@ -26,8 +26,6 @@ interface OperationView {
 const OPERATIONS = [
   { value: "router.system.identity.read", label: "Read system identity" },
   { value: "router.system.resource.read", label: "Read system resources" },
-  { value: "router.pppoe.active.read", label: "Read active PPPoE sessions" },
-  { value: "router.hotspot.active.read", label: "Read active hotspot sessions" },
 ];
 
 export function RemoteRouterChecks({
