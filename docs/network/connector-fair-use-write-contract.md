@@ -1,10 +1,10 @@
 # Connector-mediated local fair-use queue reconciliation
 
-Status: implementation contract for the next connector write-operation milestone.
+Status: future write-operation contract only. It is not enabled in the current read-only connector rollout. Issue #160 requires physical read-only MikroTik acceptance before fair-use writes are enabled.
 
 ## Why this exists
 
-The usage pipeline can now ingest RouterOS active PPPoE and hotspot snapshots through the site's outbound connector. A Vercel worker cannot open a socket to a router's private LAN address. Connector-bound routers must therefore never use the direct cloud RouterOS client for fair-use queue writes.
+The first connector release currently enables only system identity and resource reads. Active-session snapshots and fair-use queue writes are disabled until physical read-only acceptance is complete. A Vercel worker cannot open a socket to a router's private LAN address, so connector-bound routers must never use the direct cloud RouterOS client.
 
 Until this contract is implemented and accepted against a lab router, `fup_enforce` must leave connector-managed queues untouched and report enforcement as degraded. It must not report a throttle as applied merely because an operation was queued.
 
