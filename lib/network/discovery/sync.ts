@@ -81,27 +81,7 @@ async function recordUsagePollFailure(
   );
 }
 
-/**
- * Refresh the platform's record of one router.
- *
- * The facts come from the router itself: the model, the version, the
- * serial number, the identity and its own MAC address. Those are written
- * back onto the router record, so the console shows what the hardware
- * says rather than what somebody typed months ago.
- *
- * The credential is decrypted before it is used. A router whose stored
- * password cannot be decrypted is a DEPLOYMENT fault — usually a rotated
- * encryption key — and it is reported as such, because telling the
- * operator their router is down when the fault is in the platform is
- * exactly the kind of mistake that costs a day.
- */
-function supportsActiveSessionReads(version: string | null): boolean {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  return major > 1 || (major === 1 && minor >= 1);
-}
+
 
 async function syncRouter(
   tenantId: string,
@@ -110,6 +90,7 @@ async function syncRouter(
     name: string;
     nasName: string;
     ipAddress: string | null;
+    apiPort: number;
     routerUsername: string | null;
     routerPassword: string | null;
     siteId: string | null;
@@ -117,63 +98,6 @@ async function syncRouter(
     usagePollError: string | null;
   },
 ): Promise<{ outcome: SyncOutcome; error: string | null; facts: FactSummary | null }> {
-  // A connector-bound router must never fall back to a cloud-side RouterOS
-  // socket. Its private LAN address and credentials are reachable only from
-  // the enrolled site connector.
-  const binding = await withTenant(tenantId, (tx) =>
-    tx.routerConnectorBinding.findFirst({
-      where: { tenantId, nasDeviceId: device.id },
-      select: {
-        connector: {
-          select: {
-            status: true,
-            version: true,
-            lastSeenAt: true,
-            tokenExpiresAt: true,
-            revokedAt: true,
-          },
-        },
-      },
-    }),
-  );
-  if (binding) {
-    const now = new Date();
-    const connector = binding.connector;
-    const connectorFresh =
-      connector.status === "online" &&
-      supportsActiveSessionReads(connector.version) &&
-      connector.revokedAt === null &&
-      connector.tokenExpiresAt > now &&
-      connector.lastSeenAt !== null &&
-      now.getTime() - connector.lastSeenAt.getTime() <= 120_000;
-    const usageFresh =
-      device.usagePolledAt !== null &&
-      now.getTime() - device.usagePolledAt.getTime() <= 45 * 60 * 1000 &&
-      device.usagePollError === null;
-    const healthy = connectorFresh && usageFresh;
-    const error = healthy
-      ? null
-      : !connectorFresh
-        ? "Management connector is offline or stale; router reachability is unknown."
-        : device.usagePollError ?? "Waiting for a successful remote session snapshot.";
-    await withTenant(tenantId, (tx) =>
-      tx.nasDevice.updateMany({
-        where: { tenantId, id: device.id },
-        data: {
-          healthStatus: healthy ? "online" : "unknown",
-          healthCheckedAt: now,
-          healthError: error,
-          ...(healthy ? { lastSeenAt: device.usagePolledAt } : {}),
-        },
-      }),
-    );
-    return {
-      outcome: healthy ? "online" : "unknown",
-      error,
-      facts: null,
-    };
-  }
-
   const username =
     device.routerUsername ??
     (device.routerPassword ? null : (process.env.ROUTEROS_USER ?? null));
@@ -217,6 +141,7 @@ async function syncRouter(
 
   const client = new RouterOsClient({
     host: device.ipAddress ?? device.nasName,
+    port: device.apiPort,
     username,
     password,
     timeoutMs: 8000,
@@ -331,6 +256,7 @@ export async function syncTenantRouters(tenantId: string): Promise<SyncReport> {
         name: true,
         nasName: true,
         ipAddress: true,
+        apiPort: true,
         routerUsername: true,
         routerPassword: true,
         siteId: true,

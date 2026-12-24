@@ -46,7 +46,6 @@ import { withTenant } from "@/lib/db";
 import { resilient } from "@/lib/resilience";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { readCredential } from "@/lib/credentials";
-import { readRouterResourcesThroughConnector } from "@/lib/network/connector/wiring";
 
 // ---------------------------------------------------------------------------
 // Reading a router's resources
@@ -160,8 +159,6 @@ async function probeTenantRouters(tenantId: string): Promise<{
         routerUsername: true,
         routerPassword: true,
         siteId: true,
-        lastRxBytes: true,
-        lastTxBytes: true,
       },
     }),
   );
@@ -171,51 +168,6 @@ async function probeTenantRouters(tenantId: string): Promise<{
   let unhealthy = 0;
 
   for (const device of devices) {
-    const remote = await readRouterResourcesThroughConnector({
-      tenantId,
-      nasDeviceId: device.id,
-    });
-    if (remote.status !== "unmanaged") {
-      if (remote.status === "succeeded") {
-        const attributes = remote.attributes;
-        const cpuValue = Number.parseInt(attributes["cpu-load"] ?? "", 10);
-        const reading: RouterReading = {
-          cpu: Number.isFinite(cpuValue) ? cpuValue : null,
-          memory: null,
-          freeDiskKb: null,
-          uptimeSeconds: null,
-          version: attributes.version ?? null,
-        };
-        await recordHealth(tenantId, device.id, true, reading, null, {
-          rxBytes: device.lastRxBytes ?? 0n,
-          txBytes: device.lastTxBytes ?? 0n,
-        });
-        await writeRouterState(tenantId, device.id, {
-          status: "online",
-          error: null,
-        });
-        await withTenant(tenantId, (tx) =>
-          tx.nasDevice.updateMany({
-            where: { id: device.id, tenantId },
-            data: {
-              ...(attributes.version ? { osVersion: attributes.version } : {}),
-              ...(attributes["board-name"] ? { model: attributes["board-name"] } : {}),
-            },
-          }),
-        );
-        healthy += 1;
-        details.push(`${device.name}: online through ${remote.connectorName}`);
-      } else {
-        const detail = remote.detail;
-        // A connector outage is not evidence that the router itself is down.
-        await writeRouterState(tenantId, device.id, {
-          status: "unknown",
-          error: detail,
-        });
-        details.push(`${device.name}: connector status unknown (${detail})`);
-      }
-      continue;
-    }
     // The credentials may be stored per router, or inherited from the
     // deployment environment for the routers configured before the
     // platform stored per-device credentials.

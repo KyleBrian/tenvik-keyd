@@ -6,7 +6,7 @@ import { resolveRouter } from "@/lib/network/router-target";
 import { RouterOsClient, RouterOsError } from "@/lib/network/routeros";
 import { hotspotPortalProfilesReady } from "@/lib/hotspot/router-binding";
 import { walledGardenHosts } from "@/lib/network/walled-garden";
-import { wireHotspotPortalThroughConnector } from "@/lib/network/connector/wiring";
+
 import { portalHttpServer } from "@/lib/hotspot/portal";
 import { requestOriginOrNull } from "@/lib/request-origin";
 
@@ -15,9 +15,14 @@ export const dynamic = "force-dynamic";
 /**
  * Point the router's hotspot at the operator's portal.
  *
- * Connector-bound routers are configured on the site LAN. Only routers
- * without a connector binding use the direct cloud RouterOS transport.
- * Both paths require verified read-back before reporting success.
+ * The action installs a router-local login.html redirect page, points each
+ * active hotspot profile at it with html-directory-override, adds the
+ * unauthenticated portal/payment hosts to the walled garden, and enables
+ * HTTP-CHAP plus MAC/browser cookies. It then reads the configuration back;
+ * an API write alone is not treated as proof that the portal is installed.
+ *
+ * The commands are also returned, because an operator who prefers to run
+ * them in the terminal should be able to.
  */
 export async function POST(req: Request) {
   const auth = await apiPermission("manageNetwork");
@@ -41,18 +46,12 @@ export async function POST(req: Request) {
     return json({ error: "which router?" }, { status: 400 });
   }
 
-  const routerSummary = await withTenant(tenantId, (tx) =>
-    tx.nasDevice.findFirst({
-      where: { id: nasDeviceId, tenantId },
-      select: { id: true, name: true, nasName: true, ipAddress: true, vendor: true },
-    }),
-  );
-  if (!routerSummary) return json({ error: "that router is not registered" }, { status: 404 });
-  if (routerSummary.vendor.toLowerCase() !== "mikrotik") {
-    return json({
-      error: `Tenvik currently supports MikroTik RouterOS only; ${routerSummary.vendor} has no network-management adapter.`,
-      detail: null,
-    }, { status: 400 });
+  const resolved = await resolveRouter(tenantId, nasDeviceId);
+  if (!resolved.ok) {
+    return json(
+      { error: resolved.error, detail: resolved.detail },
+      { status: resolved.status },
+    );
   }
 
   const tenant = await withTenant(tenantId, (tx) =>
@@ -65,60 +64,14 @@ export async function POST(req: Request) {
     return json({ error: "this operator is not set up" }, { status: 404 });
   }
 
+  // Use the host the operator is on, so the router sends customers to an
+  // address that answers for them, not to some other alias of the app.
   const requestOrigin = await requestOriginOrNull();
   const portalUrl = portalHttpServer(tenant.slug, requestOrigin);
   const hosts = walledGardenHosts({
     appUrl: requestOrigin ?? process.env.APP_URL,
   });
 
-  // A bound router is reached only through its local connector. This branch
-  // runs before resolving or decrypting cloud-side RouterOS credentials.
-  const connectorOutcome = await wireHotspotPortalThroughConnector({
-    tenantId,
-    nasDeviceId: routerSummary.id,
-    portalUrl,
-    walledGardenHosts: hosts,
-  }).catch((err) => ({
-    status: "failed" as const,
-    detail: err instanceof Error ? err.message : String(err),
-  }));
-
-  if (connectorOutcome.status !== "unmanaged") {
-    const ok = connectorOutcome.status === "applied";
-    if (ok) {
-      await withTenant(tenantId, (tx) =>
-        tx.nasDevice.update({
-          where: { id: routerSummary.id },
-          data: { hotspotPortal: true },
-        }),
-      );
-    }
-    return json({
-      ok,
-      router: { id: routerSummary.id, name: routerSummary.name },
-      portalUrl,
-      changes: "changes" in connectorOutcome ? connectorOutcome.changes ?? [] : [],
-      readBack: null,
-      error:
-        connectorOutcome.status === "failed" || connectorOutcome.status === "pending"
-          ? connectorOutcome.detail
-          : null,
-      connector: true,
-      commands: [],
-      notes: [
-        "The local connector performs the portal installation and confirms the result by RouterOS read-back.",
-        "The Tenvik portal hostname and payment-provider hosts must be present in the walled garden.",
-      ],
-    });
-  }
-
-  const resolved = await resolveRouter(tenantId, nasDeviceId);
-  if (!resolved.ok) {
-    return json(
-      { error: resolved.error, detail: resolved.detail },
-      { status: resolved.status },
-    );
-  }
   const router = resolved.router;
 
   const client = new RouterOsClient({
