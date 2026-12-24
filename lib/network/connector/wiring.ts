@@ -13,7 +13,7 @@ const READBACK_WAIT_MS = 12_000;
 const READBACK_POLL_MS = 500;
 
 export function supportsReadOnlyOperations(version: string | null): boolean {
-  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)/.exec(version ?? "");
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
   if (!match) return false;
   const major = Number(match[1]);
   const minor = Number(match[2]);
