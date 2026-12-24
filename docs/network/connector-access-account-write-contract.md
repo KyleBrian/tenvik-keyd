@@ -1,7 +1,8 @@
 # Connector-mediated local access accounts
 
-Status: implemented in the cloud contract, the connector runtime and the
-provisioning path. Physical MikroTik acceptance remains outstanding.
+Status: future write-operation contract only. It is not enabled in the current
+read-only connector rollout. Issue #160 requires physical read-only MikroTik
+acceptance before subscriber writes are enabled.
 
 ## Why this exists
 
@@ -11,7 +12,8 @@ HotSpot. Before this operation, that write went through the cloud-side
 RouterOS client, which a Vercel worker cannot use against a router on a private
 LAN. A connector-bound router therefore could not be provisioned at all.
 
-This is the write milestone that closes that gap. It follows the same shape as
+This is the proposed later write milestone that may close that gap after the
+read-only acceptance gate. It follows the same shape as
 [the fair-use queue contract](./connector-fair-use-write-contract.md): one
 typed operation, strict input, connector-side ownership checks, and a result
 that is only accepted after RouterOS read-back.
@@ -95,8 +97,7 @@ pass.
 
 ## Cloud orchestration
 
-`lib/network/connector/access-account.ts` resolves the router's connector
-binding and:
+The future implementation may resolve the router's connector binding and:
 
 - returns `unmanaged` when the router has no connector, so the caller keeps the
   direct path for routers the platform can reach itself;
@@ -110,10 +111,9 @@ binding and:
   state exactly, `pending` while the operation is still queued, and `failed`
   with a safe diagnostic otherwise.
 
-Wired paths: provisioning (`handleProvisionSubscription` →
-`syncSubscriptionToRadius`), suspension, re-enable/reprovision, account
-deletion, and the FreeRADIUS-path local cleanup that used to reach the router
-directly.
+These paths are deliberately not wired in the current release. Connector-bound
+subscriber provisioning, suspension, re-enable/reprovision, account deletion and
+local cleanup remain blocked until read-only acceptance and a separate write review.
 
 ## Automated coverage
 
