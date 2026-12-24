@@ -206,9 +206,7 @@ async function probeTenantRouters(tenantId: string): Promise<{
         healthy += 1;
         details.push(`${device.name}: online through ${remote.connectorName}`);
       } else {
-        const detail = remote.status === "pending"
-          ? remote.detail
-          : remote.detail;
+        const detail = remote.detail;
         // A connector outage is not evidence that the router itself is down.
         await writeRouterState(tenantId, device.id, {
           status: "unknown",
