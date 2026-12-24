@@ -12,6 +12,7 @@ import { withTenant } from "@/lib/db";
 import { readRouterPassword } from "@/lib/network/router-credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 import {
   cidrToRange,
   cidrsOverlap,
@@ -128,7 +129,10 @@ export async function GET(request: Request) {
         device.routerUsername,
       );
 
-      if (username && password) {
+      const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
+      if (connectorBlock) {
+        current = { error: connectorBlock.error, detail: connectorBlock.detail };
+      } else if (username && password) {
         const client = new RouterOsClient({
           host: device.nasName,
           port: device.apiPort,
@@ -224,6 +228,14 @@ export async function POST(request: Request) {
     return json(
       { error: "not_found", message: "That router does not exist" },
       { status: 404 },
+    );
+  }
+
+  const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
+  if (connectorBlock) {
+    return json(
+      { error: "connector_managed", message: connectorBlock.error, detail: connectorBlock.detail },
+      { status: 409 },
     );
   }
 
