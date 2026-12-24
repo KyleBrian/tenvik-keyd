@@ -265,6 +265,7 @@ export async function POST(
     .filter((item) => item.failure === null)
     .map((item) => item.target);
   const outcome = await withdrawAccess({
+    tenantId,
     nasDevices: directTargets,
     radiusUsername: sub.radiusUsername,
     routerOs: routerOsCredentials(),
