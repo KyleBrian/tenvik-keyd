@@ -60,9 +60,10 @@ async function routersFor(tenantId: string) {
 
   return Promise.all(devices.map(async (device) => {
     const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
-    const username =
-      device.routerUsername ??
-      (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
+    const username = connectorBlock
+      ? null
+      : device.routerUsername ??
+        (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
 
     // The stored password is DECRYPTED before it is used.
     //
@@ -71,7 +72,7 @@ async function routersFor(tenantId: string) {
     // present "enc:v1:..." as the password. Every call would fail with an
     // authentication error, and the operator would be told their router
     // is refusing the connection when the real fault is the platform.
-    const password = readRouterPassword(
+    const password = connectorBlock ? null : readRouterPassword(
       tenantId,
       device.routerPassword,
       device.routerUsername,
