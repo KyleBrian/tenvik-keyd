@@ -45,6 +45,7 @@ import type { JobContext, JobResult } from "@/lib/worker/types";
 import { withTenant } from "@/lib/db";
 import { resilient } from "@/lib/resilience";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 import { readCredential } from "@/lib/credentials";
 
 // ---------------------------------------------------------------------------
@@ -168,6 +169,15 @@ async function probeTenantRouters(tenantId: string): Promise<{
   let unhealthy = 0;
 
   for (const device of devices) {
+    const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
+    if (connectorBlock) {
+      await writeRouterState(tenantId, device.id, {
+        status: "unknown",
+        error: connectorBlock.error,
+      });
+      details.push(`${device.name}: awaiting read-only connector acceptance`);
+      continue;
+    }
     // The credentials may be stored per router, or inherited from the
     // deployment environment for the routers configured before the
     // platform stored per-device credentials.
