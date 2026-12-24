@@ -24,7 +24,7 @@ re-checked rather than taken on trust.
 | Hotspot portal page | `app/hotspot/[tenant]/page.tsx`, `components/hotspot-portal.tsx` | Public page, voucher entry, package shelf, M-Pesa purchase, usage display. |
 | Voucher redemption | `lib/hotspot/portal.ts`, `app/api/hotspot/[tenant]/connect/route.ts` | Redeems a code, creates the subscription, waits for provisioning. |
 | Customer portal | `app/portal/*` | Sign-in by account number + phone, PIN verification, invoices, usage, pay, top-up, tickets. |
-| Site connector (read + account write) | `connector/windows/*` | Outbound HTTPS, fenced leases, typed operations, read-back verification. |
+| Site connector (read-only rollout) | `connector/windows/*` | Outbound HTTPS, fenced leases, typed system identity/resource reads; writes blocked until physical lab acceptance. |
 
 ## 2. What only looks like it works
 
