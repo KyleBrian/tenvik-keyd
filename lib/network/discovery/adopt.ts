@@ -380,12 +380,14 @@ export async function adoptDevice(
     };
   }
 
+  const existingRouterMatch = [
+    { ipAddress: host },
+    { nasName: host },
+    ...(device.macAddress ? [{ macAddress: device.macAddress }] : []),
+  ];
   const existingRouter = await withTenant(tenantId, (tx) =>
     tx.nasDevice.findFirst({
-      where: {
-        tenantId,
-        OR: [{ ipAddress: host }, { nasName: host }],
-      },
+      where: { tenantId, OR: existingRouterMatch },
       select: { id: true },
     }),
   );
