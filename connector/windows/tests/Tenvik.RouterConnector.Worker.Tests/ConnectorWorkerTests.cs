@@ -510,11 +510,15 @@ public sealed class ConnectorWorkerTests
         public string? AccessAccountPassword { get; private set; }
 
         public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
-            RouterCredential router, CancellationToken cancellationToken) =>
+            RouterCredential router, CancellationToken cancellationToken)
+        {
             ResourceCalls++;
-            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["cpu-load"] = "3" });
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(
+                new Dictionary<string, string> { ["cpu-load"] = "3" });
+        }
+
         public Task<string> ReadSystemIdentityAsync(
-            RouterCredential router, CancellationToken cancellationToken) =>
+            RouterCredential router, CancellationToken cancellationToken)
         {
             IdentityCalls++;
             return Task.FromResult("test-router");
