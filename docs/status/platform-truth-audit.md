@@ -18,7 +18,7 @@ re-checked rather than taken on trust.
 | Capability | Where | Notes |
 |---|---|---|
 | RouterOS API client | `lib/network/routeros.ts`, `lib/network/router-target.ts` | Login, read, write and read-back for direct/unbound routers. Connector-bound routers are blocked from direct fallback. |
-| Router registration + RADIUS wiring | `app/api/network/connect/route.ts` | Legacy direct path for routers reachable from the hosted runtime; connector-bound routers are blocked from this path. |
+| Router registration | `app/api/network/connect/route.ts` | Legacy direct path for routers reachable from the hosted runtime; read-only identity/resource check and encrypted credential registration only. Connector-bound routers use the local Windows setup assistant. |
 | Local account provisioning | `lib/radius/sync.ts` → `lib/access-account-writer.ts` | Direct path remains for unbound/reachable routers; connector-bound routers fail closed until the separate write milestone is accepted. |
 | FreeRADIUS projection | `lib/radius/radcheck.ts` | radcheck / radreply / radusergroup writes. |
 | Hotspot portal page | `app/hotspot/[tenant]/page.tsx`, `components/hotspot-portal.tsx` | Public page, voucher entry, package shelf, M-Pesa purchase, usage display. |
