@@ -24,6 +24,7 @@ import { withTenant } from "@/lib/db";
 import { readRouterPassword } from "@/lib/network/router-credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { RouterOsClient } from "@/lib/network/routeros";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 import {
   maxLimitString,
   profileNameFor,
@@ -57,7 +58,8 @@ async function routersFor(tenantId: string) {
     }),
   );
 
-  return devices.map((device) => {
+  return Promise.all(devices.map(async (device) => {
+    const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
     const username =
       device.routerUsername ??
       (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
@@ -82,8 +84,9 @@ async function routersFor(tenantId: string) {
       apiPort: device.apiPort,
       username,
       password,
+      connectorBlock,
     };
-  });
+  }));
 }
 
 /**
@@ -232,6 +235,14 @@ export async function POST(request: Request) {
   const applied: Array<{ router: string; ok: boolean; detail: string }> = [];
 
   for (const router of routers) {
+    if (router.connectorBlock) {
+      applied.push({
+        router: router.name,
+        ok: false,
+        detail: router.connectorBlock.detail ?? router.connectorBlock.error,
+      });
+      continue;
+    }
     if (!router.username || !router.password) {
       applied.push({
         router: router.name,
@@ -395,6 +406,14 @@ export async function DELETE(request: Request) {
   const results: Array<{ router: string; ok: boolean; detail: string }> = [];
 
   for (const router of routers) {
+    if (router.connectorBlock) {
+      results.push({
+        router: router.name,
+        ok: false,
+        detail: router.connectorBlock.detail ?? router.connectorBlock.error,
+      });
+      continue;
+    }
     if (!router.username || !router.password) continue;
 
     const client = new RouterOsClient({
