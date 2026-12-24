@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { json } from "@/lib/http";
-import { readCredential } from "@/lib/credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import {
   readNetworkConnectorBearer,
@@ -18,7 +17,7 @@ const LEASE_SECONDS = 30;
 interface ClaimedOperation {
   id: string;
   nas_device_id: string;
-  operation: "router.system.resource.read" | "router.system.identity.read" | "router.pppoe.active.read" | "router.hotspot.active.read" | "router.queue.simple.reconcile" | "router.queue.simple.cleanup-orphans" | "router.access-account.reconcile" | "router.radius.wire" | "router.hotspot.portal.wire" | "router.hotspot.server.setup";
+  operation: "router.system.resource.read" | "router.system.identity.read";
   lease_id: string;
   fencing_generation: bigint;
   lease_expires_at: Date;
