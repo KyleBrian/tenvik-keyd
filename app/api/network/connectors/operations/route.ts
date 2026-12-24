@@ -144,7 +144,11 @@ export async function GET(request: Request) {
 
   const operation = await withTenant(session.tenantId, (tx) =>
     tx.networkConnectorOperation.findFirst({
-      where: { id, tenantId: session.tenantId },
+      where: {
+        id,
+        tenantId: session.tenantId,
+        operation: { in: ["router.system.identity.read", "router.system.resource.read"] },
+      },
       select: {
         id: true,
         nasDeviceId: true,
