@@ -23,7 +23,7 @@ export default async function NetworkPage() {
     withTenant(session.tenantId, (tx) =>
       tx.nasDevice.findMany({
         where: { tenantId: session.tenantId, isActive: true, vendor: "mikrotik" },
-        select: { id: true, name: true, nasName: true, ipAddress: true, siteId: true },
+        select: { id: true, name: true, nasName: true, ipAddress: true, siteId: true, connectorBinding: { select: { id: true } } },
         orderBy: { name: "asc" },
       }),
     ),
@@ -34,6 +34,7 @@ export default async function NetworkPage() {
     name: router.name,
     nasName: router.ipAddress ?? router.nasName,
     siteId: router.siteId,
+    connectorBound: router.connectorBinding !== null,
   }));
   const canManageNetwork = can(session.role, "manageNetwork");
 
