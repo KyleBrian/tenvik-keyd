@@ -105,7 +105,7 @@ public sealed class LocalIpcProtocolTests
     [Fact]
     public void Accepts_router_credentials_with_an_empty_password()
     {
-        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":8728,"username":"admin","password":""}}""";
+        var json = $"""{"protocolVersion":1,"requestId":"{{RequestId}}","operation":"router.validateCredentials","payload":{"operationId":"{{Guid.NewGuid()}}","routerId":"{{Guid.NewGuid()}}","host":"192.168.88.1","port":8728,"username":"admin","password":""}}""";
 
         var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json));
 
