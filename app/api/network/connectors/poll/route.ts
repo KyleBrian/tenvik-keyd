@@ -120,15 +120,7 @@ export async function POST(request: Request) {
             AND operation_row.attempts < operation_row.max_attempts
             AND operation_row.operation IN (
               'router.system.resource.read',
-              'router.system.identity.read',
-              'router.pppoe.active.read',
-              'router.hotspot.active.read',
-              'router.queue.simple.reconcile',
-              'router.queue.simple.cleanup-orphans',
-              'router.access-account.reconcile',
-              'router.radius.wire',
-              'router.hotspot.portal.wire',
-              'router.hotspot.server.setup'
+              'router.system.identity.read'
             )
           ORDER BY operation_row.available_at, operation_row.created_at
           FOR UPDATE OF operation_row SKIP LOCKED
@@ -190,78 +182,11 @@ export async function POST(request: Request) {
     if (!parsedInput.success || (inputTenantId !== undefined && inputTenantId !== connector.tenantId)) {
       return await failLease("invalid_operation_input");
     }
-
-    let envelopeInput: unknown = parsedInput.data.input;
-
-    if (parsedInput.data.operation === "router.radius.wire") {
-      const desired = parsedInput.data.input;
-      const persisted = operation.input as Record<string, unknown>;
-      if (persisted !== null && typeof persisted === "object" && "secret" in persisted) {
-        return await failLease("invalid_operation_input");
-      }
-
-      const nasDevice = await tx.nasDevice.findFirst({
-        where: { id: operation.nas_device_id, tenantId: connector.tenantId },
-        select: { radiusSecret: true },
-      });
-      let secret: string | null = null;
-      if (nasDevice?.radiusSecret) {
-        try {
-          secret = readCredential(
-            connector.tenantId,
-            "radius_secret",
-            nasDevice.radiusSecret,
-          );
-        } catch {
-          secret = null;
-        }
-      }
-      if (!secret) return await failLease("radius_secret_unavailable");
-      envelopeInput = { ...desired, secret };
-    }
-
-    if (parsedInput.data.operation === "router.access-account.reconcile") {
-      const desired = parsedInput.data.input;
-
-      // The operation row is not allowed to carry a subscriber secret. If a
-      // password was persisted by any writer, refuse to execute the lease
-      // rather than forwarding a stored credential from the wrong place.
-      const persisted = operation.input as Record<string, unknown>;
-      if (persisted !== null && typeof persisted === "object" && "password" in persisted) {
-        return await failLease("invalid_operation_input");
-      }
-
-      // Only a live account needs the secret. Suspending or removing an
-      // account must never depend on the password still being readable —
-      // that is exactly the case where an operator needs the switch-off to
-      // work.
-      if (desired.account.state === "present") {
-        const subscription = await tx.subscription.findFirst({
-          where: { id: desired.subscriptionId, tenantId: connector.tenantId },
-          select: { radiusPassword: true },
-        });
-
-        let password: string | null = null;
-        if (subscription?.radiusPassword) {
-          try {
-            password = readCredential(
-              connector.tenantId,
-              "radius_password",
-              subscription.radiusPassword,
-            );
-          } catch {
-            // A credential written with another key cannot be sent.
-            password = null;
-          }
-        }
-
-        // No password means nothing the connector can write that would let
-        // the subscriber dial in. Fail the operation instead of sending a
-        // blank secret to the router.
-        if (!password) return await failLease("subscriber_password_unavailable");
-
-        envelopeInput = { ...desired, password };
-      }
+    if (
+      parsedInput.data.operation !== "router.system.identity.read" &&
+      parsedInput.data.operation !== "router.system.resource.read"
+    ) {
+      return await failLease("operation_not_enabled_until_read_only_lab_acceptance");
     }
 
     return {
@@ -273,7 +198,7 @@ export async function POST(request: Request) {
         fencingGeneration,
         routerId: operation.nas_device_id,
         operation: operation.operation,
-        input: envelopeInput,
+        input: parsedInput.data.input,
         issuedAt,
         expiresAt: operation.lease_expires_at.toISOString(),
       },
