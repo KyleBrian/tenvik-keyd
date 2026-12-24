@@ -43,6 +43,7 @@
 
 import { withTenant } from "@/lib/db";
 import { readRouterPassword } from "./router-credentials";
+import { directRouterAccessFailure } from "./router-target";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
 import { normaliseMac, normaliseRouterOsSessions } from "./session-log";
 import {
@@ -296,6 +297,20 @@ export async function readRouterLive(
     return {
       reachable: false,
       error: "that router is not registered in this organisation",
+      credentials: "none",
+      leases: [],
+      sessions: [],
+      identity: null,
+      traffic: null,
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  const connectorBlock = await directRouterAccessFailure(tenantId, routerId);
+  if (connectorBlock) {
+    return {
+      reachable: false,
+      error: connectorBlock.error,
       credentials: "none",
       leases: [],
       sessions: [],
