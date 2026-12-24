@@ -49,7 +49,7 @@ import {
 } from "@/lib/radius/target";
 import { removeAccount, setAccountEnabled, writeAccount } from "@/lib/radius/router-writer";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { resolveRouter } from "@/lib/network/router-target";
+import { resolveRouter, directRouterAccessFailure } from "@/lib/network/router-target";
 import { profileNameFor, writeProfile } from "@/lib/network/mikrotik-profiles";
 import { toMikrotikRateLimit } from "@/lib/ledger/ledger";
 
@@ -508,6 +508,15 @@ async function syncSubscriptionToRouter(
         reason: `The previous FreeRADIUS credential could not be suspended before switching to local RouterOS: ${radiusCleanup.reason}`,
       };
     }
+  }
+
+  const connectorBlock = await directRouterAccessFailure(tenantId, target.routerId);
+  if (connectorBlock) {
+    return {
+      ok: false,
+      username,
+      reason: connectorBlock.error,
+    };
   }
 
   const client = new RouterOsClient({
