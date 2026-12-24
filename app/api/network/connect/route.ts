@@ -156,6 +156,7 @@ export async function POST(req: Request) {
       name: deviceName,
       ipAddress: host,
       routerUsername,
+      // Encrypt even an empty password so storage remains consistently protected.
       routerPassword: encryptSecret(routerPassword, {
         context: secretContext(tenantId, "router_password"),
       }),
