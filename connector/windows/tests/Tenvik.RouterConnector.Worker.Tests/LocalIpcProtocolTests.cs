@@ -92,14 +92,24 @@ public sealed class LocalIpcProtocolTests
     }
 
     [Fact]
-    public void Rejects_router_credentials_with_invalid_port_or_missing_password()
+    public void Rejects_router_credentials_with_an_invalid_port()
     {
-        var json = $$$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":70000,"username":"admin","password":""}}""";
+        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":70000,"username":"admin","password":""}}""";
 
         var error = Assert.Throws<LocalIpcProtocolException>(() =>
             LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json)));
 
         Assert.Equal("payload_invalid", error.ErrorCode);
+    }
+
+    [Fact]
+    public void Accepts_router_credentials_with_an_empty_password()
+    {
+        var json = $$"""{"protocolVersion":1,"requestId":"{{{RequestId}}}","operation":"router.validateCredentials","payload":{"operationId":"{{{Guid.NewGuid()}}}","routerId":"{{{Guid.NewGuid()}}}","host":"192.168.88.1","port":8728,"username":"admin","password":""}}""";
+
+        var request = LocalIpcProtocol.ParseRequest(Encoding.UTF8.GetBytes(json));
+
+        Assert.Equal("router.validateCredentials", request.Operation);
     }
 
     [Fact]
