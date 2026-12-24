@@ -55,12 +55,9 @@ export async function POST(req: Request) {
   if (!host) {
     return json({ error: "which router?" }, { status: 400 });
   }
-  if (!username || !password) {
-    return json(
-      { error: "the RouterOS username and password are both needed" },
-      { status: 400 },
-    );
-  }
+  if (!username) username = "admin";
+  // Empty passwords are passed through to RouterOS for authentication; they
+  // are not treated as proof of a successful connection.
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
     return json({ error: "that is not a port number" }, { status: 400 });
   }
