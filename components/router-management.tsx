@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Site = { id: string; name: string };
@@ -75,7 +75,7 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<RouterDraft | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -88,11 +88,11 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
