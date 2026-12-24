@@ -51,6 +51,7 @@ import {
   type RadiusVendor,
 } from "@/lib/radius/provisioner";
 import { RouterOsClient, type RouterOsReply } from "@/lib/network/routeros";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 import {
   buildDynamicAuthorizationRequest,
   radiusAttribute,
@@ -228,6 +229,7 @@ export interface WithdrawAccessResult {
  * because that is a customer who is still being served.
  */
 export async function withdrawAccess(params: {
+  tenantId?: string;
   nasDevices: NasTarget[];
   radiusUsername: string;
   routerOs?: RouterOsCredentials | null;
@@ -266,6 +268,13 @@ export async function withdrawAccess(params: {
   const routerOs = params.routerOs ?? null;
 
   for (const device of params.nasDevices) {
+    if (params.tenantId) {
+      const connectorBlock = await directRouterAccessFailure(params.tenantId, device.id);
+      if (connectorBlock) {
+        result.failures.push(`${device.name}: ${connectorBlock.error}`);
+        continue;
+      }
+    }
     const pending: Array<{ sessionId: string; label: string }> = [];
 
     // A router registered with its own credentials uses those. The
@@ -1171,6 +1180,7 @@ export async function handleSuspendSubscription(
   );
 
   const outcome = await withdrawAccess({
+    tenantId: ctx.tenantId,
     nasDevices: subject.routerId
       ? subject.devices.filter((device) => device.id === subject.routerId)
       : subject.devices,
@@ -1653,6 +1663,7 @@ async function expireTrial(
   // The network work happens outside the transaction: a router that does not
   // answer must not hold a database transaction open.
   const outcome = await withdrawAccess({
+    tenantId,
     nasDevices: subject.routerId
       ? subject.devices.filter((device) => device.id === subject.routerId)
       : subject.devices,
