@@ -1490,6 +1490,12 @@ export class RouterOsClient {
     return res[0] ?? {};
   }
 
+  /** The operator-assigned RouterOS identity, distinct from the board model. */
+  async systemIdentity(): Promise<string | undefined> {
+    const rows = await this.readMenu("/system/identity");
+    return rows[0]?.name;
+  }
+
   /** RouterOS version string. */
   async systemVersion(): Promise<string | undefined> {
     const res = await this.readMenu("/system/resource");
