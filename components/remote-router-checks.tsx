@@ -7,6 +7,7 @@ interface RouterOption {
   id: string;
   name: string;
   nasName: string;
+  connectorBound: boolean;
 }
 
 interface OperationView {
