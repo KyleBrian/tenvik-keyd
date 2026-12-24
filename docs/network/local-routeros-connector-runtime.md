@@ -33,19 +33,12 @@ No request body is required. The endpoint refreshes connector presence and atomi
 
 The claim uses `FOR UPDATE SKIP LOCKED`, increments the fencing generation, creates a short lease (maximum 30 seconds), and stores only the SHA-256 hash of the lease token. The raw lease token is returned once in the operation envelope.
 
-The protocol-v1 fixed operation allowlist is:
+The protocol-v1 enabled operation allowlist is:
 
 - `router.system.resource.read`
 - `router.system.identity.read`
 
-
-- `router.queue.simple.reconcile`
-- `router.queue.simple.cleanup-orphans`
-- `router.access-account.reconcile`
-
-
-
-
+All other operation schemas and worker handlers are blocked by the cloud poll allowlist and the Windows worker guard until the physical read-only acceptance gate is complete.
 The cloud poll endpoint queues only fixed system identity and system resource reads. Active-session snapshots and all configuration/subscriber writes are rejected by the cloud allowlist and by a second read-only guard in the Windows worker. The connector never receives RouterOS credentials or arbitrary RouterOS commands in a job.
 
 System identity and resource read operations require an empty JSON object. No operation contains a host, port, RouterOS credential, command path or arbitrary command word.
@@ -61,7 +54,7 @@ An idle poll returns `operation: null` and a five-second recommended poll interv
 - Every new claim increments `fencingGeneration`; the result endpoint verifies operation, connector, lease ID, lease-token hash, generation and lease expiry before accepting a result.
 - A result is accepted only once while the matching lease is still active. The operation ID, connector ID, tenant, operation type, lease ID, lease-token hash, fencing generation, operation expiry and connector revocation state must all match.
 - The server strips the lease token before storing the result. Duplicate submissions and stale generations receive a conflict response.
-- Result payloads are limited to 128 KiB to accommodate bounded active-session snapshots. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
+- Result payloads are limited to 128 KiB. RouterOS resource fields are allowlisted and bounded; arbitrary attributes and secret-like fields are rejected.
 
 ## Result submission
 
@@ -77,11 +70,7 @@ The Windows service now:
 - Validates protocol version, operation identity, lease identity, fencing generation and the short operation expiry before execution.
 - Resolves the NAS device ID only against a locally provisioned router allowlist. Cloud jobs never carry a host, port or RouterOS credential.
 - Executes only fixed system-resource and system-identity reads through a dedicated client that exposes no arbitrary command method.
-- Subscriber account reconciliation is implemented in the worker but is disabled by the read-only rollout gate.
-- RADIUS wiring is disabled by the read-only rollout gate.
-- HotSpot portal installation is disabled by the read-only rollout gate.
-- HotSpot server setup is disabled by the read-only rollout gate.
-- Executes the typed `router.queue.simple.reconcile` and `router.queue.simple.cleanup-orphans` operations. Reconciliation accepts a complete tenant/subscriber desired state, changes only queues with the exact ownership comment, verifies every desired queue by read-back, and removes obsolete owned queues only after the desired set is confirmed. Orphan cleanup receives a bounded set of compact SHA-256 hashes for active subscriber owners, removes only tenant-owned queues whose decoded owner hash is absent, then verifies the remaining orphan count. The cloud does not send the full subscriber list to the local agent.
+- Rejects every operation except system identity and system resource reads before handler dispatch. Configuration, subscriber, queue, RADIUS, HotSpot, active-session and disconnect handlers are not reachable in this rollout.
 - Normalizes every result to the protocol's fixed schemas and bounded row, field and response sizes.
 - Submits the lease token and fencing generation with the result; the cloud validates the active lease and strips the token before persistence.
 - Uses bounded HTTP and RouterOS timeouts. Revoked credentials stop the polling service; temporary cloud failures back off.
