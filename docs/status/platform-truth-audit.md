@@ -17,9 +17,9 @@ re-checked rather than taken on trust.
 
 | Capability | Where | Notes |
 |---|---|---|
-| RouterOS API client | `lib/network/routeros.ts`, `lib/network/router-target.ts` | Login, read, write, read-back. Used by every cloud-side network path. |
-| Router registration + RADIUS wiring | `app/api/network/connect/route.ts` | Logs in, stores credentials encrypted, writes RADIUS settings, reads them back. |
-| Local account provisioning | `lib/radius/sync.ts` → `lib/access-account-writer.ts` | Writes `/ppp secret` / `/ip hotspot user`, sets profile and enabled state. |
+| RouterOS API client | `lib/network/routeros.ts`, `lib/network/router-target.ts` | Login, read, write and read-back for direct/unbound routers. Connector-bound routers are blocked from direct fallback. |
+| Router registration + RADIUS wiring | `app/api/network/connect/route.ts` | Legacy direct path for routers reachable from the hosted runtime; connector-bound routers are blocked from this path. |
+| Local account provisioning | `lib/radius/sync.ts` → `lib/access-account-writer.ts` | Direct path remains for unbound/reachable routers; connector-bound routers fail closed until the separate write milestone is accepted. |
 | FreeRADIUS projection | `lib/radius/radcheck.ts` | radcheck / radreply / radusergroup writes. |
 | Hotspot portal page | `app/hotspot/[tenant]/page.tsx`, `components/hotspot-portal.tsx` | Public page, voucher entry, package shelf, M-Pesa purchase, usage display. |
 | Voucher redemption | `lib/hotspot/portal.ts`, `app/api/hotspot/[tenant]/connect/route.ts` | Redeems a code, creates the subscription, waits for provisioning. |
@@ -95,7 +95,7 @@ much they have been patched:
 | `components/hotspot-portal.tsx` | ~1,300 | Five async flows in one client component; payment-polling state lives in the browser. |
 | `app/dashboard/page.tsx` | ~1,080 | Reads a dozen analytics modules and renders every panel, every load. |
 | `lib/radius/sync.ts` | ~900 | Provisioning, suspension, migration between authorities and cleanup in one module. |
-| `lib/worker/handlers/usage.ts` | ~2,700 | Usage ingestion, fair-use decisions and connector orchestration. |
+| `lib/worker/handlers/usage.ts` | ~1,900 | Usage ingestion and fair-use decisions; connector usage migration remains staged after read-only acceptance. |
 | `app/api/network/connectors/poll/route.ts` | ~250 | Raw SQL with string interpolation for the claim; correct today, fragile to edit. |
 
 Common pattern in all of them: one file doing several jobs, and behaviour that can
