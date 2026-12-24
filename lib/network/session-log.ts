@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { isSharedRadiusDatabase, radiusUsernameFor } from "@/lib/radius/username";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
+import { directRouterAccessFailure } from "./router-target";
 
 /**
  * Session logging with MAC, IP and access type.
