@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Site = { id: string; name: string };
@@ -90,10 +90,9 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
     }
   }
 
-  useState(() => {
+  useEffect(() => {
     void load();
-    return null;
-  });
+  }, []);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -125,7 +124,7 @@ export function RouterManagement({ sites }: { sites: Site[] }) {
     });
   }
 
-  async function save(event: React.FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft) return;
     if (!draft.siteId) {
