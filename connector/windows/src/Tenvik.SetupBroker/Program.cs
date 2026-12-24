@@ -335,7 +335,7 @@ internal sealed class SetupForm : Form
         ? "Administrator approval is required and protected storage must pass its ACL checks."
         : error.Message;
 
-    private static TextBox SecretBox(string placeholder) => new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = placeholder };
+    private static TextBox SecretBox(string placeholder = "") => new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = placeholder };
     private static Control Heading(string value) => new Label { Text = value, AutoSize = true, Font = new Font("Segoe UI Semibold", 12F), ForeColor = Color.FromArgb(114, 230, 188), Margin = new Padding(0, 18, 0, 6) };
     private static Control Paragraph(string value) => new Label { Text = value, AutoSize = true, MaximumSize = new Size(530, 0), ForeColor = Color.FromArgb(177, 190, 182), Margin = new Padding(0, 0, 0, 10) };
     private static Control Field(string label, Control input)
