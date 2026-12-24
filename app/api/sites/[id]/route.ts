@@ -165,3 +165,76 @@ async function updateSite(
 
   return json({ site: result.after });
 }
+
+
+/**
+ * Delete a site without deleting the routers or subscriptions assigned to it.
+ * Both relationships are detached in the same tenant-scoped transaction.
+ * Site-local collector enrollments and runtime authorizations are removed
+ * through the site's declared cascade relations.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await apiPermission("manageNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const session = auth.session;
+
+  const limited = await limit(request, BUDGETS.general, {
+    tenantId: session.tenantId,
+  });
+  if (limited) return limited;
+
+  const { id } = await params;
+  const deleted = await withTenant(session.tenantId, async (tx) => {
+    const site = await tx.site.findFirst({
+      where: { id, tenantId: session.tenantId },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        _count: { select: { routers: true, subscriptions: true } },
+      },
+    });
+    if (!site) return null;
+
+    await tx.nasDevice.updateMany({
+      where: { tenantId: session.tenantId, siteId: site.id },
+      data: { siteId: null },
+    });
+    await tx.subscription.updateMany({
+      where: { tenantId: session.tenantId, siteId: site.id },
+      data: { siteId: null },
+    });
+    await tx.site.delete({ where: { id: site.id } });
+
+    return site;
+  });
+
+  if (!deleted) {
+    return json(
+      { error: "not_found", message: "That site does not exist in this workspace" },
+      { status: 404 },
+    );
+  }
+
+  await audit(
+    auditContext(session, request),
+    "site.deleted",
+    "site",
+    deleted.id,
+    {
+      before: {
+        name: deleted.name,
+        code: deleted.code,
+        routers: deleted._count.routers,
+        subscriptions: deleted._count.subscriptions,
+      },
+    },
+  );
+
+  return json({ deleted: true, site: { id: deleted.id, name: deleted.name } });
+}
