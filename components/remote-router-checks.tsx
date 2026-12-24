@@ -36,7 +36,8 @@ export function RemoteRouterChecks({
   routers: RouterOption[];
   canManage: boolean;
 }) {
-  const [routerId, setRouterId] = useState(routers[0]?.id ?? "");
+  const boundRouters = routers.filter((router) => router.connectorBound);
+  const [routerId, setRouterId] = useState(boundRouters[0]?.id ?? "");
   const [operation, setOperation] = useState(OPERATIONS[0]!.value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +101,8 @@ export function RemoteRouterChecks({
 
       {routers.length === 0 ? (
         <p className="mt-3 text-xs text-zinc-500">Register a router before requesting a remote check.</p>
+      ) : boundRouters.length === 0 ? (
+        <p className="mt-3 text-xs text-zinc-500">Enroll a Windows site service and bind at least one router before requesting remote checks.</p>
       ) : (
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="min-w-[200px] flex-1">
@@ -109,7 +112,7 @@ export function RemoteRouterChecks({
               onChange={(event) => setRouterId(event.target.value)}
               className="w-full rounded-panel border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             >
-              {routers.map((router) => (
+              {boundRouters.map((router) => (
                 <option key={router.id} value={router.id}>{router.name} ({router.nasName})</option>
               ))}
             </select>
