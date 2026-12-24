@@ -231,7 +231,7 @@ public static class LocalIpcProtocol
             string.IsNullOrWhiteSpace(value.Host) || value.Host.Length > 253 ||
             value.Port is < 1 or > 65535 ||
             string.IsNullOrWhiteSpace(value.Username) || value.Username.Length > 128 ||
-            string.IsNullOrEmpty(value.Password) || value.Password.Length > 512)
+            value.Password is null || value.Password.Length > 512)
             throw new LocalIpcProtocolException("payload_invalid");
     }
 
