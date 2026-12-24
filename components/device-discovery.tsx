@@ -1100,12 +1100,6 @@ function ManualRegistration({
           hint="The router's own IP address."
         />
         <Input
-          label="CoA port"
-          name="coaPort"
-          defaultValue="3799"
-          type="number"
-        />
-        <Input
           label="API port"
           name="apiPort"
           defaultValue="8728"
