@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 import { isAllowedRouterHost, scanRouter } from "@/lib/network/scan";
 
 /**
@@ -70,6 +72,22 @@ export async function POST(req: Request) {
       },
       { status: 400 },
     );
+  }
+
+  const existingRouter = await withTenant(auth.session.tenantId, (tx) =>
+    tx.nasDevice.findFirst({
+      where: { tenantId: auth.session.tenantId, OR: [{ ipAddress: host }, { nasName: host }] },
+      select: { id: true },
+    }),
+  );
+  if (existingRouter) {
+    const connectorBlock = await directRouterAccessFailure(auth.session.tenantId, existingRouter.id);
+    if (connectorBlock) {
+      return json(
+        { error: connectorBlock.error, detail: connectorBlock.detail },
+        { status: 409 },
+      );
+    }
   }
 
   const scan = await scanRouter({
