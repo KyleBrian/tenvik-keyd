@@ -59,6 +59,16 @@ export async function POST(
     return json({ error: "operation_id_mismatch" }, { status: 400 });
   }
 
+  if (
+    result.operation !== "router.system.identity.read" &&
+    result.operation !== "router.system.resource.read"
+  ) {
+    return json(
+      { error: "operation_not_enabled_until_read_only_lab_acceptance" },
+      { status: 409 },
+    );
+  }
+
   const completedAt = Date.parse(result.completedAt);
   if (!Number.isFinite(completedAt) || completedAt > Date.now() + CLOCK_SKEW_MS) {
     return json({ error: "invalid_completion_time" }, { status: 400 });
@@ -111,38 +121,6 @@ export async function POST(
         leaseExpiresAt: null,
       },
     });
-
-    // The caller stops waiting after a few seconds, and a router that was
-    // rebooting finishes later. Record that success where the operator looks,
-    // or the subscriber keeps saying "failed" while the router already has
-    // the account.
-    if (
-      updated.count === 1 &&
-      result.ok &&
-      result.operation === "router.access-account.reconcile"
-    ) {
-      const operation = await tx.networkConnectorOperation.findUnique({
-        where: { id },
-        select: { nasDeviceId: true, input: true },
-      });
-      const input = operation?.input as { subscriptionId?: unknown } | null;
-      const subscriptionId =
-        typeof input?.subscriptionId === "string" ? input.subscriptionId : null;
-
-      if (operation && subscriptionId) {
-        await tx.radiusProvision.updateMany({
-          where: { subscriptionId, tenantId: connector.tenantId },
-          data: {
-            state: "applied",
-            nasDeviceId: operation.nasDeviceId,
-            resolvedAuthAuthority: "router_local",
-            accountingSource: "routeros",
-            appliedAt: now,
-            lastError: null,
-          },
-        });
-      }
-    }
 
     return updated.count === 1;
   });
