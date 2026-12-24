@@ -4,6 +4,7 @@ import { withTenant } from "@/lib/db";
 import { testRouterConnection } from "@/lib/network/routeros";
 import { testRadiusAuth } from "@/lib/network/radius-client";
 import { nasTargetsFrom } from "@/lib/network/nas";
+import { directRouterAccessFailure } from "@/lib/network/router-target";
 
 /**
  * Connectivity test for a registered router.
@@ -60,6 +61,13 @@ export async function POST(req: Request) {
     }),
   );
 
+  const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
+  if (connectorBlock) {
+    return NextResponse.json(
+      { error: connectorBlock.error, detail: connectorBlock.detail },
+      { status: 409 },
+    );
+  }
   if (!device) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
