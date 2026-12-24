@@ -157,7 +157,7 @@ export function NetworkConnectorManagement({
         <div>
           <h2 className="text-sm font-semibold text-zinc-100">Remote management connectors</h2>
           <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">
-            A Windows site service runs inside the router&apos;s private network and initiates outbound HTTPS to Tenvik. RouterOS credentials are stored in the local Windows protected store, not in the dashboard.
+            A Windows site service runs inside the router&apos;s private network and initiates outbound HTTPS to Tenvik. On the connector path, the setup assistant stores RouterOS credentials in protected Windows storage; cloud jobs contain typed operations, not router passwords.
           </p>
         </div>
         <div className="flex items-center gap-2">
