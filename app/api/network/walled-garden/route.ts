@@ -202,6 +202,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
+  if (connectorBlock) {
+    return json(
+      { error: "connector_managed", message: connectorBlock.error, detail: connectorBlock.detail },
+      { status: 409 },
+    );
+  }
+
   const username =
     device.routerUsername ??
     (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
