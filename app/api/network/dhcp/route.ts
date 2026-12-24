@@ -12,7 +12,6 @@ import { withTenant } from "@/lib/db";
 import { readRouterPassword } from "@/lib/network/router-credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 import {
   cidrToRange,
   cidrsOverlap,
@@ -120,45 +119,40 @@ export async function GET(request: Request) {
     );
 
     if (device) {
-      const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
-      if (connectorBlock) {
-        current = { error: connectorBlock.error, detail: connectorBlock.detail };
-      } else {
-        const username =
-          device.routerUsername ??
-          (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
-        const password = readRouterPassword(
-          session.tenantId,
-          device.routerPassword,
-          device.routerUsername,
-        );
+      const username =
+        device.routerUsername ??
+        (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
+      const password = readRouterPassword(
+        session.tenantId,
+        device.routerPassword,
+        device.routerUsername,
+      );
 
-        if (username && password) {
-          const client = new RouterOsClient({
-            host: device.nasName,
-            port: device.apiPort,
-            username,
-            password,
-            timeoutMs: 8000,
-          });
-          try {
-            await client.login();
-            current = {
-              pools: await client.listIpPools(),
-              dhcpServers: await client.listDhcpServers(),
-              addresses: await client.listIpAddresses(),
-              dns: await client.listDnsStatic(),
-            };
-          } catch (err) {
-            current = {
-              error: err instanceof Error ? err.message : String(err),
-            };
-          } finally {
-            client.close();
-          }
-        } else {
-          current = { error: "No RouterOS credentials are configured" };
+      if (username && password) {
+        const client = new RouterOsClient({
+          host: device.nasName,
+          port: device.apiPort,
+          username,
+          password,
+          timeoutMs: 8000,
+        });
+        try {
+          await client.login();
+          current = {
+            pools: await client.listIpPools(),
+            dhcpServers: await client.listDhcpServers(),
+            addresses: await client.listIpAddresses(),
+            dns: await client.listDnsStatic(),
+          };
+        } catch (err) {
+          current = {
+            error: err instanceof Error ? err.message : String(err),
+          };
+        } finally {
+          client.close();
         }
+      } else {
+        current = { error: "No RouterOS credentials are configured" };
       }
     }
   }
@@ -230,14 +224,6 @@ export async function POST(request: Request) {
     return json(
       { error: "not_found", message: "That router does not exist" },
       { status: 404 },
-    );
-  }
-
-  const connectorBlock = await directRouterAccessFailure(session.tenantId, device.id);
-  if (connectorBlock) {
-    return json(
-      { error: "connector_managed", message: connectorBlock.error, detail: connectorBlock.detail },
-      { status: 409 },
     );
   }
 

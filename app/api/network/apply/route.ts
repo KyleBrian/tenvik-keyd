@@ -4,7 +4,6 @@ import { apiPermission } from "@/lib/auth";
 import { audit, auditContext } from "@/lib/audit";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 import { RouterOsClient } from "@/lib/network/routeros";
 import { radiusServicesForNas } from "@/lib/network/radius-services";
 
@@ -61,14 +60,6 @@ export async function POST(req: Request) {
 
   if (!row) {
     return json({ error: "that router is not registered" }, { status: 404 });
-  }
-
-  const connectorBlock = await directRouterAccessFailure(tenantId, row.id);
-  if (connectorBlock) {
-    return json(
-      { error: connectorBlock.error, detail: connectorBlock.detail },
-      { status: 409 },
-    );
   }
 
   const tenant = await withTenant(tenantId, (tx) =>

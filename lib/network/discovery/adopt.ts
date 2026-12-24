@@ -48,7 +48,6 @@ import { withTenant } from "@/lib/db";
 import { encryptSecret, decryptSecret, secretContext } from "@/lib/crypto";
 import { audit, type AuditContext } from "@/lib/audit";
 import { RouterOsClient } from "../routeros";
-import { directRouterAccessFailure } from "../router-target";
 import { radiusServicesForNas } from "@/lib/network/radius-services";
 import { nasTargetsFrom } from "../nas";
 import { normaliseIp, normaliseMac } from "./identity";
@@ -378,35 +377,6 @@ export async function adoptDevice(
         "this device has no IP address, so the platform cannot log in to it — probe it first",
       timings,
     };
-  }
-
-  const existingRouterMatch = [
-    { ipAddress: host },
-    { nasName: host },
-    ...(device.macAddress ? [{ macAddress: device.macAddress }] : []),
-  ];
-  const existingRouter = await withTenant(tenantId, (tx) =>
-    tx.nasDevice.findFirst({
-      where: { tenantId, OR: existingRouterMatch },
-      select: { id: true },
-    }),
-  );
-  if (existingRouter) {
-    const connectorBlock = await directRouterAccessFailure(tenantId, existingRouter.id);
-    if (connectorBlock) {
-      return {
-        ok: false,
-        outcome: null,
-        device: null,
-        facts: null,
-        radiusApplied: false,
-        radiusReason: null,
-        matchedBy: null,
-        error: connectorBlock.error,
-        detail: connectorBlock.detail ?? connectorBlock.error,
-        timings,
-      };
-    }
   }
 
   const apiPort = device.apiPort ?? 8728;

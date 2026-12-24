@@ -2,7 +2,6 @@ import { Prisma } from "@prisma/client";
 import { withTenant } from "@/lib/db";
 import { isSharedRadiusDatabase, radiusUsernameFor } from "@/lib/radius/username";
 import { RouterOsClient, type RouterOsReply } from "./routeros";
-import { directRouterAccessFailure } from "./router-target";
 
 /**
  * Session logging with MAC, IP and access type.
@@ -602,11 +601,6 @@ export async function collectFromMikrotik(params: {
   password: string;
   nasDeviceId?: string;
 }): Promise<{ inserted: number; updated: number; pppoe: number; hotspot: number }> {
-  if (params.nasDeviceId) {
-    const connectorBlock = await directRouterAccessFailure(params.tenantId, params.nasDeviceId);
-    if (connectorBlock) throw new Error(connectorBlock.error);
-  }
-
   const client = new RouterOsClient({
     host: params.host,
     port: params.port,

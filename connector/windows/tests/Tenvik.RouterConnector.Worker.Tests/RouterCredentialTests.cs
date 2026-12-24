@@ -41,22 +41,6 @@ public sealed class RouterCredentialTests
     }
 
     [Fact]
-    public void Credential_accepts_an_empty_password_when_router_account_has_no_password_yet()
-    {
-        var credential = new RouterCredential
-        {
-            RouterId = Guid.NewGuid(),
-            Host = "192.168.50.1",
-            Port = 8728,
-            Username = "admin",
-            Password = string.Empty,
-            AllowPlaintextApi = true
-        };
-
-        credential.Validate();
-    }
-
-    [Fact]
     public void Credential_rejects_api_ssl_until_certificate_validation_is_supported()
     {
         var credential = new RouterCredential

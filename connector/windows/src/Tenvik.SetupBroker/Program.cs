@@ -32,7 +32,7 @@ internal sealed class SetupForm : Form
     private readonly TextBox _host = new() { PlaceholderText = "Private router IP or .local hostname", Width = 310 };
     private readonly TextBox _port = new() { Text = "8728", Width = 90 };
     private readonly TextBox _username = new() { PlaceholderText = "RouterOS username", Width = 310 };
-    private readonly TextBox _password = SecretBox("RouterOS password (leave blank if none is set)");
+    private readonly TextBox _password = SecretBox();
     private readonly CheckBox _trustedLan = new() { Text = "I understand port 8728 is plaintext and this router is on a trusted, isolated LAN.", AutoSize = true };
     private readonly Label _serviceState = new() { AutoSize = true, ForeColor = Color.LightGreen };
     private readonly Button _enrollButton = new() { Text = "Enroll site", AutoSize = true };
@@ -335,7 +335,7 @@ internal sealed class SetupForm : Form
         ? "Administrator approval is required and protected storage must pass its ACL checks."
         : error.Message;
 
-    private static TextBox SecretBox(string placeholder = "") => new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = placeholder };
+    private static TextBox SecretBox() => new() { Width = 430, UseSystemPasswordChar = true };
     private static Control Heading(string value) => new Label { Text = value, AutoSize = true, Font = new Font("Segoe UI Semibold", 12F), ForeColor = Color.FromArgb(114, 230, 188), Margin = new Padding(0, 18, 0, 6) };
     private static Control Paragraph(string value) => new Label { Text = value, AutoSize = true, MaximumSize = new Size(530, 0), ForeColor = Color.FromArgb(177, 190, 182), Margin = new Padding(0, 0, 0, 10) };
     private static Control Field(string label, Control input)

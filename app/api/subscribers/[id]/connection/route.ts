@@ -3,7 +3,6 @@ import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 import { withdrawAccess } from "@/lib/worker/handlers/billing";
 import { routerOsCredentials } from "@/lib/worker/handlers/billing";
 import type { RouterOsReply } from "@/lib/network/routeros";
@@ -90,16 +89,6 @@ export async function GET(
   const routers = await Promise.all(
     scoped.map(async (target) => {
       const row = rows.find((r) => r.id === target.id)!;
-      const connectorBlock = await directRouterAccessFailure(tenantId, target.id);
-      if (connectorBlock) {
-        return {
-          id: target.id,
-          name: target.name,
-          ok: false,
-          error: connectorBlock.error,
-          session: null,
-        };
-      }
       const username = target.routerUsername ?? process.env.ROUTEROS_USER ?? null;
       const password = target.routerPassword ?? process.env.ROUTEROS_PASSWORD ?? null;
       if (!username || !password) {
@@ -254,31 +243,16 @@ export async function POST(
     ? targets.filter((t) => t.id === sub.radiusProvision!.nasDeviceId)
     : targets;
 
-  const connectorBlocks = await Promise.all(
-    scoped.map(async (target) => ({
-      target,
-      failure: await directRouterAccessFailure(tenantId, target.id),
-    })),
-  );
-  const blocked = connectorBlocks.filter((item) => item.failure !== null);
-  const directTargets = connectorBlocks
-    .filter((item) => item.failure === null)
-    .map((item) => item.target);
   const outcome = await withdrawAccess({
-    tenantId,
-    nasDevices: directTargets,
+    nasDevices: scoped,
     radiusUsername: sub.radiusUsername,
     routerOs: routerOsCredentials(),
   });
-  const failures = [
-    ...blocked.map(({ target, failure }) => `${target.name}: ${failure!.error}`),
-    ...outcome.failures,
-  ];
 
   return json({
-    ok: failures.length === 0,
+    ok: outcome.failures.length === 0,
     disconnected: outcome.disconnected,
     sessionsFound: outcome.sessionsFound,
-    failures,
+    failures: outcome.failures,
   });
 }

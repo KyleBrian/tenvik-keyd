@@ -28,18 +28,6 @@ export async function POST(request: Request) {
   }
 
   const { siteId, name, routerIds } = parsed.data;
-  const nameInUse = await withTenant(auth.session.tenantId, (tx) =>
-    tx.networkConnector.findFirst({
-      where: { tenantId: auth.session.tenantId, name },
-      select: { id: true },
-    }),
-  );
-  if (nameInUse) {
-    return json(
-      { error: "a site service with this name already exists; choose another name" },
-      { status: 409 },
-    );
-  }
   // 64 bits of entropy, displayed in groups for reliable manual entry.
   const userCode = createSiteRuntimeDeviceCode();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);

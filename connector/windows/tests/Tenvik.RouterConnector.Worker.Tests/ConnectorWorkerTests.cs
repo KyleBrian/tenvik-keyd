@@ -32,73 +32,7 @@ public sealed class ConnectorWorkerTests
     }
 
     [Fact]
-    public async Task Worker_executes_system_identity_read()
-    {
-        var routerId = Guid.NewGuid();
-        var router = new RouterCredential
-        {
-            RouterId = routerId, Host = "192.168.50.1", Port = 8728,
-            Username = "operator", Password = "local-secret", AllowPlaintextApi = true
-        };
-        var operation = new ConnectorOperationEnvelope(
-            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
-            "router.system.identity.read", DateTimeOffset.UtcNow.AddSeconds(-1),
-            DateTimeOffset.UtcNow.AddSeconds(20), JsonDocument.Parse("{}").RootElement.Clone());
-        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
-        var routerClient = new StubRouterClient();
-        using IHost host = new HostBuilder().ConfigureServices(services =>
-        {
-            services.AddLogging();
-            services.AddSingleton<IConnectorStorage>(new StubStorage("tnv_conn_" + new string('a', 43), [router]));
-            services.AddSingleton<IConnectorCloudClient>(cloud);
-            services.AddSingleton<IRouterOsReadClient>(routerClient);
-            services.AddHostedService<ConnectorWorker>();
-        }).Build();
-
-        await host.StartAsync();
-        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        await host.StopAsync();
-
-        Assert.Equal(1, routerClient.IdentityCalls);
-        Assert.Equal("router.system.identity.read", cloud.SubmittedOperation);
-        Assert.Contains("test-router", JsonSerializer.Serialize(cloud.SubmittedResult));
-    }
-
-    [Fact]
-    public async Task Worker_executes_system_resource_read()
-    {
-        var routerId = Guid.NewGuid();
-        var router = new RouterCredential
-        {
-            RouterId = routerId, Host = "192.168.50.1", Port = 8728,
-            Username = "operator", Password = "local-secret", AllowPlaintextApi = true
-        };
-        var operation = new ConnectorOperationEnvelope(
-            1, Guid.NewGuid(), Guid.NewGuid(), new string('a', 43), 1, routerId,
-            "router.system.resource.read", DateTimeOffset.UtcNow.AddSeconds(-1),
-            DateTimeOffset.UtcNow.AddSeconds(20), JsonDocument.Parse("{}").RootElement.Clone());
-        var cloud = new StubCloudClient(HeartbeatResult.Success, operation);
-        var routerClient = new StubRouterClient();
-        using IHost host = new HostBuilder().ConfigureServices(services =>
-        {
-            services.AddLogging();
-            services.AddSingleton<IConnectorStorage>(new StubStorage("tnv_conn_" + new string('a', 43), [router]));
-            services.AddSingleton<IConnectorCloudClient>(cloud);
-            services.AddSingleton<IRouterOsReadClient>(routerClient);
-            services.AddHostedService<ConnectorWorker>();
-        }).Build();
-
-        await host.StartAsync();
-        await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        await host.StopAsync();
-
-        Assert.Equal(1, routerClient.ResourceCalls);
-        Assert.Equal("router.system.resource.read", cloud.SubmittedOperation);
-        Assert.Contains("cpu-load", JsonSerializer.Serialize(cloud.SubmittedResult));
-    }
-
-    [Fact]
-    public async Task Worker_rejects_active_session_reads_before_read_only_acceptance()
+    public async Task Worker_executes_a_bound_PPPoE_snapshot_and_submits_its_result()
     {
         var routerId = Guid.NewGuid();
         var router = new RouterCredential
@@ -139,13 +73,13 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.PppCalls);
+        Assert.Equal(1, routerClient.PppCalls);
         Assert.Equal("router.pppoe.active.read", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
+        Assert.NotNull(cloud.SubmittedResult);
     }
 
     [Fact]
-    public async Task Worker_rejects_queue_reconciliation_before_read_only_acceptance()
+    public async Task Worker_executes_only_the_typed_queue_reconciliation_payload()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -195,13 +129,15 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.QueueCalls);
+        Assert.Equal(1, routerClient.QueueCalls);
+        Assert.Equal("subscriber-1", routerClient.QueueUsername);
+        Assert.Single(routerClient.QueueDesired);
+        Assert.Equal("192.168.60.10/32", routerClient.QueueDesired[0].Target);
         Assert.Equal("router.queue.simple.reconcile", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
-    public async Task Worker_rejects_access_account_writes_before_read_only_acceptance()
+    public async Task Worker_executes_only_the_typed_access_account_payload()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -254,13 +190,16 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.AccessAccountCalls);
+        Assert.Equal(1, routerClient.AccessAccountCalls);
+        Assert.Equal(tenantId, routerClient.AccessAccountTenantId);
+        Assert.Equal(subscriptionId, routerClient.AccessAccountSubscriptionId);
+        Assert.Equal("present", routerClient.AccessAccountState);
+        Assert.Equal("subscriber-secret", routerClient.AccessAccountPassword);
         Assert.Equal("router.access-account.reconcile", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
-    public async Task Worker_rejects_RADIUS_writes_before_read_only_acceptance()
+    public async Task Worker_executes_the_typed_RADIUS_wiring_payload()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -305,13 +244,13 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.RadiusCalls);
+        Assert.Equal(1, routerClient.RadiusCalls);
+        Assert.Equal("radius-shared-secret", routerClient.RadiusSecret);
         Assert.Equal("router.radius.wire", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
-    public async Task Worker_rejects_hotspot_portal_writes_before_read_only_acceptance()
+    public async Task Worker_executes_the_typed_hotspot_portal_wiring_payload()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -354,13 +293,14 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.HotspotPortalCalls);
+        Assert.Equal(1, routerClient.HotspotPortalCalls);
+        Assert.Equal("https://portal.example.test/hotspot/demo", routerClient.HotspotPortalUrl);
+        Assert.Equal(new[] { "portal.example.test", "payments.example.test" }, routerClient.HotspotPortalHosts);
         Assert.Equal("router.hotspot.portal.wire", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
-    public async Task Worker_rejects_queue_cleanup_before_read_only_acceptance()
+    public async Task Worker_executes_tenant_scoped_orphan_cleanup_with_active_owner_set()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -402,13 +342,13 @@ public sealed class ConnectorWorkerTests
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
 
-        Assert.Equal(0, routerClient.CleanupCalls);
+        Assert.Equal(1, routerClient.CleanupCalls);
+        Assert.Equal(new[] { "AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB" }, routerClient.CleanupActiveOwnerHashes);
         Assert.Equal("router.queue.simple.cleanup-orphans", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
-    public async Task Worker_rejects_hotspot_server_setup_before_read_only_acceptance()
+    public async Task Worker_executes_typed_hotspot_server_setup_through_local_router_binding()
     {
         var routerId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
@@ -432,9 +372,9 @@ public sealed class ConnectorWorkerTests
         await host.StartAsync();
         await cloud.Submitted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await host.StopAsync();
-        Assert.Equal(0, routerClient.HotspotServerSetupCalls);
+        Assert.Equal(1, routerClient.HotspotServerSetupCalls);
+        Assert.Equal("tenvik-hotspot", routerClient.HotspotServerSetupName);
         Assert.Equal("router.hotspot.server.setup", cloud.SubmittedOperation);
-        AssertReadOnlyGateRejected(cloud);
     }
 
     [Fact]
@@ -479,17 +419,8 @@ public sealed class ConnectorWorkerTests
     }
 
 
-    private static void AssertReadOnlyGateRejected(StubCloudClient cloud)
-    {
-        Assert.Contains(
-            "operation_not_enabled_until_read_only_lab_acceptance",
-            JsonSerializer.Serialize(cloud.SubmittedResult));
-    }
-
     private sealed class StubRouterClient : IRouterOsReadClient
     {
-        public int IdentityCalls { get; private set; }
-        public int ResourceCalls { get; private set; }
         public int PppCalls { get; private set; }
         public int QueueCalls { get; private set; }
         public int CleanupCalls { get; private set; }
@@ -510,19 +441,11 @@ public sealed class ConnectorWorkerTests
         public string? AccessAccountPassword { get; private set; }
 
         public Task<IReadOnlyDictionary<string, string>> ReadSystemResourceAsync(
-            RouterCredential router, CancellationToken cancellationToken)
-        {
-            ResourceCalls++;
-            return Task.FromResult<IReadOnlyDictionary<string, string>>(
-                new Dictionary<string, string> { ["cpu-load"] = "3" });
-        }
-
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
         public Task<string> ReadSystemIdentityAsync(
-            RouterCredential router, CancellationToken cancellationToken)
-        {
-            IdentityCalls++;
-            return Task.FromResult("test-router");
-        }
+            RouterCredential router, CancellationToken cancellationToken) =>
+            Task.FromResult("test-router");
         public Task<IReadOnlyList<RouterOsActiveSession>> ReadActivePppSessionsAsync(
             RouterCredential router, CancellationToken cancellationToken)
         {

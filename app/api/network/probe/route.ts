@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { json } from "@/lib/http";
 import { apiPermission } from "@/lib/auth";
-import { withTenant } from "@/lib/db";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 import { isAllowedRouterHost, scanRouter } from "@/lib/network/scan";
 
 /**
@@ -55,9 +53,12 @@ export async function POST(req: Request) {
   if (!host) {
     return json({ error: "which router?" }, { status: 400 });
   }
-  if (!username) username = "admin";
-  // Empty passwords are passed through to RouterOS for authentication; they
-  // are not treated as proof of a successful connection.
+  if (!username || !password) {
+    return json(
+      { error: "the RouterOS username and password are both needed" },
+      { status: 400 },
+    );
+  }
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
     return json({ error: "that is not a port number" }, { status: 400 });
   }
@@ -69,22 +70,6 @@ export async function POST(req: Request) {
       },
       { status: 400 },
     );
-  }
-
-  const existingRouter = await withTenant(auth.session.tenantId, (tx) =>
-    tx.nasDevice.findFirst({
-      where: { tenantId: auth.session.tenantId, OR: [{ ipAddress: host }, { nasName: host }] },
-      select: { id: true },
-    }),
-  );
-  if (existingRouter) {
-    const connectorBlock = await directRouterAccessFailure(auth.session.tenantId, existingRouter.id);
-    if (connectorBlock) {
-      return json(
-        { error: connectorBlock.error, detail: connectorBlock.detail },
-        { status: 409 },
-      );
-    }
   }
 
   const scan = await scanRouter({

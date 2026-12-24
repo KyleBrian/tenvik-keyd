@@ -24,7 +24,6 @@ import { withTenant } from "@/lib/db";
 import { readRouterPassword } from "@/lib/network/router-credentials";
 import { limit, BUDGETS } from "@/lib/rate-limit";
 import { RouterOsClient } from "@/lib/network/routeros";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 import {
   maxLimitString,
   profileNameFor,
@@ -58,12 +57,10 @@ async function routersFor(tenantId: string) {
     }),
   );
 
-  return Promise.all(devices.map(async (device) => {
-    const connectorBlock = await directRouterAccessFailure(tenantId, device.id);
-    const username = connectorBlock
-      ? null
-      : device.routerUsername ??
-        (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
+  return devices.map((device) => {
+    const username =
+      device.routerUsername ??
+      (device.routerPassword ? null : process.env.ROUTEROS_USER ?? null);
 
     // The stored password is DECRYPTED before it is used.
     //
@@ -72,7 +69,7 @@ async function routersFor(tenantId: string) {
     // present "enc:v1:..." as the password. Every call would fail with an
     // authentication error, and the operator would be told their router
     // is refusing the connection when the real fault is the platform.
-    const password = connectorBlock ? null : readRouterPassword(
+    const password = readRouterPassword(
       tenantId,
       device.routerPassword,
       device.routerUsername,
@@ -85,9 +82,8 @@ async function routersFor(tenantId: string) {
       apiPort: device.apiPort,
       username,
       password,
-      connectorBlock,
     };
-  }));
+  });
 }
 
 /**
@@ -236,14 +232,6 @@ export async function POST(request: Request) {
   const applied: Array<{ router: string; ok: boolean; detail: string }> = [];
 
   for (const router of routers) {
-    if (router.connectorBlock) {
-      applied.push({
-        router: router.name,
-        ok: false,
-        detail: router.connectorBlock.detail ?? router.connectorBlock.error,
-      });
-      continue;
-    }
     if (!router.username || !router.password) {
       applied.push({
         router: router.name,
@@ -407,14 +395,6 @@ export async function DELETE(request: Request) {
   const results: Array<{ router: string; ok: boolean; detail: string }> = [];
 
   for (const router of routers) {
-    if (router.connectorBlock) {
-      results.push({
-        router: router.name,
-        ok: false,
-        detail: router.connectorBlock.detail ?? router.connectorBlock.error,
-      });
-      continue;
-    }
     if (!router.username || !router.password) continue;
 
     const client = new RouterOsClient({

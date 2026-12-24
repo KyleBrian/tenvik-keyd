@@ -25,8 +25,8 @@ public sealed record RouterCredential
         if (Port is < 1 or > 65535 || Port == 8729)
             throw new InvalidDataException("Router API port is invalid; API-SSL is not supported by connector protocol v1.");
         if (string.IsNullOrWhiteSpace(Username) || Username.Length > 128 ||
-            Password is null || Password.Length > 512)
-            throw new InvalidDataException("RouterOS username or password value is invalid.");
+            string.IsNullOrWhiteSpace(Password) || Password.Length > 512)
+            throw new InvalidDataException("RouterOS credentials are invalid.");
         if (!AllowPlaintextApi)
             throw new InvalidDataException("Plaintext RouterOS API requires explicit local-network approval.");
         if (IPAddress.TryParse(Host, out var address))

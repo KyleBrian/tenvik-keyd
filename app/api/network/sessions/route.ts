@@ -4,7 +4,6 @@ import { apiPermission } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
 import { nasTargetsFrom } from "@/lib/network/nas";
 import { scanRouter } from "@/lib/network/scan";
-import { directRouterAccessFailure } from "@/lib/network/router-target";
 
 /**
  * Live sessions, read off the routers.
@@ -65,18 +64,6 @@ export async function GET(req: Request) {
   const routers = await Promise.all(
     targets.map(async (target) => {
       const row = rows.find((r) => r.id === target.id)!;
-      const connectorBlock = await directRouterAccessFailure(tenantId, target.id);
-      if (connectorBlock) {
-        return {
-          id: target.id,
-          name: target.name,
-          ok: false,
-          error: connectorBlock.error,
-          identity: null,
-          wiring: null,
-          sessions: [],
-        };
-      }
       const username = target.routerUsername ?? process.env.ROUTEROS_USER ?? null;
       const password = target.routerPassword ?? process.env.ROUTEROS_PASSWORD ?? null;
 
