@@ -403,7 +403,7 @@ export async function adoptDevice(
         radiusReason: null,
         matchedBy: null,
         error: connectorBlock.error,
-        detail: connectorBlock.detail,
+        detail: connectorBlock.detail ?? connectorBlock.error,
         timings,
       };
     }
