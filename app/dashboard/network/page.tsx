@@ -94,12 +94,6 @@ export default async function NetworkPage() {
             >
               Manage routers
             </Link>
-            <Link
-              href="/dashboard/settings"
-              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
-            >
-              Settings
-            </Link>
           </div>
         }
       />
