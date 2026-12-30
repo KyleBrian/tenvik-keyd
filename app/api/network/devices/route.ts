@@ -161,8 +161,8 @@ export async function POST(req: Request) {
       : null;
 
   try {
-    const device = await withTenant(tenantId, (tx) =>
-      tx.nasDevice.create({
+    const device = await withTenant(tenantId, async (tx) => {
+      const created = await tx.nasDevice.create({
         data: {
           tenantId,
           siteId,
@@ -178,8 +178,38 @@ export async function POST(req: Request) {
           apiPort,
           wiringStatus: "unknown",
         },
-      }),
-    );
+      });
+
+      // Registering a discovered device is the adoption step. Link the
+      // discovered row now so the Routers page does not offer the same
+      // device again before the next scan runs.
+      const discovered = await tx.discoveredDevice.findFirst({
+        where: {
+          tenantId,
+          OR: [{ ipAddress: nasName }, { hostname: nasName }],
+        },
+        select: { id: true, macAddress: true },
+      });
+      if (!discovered) return created;
+
+      await tx.discoveredDevice.update({
+        where: { id: discovered.id },
+        data: {
+          status: "adopted",
+          statusReason: "already registered as a managed router",
+          adoptedNasDeviceId: created.id,
+          adoptedAt: new Date(),
+        },
+      });
+
+      if (discovered.macAddress && !created.macAddress) {
+        return tx.nasDevice.update({
+          where: { id: created.id },
+          data: { macAddress: discovered.macAddress },
+        });
+      }
+      return created;
+    });
 
     return json(
       {

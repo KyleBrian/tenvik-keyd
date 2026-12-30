@@ -3,15 +3,23 @@ package routergateway
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tenvik/tenvik-keyd/services/network/internal/routeros"
 )
 
 const defaultPollerVersion = "tenvik-router-gateway/1.0"
@@ -29,11 +37,37 @@ type CollectorPollerOptions struct {
 	Version     string
 	HTTPClient  *http.Client
 	Scan        func(context.Context, string) (DiscoveryResult, error)
+	Check       func(context.Context, CollectorRouterTarget) (CollectorCheckResult, error)
+}
+
+// CollectorRouterTarget is the router a site collector should check.
+type CollectorRouterTarget struct {
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// CollectorCheckResult is the read-only health answer posted back to the platform.
+type CollectorCheckResult struct {
+	Reachable     bool    `json:"reachable"`
+	Error         *string `json:"error,omitempty"`
+	Version       *string `json:"version,omitempty"`
+	Model         *string `json:"model,omitempty"`
+	UptimeSeconds *int    `json:"uptimeSeconds,omitempty"`
+	RxBytes       string  `json:"rxBytes"`
+	TxBytes       string  `json:"txBytes"`
+	Leases        int     `json:"leases"`
+	Sessions      int     `json:"sessions"`
 }
 
 type collectorJob struct {
-	ID    string `json:"id"`
-	Range string `json:"range"`
+	ID     string                 `json:"id"`
+	Kind   string                 `json:"kind"`
+	Range  string                 `json:"range"`
+	Router *CollectorRouterTarget `json:"router"`
 }
 
 type collectorJobsResponse struct {
@@ -110,6 +144,10 @@ func RunCollectorPoller(ctx context.Context, opts CollectorPollerOptions) error 
 	if scan == nil {
 		scan = ScanPrivateRange
 	}
+	check := opts.Check
+	if check == nil {
+		check = CheckRouter
+	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = log.Default()
@@ -123,6 +161,29 @@ func RunCollectorPoller(ctx context.Context, opts CollectorPollerOptions) error 
 		if job == nil {
 			return nil
 		}
+		if job.Kind == "router_check" {
+			if job.Router == nil {
+				return fmt.Errorf("collector router check job %s has no router", job.ID)
+			}
+			logger.Printf("collector job %s: checking router %s", job.ID, job.Router.Host)
+			checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			result, checkErr := check(checkCtx, *job.Router)
+			cancel()
+			if checkErr != nil {
+				message := checkErr.Error()
+				result = CollectorCheckResult{Reachable: false, Error: &message}
+			}
+			if err := postCollectorCheckResult(ctx, client, platformURL, token, version, job.ID, result); err != nil {
+				return err
+			}
+			if result.Reachable {
+				logger.Printf("collector job %s: router %s reachable", job.ID, job.Router.Host)
+			} else if result.Error != nil {
+				logger.Printf("collector job %s: router %s check failed: %s", job.ID, job.Router.Host, *result.Error)
+			}
+			return nil
+		}
+
 		logger.Printf("collector job %s: sweeping %s", job.ID, job.Range)
 
 		scanCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
@@ -193,10 +254,26 @@ func pollForCollectorJob(ctx context.Context, client *http.Client, platformURL, 
 	if payload.Job == nil {
 		return nil, nil
 	}
-	if strings.TrimSpace(payload.Job.ID) == "" || strings.TrimSpace(payload.Job.Range) == "" {
-		return nil, errors.New("collector job is missing an id or private range")
+	job := payload.Job
+	if strings.TrimSpace(job.ID) == "" {
+		return nil, errors.New("collector job is missing an id")
 	}
-	return payload.Job, nil
+	if job.Kind == "" {
+		job.Kind = "discovery"
+	}
+	switch job.Kind {
+	case "discovery":
+		if strings.TrimSpace(job.Range) == "" {
+			return nil, errors.New("collector discovery job is missing a private range")
+		}
+	case "router_check":
+		if job.Router == nil || strings.TrimSpace(job.Router.Host) == "" || strings.TrimSpace(job.Router.Username) == "" || job.Router.Port < 1 || job.Router.Port > 65535 {
+			return nil, errors.New("collector router check job is missing router connection details")
+		}
+	default:
+		return nil, fmt.Errorf("collector job has unsupported kind %q", job.Kind)
+	}
+	return job, nil
 }
 
 func postCollectorResult(ctx context.Context, client *http.Client, platformURL, token, version, jobID string, reports []collectorReport, resultErr *string) error {
@@ -223,6 +300,146 @@ func postCollectorResult(ctx context.Context, client *http.Client, platformURL, 
 		return fmt.Errorf("collector result request returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+func postCollectorCheckResult(ctx context.Context, client *http.Client, platformURL, token, version, jobID string, result CollectorCheckResult) error {
+	payload, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	endpoint := platformURL + "/api/network/collectors/jobs/" + url.PathEscape(jobID) + "/result"
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("X-Collector-Version", version)
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("collector check result request returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+var routerUptimePattern = regexp.MustCompile(`^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$`)
+
+func parseRouterUptimeSeconds(value string) (int, bool) {
+	match := routerUptimePattern.FindStringSubmatch(strings.TrimSpace(value))
+	if match == nil || strings.TrimSpace(value) == "" {
+		return 0, false
+	}
+	total := 0
+	for i, multiplier := range []int{86400, 3600, 60, 1} {
+		if match[i+1] == "" {
+			continue
+		}
+		n, err := strconv.Atoi(match[i+1])
+		if err != nil {
+			return 0, false
+		}
+		total += n * multiplier
+	}
+	return total, true
+}
+
+func routerTLSConfig(host string) (*tls.Config, error) {
+	ca := strings.TrimSpace(os.Getenv("ROUTEROS_API_CA"))
+	if ca == "" {
+		return nil, errors.New("API-SSL on port 8729 requires ROUTEROS_API_CA on the LAN agent")
+	}
+	var pemData []byte
+	if strings.Contains(ca, "-----BEGIN") {
+		pemData = []byte(ca)
+	} else {
+		data, err := os.ReadFile(ca)
+		if err != nil {
+			return nil, errors.New("ROUTEROS_API_CA could not be read")
+		}
+		pemData = data
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemData) {
+		return nil, errors.New("ROUTEROS_API_CA is not a valid PEM certificate")
+	}
+	return &tls.Config{ServerName: host, RootCAs: pool, MinVersion: tls.VersionTLS12}, nil
+}
+
+// CheckRouter logs in to a router over the local LAN and reads fixed
+// read-only system state. It never changes a router setting.
+func CheckRouter(ctx context.Context, target CollectorRouterTarget) (CollectorCheckResult, error) {
+	result := CollectorCheckResult{}
+	host := strings.TrimSpace(target.Host)
+	if host == "" {
+		return result, errors.New("router host is empty")
+	}
+	port := target.Port
+	if port <= 0 {
+		port = 8728
+	}
+	if strings.TrimSpace(target.Username) == "" {
+		return result, errors.New("router username is empty")
+	}
+
+	var tlsConfig *tls.Config
+	allowPlaintext := false
+	if port == 8729 {
+		config, err := routerTLSConfig(host)
+		if err != nil {
+			return result, err
+		}
+		tlsConfig = config
+	} else {
+		allowPlaintext = true
+	}
+
+	client, err := routeros.NewClient(routeros.Options{
+		Addr:           net.JoinHostPort(host, strconv.Itoa(port)),
+		Username:       target.Username,
+		Password:       target.Password,
+		Timeout:        10 * time.Second,
+		TLS:            tlsConfig,
+		AllowPlaintext: allowPlaintext,
+	})
+	if err != nil {
+		return result, err
+	}
+	defer client.Close()
+	if err := client.Connect(ctx); err != nil {
+		return result, err
+	}
+
+	live, err := client.ReadLive(ctx)
+	if err != nil {
+		return result, err
+	}
+	result.Reachable = true
+	result.RxBytes = live.RxBytes
+	result.TxBytes = live.TxBytes
+	result.Leases = len(live.Leases)
+	result.Sessions = len(live.PPPSessions) + len(live.HotspotUsers)
+	if version := strings.TrimSpace(live.Resource["version"]); version != "" {
+		result.Version = &version
+	}
+	model := strings.TrimSpace(live.Resource["board-name"])
+	if model == "" {
+		model = strings.TrimSpace(live.Resource["model"])
+	}
+	if model != "" {
+		result.Model = &model
+	}
+	if uptime := strings.TrimSpace(live.Resource["uptime"]); uptime != "" {
+		if seconds, ok := parseRouterUptimeSeconds(uptime); ok {
+			result.UptimeSeconds = &seconds
+		}
+	}
+	return result, nil
 }
 
 func reportsFromDiscovery(result DiscoveryResult) []collectorReport {

@@ -43,6 +43,69 @@ import { routerGatewayConfigured } from "@/lib/network/router-gateway";
 
 export const dynamic = "force-dynamic";
 
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await apiPermission("viewNetwork");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const { id } = await params;
+  const jobId = new URL(request.url).searchParams.get("jobId");
+  if (!jobId) return json({ error: "jobId is required" }, { status: 400 });
+
+  const job = await withTenant(auth.session.tenantId, (tx) =>
+    tx.discoveryJob.findFirst({
+      where: {
+        id: jobId,
+        tenantId: auth.session.tenantId,
+        target: id,
+        scope: "router_check",
+      },
+      select: { id: true, status: true, error: true, diagnostics: true },
+    }),
+  );
+  if (!job) return json({ error: "that router check job was not found" }, { status: 404 });
+
+  if (job.status === "pending" || job.status === "running") {
+    return json({ pending: true, summary: "The LAN agent is checking the router.", detail: null });
+  }
+  if (job.status === "failed") {
+    const failure = job.error ?? "the router check failed";
+    return json({ pending: false, ok: false, reachable: false, error: failure, summary: "The router check failed.", detail: failure });
+  }
+
+  const diagnostics =
+    job.diagnostics && typeof job.diagnostics === "object"
+      ? (job.diagnostics as Record<string, unknown>)
+      : {};
+  const reachable = diagnostics.reachable === true;
+  const model = typeof diagnostics.model === "string" ? diagnostics.model : null;
+  const version = typeof diagnostics.version === "string" ? diagnostics.version : null;
+  const uptimeSeconds =
+    typeof diagnostics.uptimeSeconds === "number" ? diagnostics.uptimeSeconds : null;
+  const error = typeof diagnostics.error === "string" ? diagnostics.error : null;
+
+  return json({
+    pending: false,
+    ok: reachable,
+    reachable,
+    summary: reachable
+      ? "The LAN agent confirmed the router is reachable."
+      : "The router did not answer.",
+    detail: reachable
+      ? [
+          model ? `It is a ${model}.` : null,
+          version ? `RouterOS ${version}.` : null,
+          uptimeSeconds !== null ? `Uptime ${uptimeSeconds} seconds.` : null,
+        ]
+          .filter(Boolean)
+          .join(" ") || "RouterOS system resources were read successfully."
+      : (error ?? "the router did not answer"),
+  });
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -67,7 +130,16 @@ export async function POST(
   const router = await withTenant(session.tenantId, (tx) =>
     tx.nasDevice.findFirst({
       where: { id, tenantId: session.tenantId },
-      select: { id: true, name: true, lastRxBytes: true, lastTxBytes: true },
+      select: {
+        id: true,
+        name: true,
+        siteId: true,
+        nasName: true,
+        ipAddress: true,
+        lastRxBytes: true,
+        lastTxBytes: true,
+        site: { select: { name: true } },
+      },
     }),
   );
 
@@ -183,6 +255,75 @@ export async function POST(
     });
   }
 
+  // No connector binding exists. When the router is on a private LAN and
+  // this site has a LAN agent, queue the check for that agent instead of
+  // trying to open a cloud socket to a private address.
+  const siteId = router.siteId;
+  if (!routerGatewayConfigured() && siteId) {
+    const collectorState = await withTenant(session.tenantId, async (tx) => {
+      const active = await tx.siteCollector.findFirst({
+        where: { tenantId: session.tenantId, siteId, status: "online" },
+        orderBy: { lastSeenAt: "desc" },
+        select: { id: true, name: true, status: true },
+      });
+      if (active) return { kind: "online" as const, collector: active };
+      const inactive = await tx.siteCollector.findFirst({
+        where: { tenantId: session.tenantId, siteId, status: { not: "revoked" } },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, name: true, status: true },
+      });
+      return inactive
+        ? { kind: "inactive" as const, collector: inactive }
+        : { kind: "none" as const };
+    });
+
+    if (collectorState.kind === "online") {
+      const job = await withTenant(session.tenantId, (tx) =>
+        tx.discoveryJob.create({
+          data: {
+            tenantId: session.tenantId,
+            siteId,
+            scope: "router_check",
+            target: router.id,
+            status: "pending",
+            trigger: "collector",
+          },
+          select: { id: true },
+        }),
+      );
+      return json(
+        {
+          ok: false,
+          reachable: null,
+          pending: true,
+          jobId: job.id,
+          summary: "Check sent to the LAN agent.",
+          detail: `${collectorState.collector.name} will check ${router.name} and report back.`,
+        },
+        { status: 202 },
+      );
+    }
+
+    const host = router.ipAddress ?? router.nasName;
+    if (isPrivateHost(host)) {
+      const siteName = router.site?.name ?? "this site";
+      if (collectorState.kind === "inactive") {
+        return json(
+          {
+            error: `The LAN agent "${collectorState.collector.name}" for ${siteName} is ${collectorState.collector.status}. Start the agent on that LAN, then try Check again.`,
+          },
+          { status: 503 },
+        );
+      }
+      return json(
+        {
+          error: `This router is on a private LAN, so the cloud cannot reach it. Enroll and start a LAN agent for ${siteName}, then try Check again.`,
+        },
+        { status: 503 },
+      );
+    }
+  }
+
   // No connector binding exists, so retain the direct path for routers
   // that are intentionally reachable from the hosted runtime.
   const live = await readRouterLive(session.tenantId, id);
@@ -270,6 +411,22 @@ export async function POST(
       ? { rxBytes: live.traffic.rxBytes.toString(), txBytes: live.traffic.txBytes.toString() }
       : null,
   });
+}
+
+function isPrivateHost(value: string): boolean {
+  const host = value.trim().toLowerCase();
+  if (host === "localhost") return true;
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (match) {
+    const a = Number(match[1]);
+    const b = Number(match[2]);
+    if (a === 10 || a === 127) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    return false;
+  }
+  return host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:");
 }
 
 /**

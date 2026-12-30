@@ -115,6 +115,87 @@ func TestCollectorPollerRejectsInsecurePlatformURL(t *testing.T) {
 	}
 }
 
+func TestCollectorPollerRunsRouterCheckJob(t *testing.T) {
+	token := "isc_test_token"
+	done := make(chan struct{})
+	var result CollectorCheckResult
+	var target CollectorRouterTarget
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/network/collectors/jobs":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"job": map[string]any{
+					"id":   "check-1",
+					"kind": "router_check",
+					"router": map[string]any{
+						"id":       "router-1",
+						"name":     "MikroTik",
+						"host":     "192.168.88.1",
+						"port":     8728,
+						"username": "admin",
+						"password": "secret",
+					},
+				},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/network/collectors/jobs/check-1/result":
+			if err := json.NewDecoder(r.Body).Decode(&result); err != nil {
+				t.Fatalf("decode result: %v", err)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+			select {
+			case <-done:
+			default:
+				close(done)
+			}
+		default:
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = RunCollectorPoller(ctx, CollectorPollerOptions{
+			PlatformURL: server.URL,
+			Token:       token,
+			Interval:    time.Hour,
+			HTTPClient:  server.Client(),
+			Check: func(_ context.Context, got CollectorRouterTarget) (CollectorCheckResult, error) {
+				target = got
+				version := "6.47.9"
+				model := "RB941-2nD"
+				return CollectorCheckResult{
+					Reachable: true,
+					Version:   &version,
+					Model:     &model,
+					RxBytes:   "100",
+					TxBytes:   "200",
+					Leases:    2,
+				}, nil
+			},
+		})
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("poller did not post a check result")
+	}
+	cancel()
+
+	if target.Host != "192.168.88.1" || target.Port != 8728 || target.Username != "admin" || target.Password != "secret" {
+		t.Fatalf("unexpected target: %#v", target)
+	}
+	if !result.Reachable || result.Version == nil || *result.Version != "6.47.9" || result.Model == nil || *result.Model != "RB941-2nD" {
+		t.Fatalf("unexpected check result: %#v", result)
+	}
+	if result.RxBytes != "100" || result.TxBytes != "200" || result.Leases != 2 {
+		t.Fatalf("unexpected counters: %#v", result)
+	}
+}
+
 func TestCollectorPollerReportsScanError(t *testing.T) {
 	token := "isc_test_token"
 	done := make(chan struct{})

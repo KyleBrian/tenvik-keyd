@@ -5,6 +5,7 @@ import { audit, systemContext } from "@/lib/audit";
 import {
   authenticateCollector,
   recordCollectorSeen,
+  type CollectorRecord,
   type CollectorReport,
 } from "@/lib/network/discovery/collector";
 import {
@@ -98,10 +99,7 @@ export async function POST(
   const version = request.headers.get("x-collector-version");
   await recordCollectorSeen(collector, version);
 
-  const body = (await request.json().catch(() => ({}))) as {
-    devices?: unknown;
-    error?: unknown;
-  };
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
   // The job must exist, and it must belong to this collector's operator
   // and this collector's site. A collector cannot post a result to
@@ -113,18 +111,27 @@ export async function POST(
         tenantId: collector.tenantId,
         siteId: collector.siteId,
       },
-      select: { id: true, status: true, scope: true, startedAt: true },
+      select: { id: true, status: true, scope: true, target: true, startedAt: true },
     }),
   );
 
-  if (!job || job.scope !== "collector") {
+  if (!job) {
     return NextResponse.json(
-      { error: "that discovery job is not one of yours" },
+      { error: "that job is not one of yours" },
       { status: 404 },
     );
   }
   if (job.status !== "running") {
     return json({ error: "that collector job is no longer awaiting a result" }, { status: 409 });
+  }
+  if (job.scope === "router_check") {
+    return recordCollectorRouterCheck(collector, job, body);
+  }
+  if (job.scope !== "collector") {
+    return NextResponse.json(
+      { error: "that discovery job is not one of yours" },
+      { status: 404 },
+    );
   }
 
   const reports = Array.isArray(body.devices) ? body.devices : [];
@@ -300,4 +307,164 @@ export async function POST(
     );
     return json({ error: "collector_result_processing_failed" }, { status: 500 });
   }
+}
+
+function byteCount(value: unknown): bigint {
+  if (typeof value !== "string" && typeof value !== "number") return 0n;
+  try {
+    const parsed = BigInt(value);
+    return parsed >= 0n ? parsed : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
+/**
+ * A collector finished a read-only router check on the site LAN.
+ *
+ * The health row and the current router state are written the same way a
+ * platform-run check writes them, so the screen cannot tell which path ran.
+ */
+async function recordCollectorRouterCheck(
+  collector: CollectorRecord,
+  job: { id: string; target: string | null; startedAt: Date | null },
+  body: Record<string, unknown>,
+) {
+  if (!job.target) {
+    await withTenant(collector.tenantId, (tx) =>
+      tx.discoveryJob.updateMany({
+        where: { id: job.id, tenantId: collector.tenantId, status: "running" },
+        data: {
+          status: "failed",
+          error: "the router check job has no router",
+          finishedAt: new Date(),
+        },
+      }),
+    );
+    return json({ error: "the router check job has no router" }, { status: 400 });
+  }
+
+  const reachable = body.reachable === true;
+  const failure =
+    typeof body.error === "string" && body.error.trim().length > 0
+      ? body.error.trim().slice(0, 500)
+      : null;
+  const version =
+    typeof body.version === "string" && body.version.trim().length > 0
+      ? body.version.trim().slice(0, 120)
+      : null;
+  const model =
+    typeof body.model === "string" && body.model.trim().length > 0
+      ? body.model.trim().slice(0, 120)
+      : null;
+  const uptimeSeconds =
+    typeof body.uptimeSeconds === "number" && Number.isFinite(body.uptimeSeconds)
+      ? Math.max(0, Math.trunc(body.uptimeSeconds))
+      : null;
+  const rxBytes = byteCount(body.rxBytes);
+  const txBytes = byteCount(body.txBytes);
+  const leases =
+    typeof body.leases === "number" && Number.isInteger(body.leases) && body.leases >= 0
+      ? body.leases
+      : 0;
+  const sessions =
+    typeof body.sessions === "number" && Number.isInteger(body.sessions) && body.sessions >= 0
+      ? body.sessions
+      : 0;
+  const checkedAt = new Date();
+  const durationMs = job.startedAt
+    ? Math.max(0, checkedAt.getTime() - job.startedAt.getTime())
+    : 0;
+
+  const outcome = await withTenant(collector.tenantId, async (tx) => {
+    const router = await tx.nasDevice.findFirst({
+      where: {
+        id: job.target!,
+        tenantId: collector.tenantId,
+        siteId: collector.siteId,
+      },
+      select: { id: true },
+    });
+    if (!router) return "missing" as const;
+
+    const claimed = await tx.discoveryJob.updateMany({
+      where: { id: job.id, tenantId: collector.tenantId, status: "running" },
+      data: {
+        status: "completed",
+        found: reachable ? 1 : 0,
+        error: reachable ? null : (failure ?? "the router did not answer"),
+        diagnostics: {
+          reachable,
+          error: failure,
+          version,
+          model,
+          uptimeSeconds,
+          leases,
+          sessions,
+          collector: collector.name,
+        } as object,
+        durationMs,
+        finishedAt: checkedAt,
+      },
+    });
+    if (claimed.count !== 1) return "claimed" as const;
+
+    try {
+      await tx.routerHealth.create({
+        data: {
+          tenantId: collector.tenantId,
+          nasDeviceId: router.id,
+          ok: reachable,
+          version,
+          uptimeSeconds,
+          rxBytes,
+          txBytes,
+          error: reachable ? null : (failure ?? "the router did not answer"),
+          checkedAt,
+        },
+      });
+    } catch {
+      // Health history is best-effort; the router row below is the state.
+    }
+
+    await tx.nasDevice.update({
+      where: { id: router.id },
+      data: {
+        healthStatus: reachable ? "online" : "offline",
+        healthCheckedAt: checkedAt,
+        healthError: reachable ? null : (failure ?? "the router did not answer"),
+        ...(version ? { osVersion: version } : {}),
+        ...(model ? { model } : {}),
+        ...(reachable ? { lastRxBytes: rxBytes, lastTxBytes: txBytes } : {}),
+      },
+    });
+    return router.id;
+  });
+
+  if (outcome === "missing") {
+    return json(
+      { error: "the router for this check is not registered at the collector's site" },
+      { status: 404 },
+    );
+  }
+  if (outcome === "claimed") {
+    return json({ error: "that collector job result has already been received" }, { status: 409 });
+  }
+
+  await audit(
+    systemContext(collector.tenantId),
+    reachable ? "router.updated" : "router.health_failed",
+    "nas_device",
+    outcome,
+    {
+      after: {
+        reachable,
+        transport: "site_collector",
+        collector: collector.name,
+        checkedAt: checkedAt.toISOString(),
+      },
+    },
+  );
+
+  return json({ ok: true, reachable, leases, sessions });
 }

@@ -281,6 +281,14 @@ export function RouterManagement({
     });
   }, [rows, query, siteFilter]);
 
+  function discoveredRegistered(device: DiscoveredRow) {
+    if (device.adoptedNasDeviceId) return true;
+    if (!device.ipAddress) return false;
+    return rows.some(
+      (row) => row.nasName === device.ipAddress || row.ipAddress === device.ipAddress,
+    );
+  }
+
   function openCreate() {
     setError(null);
     setNotice(null);
@@ -426,7 +434,7 @@ export function RouterManagement({
 
       setDraft(null);
       setNotice(draft.id ? "Router updated." : "Router added.");
-      await load();
+      await Promise.all([load(), loadDiscovery()]);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the router.");
@@ -445,8 +453,43 @@ export function RouterManagement({
         summary?: string;
         error?: string;
         detail?: string;
+        pending?: boolean;
+        jobId?: string;
       };
       if (!response.ok) throw new Error(payload.error ?? "The router check could not run.");
+      if (response.status === 202 && payload.pending && payload.jobId) {
+        setNotice(
+          [payload.summary, payload.detail].filter(Boolean).join(" ") ||
+            "Check sent to the LAN agent. Waiting for it to report…",
+        );
+        for (let attempt = 0; attempt < 25; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+          const statusResponse = await fetch(
+            `/api/network/routers/${row.id}/check?jobId=${encodeURIComponent(payload.jobId)}`,
+            { cache: "no-store" },
+          );
+          const statusPayload = (await statusResponse.json().catch(() => ({}))) as {
+            pending?: boolean;
+            summary?: string;
+            detail?: string;
+            error?: string;
+          };
+          if (!statusResponse.ok) {
+            throw new Error(statusPayload.error ?? "Could not read the router check result.");
+          }
+          if (!statusPayload.pending) {
+            setNotice(
+              [statusPayload.summary, statusPayload.detail].filter(Boolean).join(" ") ||
+                "Router check finished.",
+            );
+            await load();
+            return;
+          }
+        }
+        setNotice("The LAN agent did not report in time. Press Check again.");
+        await load();
+        return;
+      }
       setNotice([payload.summary, payload.detail].filter(Boolean).join(" ") || "Router check finished.");
       await load();
     } catch (cause) {
@@ -757,7 +800,7 @@ export function RouterManagement({
                           {device.apiPort ? ` · API ${device.apiPort}` : ""}
                         </div>
                         <div className="mt-0.5 text-[11px] text-platform-faint">
-                          {device.adoptedNasDeviceId
+                          {discoveredRegistered(device)
                             ? "Already registered"
                             : device.status === "ignored"
                               ? "Ignored"
@@ -767,7 +810,7 @@ export function RouterManagement({
                       <button
                         type="button"
                         onClick={() => pickDiscovered(device)}
-                        disabled={Boolean(device.adoptedNasDeviceId) || sites.length === 0}
+                        disabled={discoveredRegistered(device) || sites.length === 0}
                         title={sites.length === 0 ? "Create a site first" : undefined}
                         className={`${shellTokens.buttonSecondary} ${platformFocusRing} disabled:cursor-not-allowed disabled:opacity-50`}
                       >
@@ -806,7 +849,7 @@ export function RouterManagement({
                     {device.apiPort ? ` · API ${device.apiPort}` : ""}
                   </div>
                   <div className="mt-0.5 text-[11px] text-platform-faint">
-                    {device.adoptedNasDeviceId
+                    {discoveredRegistered(device)
                       ? "Already registered"
                       : device.ipAddress
                         ? "Ready to add"
@@ -816,7 +859,7 @@ export function RouterManagement({
                 <button
                   type="button"
                   onClick={() => pickDiscovered(device)}
-                  disabled={!canManage || Boolean(device.adoptedNasDeviceId) || sites.length === 0 || !device.ipAddress}
+                  disabled={!canManage || discoveredRegistered(device) || sites.length === 0 || !device.ipAddress}
                   title={
                     sites.length === 0
                       ? "Create a site first"

@@ -42,6 +42,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { withTenant } from "@/lib/db";
+import { decryptSecret, secretContext } from "@/lib/crypto";
 
 /** The prefix every collector token carries. */
 export const COLLECTOR_TOKEN_PREFIX = "isc";
@@ -211,52 +212,146 @@ export async function recordCollectorSeen(
   );
 }
 
+/** A router target sent to a site collector for a read-only check. */
+export interface CollectorRouterJob {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+}
+
+export interface CollectorJob {
+  id: string;
+  kind: "discovery" | "router_check";
+  range: string | null;
+  siteId: string;
+  router?: CollectorRouterJob;
+}
+
+async function failCollectorJob(
+  tenantId: string,
+  jobId: string,
+  message: string,
+): Promise<void> {
+  await withTenant(tenantId, (tx) =>
+    tx.discoveryJob.updateMany({
+      where: { id: jobId, tenantId, status: "pending" },
+      data: { status: "failed", error: message, finishedAt: new Date() },
+    }),
+  );
+}
+
 /**
- * The discovery job a collector should do next.
+ * The job a collector should do next.
  *
- * A collector sweeps a range. The range comes from the job, and the job
- * is created by the platform when the operator asks for a discovery at
- * that site.
+ * A collector can sweep a private range or run a read-only check for one
+ * router at its own site. Both jobs are created by the platform when the
+ * operator asks for them.
  */
 export async function nextCollectorJob(
   collector: CollectorRecord,
-): Promise<{
-  id: string;
-  range: string | null;
-  siteId: string;
-} | null> {
+): Promise<CollectorJob | null> {
   const job = await withTenant(collector.tenantId, (tx) =>
     tx.discoveryJob.findFirst({
       where: {
         tenantId: collector.tenantId,
         siteId: collector.siteId,
-        scope: "collector",
+        scope: { in: ["collector", "router_check"] },
         status: "pending",
       },
       orderBy: { createdAt: "asc" },
-      select: { id: true, target: true, siteId: true },
+      select: { id: true, target: true, siteId: true, scope: true },
     }),
   );
 
   if (!job) return null;
   if (!job.target) {
-    await withTenant(collector.tenantId, (tx) =>
-      tx.discoveryJob.updateMany({
+    await failCollectorJob(
+      collector.tenantId,
+      job.id,
+      job.scope === "router_check"
+        ? "collector router check job has no router"
+        : "collector discovery job has no explicit private range",
+    );
+    return null;
+  }
+
+  let router: CollectorRouterJob | undefined;
+  if (job.scope === "router_check") {
+    const row = await withTenant(collector.tenantId, (tx) =>
+      tx.nasDevice.findFirst({
         where: {
-          id: job.id,
+          id: job.target!,
           tenantId: collector.tenantId,
           siteId: collector.siteId,
-          scope: "collector",
-          status: "pending",
         },
-        data: {
-          status: "failed",
-          error: "collector discovery job has no explicit private range",
-          finishedAt: new Date(),
+        select: {
+          id: true,
+          name: true,
+          nasName: true,
+          ipAddress: true,
+          apiPort: true,
+          routerUsername: true,
+          routerPassword: true,
         },
       }),
     );
-    return null;
+    if (!row) {
+      await failCollectorJob(
+        collector.tenantId,
+        job.id,
+        "the router for this check is not registered at the collector's site",
+      );
+      return null;
+    }
+
+    let password: string | null = null;
+    if (row.routerPassword) {
+      try {
+        password = decryptSecret(row.routerPassword, {
+          context: secretContext(collector.tenantId, "router_password"),
+        });
+      } catch {
+        await failCollectorJob(
+          collector.tenantId,
+          job.id,
+          "the saved RouterOS password could not be read",
+        );
+        return null;
+      }
+    } else if (process.env.ROUTEROS_PASSWORD !== undefined) {
+      password = process.env.ROUTEROS_PASSWORD;
+    }
+
+    if (password === null) {
+      await failCollectorJob(
+        collector.tenantId,
+        job.id,
+        "the router has no RouterOS password saved",
+      );
+      return null;
+    }
+
+    const host = (row.ipAddress ?? row.nasName ?? "").trim();
+    if (!host) {
+      await failCollectorJob(
+        collector.tenantId,
+        job.id,
+        "the router has no address for a LAN check",
+      );
+      return null;
+    }
+
+    router = {
+      id: row.id,
+      name: row.name,
+      host,
+      port: row.apiPort,
+      username: row.routerUsername ?? process.env.ROUTEROS_USER ?? "admin",
+      password,
+    };
   }
 
   // The read and claim are separate queries, so two collectors polling at
@@ -268,7 +363,7 @@ export async function nextCollectorJob(
         id: job.id,
         tenantId: collector.tenantId,
         siteId: collector.siteId,
-        scope: "collector",
+        scope: job.scope,
         status: "pending",
       },
       data: { status: "running", startedAt: new Date() },
@@ -284,10 +379,25 @@ export async function nextCollectorJob(
     }),
   );
 
+  if (job.scope === "router_check") {
+    return {
+      id: job.id,
+      kind: "router_check",
+      range: null,
+      siteId: collector.siteId,
+      router,
+    };
+  }
+
   // The site comes from the collector's own record rather than from the
   // job row, because the collector's site is the one that is certainly
   // right: the job was looked up by it.
-  return { id: job.id, range: job.target, siteId: collector.siteId };
+  return {
+    id: job.id,
+    kind: "discovery",
+    range: job.target,
+    siteId: collector.siteId,
+  };
 }
 
 /**
